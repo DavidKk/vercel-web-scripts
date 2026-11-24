@@ -17,15 +17,15 @@ const pillars = [
     icon: FiEdit3,
     title: 'Author',
     accent: 'blue' as const,
-    summary: 'Write userscripts in a full TypeScript editor with runtime typings, local drafts, and one-click publish to your private library.',
+    summary: 'Write scripts in a full TypeScript editor with runtime typings, local drafts, and one-click publish to your private library.',
     bullets: ['Tabbed file tree & CodeMirror', 'URL rules panel', 'Optional Gemini AI rewrite', 'Editor dev mode for live preset testing'],
   },
   {
     icon: FiCloud,
     title: 'Deliver',
     accent: 'violet' as const,
-    summary: 'Ship the same script library to Tampermonkey or a native Chrome extension—OTA updates, per-script toggles, and activation rules.',
-    bullets: ['Auto-built launcher userscript', 'Extension: servers, scripts, rules, logs', 'Shared preset runtime APIs with full typings', 'Server & local activation rules'],
+    summary: 'Deploy your script library to a native Chrome extension—OTA updates, per-script toggles, and activation rules.',
+    bullets: ['Chrome extension shell', 'Extension: servers, scripts, rules, logs', 'Shared preset runtime APIs with full typings', 'Server & local activation rules'],
   },
   {
     icon: FiCpu,
@@ -39,7 +39,7 @@ const pillars = [
 const runtimeFlow = [
   { label: 'Library', detail: 'Source of truth' },
   { label: 'Editor / MCP', detail: 'Human or agent edits' },
-  { label: 'Launcher / Extension', detail: 'OTA shell' },
+  { label: 'Extension', detail: 'OTA shell' },
   { label: 'Preset', detail: 'Shared runtime' },
   { label: 'Your scripts', detail: 'Run in the page' },
 ] as const
@@ -47,7 +47,7 @@ const runtimeFlow = [
 const quickStartSteps = [
   { title: 'Configure env', body: 'Copy `.env.example`, set admin credentials and script storage keys, then redeploy if needed.' },
   { title: 'Author', body: 'Sign in to your instance, add `.ts` / `.js` modules in the editor, and configure URL rules when needed.' },
-  { title: 'Install', body: 'Install the Tampermonkey launcher or load the Chrome extension ZIP from your editor.' },
+  { title: 'Install', body: 'Load the Chrome extension ZIP from your editor or manage it via developer mode.' },
   { title: 'Integrate', body: 'Optional: connect an MCP client or read the AI integration guide for agent setup.' },
 ] as const
 

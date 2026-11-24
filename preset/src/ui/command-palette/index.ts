@@ -6,6 +6,8 @@
  * @module command-palette
  */
 
+import { tNow } from '@shared/i18n'
+
 import { appendToDocumentElement } from '@/helpers/dom'
 import { adoptTemplateContent, GME_clearElement, GME_setInnerHTML, mountUiTemplateShell } from '@/helpers/safe-inner-html'
 import { GME_notification } from '@/ui/notification/index'
@@ -501,6 +503,17 @@ GME_registerCommandPaletteCommand({
       const message = error instanceof Error ? error.message : String(error)
       GME_notification(`Could not open Agent: ${message}. Try ⌘⇧M / Ctrl+Shift+M.`, 'warn', 5000)
     })
+  },
+})
+
+GME_registerCommandPaletteCommand({
+  id: 'vws-agent-open-inpage',
+  title: tNow('agent.cmdOpenInPage'),
+  keywords: ['agent', 'ai', 'chat', 'pill', 'inpage', 'assistant', '药丸', '助手', '唤起'],
+  hint: tNow('agent.cmdOpenInPageHint'),
+  iconHtml: iconAgent,
+  action: () => {
+    window.dispatchEvent(new CustomEvent('vws:agent_open'))
   },
 })
 

@@ -18,6 +18,7 @@ export interface RulePanelProps {
  * Displays rules filtered by the currently selected file
  */
 import { useTabBar } from '@/components/ScriptEditor/hooks/useTabBar'
+import { ScrollArea } from '@/components/ui'
 
 export function RulePanel(props: RulePanelProps) {
   const { allRules, onRulesChange } = props
@@ -251,7 +252,7 @@ export function RulePanel(props: RulePanelProps) {
       </div>
 
       {/* Rules List */}
-      <div className="flex-1 overflow-auto">
+      <ScrollArea className="flex-1 min-h-0">
         {rules.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-[#6f7a8a] px-4">
             <p className="text-sm mb-1">No URL rules</p>
@@ -290,7 +291,7 @@ export function RulePanel(props: RulePanelProps) {
             ))}
           </div>
         )}
-      </div>
+      </ScrollArea>
     </div>
   )
 }

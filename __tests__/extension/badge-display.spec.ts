@@ -21,7 +21,7 @@ describe('badge-display', () => {
     ).toBeNull()
   })
 
-  it('should show alert when shell is disabled', () => {
+  it('should show amber warning alert when shell is disabled', () => {
     expect(
       resolveBadgeDisplay({
         isHttpTab: true,
@@ -30,7 +30,32 @@ describe('badge-display', () => {
         hasError: false,
         phase: undefined,
       })
-    ).toEqual({ text: BADGE_ALERT_TEXT, backgroundColor: BADGE_BACKGROUND_ERROR })
+    ).toEqual({ text: BADGE_ALERT_TEXT, backgroundColor: BADGE_BACKGROUND_WARN })
+  })
+
+  it('should show amber warning when user scripts API is unavailable and no error occurred', () => {
+    expect(
+      resolveBadgeDisplay({
+        isHttpTab: true,
+        shellEnabled: true,
+        triggerCount: 0,
+        hasError: false,
+        phase: undefined,
+        userScriptsAvailable: false,
+      })
+    ).toEqual({ text: BADGE_ALERT_TEXT, backgroundColor: BADGE_BACKGROUND_WARN })
+  })
+
+  it('should format trigger counts above 99 as 99+', () => {
+    expect(
+      resolveBadgeDisplay({
+        isHttpTab: true,
+        shellEnabled: true,
+        triggerCount: 150,
+        hasError: false,
+        phase: undefined,
+      })
+    ).toEqual({ text: '99+', backgroundColor: BADGE_BACKGROUND })
   })
 
   it('should prefer trigger count over phase text', () => {

@@ -6,6 +6,7 @@ import { VscFileCode, VscFolder, VscSearch } from 'react-icons/vsc'
 import { useFileState } from '@/components/ScriptEditor/context/FileStateContext'
 import { FileStatus } from '@/components/ScriptEditor/types'
 import { Spinner } from '@/components/Spinner'
+import { ScrollArea } from '@/components/ui'
 
 import { FileListConfirmDialogs } from './FileListConfirmDialogs'
 import { FileListContextMenu } from './FileListContextMenu'
@@ -304,24 +305,27 @@ export default function FileListPanel({
       />
 
       {/* File tree */}
-      <div
-        ref={scrollContainerRef}
-        className="flex-1 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] outline-none focus:ring-0"
-        role="tree"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (selectedFile && !editingPath && !isSearchOpen) {
-            if ((isMacOS() && e.key === 'Enter') || (!isMacOS() && e.key === 'F2')) {
-              e.preventDefault()
-              e.stopPropagation()
-              const selectedNode = findNodeByPath(filteredRoot, selectedFile)
-              if (selectedNode) {
-                setEditingPath(selectedFile)
-                const itemName = selectedFile.split('/').pop() || selectedFile
-                setEditingValue(itemName)
+      <ScrollArea
+        scrollRef={scrollContainerRef}
+        className="flex-1 min-h-0"
+        scrollClassName="outline-none focus:ring-0"
+        scrollProps={{
+          role: 'tree',
+          tabIndex: 0,
+          onKeyDown: (e) => {
+            if (selectedFile && !editingPath && !isSearchOpen) {
+              if ((isMacOS() && e.key === 'Enter') || (!isMacOS() && e.key === 'F2')) {
+                e.preventDefault()
+                e.stopPropagation()
+                const selectedNode = findNodeByPath(filteredRoot, selectedFile)
+                if (selectedNode) {
+                  setEditingPath(selectedFile)
+                  const itemName = selectedFile.split('/').pop() || selectedFile
+                  setEditingValue(itemName)
+                }
               }
             }
-          }
+          },
         }}
       >
         {isAdding && (
@@ -417,7 +421,7 @@ export default function FileListPanel({
               />
             ))
         )}
-      </div>
+      </ScrollArea>
 
       <FileListContextMenu
         contextMenu={contextMenu}

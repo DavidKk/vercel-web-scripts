@@ -1,0 +1,1090 @@
+/**
+ * In-page Agent Pill custom element (<vws-agent-pill>) with PointerCapture drag,
+ * dual-ghost animations, typewriter glide, downward-compressing quick card,
+ * and model selection popover with Allow All toggle.
+ * 1:1 Aligned with Yggdrasil GitAgentBar interaction model.
+ */
+
+import { defaultAgentPermissionGate } from '@shared/agent/agent-permission'
+import { getActiveModelProfile } from '@shared/agent/model-profiles'
+import { streamOpenApiChat } from '@shared/agent/openapi-client'
+import type { AgentChatMessage, ModelChannelStore } from '@shared/agent/types'
+import { getStoredAgentPillEnabled, loadWebAgentPillEnabled, loadWebModelProfiles, subscribeWebAgentPillEnabled, subscribeWebModelProfiles } from '@shared/agent/web-storage-client'
+import { setLocale, subscribeLocale, t } from '@shared/i18n'
+
+import { wrapUiStyles } from '../shared/wrap-ui-styles'
+import { callAgentTool } from './agent-bridge-client'
+import pillStyles from './agent-pill.css?raw'
+import { computeSafePosition, getDefaultBottomCenterPosition, loadPillPosition, type PillPosition, savePillPosition, shouldSnapToBottomCenter } from './agent-pill-drag'
+import { AgentQuickCardController } from './agent-quick-card'
+
+const SYSTEM_PROMPT = `You are MagickMonkey In-Page Agent, an expert AI assistant that runs directly inside the user's browser page.
+You can help inspect the page, automate workflows, modify DOM styles/elements, and manage scripts.
+When providing executable JavaScript code for this page, format it inside a \`\`\`javascript code block so the user can run it with one click.`
+
+const FULL_LABEL = 'MagickMonkey'
+const ALLOW_ALL_STORAGE_KEY = 'vws.agent.allow-all.v1'
+const PILL_THEME_STORAGE_KEY = 'vws.agent.pill.theme'
+
+const SVG_ROBOT = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>`
+const SVG_CLOSE = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`
+const SVG_SPARKLES = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/><path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/></svg>`
+const SVG_SETTINGS = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`
+const SVG_SEND = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>`
+const SVG_MINUS = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>`
+const SVG_SPINNER = `<svg class="agent-spinner" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-opacity="0.25" fill="none"/><path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" stroke-linecap="round" fill="none"/></svg>`
+
+/**
+ * Custom element for in-page floating Agent Pill.
+ */
+export class VwsAgentPillElement extends HTMLElement {
+  private bar: HTMLFormElement | null = null
+  private handleBtn: HTMLButtonElement | null = null
+  private handleBadge: HTMLElement | null = null
+  private typewriterEl: HTMLElement | null = null
+  private promptInput: HTMLInputElement | null = null
+  private restoreBtn: HTMLButtonElement | null = null
+  private modelSettingsBtn: HTMLButtonElement | null = null
+  private sendBtn: HTMLButtonElement | null = null
+  private sendIcon: HTMLElement | null = null
+  private sendSpinner: HTMLElement | null = null
+
+  private vanishGhostEl: HTMLElement | null = null
+  private reappearGhostEl: HTMLElement | null = null
+  private quickCardEl: HTMLElement | null = null
+  private quickCardSpinner: HTMLElement | null = null
+  private quickCardCtrl: AgentQuickCardController | null = null
+
+  private store: ModelChannelStore | null = null
+  private position: PillPosition | null = null
+  private isPillEnabled = true
+  private isDormant = false
+  private isExpanded = false
+  private isClosing = false
+  private isSnapping = false
+  private isProcessing = false
+  private isAllowAll = false
+  private contentVisible = false
+  private lastAssistantMessage: string | null = null
+
+  private dragStartInfo: {
+    pointerId: number
+    startX: number
+    startY: number
+    clientX: number
+    clientY: number
+  } | null = null
+  private hasMoved = false
+  private wasDragging = false
+
+  private typewriterTimer: ReturnType<typeof setTimeout> | null = null
+  private openTimer: ReturnType<typeof setTimeout> | null = null
+  private closeTimer: ReturnType<typeof setTimeout> | null = null
+  private snapTimer: ReturnType<typeof setTimeout> | null = null
+  private initTimer: ReturnType<typeof setTimeout> | null = null
+
+  private unsubscribeStore: (() => void) | undefined
+  private unsubscribePillEnabled: (() => void) | undefined
+  private unsubscribeLocale: (() => void) | undefined
+  private keydownListener: ((e: KeyboardEvent) => void) | undefined
+  private customOpenListener: ((e: Event) => void) | undefined
+  private windowMessageListener: ((e: MessageEvent) => void) | undefined
+  private pointerDownListener: ((e: PointerEvent) => void) | undefined
+  private resizeListener: (() => void) | undefined
+  private themePref: 'auto' | 'light' | 'dark' = 'auto'
+  private mediaQueryList: MediaQueryList | undefined
+  private mediaQueryListener: (() => void) | undefined
+  private storageThemeListener: ((e: StorageEvent) => void) | undefined
+
+  connectedCallback(): void {
+    if (this.shadowRoot) return
+
+    const shadow = this.attachShadow({ mode: 'open' })
+    const styleEl = document.createElement('style')
+    styleEl.textContent = wrapUiStyles(pillStyles)
+    shadow.appendChild(styleEl)
+
+    this.initAllowAllState()
+    this.initTheme()
+    this.renderDom(shadow)
+    this.initPosition()
+    this.bindEvents()
+    this.bindGlobalListeners()
+
+    this.isPillEnabled = getStoredAgentPillEnabled()
+    if (!this.isPillEnabled) {
+      this.isDormant = true
+      this.bar?.classList.add('is-dormant')
+    } else {
+      // Glide icon and start typewriter effect on initial mount (350ms delay)
+      this.initTimer = setTimeout(() => {
+        this.triggerGlideAndTypewriter()
+      }, 350)
+    }
+
+    void loadWebAgentPillEnabled().then((enabled) => {
+      if (enabled !== this.isPillEnabled) {
+        this.isPillEnabled = enabled
+        if (!enabled) {
+          if (!this.isExpanded && !this.quickCardCtrl?.isVisible()) {
+            this.isDormant = true
+            this.bar?.classList.add('is-dormant')
+          }
+        } else {
+          this.isDormant = false
+          this.bar?.classList.remove('is-dormant')
+          if (!this.isExpanded && !this.isClosing) {
+            this.triggerGlideAndTypewriter()
+          }
+        }
+      }
+    })
+
+    this.unsubscribePillEnabled = subscribeWebAgentPillEnabled((enabled) => {
+      this.isPillEnabled = enabled
+      if (!enabled) {
+        if (!this.isExpanded && !this.quickCardCtrl?.isVisible()) {
+          this.isDormant = true
+          this.bar?.classList.add('is-dormant')
+        }
+      } else {
+        this.isDormant = false
+        this.bar?.classList.remove('is-dormant')
+        if (!this.isExpanded && !this.isClosing) {
+          this.triggerGlideAndTypewriter()
+        }
+      }
+    })
+
+    void loadWebModelProfiles().then((store) => {
+      this.store = store
+    })
+
+    this.unsubscribeStore = subscribeWebModelProfiles((nextStore) => {
+      this.store = nextStore
+    })
+
+    this.unsubscribeLocale = subscribeLocale(() => {
+      this.updateLocalizedStrings()
+    })
+  }
+
+  disconnectedCallback(): void {
+    this.clearAllTimers()
+    this.unsubscribeStore?.()
+    this.unsubscribePillEnabled?.()
+    this.unsubscribeLocale?.()
+    if (this.mediaQueryList && this.mediaQueryListener) {
+      this.mediaQueryList.removeEventListener?.('change', this.mediaQueryListener)
+    }
+    if (this.storageThemeListener) {
+      window.removeEventListener('storage', this.storageThemeListener)
+    }
+    if (this.keydownListener) {
+      window.removeEventListener('keydown', this.keydownListener)
+    }
+    if (this.customOpenListener) {
+      window.removeEventListener('vws:agent_open', this.customOpenListener)
+    }
+    if (this.windowMessageListener) {
+      window.removeEventListener('message', this.windowMessageListener)
+    }
+    if (this.pointerDownListener) {
+      document.removeEventListener('pointerdown', this.pointerDownListener)
+    }
+    if (this.resizeListener) {
+      window.removeEventListener('resize', this.resizeListener)
+    }
+  }
+
+  private clearAllTimers(): void {
+    if (this.initTimer) clearTimeout(this.initTimer)
+    if (this.typewriterTimer) clearTimeout(this.typewriterTimer)
+    if (this.openTimer) clearTimeout(this.openTimer)
+    if (this.closeTimer) clearTimeout(this.closeTimer)
+    if (this.snapTimer) clearTimeout(this.snapTimer)
+  }
+
+  private initAllowAllState(): void {
+    try {
+      this.isAllowAll = window.localStorage.getItem(ALLOW_ALL_STORAGE_KEY) === 'true'
+    } catch {
+      this.isAllowAll = false
+    }
+    defaultAgentPermissionGate.setAllowAll(this.isAllowAll)
+  }
+
+  private initTheme(): void {
+    try {
+      const stored = window.localStorage.getItem(PILL_THEME_STORAGE_KEY)
+      if (stored === 'light' || stored === 'dark' || stored === 'auto') {
+        this.themePref = stored
+      }
+    } catch {
+      this.themePref = 'auto'
+    }
+
+    this.applyTheme()
+
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      try {
+        this.mediaQueryList = window.matchMedia('(prefers-color-scheme: dark)')
+        this.mediaQueryListener = () => {
+          if (this.themePref === 'auto') {
+            this.applyTheme()
+          }
+        }
+        this.mediaQueryList.addEventListener?.('change', this.mediaQueryListener)
+      } catch {
+        // matchMedia unsupported
+      }
+    }
+
+    this.storageThemeListener = (e: StorageEvent) => {
+      if (e.key === PILL_THEME_STORAGE_KEY && e.newValue) {
+        if (e.newValue === 'light' || e.newValue === 'dark' || e.newValue === 'auto') {
+          this.themePref = e.newValue
+          this.applyTheme()
+        }
+      }
+    }
+    window.addEventListener('storage', this.storageThemeListener)
+  }
+
+  private applyTheme(): void {
+    let effective: 'light' | 'dark' = 'dark'
+    if (this.themePref === 'light') {
+      effective = 'light'
+    } else if (this.themePref === 'dark') {
+      effective = 'dark'
+    } else {
+      const isDark = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)').matches : false
+      effective = isDark ? 'dark' : 'light'
+    }
+    this.setAttribute('data-theme', effective)
+  }
+
+  private handleConfigChanged(payload: unknown): void {
+    if (!payload || typeof payload !== 'object') return
+    const data = payload as { enabled?: boolean; theme?: 'auto' | 'light' | 'dark' }
+
+    if (typeof data.enabled === 'boolean') {
+      this.isPillEnabled = data.enabled
+      if (!this.isPillEnabled) {
+        if (!this.isExpanded && !this.quickCardCtrl?.isVisible()) {
+          this.isDormant = true
+          this.bar?.classList.add('is-dormant')
+        }
+      } else {
+        this.isDormant = false
+        this.bar?.classList.remove('is-dormant')
+        if (!this.isExpanded && !this.isClosing) {
+          this.triggerGlideAndTypewriter()
+        }
+      }
+    }
+
+    if (data.theme && (data.theme === 'light' || data.theme === 'dark' || data.theme === 'auto')) {
+      this.themePref = data.theme
+      try {
+        window.localStorage.setItem(PILL_THEME_STORAGE_KEY, data.theme)
+      } catch {
+        // Ignore quota
+      }
+      this.applyTheme()
+    }
+  }
+
+  private renderDom(shadow: ShadowRoot): void {
+    // 1. Ghost Vanish Pill (for dual-ghost animation during remote open)
+    const vanishGhost = document.createElement('div')
+    vanishGhost.className = 'agent-ghost-pill vanish hidden'
+    vanishGhost.innerHTML = `<div class="ghost-icon">${SVG_ROBOT}</div>`
+    shadow.appendChild(vanishGhost)
+    this.vanishGhostEl = vanishGhost
+
+    // 2. Ghost Reappear Pill (for dual-ghost animation during remote close)
+    const reappearGhost = document.createElement('div')
+    reappearGhost.className = 'agent-ghost-pill reappear hidden'
+    reappearGhost.innerHTML = `<div class="ghost-icon">${SVG_ROBOT}</div>`
+    shadow.appendChild(reappearGhost)
+    this.reappearGhostEl = reappearGhost
+
+    // 3. Quick Answer Card
+    const cardEl = document.createElement('div')
+    cardEl.className = 'agent-quick-card hidden'
+    cardEl.setAttribute('role', 'dialog')
+    cardEl.setAttribute('aria-label', t('agent.quickCardTitle'))
+    cardEl.innerHTML = `
+      <div class="quick-card-head">
+        <div class="quick-card-title">
+          ${SVG_SPARKLES}
+          <span>${t('agent.quickCardTitle')}</span>
+          <span class="quick-card-spinner hidden">${SVG_SPINNER}</span>
+        </div>
+        <div class="quick-card-controls">
+          <button type="button" class="quick-card-ctrl-btn" data-action="minimize-card" title="${t('agent.quickCardMinimize')}">${SVG_MINUS}</button>
+          <button type="button" class="quick-card-ctrl-btn" data-action="close-card" title="${t('agent.quickCardClose')}">${SVG_CLOSE}</button>
+        </div>
+      </div>
+      <div class="quick-card-body">
+        <div class="quick-card-stream-text"></div>
+        <div class="live-code-box hidden">
+          <div class="live-code-head">
+            <span>${t('agent.liveCodeTitle')}</span>
+          </div>
+          <pre class="live-code-content"></pre>
+          <div class="live-code-actions">
+            <button type="button" class="btn-code-action btn-code-run" data-action="run-code">${t('agent.runOnPage')}</button>
+            <button type="button" class="btn-code-action btn-code-undo" data-action="undo-code">${t('agent.undoModifications')}</button>
+            <button type="button" class="btn-code-action btn-code-save" data-action="save-code">${t('agent.saveAsScript')}</button>
+          </div>
+        </div>
+      </div>
+    `
+    shadow.appendChild(cardEl)
+    this.quickCardEl = cardEl
+    this.quickCardSpinner = cardEl.querySelector('.quick-card-spinner')
+
+    this.quickCardCtrl = new AgentQuickCardController(cardEl, {
+      onClose: () => {
+        this.closeBar()
+      },
+      onMinimize: () => {
+        // Collapses card downward into pill, keeps input bar open
+        if (!this.isExpanded) {
+          this.openBar()
+        }
+      },
+      onSaveScript: (code) => {
+        void this.handleSaveScript(code)
+      },
+      onVisibilityChange: (visible) => {
+        this.bar?.classList.toggle('is-card-open', visible)
+      },
+    })
+
+    // 4. Main Pill Bar (Fixed single-level element 1:1 with Yggdrasil form)
+    const bar = document.createElement('form')
+    bar.className = 'agent-pill-bar'
+    bar.innerHTML = `
+      <!-- Left Robot Icon: Drag handle when collapsed; Close button when expanded -->
+      <button type="button" class="agent-handle-btn centered" aria-label="${t('agent.barAria')}" title="${t('agent.barDragHint')}">
+        <span class="agent-handle-badge hidden"></span>
+        <span class="agent-handle-icon">${SVG_ROBOT}</span>
+      </button>
+
+      <!-- Collapsed Typewriter Label -->
+      <span class="agent-typewriter-text"></span>
+
+      <!-- Expanded Content Row -->
+      <div class="agent-expanded-content">
+        <input type="text" class="agent-prompt-input" placeholder="${t('agent.barPlaceholder')}" autocomplete="off" />
+
+        <!-- Sparkles Button: Restore recent answer -->
+        <button type="button" class="btn-restore-answer hidden" title="${t('agent.restoreQuickAnswer')}" aria-label="${t('agent.restoreQuickAnswer')}">
+          ${SVG_SPARKLES}
+        </button>
+
+        <!-- Settings Button: Directly opens extension in-page agent configuration -->
+        <button type="button" class="btn-model-settings" title="${t('agent.openAgentSettings')}" aria-label="${t('agent.openAgentSettings')}">
+          ${SVG_SETTINGS}
+        </button>
+
+        <!-- Send Button -->
+        <button type="submit" class="btn-send-prompt" aria-label="${t('agent.send')}">
+          <span class="send-icon">${SVG_SEND}</span>
+          <span class="send-spinner hidden">${SVG_SPINNER}</span>
+        </button>
+      </div>
+    `
+    shadow.appendChild(bar)
+    this.bar = bar
+    this.handleBtn = bar.querySelector('.agent-handle-btn')
+    this.handleBadge = bar.querySelector('.agent-handle-badge')
+    this.typewriterEl = bar.querySelector('.agent-typewriter-text')
+    this.promptInput = bar.querySelector('.agent-prompt-input')
+    this.restoreBtn = bar.querySelector('.btn-restore-answer')
+    this.modelSettingsBtn = bar.querySelector('.btn-model-settings')
+    this.sendBtn = bar.querySelector('.btn-send-prompt')
+    this.sendIcon = bar.querySelector('.send-icon')
+    this.sendSpinner = bar.querySelector('.send-spinner')
+  }
+
+  private initPosition(): void {
+    const saved = loadPillPosition()
+    if (saved) {
+      this.position = saved
+      this.applyPosition(saved)
+    } else {
+      this.position = null
+      this.applyPosition(null)
+    }
+  }
+
+  private applyPosition(pos: PillPosition | null): void {
+    if (!this.bar) return
+    if (pos && !this.isExpanded && !this.quickCardCtrl?.isVisible() && !this.isClosing) {
+      this.bar.style.left = `${pos.x}px`
+      this.bar.style.top = `${pos.y}px`
+      this.bar.style.bottom = 'auto'
+      this.bar.style.transform = 'none'
+    } else {
+      this.bar.style.left = '50%'
+      this.bar.style.bottom = '20px'
+      this.bar.style.top = 'auto'
+      this.bar.style.transform = 'translateX(-50%)'
+    }
+  }
+
+  private triggerGlideAndTypewriter(): void {
+    if (this.isExpanded || this.isClosing) return
+    if (this.handleBtn) {
+      this.handleBtn.classList.remove('centered')
+      this.handleBtn.classList.add('slid')
+    }
+
+    if (this.typewriterTimer) clearTimeout(this.typewriterTimer)
+    if (this.typewriterEl) {
+      this.typewriterEl.textContent = ''
+      this.typewriterEl.classList.remove('visible')
+    }
+
+    let idx = 0
+    const step = () => {
+      if (this.isExpanded || this.isClosing || !this.typewriterEl) return
+      idx += 1
+      this.typewriterEl.textContent = FULL_LABEL.slice(0, idx)
+      this.typewriterEl.classList.add('visible')
+      if (idx < FULL_LABEL.length) {
+        this.typewriterTimer = setTimeout(step, 40)
+      }
+    }
+    this.typewriterTimer = setTimeout(step, 140)
+  }
+
+  private resetTypewriterState(): void {
+    if (this.typewriterTimer) clearTimeout(this.typewriterTimer)
+    if (this.typewriterEl) {
+      this.typewriterEl.textContent = ''
+      this.typewriterEl.classList.remove('visible')
+    }
+    if (this.handleBtn) {
+      this.handleBtn.classList.remove('slid')
+      this.handleBtn.classList.add('centered')
+    }
+  }
+
+  private snapToDefaultCenter(): void {
+    if (!this.position || this.isSnapping || this.isExpanded || this.isClosing || !this.bar) return
+    const defaultPos = getDefaultBottomCenterPosition()
+    this.isSnapping = true
+    this.bar.classList.add('is-snapping')
+    this.bar.style.left = `${defaultPos.x}px`
+    this.bar.style.top = `${defaultPos.y}px`
+    this.bar.style.bottom = 'auto'
+    this.bar.style.transform = 'none'
+
+    if (this.snapTimer) clearTimeout(this.snapTimer)
+    this.snapTimer = setTimeout(() => {
+      this.position = null
+      this.isSnapping = false
+      this.bar?.classList.remove('is-snapping')
+      this.applyPosition(null)
+      savePillPosition(null)
+    }, 350)
+  }
+
+  private bindEvents(): void {
+    if (!this.bar || !this.handleBtn) return
+
+    // PointerCapture drag on Robot Handle (threshold > 4px distinguishes drag vs click)
+    this.handleBtn.addEventListener('pointerdown', (e) => {
+      if (this.isExpanded || this.quickCardCtrl?.isVisible() || this.isSnapping || this.isClosing) return
+      if (e.button !== 0) return
+
+      const rect = this.bar!.getBoundingClientRect()
+      this.dragStartInfo = {
+        pointerId: e.pointerId,
+        startX: rect.left,
+        startY: rect.top,
+        clientX: e.clientX,
+        clientY: e.clientY,
+      }
+      this.hasMoved = false
+      this.wasDragging = false
+
+      try {
+        this.handleBtn?.setPointerCapture(e.pointerId)
+      } catch {
+        // Ignore
+      }
+    })
+
+    this.handleBtn.addEventListener('pointermove', (e) => {
+      if (!this.dragStartInfo || !this.bar) return
+      const dx = e.clientX - this.dragStartInfo.clientX
+      const dy = e.clientY - this.dragStartInfo.clientY
+
+      if (!this.hasMoved && Math.hypot(dx, dy) > 4) {
+        this.hasMoved = true
+        this.wasDragging = true
+        this.bar.classList.add('is-dragging')
+      }
+
+      if (this.hasMoved) {
+        const nextPos = computeSafePosition(e.clientX, e.clientY, {
+          x: e.clientX - (this.dragStartInfo.startX + dx),
+          y: e.clientY - (this.dragStartInfo.startY + dy),
+        })
+        this.position = nextPos
+        this.applyPosition(nextPos)
+      }
+    })
+
+    const onPointerEnd = (e: PointerEvent): void => {
+      if (!this.dragStartInfo || !this.bar) return
+      const moved = this.hasMoved
+      this.dragStartInfo = null
+      this.hasMoved = false
+      this.bar.classList.remove('is-dragging')
+
+      try {
+        this.handleBtn?.releasePointerCapture(e.pointerId)
+      } catch {
+        // Ignore
+      }
+
+      if (moved) {
+        setTimeout(() => {
+          this.wasDragging = false
+        }, 100)
+
+        const rect = this.bar.getBoundingClientRect()
+        const currentPos: PillPosition = { x: rect.left, y: rect.top }
+
+        if (shouldSnapToBottomCenter(currentPos)) {
+          this.snapToDefaultCenter()
+        } else {
+          this.position = currentPos
+          savePillPosition(currentPos)
+        }
+      }
+    }
+
+    this.handleBtn.addEventListener('pointerup', onPointerEnd)
+    this.handleBtn.addEventListener('pointercancel', onPointerEnd)
+
+    // Handle click:
+    // When expanded: acts as Close button
+    // When collapsed: if has previous answer, opens Quick Card + bar; else opens bar
+    this.handleBtn.addEventListener('click', (e) => {
+      e.stopPropagation()
+      if (this.wasDragging || this.isClosing || this.isSnapping) return
+
+      if (this.isExpanded || this.quickCardCtrl?.isVisible()) {
+        if (this.quickCardCtrl?.isVisible()) {
+          this.quickCardCtrl.collapseCard('close')
+        } else {
+          this.closeBar()
+        }
+      } else {
+        if (this.lastAssistantMessage) {
+          this.openBar()
+          this.quickCardCtrl?.show()
+        } else {
+          this.openBar()
+        }
+      }
+    })
+
+    // Double-click handle to reset to bottom-center immediately
+    this.handleBtn.addEventListener('dblclick', (e) => {
+      e.stopPropagation()
+      if (this.isExpanded || this.isClosing || this.isSnapping) return
+      this.snapToDefaultCenter()
+    })
+
+    // Click bar when collapsed expands it
+    this.bar.addEventListener('click', () => {
+      if (this.wasDragging || this.isClosing || this.isSnapping) return
+      if (!this.isExpanded) {
+        if (this.lastAssistantMessage) {
+          this.openBar()
+          this.quickCardCtrl?.show()
+        } else {
+          this.openBar()
+        }
+      }
+    })
+
+    // Restore answer sparkles button in bar
+    this.restoreBtn?.addEventListener('click', (e) => {
+      e.stopPropagation()
+      if (this.quickCardCtrl?.isVisible()) {
+        this.quickCardCtrl.collapseCard('pill')
+      } else {
+        this.quickCardCtrl?.show()
+      }
+    })
+
+    // Settings Button: Direct click or right click opens extension admin configuration page
+    this.modelSettingsBtn?.addEventListener('click', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      this.openExtensionAdmin('admin.html#agents/inpage')
+    })
+    this.modelSettingsBtn?.addEventListener('contextmenu', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      this.openExtensionAdmin('admin.html#agents/inpage')
+    })
+
+    // Right-click anywhere on the pill bar opens the extension admin configuration page directly
+    this.bar.addEventListener('contextmenu', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      this.openExtensionAdmin('admin.html#agents/inpage')
+    })
+
+    // Form submit
+    this.bar.addEventListener('submit', (e) => {
+      e.preventDefault()
+      void this.handleSubmitPrompt()
+    })
+  }
+
+  private bindGlobalListeners(): void {
+    // ⌘J / Ctrl+J global shortcut
+    this.keydownListener = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && (e.key === 'j' || e.key === 'J')) {
+        e.preventDefault()
+        e.stopPropagation()
+        this.toggleExpand()
+      } else if (e.key === 'Escape') {
+        if (this.quickCardCtrl?.isVisible()) {
+          e.preventDefault()
+          this.quickCardCtrl.collapseCard('close')
+        } else if (this.isExpanded) {
+          e.preventDefault()
+          this.closeBar()
+        }
+      }
+    }
+    window.addEventListener('keydown', this.keydownListener)
+
+    this.customOpenListener = () => {
+      this.revealAndOpenBar()
+    }
+    window.addEventListener('vws:agent_open', this.customOpenListener)
+
+    this.windowMessageListener = (event: MessageEvent) => {
+      if (event.data?.type === 'MAGICKMONKEY_OPEN_AGENT_PILL') {
+        this.revealAndOpenBar()
+      } else if (event.data?.type === 'MAGICKMONKEY_LOCALE_CHANGED' && event.data.payload?.locale) {
+        setLocale(event.data.payload.locale)
+      } else if (event.data?.type === 'MAGICKMONKEY_PILL_CONFIG_CHANGED' && event.data.payload) {
+        this.handleConfigChanged(event.data.payload)
+      }
+    }
+    window.addEventListener('message', this.windowMessageListener)
+
+    try {
+      if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
+        chrome.runtime.onMessage.addListener((message) => {
+          if (message?.type === 'MAGICKMONKEY_LOCALE_CHANGED' && message.payload?.locale) {
+            setLocale(message.payload.locale)
+          } else if (message?.type === 'MAGICKMONKEY_PILL_CONFIG_CHANGED' && message.payload) {
+            this.handleConfigChanged(message.payload)
+          }
+        })
+      }
+    } catch {
+      // Ignore
+    }
+
+    // Click outside to collapse if empty
+    this.pointerDownListener = (e: PointerEvent) => {
+      const path = e.composedPath()
+
+      if (!this.isExpanded && !this.quickCardCtrl?.isVisible()) return
+      if (this.isClosing || this.quickCardCtrl?.isCollapsing) return
+
+      if (this.bar && !path.includes(this.bar) && this.quickCardEl && !path.includes(this.quickCardEl)) {
+        const inputVal = this.promptInput?.value.trim()
+        if (!inputVal && !this.isProcessing) {
+          if (this.quickCardCtrl?.isVisible()) {
+            this.quickCardCtrl.collapseCard('close')
+          } else {
+            this.closeBar()
+          }
+        }
+      }
+    }
+    document.addEventListener('pointerdown', this.pointerDownListener)
+
+    // Window resize clamping
+    this.resizeListener = () => {
+      if (!this.position || this.isExpanded) return
+      const margin = 12
+      const maxX = Math.max(margin, window.innerWidth - 148 - margin)
+      const maxY = Math.max(margin, window.innerHeight - 40 - margin)
+      if (this.position.x > maxX || this.position.y > maxY) {
+        this.position = {
+          x: Math.max(margin, Math.min(maxX, this.position.x)),
+          y: Math.max(margin, Math.min(maxY, this.position.y)),
+        }
+        this.applyPosition(this.position)
+      }
+    }
+    window.addEventListener('resize', this.resizeListener)
+  }
+
+  /**
+   * Expand the pill into input bar mode with dual ghost animation if remote.
+   */
+  openBar(): void {
+    if (this.isExpanded || this.isClosing || this.isSnapping || !this.bar) return
+    this.clearAllTimers()
+    if (this.typewriterTimer) clearTimeout(this.typewriterTimer)
+    if (this.typewriterEl) {
+      this.typewriterEl.textContent = ''
+      this.typewriterEl.classList.remove('visible')
+    }
+    this.handleBtn?.classList.remove('centered')
+    this.handleBtn?.classList.add('slid')
+
+    // Dual ghost vanish-expand animation if currently at a remote position
+    if (this.position && this.vanishGhostEl) {
+      this.vanishGhostEl.style.setProperty('--ghost-x', `${this.position.x}px`)
+      this.vanishGhostEl.style.top = `${this.position.y}px`
+      this.vanishGhostEl.classList.remove('hidden')
+
+      this.bar.style.left = '50%'
+      this.bar.style.bottom = '20px'
+      this.bar.style.top = 'auto'
+      this.bar.style.transform = 'translateX(-50%)'
+      this.bar.classList.add('expand-anim')
+
+      setTimeout(() => {
+        this.vanishGhostEl?.classList.add('hidden')
+        this.bar?.classList.remove('expand-anim')
+      }, 400)
+    } else {
+      this.bar.style.left = '50%'
+      this.bar.style.bottom = '20px'
+      this.bar.style.top = 'auto'
+      this.bar.style.transform = 'translateX(-50%)'
+    }
+
+    this.isExpanded = true
+    this.bar.classList.add('is-expanded')
+    this.handleBtn?.setAttribute('aria-expanded', 'true')
+    this.handleBtn?.setAttribute('aria-label', t('agent.barClose'))
+    this.handleBtn?.setAttribute('title', t('agent.barClose'))
+
+    this.openTimer = setTimeout(() => {
+      this.contentVisible = true
+      this.bar?.classList.add('content-visible')
+      this.promptInput?.focus()
+    }, 400)
+  }
+
+  /**
+   * Collapse the input bar into mini pill mode with dual ghost reappear animation if remote.
+   */
+  closeBar(): void {
+    if (this.isClosing || !this.bar) return
+    this.clearAllTimers()
+    this.contentVisible = false
+    this.bar.classList.remove('content-visible')
+    this.resetTypewriterState()
+
+    if (this.position && this.reappearGhostEl) {
+      this.isClosing = true
+      this.bar.classList.add('is-closing')
+
+      this.reappearGhostEl.style.setProperty('--ghost-x', `${this.position.x}px`)
+      this.reappearGhostEl.style.top = `${this.position.y}px`
+      this.reappearGhostEl.classList.remove('hidden')
+
+      this.closeTimer = setTimeout(() => {
+        this.isClosing = false
+        this.isExpanded = false
+        this.bar?.classList.remove('is-closing', 'is-expanded')
+        this.reappearGhostEl?.classList.add('hidden')
+        this.handleBtn?.setAttribute('aria-expanded', 'false')
+        this.handleBtn?.setAttribute('aria-label', t('agent.barAria'))
+        this.handleBtn?.setAttribute('title', t('agent.barDragHint'))
+
+        if (this.position) {
+          this.applyPosition(this.position)
+        }
+        if (!this.isPillEnabled) {
+          this.isDormant = true
+          this.bar?.classList.add('is-dormant')
+        } else {
+          this.triggerGlideAndTypewriter()
+        }
+      }, 400)
+    } else {
+      this.isExpanded = false
+      this.bar.classList.remove('is-expanded')
+      this.handleBtn?.setAttribute('aria-expanded', 'false')
+      this.handleBtn?.setAttribute('aria-label', t('agent.barAria'))
+      this.handleBtn?.setAttribute('title', t('agent.barDragHint'))
+
+      this.closeTimer = setTimeout(() => {
+        if (!this.isPillEnabled) {
+          this.isDormant = true
+          this.bar?.classList.add('is-dormant')
+        } else {
+          this.triggerGlideAndTypewriter()
+        }
+      }, 300)
+    }
+  }
+
+  /**
+   * Reveal the bar if dormant and expand it into input mode.
+   */
+  revealAndOpenBar(): void {
+    if (this.isDormant || this.bar?.classList.contains('is-dormant')) {
+      this.isDormant = false
+      this.bar?.classList.remove('is-dormant')
+    }
+    if (this.isExpanded) {
+      this.promptInput?.focus()
+      return
+    }
+    this.openBar()
+  }
+
+  private updateLocalizedStrings(): void {
+    if (!this.bar) return
+    if (!this.isExpanded) {
+      this.handleBtn?.setAttribute('aria-label', t('agent.barAria'))
+      this.handleBtn?.setAttribute('title', t('agent.barDragHint'))
+    } else {
+      this.handleBtn?.setAttribute('aria-label', t('agent.barClose'))
+      this.handleBtn?.setAttribute('title', t('agent.barClose'))
+    }
+    this.promptInput?.setAttribute('placeholder', t('agent.barPlaceholder'))
+    this.restoreBtn?.setAttribute('title', t('agent.restoreQuickAnswer'))
+    this.restoreBtn?.setAttribute('aria-label', t('agent.restoreQuickAnswer'))
+    this.modelSettingsBtn?.setAttribute('title', t('agent.openAgentSettings'))
+    this.modelSettingsBtn?.setAttribute('aria-label', t('agent.openAgentSettings'))
+
+    this.sendBtn?.setAttribute('aria-label', t('agent.send'))
+
+    const quickTitle = this.quickCardEl?.querySelector('.quick-card-title span')
+    if (quickTitle) quickTitle.textContent = t('agent.quickCardTitle')
+
+    const minimizeBtn = this.quickCardEl?.querySelector<HTMLButtonElement>('.quick-card-minimize')
+    if (minimizeBtn) {
+      minimizeBtn.title = t('agent.quickCardMinimize')
+      minimizeBtn.setAttribute('aria-label', t('agent.quickCardMinimize'))
+    }
+
+    const closeBtn = this.quickCardEl?.querySelector<HTMLButtonElement>('.quick-card-close')
+    if (closeBtn) {
+      closeBtn.title = t('agent.quickCardClose')
+      closeBtn.setAttribute('aria-label', t('agent.quickCardClose'))
+    }
+
+    const liveCodeHeader = this.quickCardEl?.querySelector('.live-code-header span')
+    if (liveCodeHeader) liveCodeHeader.textContent = t('agent.liveCodeTitle')
+
+    const runBtn = this.quickCardEl?.querySelector<HTMLButtonElement>('[data-action="run-code"]')
+    if (runBtn) runBtn.textContent = t('agent.runOnPage')
+
+    const undoBtn = this.quickCardEl?.querySelector<HTMLButtonElement>('[data-action="undo-code"]')
+    if (undoBtn) undoBtn.textContent = t('agent.undoModifications')
+
+    const saveBtn = this.quickCardEl?.querySelector<HTMLButtonElement>('[data-action="save-script"]')
+    if (saveBtn) saveBtn.textContent = t('agent.saveAsScript')
+  }
+
+  /**
+   * Toggle between expanded and collapsed states.
+   */
+  toggleExpand(): void {
+    if (this.isDormant || this.bar?.classList.contains('is-dormant')) {
+      this.revealAndOpenBar()
+      return
+    }
+    if (this.quickCardCtrl?.isVisible()) {
+      this.quickCardCtrl.collapseCard('close')
+    } else if (this.isExpanded) {
+      this.closeBar()
+    } else {
+      if (this.lastAssistantMessage) {
+        this.openBar()
+        this.quickCardCtrl?.show()
+      } else {
+        this.openBar()
+      }
+    }
+  }
+
+  private updateAssistantState(hasMessage: boolean, isBusy: boolean): void {
+    if (this.handleBadge) {
+      if (isBusy) {
+        this.handleBadge.classList.remove('hidden')
+        this.handleBadge.classList.add('is-busy')
+      } else if (hasMessage) {
+        this.handleBadge.classList.remove('hidden', 'is-busy')
+      } else {
+        this.handleBadge.classList.add('hidden')
+      }
+    }
+
+    if (this.restoreBtn) {
+      if (hasMessage) {
+        this.restoreBtn.classList.remove('hidden')
+      } else {
+        this.restoreBtn.classList.add('hidden')
+      }
+    }
+
+    if (this.quickCardSpinner) {
+      if (isBusy) {
+        this.quickCardSpinner.classList.remove('hidden')
+      } else {
+        this.quickCardSpinner.classList.add('hidden')
+      }
+    }
+
+    if (this.sendBtn && this.sendIcon && this.sendSpinner) {
+      if (isBusy) {
+        this.sendIcon.classList.add('hidden')
+        this.sendSpinner.classList.remove('hidden')
+        this.sendBtn.disabled = true
+      } else {
+        this.sendIcon.classList.remove('hidden')
+        this.sendSpinner.classList.add('hidden')
+        this.sendBtn.disabled = false
+      }
+    }
+  }
+
+  private async handleSubmitPrompt(): Promise<void> {
+    const prompt = this.promptInput?.value.trim()
+    if (!prompt || this.isProcessing || !this.store) return
+
+    const activeProfile = getActiveModelProfile(this.store)
+    this.isProcessing = true
+    this.updateAssistantState(true, true)
+
+    if (this.promptInput) {
+      this.promptInput.value = ''
+    }
+
+    // Apply Allow All flag
+    defaultAgentPermissionGate.setAllowAll(this.isAllowAll)
+
+    this.quickCardCtrl?.reset()
+    this.quickCardCtrl?.show()
+
+    const messages: AgentChatMessage[] = [
+      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'user', content: prompt },
+    ]
+
+    let accumulated = ''
+    try {
+      await streamOpenApiChat({
+        config: activeProfile.config,
+        messages,
+        onDelta: (delta: string) => {
+          accumulated += delta
+          this.lastAssistantMessage = accumulated
+          this.quickCardCtrl?.updateStream(accumulated)
+        },
+      })
+    } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : String(err)
+      accumulated = `[请求出错]: ${errorMsg}`
+      this.lastAssistantMessage = accumulated
+      this.quickCardCtrl?.updateStream(accumulated)
+    } finally {
+      this.isProcessing = false
+      this.updateAssistantState(Boolean(this.lastAssistantMessage), false)
+      defaultAgentPermissionGate.resetRunState()
+      defaultAgentPermissionGate.setAllowAll(this.isAllowAll)
+    }
+  }
+
+  /**
+   * Open or focus a tab in the MagickMonkey Chrome extension admin page.
+   * Dispatches via multiple isolated-world safe channels to ensure the extension background creates the tab.
+   * @param page Target admin page path and hash (e.g. 'admin.html#agents/inpage')
+   */
+  openExtensionAdmin(page = 'admin.html#agents/inpage'): void {
+    // 1. Synchronous CustomEvent to isolated content script bridge (both window and document)
+    if (typeof window !== 'undefined') {
+      try {
+        window.dispatchEvent(new CustomEvent('vws:open_admin_page', { detail: { page } }))
+      } catch {
+        // Ignore
+      }
+      try {
+        document.dispatchEvent(new CustomEvent('vws:open_admin_page', { detail: { page } }))
+      } catch {
+        // Ignore
+      }
+      // 2. window.postMessage directly to extension bridge listeners
+      try {
+        window.postMessage(
+          {
+            source: 'MAGICKMONKEY_PAGE_AGENT',
+            type: 'MAGICKMONKEY_OPEN_ADMIN',
+            payload: { page },
+          },
+          '*'
+        )
+      } catch {
+        // Ignore
+      }
+    }
+
+    // 3. Agent Tool Bridge
+    void callAgentTool('ext_open_admin', { page }).catch(() => undefined)
+
+    // 4. In case runtime is in extension context
+    if (typeof chrome !== 'undefined' && chrome.runtime?.sendMessage) {
+      try {
+        void chrome.runtime.sendMessage({ type: 'OPEN_ADMIN_PAGE', page }).catch(() => undefined)
+      } catch {
+        // Ignore
+      }
+    }
+  }
+
+  private async handleSaveScript(code: string): Promise<void> {
+    const fileName = `agent-script-${Date.now().toString().slice(-4)}.user.js`
+    const userscriptTemplate = `// ==UserScript==\n// @name         Agent Script\n// @match        *://*/*\n// @version      0.1.0\n// ==/UserScript==\n\n${code}\n`
+
+    const res = await callAgentTool('ext_scripts_upsert', {
+      file: fileName,
+      content: userscriptTemplate,
+    })
+
+    const saveBtn = this.shadowRoot?.querySelector<HTMLButtonElement>('[data-action="save-code"]')
+    if (saveBtn) {
+      saveBtn.textContent = res.ok ? '✓ 已保存' : '✕ 保存失败'
+      setTimeout(() => {
+        saveBtn.textContent = '💾 保存为脚本'
+      }, 2500)
+    }
+  }
+}
+
+/**
+ * Register <vws-agent-pill> custom element.
+ */
+export function defineVwsAgentPill(): void {
+  if (typeof customElements !== 'undefined' && !customElements.get('vws-agent-pill')) {
+    customElements.define('vws-agent-pill', VwsAgentPillElement)
+  }
+}

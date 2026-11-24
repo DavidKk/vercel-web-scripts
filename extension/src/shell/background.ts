@@ -2,6 +2,7 @@ import { gmStorageKey, removeShellDisabledTabId, SHELL_DISABLED_TAB_IDS_STORAGE_
 import type { ShellMessage, ShellResponse } from '@ext/shared/messages'
 import { invalidateTabMatchCache, shouldInvalidateTabMatchCache } from '@ext/shared/tab-match-cache'
 import { clearTabTriggerState, ensureTabTriggerHydrated } from '@ext/shared/tab-trigger-badge'
+import { detectBrowserLocale, isLocale, LOCALE_STORAGE_KEY, setLocale, t } from '@shared/i18n'
 import { SHELL_INCOGNITO_LOG_COLLECTION_KEY, SHELL_LOG_OUTPUT_MODE_KEY, shouldLogToMemoryForMode } from '@shared/shell-log-output'
 
 import { DEV_BUILD_STAMP } from '../dev-build-stamp'
@@ -40,18 +41,50 @@ chrome.runtime.onConnect.addListener((port) => {
   })
 })
 
+function initAgentContextMenu(): void {
+  try {
+    if (chrome.contextMenus) {
+      chrome.contextMenus.remove('vws-open-agent-pill', () => {
+        void chrome.runtime.lastError
+        chrome.contextMenus.create(
+          {
+            id: 'vws-open-agent-pill',
+            title: t('agent.contextMenuOpen'),
+            contexts: ['all'],
+          },
+          () => {
+            void chrome.runtime.lastError
+          }
+        )
+      })
+    }
+  } catch {
+    // Ignore
+  }
+}
+
 chrome.runtime.onInstalled.addListener(() => {
   void initExtensionInstall()
+  initAgentContextMenu()
   void ensureOllamaOriginBypassRules().catch((error) => {
     extensionLogger.warn('Ollama Origin bypass DNR install failed onInstalled', error)
   })
 })
 chrome.runtime.onStartup.addListener(() => {
   void initDebugLogStore().then(() => initBackgroundDefaults())
+  initAgentContextMenu()
   void ensureOllamaOriginBypassRules().catch((error) => {
     extensionLogger.warn('Ollama Origin bypass DNR install failed onStartup', error)
   })
 })
+
+if (chrome.contextMenus?.onClicked) {
+  chrome.contextMenus.onClicked.addListener((info, tab) => {
+    if (info.menuItemId === 'vws-open-agent-pill' && tab?.id) {
+      chrome.tabs.sendMessage(tab.id, { type: 'MAGICKMONKEY_OPEN_AGENT_PILL' }).catch(() => undefined)
+    }
+  })
+}
 
 chrome.tabs.onActivated.addListener(({ tabId }) => {
   void chrome.tabs.get(tabId).then((tab) => updateBadgeForTab(tabId, tab.url))
@@ -81,6 +114,24 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local') {
+    if (changes[LOCALE_STORAGE_KEY]) {
+      const rawLocale = changes[LOCALE_STORAGE_KEY].newValue
+      const effectiveLocale = isLocale(rawLocale) ? rawLocale : detectBrowserLocale()
+      setLocale(effectiveLocale)
+      initAgentContextMenu()
+      void chrome.tabs.query({}).then((tabs) => {
+        for (const tab of tabs) {
+          if (tab.id) {
+            chrome.tabs
+              .sendMessage(tab.id, {
+                type: 'MAGICKMONKEY_LOCALE_CHANGED',
+                payload: { locale: effectiveLocale },
+              })
+              .catch(() => undefined)
+          }
+        }
+      })
+    }
     if (changes[SHELL_MASTER_ENABLED_STORAGE_KEY]) {
       void refreshAllBadges()
     }

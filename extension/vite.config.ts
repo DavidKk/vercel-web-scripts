@@ -69,6 +69,14 @@ function copyExtensionAssets(watchMode = false): void {
     rmSync(distRulesDir, { recursive: true, force: true })
   }
 
+  const presetDist = path.resolve(__dirname, '../preset/dist')
+  if (existsSync(path.join(presetDist, 'preset.js'))) {
+    cpSync(path.join(presetDist, 'preset.js'), path.join(distDir, 'preset.js'))
+  }
+  if (existsSync(path.join(presetDist, 'preset-ui.js'))) {
+    cpSync(path.join(presetDist, 'preset-ui.js'), path.join(distDir, 'preset-ui.js'))
+  }
+
   if (watchMode) {
     extensionLog.info('compiled HTML, manifest, icons → dist/')
   }

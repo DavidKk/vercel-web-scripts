@@ -20,6 +20,9 @@ Purpose: task -> file routing. Do not read the full `.ai/**` tree by default.
 - **Editor lib（共享代码编辑器 OTA）**
   - Read: `tasks/done/editor-lib.md`, `public/docs/editor-lib-skill.md`, `.cursor/skills/editor-lib/SKILL.md`
   - Prerequisite: `tasks/done/preset-cm-ui-removal.md`
+- **In-page Agent Pill（页面浮动 AGENT 小药丸与后台模型接入）**
+  - Read: `specs/in-page-agent-pill.requirements.md`, `specs/in-page-agent-pill.md`, `tasks/active/current.md`
+  - Reference: `/Users/davidjones/Develop/ops/apps/yggdrasil/components/git/agent/`
 - **Agent chat panel** (script management Agent — backlog)
   - Read: `tasks/backlog/agent-chat-panel.md`
   - Related: `.cursor/skills/scripts-api-mcp/SKILL.md`, `public/docs/scripts-ai-skill.md`

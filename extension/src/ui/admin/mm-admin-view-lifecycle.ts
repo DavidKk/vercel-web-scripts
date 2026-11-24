@@ -45,10 +45,39 @@ export function initAdminPageFocusRefresh(): void {
 export function subscribeAdminViewActivated(tab: AdminTab, handler: (route: AdminRoute) => void): () => void {
   const listener = (event: Event): void => {
     const detail = (event as CustomEvent<AdminViewActivatedDetail>).detail
-    if (detail?.tab !== tab) {
+    if (!detail) {
       return
     }
-    handler(detail.route)
+
+    // Direct tab match
+    if (detail.tab === tab) {
+      handler(detail.route)
+      return
+    }
+
+    // Subview match for consolidated scripts views
+    if (detail.tab === 'scripts') {
+      if (tab === 'permissions' && detail.route.subview === 'permissions') {
+        handler(detail.route)
+        return
+      }
+      if (tab === 'rules' && detail.route.subview === 'rules') {
+        handler(detail.route)
+        return
+      }
+      if (tab === 'scripts' && (!detail.route.subview || detail.route.subview === 'scripts')) {
+        handler(detail.route)
+        return
+      }
+    }
+
+    // Subview match for consolidated agents views
+    if (detail.tab === 'agents') {
+      if ((tab === 'models' || tab === 'agents') && (!detail.route.subview || detail.route.subview === 'models')) {
+        handler(detail.route)
+        return
+      }
+    }
   }
   document.addEventListener('mm-admin-view-activated', listener)
   return () => document.removeEventListener('mm-admin-view-activated', listener)

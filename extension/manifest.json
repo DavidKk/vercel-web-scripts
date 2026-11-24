@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "MagickMonkey",
   "version": "__VERSION__",
-  "description": "Native Chrome shell for MagickMonkey: OTA preset and scripts without Tampermonkey.",
-  "permissions": ["storage", "tabs", "webNavigation", "scripting", "declarativeNetRequest", "declarativeNetRequestWithHostAccess", "userScripts", "sidePanel"],
+  "description": "Native Chrome shell for MagickMonkey: In-page AI Agent, OTA preset, and script management.",
+  "permissions": ["storage", "tabs", "webNavigation", "scripting", "declarativeNetRequest", "declarativeNetRequestWithHostAccess", "userScripts", "sidePanel", "contextMenus"],
   "host_permissions": ["<all_urls>"],
   "background": {
     "service_worker": "background.js"
@@ -44,7 +44,7 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["page-launcher.js"],
+      "resources": ["page-launcher.js", "preset.js", "preset-ui.js"],
       "matches": ["<all_urls>"]
     }
   ],

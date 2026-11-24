@@ -17,14 +17,13 @@ export default function HeroBannerContent(props: HeroBannerContentProps) {
 
   return (
     <div className={`relative z-10 max-w-xl ${className}`}>
-      <SectionEyebrow>Self-hosted userscript workspace</SectionEyebrow>
+      <SectionEyebrow>Self-hosted script & AI agent workspace</SectionEyebrow>
       <h1 className="mt-4 text-[2.85rem] font-semibold leading-[1] tracking-[-0.042em] text-[#e6eaf0] sm:text-[4rem] lg:text-[4.5rem]">
         Script once.
         <span className={`mt-1.5 block ${homeUi.titleGradient}`}>Run on yours.</span>
       </h1>
       <p className={`mt-5 max-w-[34rem] text-base leading-7 sm:text-lg sm:leading-8 ${homeUi.body}`}>
-        Open-source tooling for a private script library—web editor, Chrome extension shell, Tampermonkey launcher, and AI automation. Deploy your own instance; no shared platform
-        required.
+        Open-source tooling for a private script library—web editor, Chrome extension shell, and AI automation. Deploy your own instance; no shared platform required.
       </p>
 
       <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">

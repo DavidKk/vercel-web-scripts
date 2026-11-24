@@ -1,0 +1,351 @@
+/**
+ * @jest-environment jsdom
+ */
+
+import type { VwsAgentPillElement } from '@/preset/src/ui/agent-pill/agent-pill-element'
+import { defineVwsAgentPill } from '@/preset/src/ui/agent-pill/agent-pill-element'
+import { setLocale } from '@/shared/i18n'
+
+function createPointerEvent(type: string, props: Record<string, unknown> = {}): Event {
+  const { pointerId = 1, ...mouseProps } = props
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, ...mouseProps })
+  Object.defineProperty(event, 'pointerId', { value: pointerId })
+  return event
+}
+
+describe('VwsAgentPillElement', () => {
+  let element: VwsAgentPillElement
+
+  beforeAll(() => {
+    defineVwsAgentPill()
+  })
+
+  beforeEach(() => {
+    localStorage.clear()
+    jest.useFakeTimers()
+    element = document.createElement('vws-agent-pill') as VwsAgentPillElement
+    document.body.appendChild(element)
+  })
+
+  afterEach(() => {
+    element.remove()
+    localStorage.clear()
+    jest.useRealTimers()
+  })
+
+  it('mounts inside shadow DOM and starts typewriter effect after 350ms glide', () => {
+    const shadow = element.shadowRoot
+    expect(shadow).not.toBeNull()
+
+    const bar = shadow!.querySelector('.agent-pill-bar') as HTMLElement
+    expect(bar).not.toBeNull()
+
+    const handle = shadow!.querySelector('.agent-handle-btn') as HTMLElement
+    expect(handle.classList.contains('centered')).toBe(true)
+
+    // Advance by 350ms for initial icon glide
+    jest.advanceTimersByTime(350)
+    expect(handle.classList.contains('slid')).toBe(true)
+
+    // Advance for typewriter
+    jest.advanceTimersByTime(140 + 40 * 15)
+    const typewriter = shadow!.querySelector('.agent-typewriter-text') as HTMLElement
+    expect(typewriter.textContent).toBe('MagickMonkey')
+  })
+
+  it('does NOT contain "Allow Once" in the bar and settings button is present', () => {
+    const shadow = element.shadowRoot!
+    // Verify "Allow Once" is completely removed from the bar
+    expect(shadow.querySelector('.agent-allow-all-label')).toBeNull()
+    expect(shadow.querySelector('.cb-allow-all')).toBeNull()
+    expect(shadow.textContent).not.toContain('允许本次')
+    expect(shadow.textContent).not.toContain('Allow Once')
+
+    // Settings gear button is present in the bar and opens admin
+    expect(shadow.querySelector('.btn-model-settings')).not.toBeNull()
+    expect(shadow.querySelector('.agent-model-popover')).toBeNull()
+  })
+
+  it('supports drag, pointermove threshold, and double-click to snap back', () => {
+    const shadow = element.shadowRoot!
+    const bar = shadow.querySelector('.agent-pill-bar') as HTMLFormElement
+    const handle = shadow.querySelector('.agent-handle-btn') as HTMLButtonElement
+
+    jest.spyOn(bar, 'getBoundingClientRect').mockReturnValue({
+      left: 100,
+      top: 200,
+      right: 248,
+      bottom: 240,
+      width: 148,
+      height: 40,
+      x: 100,
+      y: 200,
+      toJSON: () => {},
+    })
+
+    // PointerDown
+    handle.dispatchEvent(createPointerEvent('pointerdown', { button: 0, clientX: 110, clientY: 210 }))
+
+    // Small move <= 4px should NOT trigger drag
+    handle.dispatchEvent(createPointerEvent('pointermove', { clientX: 112, clientY: 212 }))
+    expect(bar.classList.contains('is-dragging')).toBe(false)
+
+    // Move > 4px triggers drag
+    handle.dispatchEvent(createPointerEvent('pointermove', { clientX: 160, clientY: 260 }))
+    expect(bar.classList.contains('is-dragging')).toBe(true)
+
+    // PointerUp
+    handle.dispatchEvent(createPointerEvent('pointerup'))
+    expect(bar.classList.contains('is-dragging')).toBe(false)
+
+    // Position updated
+    expect(bar.style.left).not.toBe('50%')
+
+    // Double-click resets to center with is-snapping animation
+    handle.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    expect(bar.classList.contains('is-snapping')).toBe(true)
+
+    jest.advanceTimersByTime(350)
+    expect(bar.classList.contains('is-snapping')).toBe(false)
+    expect(bar.style.left).toBe('50%')
+    expect(bar.style.transform).toBe('translateX(-50%)')
+  })
+
+  it('uses dual-ghost animation when opening and closing from a remote position', () => {
+    // Set custom remote position
+    localStorage.setItem('vws.agent.pill.position.v1', JSON.stringify({ x: 80, y: 150 }))
+    element.remove()
+    element = document.createElement('vws-agent-pill') as VwsAgentPillElement
+    document.body.appendChild(element)
+
+    const newShadow = element.shadowRoot!
+    const newBar = newShadow.querySelector('.agent-pill-bar') as HTMLFormElement
+    const newVanishGhost = newShadow.querySelector('.agent-ghost-pill.vanish') as HTMLElement
+    const newReappearGhost = newShadow.querySelector('.agent-ghost-pill.reappear') as HTMLElement
+
+    expect(newBar.style.left).toBe('80px')
+    expect(newBar.style.top).toBe('150px')
+
+    // Open bar from remote position -> triggers vanishGhost and bar expand-anim
+    element.openBar()
+    expect(newVanishGhost.classList.contains('hidden')).toBe(false)
+    expect(newBar.classList.contains('expand-anim')).toBe(true)
+    expect(newBar.style.left).toBe('50%')
+
+    // Advance 400ms to finish open animation
+    jest.advanceTimersByTime(400)
+    expect(newVanishGhost.classList.contains('hidden')).toBe(true)
+    expect(newBar.classList.contains('expand-anim')).toBe(false)
+    expect(newBar.classList.contains('is-expanded')).toBe(true)
+
+    // Close bar -> triggers reappearGhost and bar is-closing
+    element.closeBar()
+    expect(newReappearGhost.classList.contains('hidden')).toBe(false)
+    expect(newBar.classList.contains('is-closing')).toBe(true)
+
+    // Advance 400ms to finish close animation
+    jest.advanceTimersByTime(400)
+    expect(newReappearGhost.classList.contains('hidden')).toBe(true)
+    expect(newBar.classList.contains('is-closing')).toBe(false)
+    expect(newBar.classList.contains('is-expanded')).toBe(false)
+    // Live bar restored back at (80, 150)
+    expect(newBar.style.left).toBe('80px')
+    expect(newBar.style.top).toBe('150px')
+  })
+
+  it('closes bar on Escape', () => {
+    const shadow = element.shadowRoot!
+    element.openBar()
+    jest.advanceTimersByTime(400)
+
+    const bar = shadow.querySelector('.agent-pill-bar') as HTMLElement
+    expect(bar.classList.contains('is-expanded')).toBe(true)
+
+    // Press Escape closes bar
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    jest.advanceTimersByTime(350)
+    expect(bar.classList.contains('is-expanded')).toBe(false)
+  })
+
+  it('starts in dormant mode when pill is disabled in settings, and does not show on page', async () => {
+    localStorage.setItem('vws.agent.pill.enabled', 'false')
+    element.remove()
+    element = document.createElement('vws-agent-pill') as VwsAgentPillElement
+    document.body.appendChild(element)
+
+    // Wait for promise resolution
+    await Promise.resolve()
+    const shadow = element.shadowRoot!
+    const bar = shadow.querySelector('.agent-pill-bar') as HTMLElement
+    expect(bar.classList.contains('is-dormant')).toBe(true)
+
+    // Advance timers - typewriter should not have run
+    jest.advanceTimersByTime(500)
+    const typewriter = shadow.querySelector('.agent-typewriter-text') as HTMLElement
+    expect(typewriter.textContent).toBe('')
+  })
+
+  it('can be revealed and expanded via ⌘J hotkey when dormant, and hides again on close', async () => {
+    localStorage.setItem('vws.agent.pill.enabled', 'false')
+    element.remove()
+    element = document.createElement('vws-agent-pill') as VwsAgentPillElement
+    document.body.appendChild(element)
+
+    await Promise.resolve()
+    const shadow = element.shadowRoot!
+    const bar = shadow.querySelector('.agent-pill-bar') as HTMLElement
+    expect(bar.classList.contains('is-dormant')).toBe(true)
+
+    // Press ⌘J to awaken dormant bar
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', metaKey: true }))
+    expect(bar.classList.contains('is-dormant')).toBe(false)
+    expect(bar.classList.contains('is-expanded')).toBe(true)
+
+    jest.advanceTimersByTime(400)
+    expect(bar.classList.contains('content-visible')).toBe(true)
+
+    // Press ⌘J again to close bar
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', metaKey: true }))
+    jest.advanceTimersByTime(350)
+
+    // Because pill is disabled, closing should return to dormant mode
+    expect(bar.classList.contains('is-dormant')).toBe(true)
+    expect(bar.classList.contains('is-expanded')).toBe(false)
+  })
+
+  it('can be revealed and opened via vws:agent_open custom event and MAGICKMONKEY_OPEN_AGENT_PILL message', async () => {
+    localStorage.setItem('vws.agent.pill.enabled', 'false')
+    element.remove()
+    element = document.createElement('vws-agent-pill') as VwsAgentPillElement
+    document.body.appendChild(element)
+
+    await Promise.resolve()
+    const shadow = element.shadowRoot!
+    const bar = shadow.querySelector('.agent-pill-bar') as HTMLElement
+    expect(bar.classList.contains('is-dormant')).toBe(true)
+
+    // Dispatch custom event
+    window.dispatchEvent(new CustomEvent('vws:agent_open'))
+    expect(bar.classList.contains('is-dormant')).toBe(false)
+    expect(bar.classList.contains('is-expanded')).toBe(true)
+
+    // Close
+    element.closeBar()
+    jest.advanceTimersByTime(350)
+    expect(bar.classList.contains('is-dormant')).toBe(true)
+
+    // Dispatch message
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'MAGICKMONKEY_OPEN_AGENT_PILL' } }))
+    expect(bar.classList.contains('is-dormant')).toBe(false)
+    expect(bar.classList.contains('is-expanded')).toBe(true)
+  })
+
+  it('updates localized text when locale changes dynamically', () => {
+    const shadow = element.shadowRoot!
+    const promptInput = shadow.querySelector('.agent-prompt-input') as HTMLInputElement
+    expect(promptInput.placeholder).toContain('Ask MagickMonkey')
+
+    setLocale('zh')
+    expect(promptInput.placeholder).toContain('向 MagickMonkey 提问')
+
+    setLocale('en')
+    expect(promptInput.placeholder).toContain('Ask MagickMonkey')
+  })
+
+  it('sets data-theme attribute according to stored preference, storage events, and MAGICKMONKEY_PILL_CONFIG_CHANGED', () => {
+    // Default without preference sets data-theme to dark or light based on system
+    expect(element.getAttribute('data-theme')).toBeTruthy()
+
+    // Explicit light mode via localStorage
+    element.remove()
+    localStorage.setItem('vws.agent.pill.theme', 'light')
+    element = document.createElement('vws-agent-pill') as VwsAgentPillElement
+    document.body.appendChild(element)
+    expect(element.getAttribute('data-theme')).toBe('light')
+
+    // Dynamic config changed via message
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'MAGICKMONKEY_PILL_CONFIG_CHANGED',
+          payload: { theme: 'dark' },
+        },
+      })
+    )
+    expect(element.getAttribute('data-theme')).toBe('dark')
+    expect(localStorage.getItem('vws.agent.pill.theme')).toBe('dark')
+
+    // Dynamic config changed via storage event
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: 'vws.agent.pill.theme',
+        newValue: 'light',
+      })
+    )
+    expect(element.getAttribute('data-theme')).toBe('light')
+  })
+
+  it('toggles is-card-open class on bar when quick card is shown and minimized', () => {
+    const shadow = element.shadowRoot!
+    const bar = shadow.querySelector('.agent-pill-bar') as HTMLElement
+    expect(bar.classList.contains('is-card-open')).toBe(false)
+
+    // Open bar and simulate assistant response showing quick card
+    element.openBar()
+    const cardEl = shadow.querySelector('.agent-quick-card') as HTMLElement
+    expect(cardEl).not.toBeNull()
+
+    // Clicking restore answer sparkles button when message exists
+    const restoreBtn = shadow.querySelector('.btn-restore-answer') as HTMLButtonElement
+    restoreBtn.click()
+    expect(bar.classList.contains('is-card-open')).toBe(true)
+
+    // Minimize card
+    const minimizeBtn = shadow.querySelector('[data-action="minimize-card"]') as HTMLButtonElement
+    minimizeBtn.click()
+    jest.advanceTimersByTime(300)
+    expect(bar.classList.contains('is-card-open')).toBe(false)
+  })
+
+  it('opens extension admin pages directly on gear click and on bar right-click', () => {
+    const shadow = element.shadowRoot!
+    const openSpy = jest.spyOn(element, 'openExtensionAdmin').mockImplementation(() => {})
+
+    // Direct click on gear button -> opens admin inpage config directly
+    const settingsBtn = shadow.querySelector('.btn-model-settings') as HTMLButtonElement
+    expect(settingsBtn).not.toBeNull()
+    settingsBtn.click()
+    expect(openSpy).toHaveBeenCalledWith('admin.html#agents/inpage')
+
+    // Context menu / right-click on gear button -> opens admin inpage config directly
+    settingsBtn.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    expect(openSpy).toHaveBeenCalledWith('admin.html#agents/inpage')
+
+    // Right-click on bar -> opens admin inpage config
+    const bar = shadow.querySelector('.agent-pill-bar') as HTMLElement
+    bar.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    expect(openSpy).toHaveBeenCalledWith('admin.html#agents/inpage')
+  })
+
+  it('dispatches custom event and window message when openExtensionAdmin is called', () => {
+    const eventSpy = jest.fn()
+    window.addEventListener('vws:open_admin_page', eventSpy)
+
+    const postSpy = jest.spyOn(window, 'postMessage')
+
+    element.openExtensionAdmin('admin.html#agents/inpage')
+
+    expect(eventSpy).toHaveBeenCalled()
+    expect(postSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: 'MAGICKMONKEY_PAGE_AGENT',
+        type: 'MAGICKMONKEY_OPEN_ADMIN',
+        payload: { page: 'admin.html#agents/inpage' },
+      }),
+      '*'
+    )
+
+    window.removeEventListener('vws:open_admin_page', eventSpy)
+    postSpy.mockRestore()
+  })
+})

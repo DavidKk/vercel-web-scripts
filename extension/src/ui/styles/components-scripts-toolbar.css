@@ -164,7 +164,7 @@
   }
 
   .mm-admin-nav {
-    @apply relative ml-auto flex shrink-0 items-center gap-0.5 rounded-lg border border-mm-border-light/90 bg-mm-muted/60 p-1;
+    @apply relative ml-auto flex h-9 max-h-9 shrink-0 items-center gap-0.5 rounded-lg border border-mm-border-light/90 bg-mm-muted/60 p-1 box-border;
     --mm-nav-outer-r: 0.5rem;
     --mm-nav-pad: 0.25rem;
     --mm-nav-inner-r: calc(var(--mm-nav-outer-r) - var(--mm-nav-pad));
@@ -189,7 +189,8 @@
   .mm-admin-nav-indicator {
     @apply pointer-events-none absolute z-0 bg-mm-surface shadow-mm-sm;
     top: var(--mm-nav-pad);
-    bottom: var(--mm-nav-pad);
+    height: calc(100% - var(--mm-nav-pad) * 2);
+    max-height: calc(2.25rem - var(--mm-nav-pad) * 2);
     left: var(--mm-nav-indicator-x);
     width: var(--mm-nav-indicator-w);
     border-radius: var(--mm-nav-inner-r);
@@ -211,12 +212,112 @@
       opacity 140ms ease;
   }
 
-  .mm-admin-nav-github {
-    @apply ml-1 inline-flex h-7 w-7 items-center justify-center rounded-md text-mm-text-muted no-underline transition hover:bg-mm-surface/60 hover:text-mm-ink;
+  .mm-admin-nav-locale {
+    @apply relative ml-1 flex shrink-0 items-center;
   }
 
-  .mm-admin-nav-github svg {
-    @apply h-4 w-4;
+  .mm-admin-nav-locale-btn {
+    @apply relative z-[1] inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium text-mm-text-muted transition hover:bg-mm-surface/60 hover:text-mm-ink focus:outline-none;
+  }
+
+  .mm-admin-nav-locale-btn:focus-visible {
+    @apply ring-2 ring-mm-accent/50;
+  }
+
+  .mm-admin-nav-locale-icon {
+    @apply h-3.5 w-3.5 shrink-0;
+  }
+
+  .mm-admin-nav-locale-label {
+    @apply whitespace-nowrap;
+  }
+
+  .mm-admin-nav-locale-chevron {
+    @apply h-3 w-3 shrink-0 opacity-70 transition-transform duration-150;
+  }
+
+  .mm-admin-nav-locale[data-open='true'] .mm-admin-nav-locale-chevron {
+    @apply rotate-180;
+  }
+
+  .mm-admin-locale-menu {
+    @apply absolute right-0 top-full z-50 mt-1.5 w-max min-w-[180px] overflow-hidden rounded-lg border border-mm-border-light bg-mm-surface py-1 shadow-lg backdrop-blur;
+    position: absolute !important;
+  }
+
+  .mm-admin-locale-shell {
+    @apply relative max-h-[320px] overflow-hidden;
+  }
+
+  .mm-admin-locale-list {
+    @apply max-h-[320px] overflow-y-auto overflow-x-hidden;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .mm-admin-locale-list::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+
+  .mm-admin-locale-item {
+    @apply flex w-full cursor-pointer items-center justify-between gap-4 px-3.5 py-1.5 text-left text-xs whitespace-nowrap text-mm-ink transition hover:bg-mm-muted/80 focus:outline-none;
+  }
+
+  .mm-admin-locale-item > span {
+    @apply whitespace-nowrap;
+  }
+
+  .mm-admin-locale-item[aria-selected='true'] {
+    @apply font-semibold text-mm-accent;
+  }
+
+  .mm-admin-locale-divider {
+    @apply my-1 h-px bg-mm-border-light/60;
+  }
+
+  .mm-admin-locale-check {
+    @apply ml-2 h-3.5 w-3.5 shrink-0 text-mm-accent;
+  }
+
+  .mm-admin-nav-theme {
+    @apply relative ml-1 flex shrink-0 items-center;
+  }
+
+  .mm-admin-nav-theme-btn {
+    @apply relative z-[1] inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-xs font-medium text-mm-text-muted transition hover:bg-mm-surface/60 hover:text-mm-ink focus:outline-none;
+  }
+
+  .mm-admin-nav-theme-btn:focus-visible {
+    @apply ring-2 ring-mm-accent/50;
+  }
+
+  .mm-admin-nav-theme-icon {
+    @apply h-3.5 w-3.5 shrink-0;
+  }
+
+  .mm-admin-theme-menu {
+    @apply absolute right-0 top-full z-50 mt-1.5 w-max min-w-[160px] overflow-hidden rounded-lg border border-mm-border-light bg-mm-surface py-1 shadow-lg backdrop-blur;
+    position: absolute !important;
+  }
+
+  .mm-admin-theme-item {
+    @apply flex w-full cursor-pointer items-center justify-between gap-3 px-3.5 py-1.5 text-left text-xs whitespace-nowrap text-mm-ink transition hover:bg-mm-muted/80 focus:outline-none;
+    color: rgb(var(--mm-color-ink)) !important;
+  }
+
+  .mm-admin-theme-item[aria-selected='true'] {
+    @apply font-semibold;
+    color: rgb(var(--mm-color-accent)) !important;
+  }
+
+  .mm-admin-theme-item-left {
+    @apply flex items-center gap-2 text-inherit;
+  }
+
+  .mm-admin-theme-check {
+    @apply ml-2 h-3.5 w-3.5 shrink-0 text-mm-accent;
   }
 
   .mm-admin-meta {

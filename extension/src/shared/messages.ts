@@ -68,6 +68,7 @@ export type ShellMessage =
   | { type: 'OPEN_SCRIPTS_PAGE' }
   | { type: 'OPEN_RULES_PAGE' }
   | { type: 'OPEN_OPTIONS' }
+  | { type: 'OPEN_ADMIN_PAGE'; page?: string }
   | { type: 'RELOAD_ACTIVE_TAB' }
   | { type: 'SYNC_RULES' }
   | { type: 'GET_QUICK_ADD_RULE_CONTEXT' }

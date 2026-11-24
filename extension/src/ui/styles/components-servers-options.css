@@ -23,6 +23,10 @@
     @apply bg-mm-accent-soft text-mm-accent;
   }
 
+  .mm-options-service-badge.is-active {
+    @apply border-emerald-500/25 bg-mm-success-soft text-mm-success;
+  }
+
   .mm-options-service-detail {
     @apply min-w-0 p-0;
   }
@@ -59,11 +63,11 @@
   }
 
   .mm-scripts-scrollbar {
-    @apply pointer-events-none absolute bottom-2 right-1 top-2 w-0.5 overflow-hidden rounded-full bg-transparent;
+    @apply pointer-events-none absolute bottom-2 right-1 top-2 w-[1px] overflow-hidden rounded-full bg-transparent;
   }
 
   .mm-scripts-scrollbar-thumb {
-    @apply absolute left-0 top-0 block w-full rounded-full bg-mm-secondary/35;
+    @apply pointer-events-none absolute left-0 top-0 block w-full rounded-full bg-mm-secondary/35;
     transition:
       height 120ms ease,
       transform 80ms linear,

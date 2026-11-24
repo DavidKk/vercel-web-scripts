@@ -8,6 +8,8 @@ import { hydrateIconSlot, hydrateMmIcons, setIconSlotKey, setIconSlotLoading } f
 import { showMmNotification } from '@ext/ui/mm-notification'
 import { updateMmTooltip } from '@ext/ui/shared/mm-tooltip'
 import { formatAbsoluteTime24h, formatRelativeTime } from '@shared/format-relative-time'
+import { autoLocalize, t } from '@shared/i18n'
+import { currentThemePreference, setTheme, subscribeTheme, themeIconSvg, type ThemePreference } from '@shared/theme'
 import { ensureMenuScrollIndicator as ensureMenuScrollIndicatorShared } from '@shared/ui/scroll-indicator'
 
 import { type AgentUiMessage, runAgentLoop } from './agent-loop'
@@ -69,6 +71,8 @@ export class MmSidepanelApp extends HTMLElement {
   /** Bumped on each status probe so stale in-flight results cannot clobber newer UI. */
   private webMcpToolsStatusGeneration = 0
   private lastWebMcpToolsReady = false
+  private unsubscribeAutoLocalize: (() => void) | undefined
+  private unsubscribeTheme: (() => void) | undefined
 
   private onTabActivated = (): void => {
     void this.refreshActiveTab().then(() => this.refreshWebMcpToolsStatus())
@@ -106,6 +110,11 @@ export class MmSidepanelApp extends HTMLElement {
     }
     this.bound = true
     hydrateMmIcons(this)
+    this.unsubscribeAutoLocalize = autoLocalize(this)
+    this.unsubscribeTheme = subscribeTheme(() => {
+      this.updateThemeButton()
+    })
+    this.updateThemeButton()
     this.bindEvents()
     this.bindPanelScrollIndicators()
     this.syncComposerSendState()
@@ -132,6 +141,10 @@ export class MmSidepanelApp extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    this.unsubscribeAutoLocalize?.()
+    this.unsubscribeAutoLocalize = undefined
+    this.unsubscribeTheme?.()
+    this.unsubscribeTheme = undefined
     this.chatAbort?.abort()
     chrome.tabs.onActivated.removeListener(this.onTabActivated)
     chrome.tabs.onUpdated.removeListener(this.onTabUpdated)
@@ -144,7 +157,25 @@ export class MmSidepanelApp extends HTMLElement {
     void this.flushLlmPersist()
   }
 
+  private updateThemeButton(): void {
+    const btn = this.querySelector<HTMLButtonElement>('[data-action="toggle-theme"]')
+    if (!btn) return
+    const pref = currentThemePreference()
+    const iconSpan = btn.querySelector<HTMLElement>('[data-ref="theme-icon"]')
+    if (iconSpan) {
+      iconSpan.innerHTML = themeIconSvg(pref)
+    }
+    const label = pref === 'auto' ? t('theme.auto') : pref === 'dark' ? t('theme.dark') : t('theme.light')
+    btn.title = `${t('theme.switch')} (${label})`
+    btn.setAttribute('aria-label', `${t('theme.switch')} (${label})`)
+  }
+
   private bindEvents(): void {
+    this.querySelector('[data-action="toggle-theme"]')?.addEventListener('click', () => {
+      const currentPref = currentThemePreference()
+      const nextPref: ThemePreference = currentPref === 'light' ? 'dark' : currentPref === 'dark' ? 'auto' : 'light'
+      setTheme(nextPref)
+    })
     this.querySelector('[data-action="send-chat"]')?.addEventListener('click', () => {
       void this.sendChat()
     })
@@ -973,6 +1004,17 @@ export class MmSidepanelApp extends HTMLElement {
     const proxyHeadersInput = this.querySelector('[data-ref="llm-proxy-headers"]') as HTMLTextAreaElement | null
     if (providerSelect) {
       providerSelect.value = config.provider
+      const mmSelect = providerSelect.closest('mm-select')
+      if (mmSelect) {
+        const valEl = mmSelect.querySelector('[data-ref="select-value"]')
+        const opt = mmSelect.querySelector<HTMLElement>(`.mm-select-option[data-value="${config.provider}"]`)
+        if (valEl && opt) {
+          valEl.textContent = opt.dataset.label || opt.textContent?.trim() || config.provider
+        }
+        for (const o of mmSelect.querySelectorAll<HTMLElement>('.mm-select-option')) {
+          o.setAttribute('aria-selected', String(o.dataset.value === config.provider))
+        }
+      }
     }
     if (apiKeyInput) {
       apiKeyInput.value = config.apiKey
@@ -1200,7 +1242,19 @@ export class MmSidepanelApp extends HTMLElement {
     const toolScope = this.querySelector('[data-ref="tool-scope"]') as HTMLSelectElement | null
     this.fillLlmFormFields(llm)
     if (toolScope) {
-      toolScope.value = prefs.global?.toolProviderScope === 'all' ? 'all' : 'magickmonkey_only'
+      const scopeVal = prefs.global?.toolProviderScope === 'all' ? 'all' : 'magickmonkey_only'
+      toolScope.value = scopeVal
+      const mmSelect = toolScope.closest('mm-select')
+      if (mmSelect) {
+        const valEl = mmSelect.querySelector('[data-ref="select-value"]')
+        const opt = mmSelect.querySelector<HTMLElement>(`.mm-select-option[data-value="${scopeVal}"]`)
+        if (valEl && opt) {
+          valEl.textContent = opt.dataset.label || opt.textContent?.trim() || scopeVal
+        }
+        for (const o of mmSelect.querySelectorAll<HTMLElement>('.mm-select-option')) {
+          o.setAttribute('aria-selected', String(o.dataset.value === scopeVal))
+        }
+      }
     }
     if (prefsInput) {
       prefsInput.value = JSON.stringify(prefs, null, 2)

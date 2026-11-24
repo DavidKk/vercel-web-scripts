@@ -12,6 +12,27 @@ function getOptionsApp(): MmOptionsApp | null {
   return document.querySelector('mm-options-app') as MmOptionsApp | null
 }
 
+function syncSubnavPane(tab: 'scripts' | 'agents', subview: string): void {
+  const shell = document.querySelector(`[data-ref="${tab}-subnav-shell"]`)
+  if (!shell) return
+
+  const buttons = shell.querySelectorAll<HTMLButtonElement>('[data-subnav-target]')
+  for (const btn of buttons) {
+    const isTarget = btn.dataset.subnavTarget === subview
+    if (isTarget) {
+      btn.setAttribute('aria-current', 'page')
+    } else {
+      btn.removeAttribute('aria-current')
+    }
+  }
+
+  const panes = shell.querySelectorAll<HTMLElement>('[data-subview]')
+  for (const pane of panes) {
+    const isTarget = pane.dataset.subview === subview
+    pane.hidden = !isTarget
+  }
+}
+
 function setActiveView(route: AdminRoute): void {
   activeTab = route.tab
   const views = document.querySelectorAll<HTMLElement>(`[${VIEW_ATTR}]`)
@@ -21,6 +42,12 @@ function setActiveView(route: AdminRoute): void {
     view.hidden = !isActive
     view.classList.toggle('is-active', isActive)
     view.setAttribute('aria-hidden', isActive ? 'false' : 'true')
+  }
+
+  if (route.tab === 'scripts') {
+    syncSubnavPane('scripts', route.subview || 'scripts')
+  } else if (route.tab === 'agents') {
+    syncSubnavPane('agents', route.subview || 'models')
   }
 
   document.querySelector('mm-admin-tabs')?.setAttribute('current', route.tab)
@@ -79,9 +106,28 @@ function onTabClick(event: Event): void {
   })()
 }
 
+function onSubnavClick(event: Event): void {
+  const btn = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-subnav-target]')
+  if (!btn) return
+  const shell = btn.closest<HTMLElement>('.mm-admin-subnav-shell')
+  if (!shell) return
+  const target = btn.dataset.subnavTarget
+  if (!target) return
+
+  event.preventDefault()
+  if (shell.dataset.ref === 'scripts-subnav-shell') {
+    const nextHash = target === 'scripts' ? '#scripts' : `#scripts/${target}`
+    location.hash = nextHash.slice(1)
+  } else if (shell.dataset.ref === 'agents-subnav-shell') {
+    const nextHash = target === 'models' ? '#agents/models' : `#agents/${target}`
+    location.hash = nextHash.slice(1)
+  }
+}
+
 /** Boot CSR tab router for unified admin.html. */
 export function initAdminRouter(): void {
   document.querySelector('.mm-admin-nav')?.addEventListener('click', onTabClick)
+  document.addEventListener('click', onSubnavClick)
   window.addEventListener('hashchange', () => {
     void applyHash(location.hash)
   })

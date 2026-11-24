@@ -27,5 +27,27 @@ if (isCloudflareChallengeRtTkUrl(pageUrl)) {
   installPermissionModalListener()
   installPermissionAllowSyncListener()
   notifyTabPageLoad()
+  const handleOpenAdmin = (event: Event): void => {
+    const customEv = event as CustomEvent<{ page?: string }>
+    const page = customEv.detail?.page || 'admin.html#agents/inpage'
+    void chrome.runtime.sendMessage({ type: 'OPEN_ADMIN_PAGE', page }).catch(() => undefined)
+  }
+  window.addEventListener('vws:open_admin_page', handleOpenAdmin as EventListener)
+  document.addEventListener('vws:open_admin_page', handleOpenAdmin as EventListener)
+  chrome.runtime.onMessage.addListener((message: { type?: string; payload?: unknown }) => {
+    if (message?.type === 'MAGICKMONKEY_OPEN_AGENT_PILL') {
+      window.dispatchEvent(new CustomEvent('vws:agent_open'))
+      window.postMessage({ source: 'MAGICKMONKEY_EXTENSION', type: 'MAGICKMONKEY_OPEN_AGENT_PILL' }, '*')
+    } else if (message?.type === 'MAGICKMONKEY_PILL_CONFIG_CHANGED') {
+      window.postMessage(
+        {
+          source: 'MAGICKMONKEY_EXTENSION',
+          type: 'MAGICKMONKEY_PILL_CONFIG_CHANGED',
+          payload: message.payload,
+        },
+        '*'
+      )
+    }
+  })
   void bootstrapPageBridge().catch(() => undefined)
 }

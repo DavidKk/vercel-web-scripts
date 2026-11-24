@@ -1,8 +1,6 @@
 # MagickMonkey Chrome Extension
 
-Native **Chrome loading shell** for MagickMonkey: background + popup + scripts page + content runtime. Loads OTA modules (`preset-core`, `script-bundle`) from your MagickMonkey server — **without Tampermonkey**.
-
-This is **not** a port of `tampermonkey.user.js`. Tampermonkey remains a separate path. The extension shares **server OTA contracts** only.
+Native **Chrome loading shell** for MagickMonkey: background + popup + scripts page + content runtime. Loads OTA modules (`preset-core`, `script-bundle`) from your MagickMonkey server.
 
 Full roadmap: **[TODO.md](./TODO.md)**.
 
@@ -211,16 +209,7 @@ Logs include background, popup, admin, content relay, inject bootstrap, and page
 
 Legacy `#scripts/logs` redirects to the logs tab.
 
-## Tampermonkey vs extension
-
-|             | Tampermonkey        | Extension                 |
-| ----------- | ------------------- | ------------------------- |
-| Shell       | `.user.js`          | MV3 extension             |
-| Shell UI    | TM menu             | Popup + scripts page      |
-| Loader      | `launcherScript.ts` | `extension/src/` (native) |
-| OTA modules | Same server URLs    | Same server URLs          |
-
-## SPA / client-side routing (same as Tampermonkey)
+## SPA / client-side routing
 
 The shell does **not** re-inject on CSR URL changes:
 
@@ -233,13 +222,11 @@ The shell does **not** re-inject on CSR URL changes:
 - **Update runtime** / **Reset runtime** also clears counts before reload.
 - Counts are stored in `chrome.storage.session` so a short MV3 service-worker sleep does not zero the badge while you stay on the same URL. Badge refresh / trigger writes call `ensureTabTriggerHydrated()` before reading or persisting so a wake-up from tab switch restores counts instead of flashing idle (`·`).
 
-For SPA sites (e.g. Douyin): use a **root `@match`** (e.g. `*://www.douyin.com/*`) and handle route/slide changes inside the script (DOM observers, `location`, optional Tampermonkey `window.onurlchange`). This matches Tampermonkey’s model and keeps the extension shell simple and predictable.
+For SPA sites (e.g. Douyin): use a **root `@match`** (e.g. `*://www.douyin.com/*`) and handle route/slide changes inside the script (DOM observers, `location`, `window.onurlchange`). This keeps the extension shell simple and predictable.
 
 ## Script load modes (Phase D)
 
-| Client           | Default                                            | Optional                                                     |
-| ---------------- | -------------------------------------------------- | ------------------------------------------------------------ |
-| **Extension**    | `aggregate` — full `tampermonkey-remote.js` bundle | `match-fallback` when SERVER `runtime.scriptLoadMode` is set |
-| **Tampermonkey** | `aggregate` only                                   | —                                                            |
-
-With `match-fallback`, the extension loads only URL-matched per-file modules from `module-manifest.json` `scriptModules[]`; on no match or fetch failure it falls back to the aggregate bundle. Tampermonkey continues to use the aggregate path only.
+| Mode             | Behavior                                                                                                                     |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `aggregate`      | Full script bundle loaded on matched documents                                                                               |
+| `match-fallback` | Loads URL-matched per-file modules from `module-manifest.json` `scriptModules[]`; on no match falls back to aggregate bundle |

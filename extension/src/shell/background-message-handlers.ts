@@ -346,6 +346,11 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
       await focusOrOpenExtensionPage('admin.html#servers')
       return { ok: true }
     }
+    case 'OPEN_ADMIN_PAGE': {
+      const page = typeof (message as { page?: unknown }).page === 'string' && (message as { page?: string }).page ? (message as { page: string }).page : 'admin.html#agents/inpage'
+      await focusOrOpenExtensionPage(page)
+      return { ok: true }
+    }
     case 'RELOAD_ACTIVE_TAB': {
       const tab = await getActiveTab()
       if (tab?.id == null) {
@@ -528,16 +533,12 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
           return { ok: true, message: CSP_RELOAD_SCHEDULED_MESSAGE }
         }
         await disableCspStripForPageUrl(tabUrl)
-        await markTabTriggerError(tabId, tabUrl)
-        await updateBadgeForTab(tabId, tabUrl)
         return {
           ok: false,
           error: 'CSP blocked after tab reload; preset still cannot execute on this page.',
         }
       }
-      await markTabTriggerError(tabId, tabUrl)
       await disableCspStripForPageUrl(tabUrl)
-      await updateBadgeForTab(tabId, tabUrl)
       return { ok: false, error: result.message }
     }
     default:

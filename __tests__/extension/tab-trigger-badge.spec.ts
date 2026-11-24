@@ -3,7 +3,9 @@ import {
   ensureTabTriggerHydrated,
   getTabBadgePhase,
   getTabTriggerCount,
+  getTabTriggerHasError,
   incrementTabTriggerCount,
+  markTabTriggerError,
   resetTabTriggerCountsForPageLoad,
   setTabBadgePhase,
   simulateTabTriggerServiceWorkerRestart,
@@ -109,5 +111,24 @@ describe('tab-trigger-badge', () => {
     await incrementTabTriggerCount(tabId, 'https://example.com/a', 'key|a.js|document-end')
     await clearTabTriggerState(999)
     expect(getTabTriggerCount(tabId)).toBe(1)
+  })
+
+  it('should mark tab error and preserve trigger count', async () => {
+    await incrementTabTriggerCount(tabId, 'https://example.com/a', 'key|a.js|document-end')
+    expect(getTabTriggerHasError(tabId)).toBe(false)
+
+    await markTabTriggerError(tabId, 'https://example.com/a')
+    expect(getTabTriggerHasError(tabId)).toBe(true)
+    expect(getTabTriggerCount(tabId)).toBe(1)
+  })
+
+  it('should clear error flag when page load resets trigger counts', async () => {
+    await incrementTabTriggerCount(tabId, 'https://example.com/a', 'key|a.js|document-end')
+    await markTabTriggerError(tabId, 'https://example.com/a')
+    expect(getTabTriggerHasError(tabId)).toBe(true)
+
+    await resetTabTriggerCountsForPageLoad(tabId, 'https://example.com/b')
+    expect(getTabTriggerHasError(tabId)).toBe(false)
+    expect(getTabTriggerCount(tabId)).toBe(0)
   })
 })

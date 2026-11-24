@@ -2,10 +2,12 @@ import { installPermissionModalListener } from '@ext/bridge/permission-modal'
 import { initAdminRouter } from '@ext/ui/admin/mm-admin-router'
 import { defineMmAdminTabs } from '@ext/ui/admin/mm-admin-tabs'
 import { initAdminPageFocusRefresh } from '@ext/ui/admin/mm-admin-view-lifecycle'
+import { defineMmInpageAgentConfig } from '@ext/ui/agent-config/mm-inpage-agent-config'
 import { MmLogsApp } from '@ext/ui/logs/mm-logs-app'
 import { mountLogsDebugPanel } from '@ext/ui/logs/mm-logs-debug-panel'
 import { defineMmFormComponents } from '@ext/ui/mm-form-components'
 import { mountMmNotificationHost } from '@ext/ui/mm-notification'
+import { defineMmModelsApp } from '@ext/ui/models/mm-models-app'
 import { MmPermissionsApp } from '@ext/ui/permissions/mm-permissions-app'
 import { mountPermissionsDebugPanel } from '@ext/ui/permissions/mm-permissions-debug-panel'
 import { MmRulesApp } from '@ext/ui/rules/mm-rules-app'
@@ -13,10 +15,14 @@ import { MmScriptsApp } from '@ext/ui/scripts/mm-scripts-app'
 import { mountScriptsDebugPanel } from '@ext/ui/scripts/mm-scripts-debug-panel'
 import { MmOptionsApp } from '@ext/ui/servers/mm-options-app'
 import { defineMmTooltip } from '@ext/ui/shared/mm-tooltip'
+import { initTheme } from '@shared/theme'
 
+initTheme()
 defineMmFormComponents()
 defineMmAdminTabs()
 defineMmTooltip()
+defineMmModelsApp()
+defineMmInpageAgentConfig()
 
 if (!customElements.get('mm-options-app')) {
   customElements.define('mm-options-app', MmOptionsApp)

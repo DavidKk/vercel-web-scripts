@@ -10,8 +10,10 @@ import {
   setServiceEnabled,
 } from '@ext/shared/extension-storage'
 import { type ScriptKeyMeta, type ServiceProfile, SERVICES_STORAGE_KEY } from '@ext/types'
+import { autoLocalize } from '@shared/i18n'
 
 import { subscribeAdminViewActivated } from '../admin/mm-admin-view-lifecycle'
+import { bindScrollIndicator } from '../mm-form-components/scroll-indicator'
 import { hydrateMmIcons } from '../mm-icons'
 import { showMmNotification } from '../mm-notification'
 import { initMmTooltipDelegation } from '../shared/mm-tooltip'
@@ -71,15 +73,21 @@ export class MmOptionsApp extends HTMLElement {
   listDragBound = false
   detailFormBaseline: DetailFormBaseline | null = null
   private unsubscribeAdminView: (() => void) | undefined
+  private unsubscribeAutoLocalize: (() => void) | undefined
 
   connectedCallback(): void {
     if (this.bound) {
       return
     }
     this.bound = true
+    this.unsubscribeAutoLocalize = autoLocalize(this)
     hydrateMmIcons(this)
     initMmTooltipDelegation(this)
     this.bindEvents()
+    const listScroll = this.querySelector<HTMLElement>('[data-ref="list-scroll"]')
+    if (listScroll) bindScrollIndicator(listScroll)
+    const detailScroll = this.querySelector<HTMLElement>('.mm-servers-detail-scroll')
+    if (detailScroll) bindScrollIndicator(detailScroll)
     this.unsubscribeAdminView = subscribeAdminViewActivated('servers', () => {
       void this.reload({ preserveDraft: this.createMode })
     })
@@ -105,6 +113,8 @@ export class MmOptionsApp extends HTMLElement {
     }
     this.unsubscribeAdminView?.()
     this.unsubscribeAdminView = undefined
+    this.unsubscribeAutoLocalize?.()
+    this.unsubscribeAutoLocalize = undefined
   }
 
   private bindEvents(): void {

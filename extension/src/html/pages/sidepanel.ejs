@@ -16,27 +16,30 @@
                 title="Chats"
                 aria-label="Chat sessions"
               >
-                <span class="mm-sidepanel-session-label" data-ref="session-label">New chat</span>
+                <span class="mm-sidepanel-session-label" data-ref="session-label" data-i18n="sidepanel.newChat">New chat</span>
                 <span class="mm-sidepanel-session-chevron" data-icon="chevronDown" aria-hidden="true"></span>
               </button>
               <div class="mm-sidepanel-session-menu" data-ref="session-menu" hidden role="menu" aria-label="Chat sessions">
-                <div class="mm-sidepanel-session-empty" data-ref="session-empty">No chats yet</div>
+                <div class="mm-sidepanel-session-empty" data-ref="session-empty" data-i18n="sidepanel.noChats">No chats yet</div>
               </div>
             </div>
             <div class="mm-sidepanel-session-actions">
-              <button type="button" data-action="new-session" class="mm-sidepanel-icon-btn" title="New chat" aria-label="New chat">
+              <button type="button" data-action="new-session" class="mm-sidepanel-icon-btn" title="New chat" data-i18n-title="sidepanel.newChat" aria-label="New chat">
                 <span data-icon="chatNew" class="mm-icon-slot"></span>
               </button>
-              <button type="button" data-action="open-settings" class="mm-sidepanel-icon-btn" title="Settings" aria-label="Agent settings">
+              <button type="button" data-action="toggle-theme" class="mm-sidepanel-icon-btn" title="Switch theme" data-i18n-title="theme.switch" aria-label="Switch theme">
+                <span data-ref="theme-icon" class="mm-icon-slot"></span>
+              </button>
+              <button type="button" data-action="open-settings" class="mm-sidepanel-icon-btn" title="Settings" data-i18n-title="sidepanel.settings" aria-label="Agent settings">
                 <span data-icon="settings" class="mm-icon-slot"></span>
               </button>
             </div>
           </div>
           <div class="mm-sidepanel-header-settings" data-ref="header-settings" hidden>
-            <button type="button" data-action="close-settings" class="mm-sidepanel-icon-btn" title="Back" aria-label="Back to chat">
+            <button type="button" data-action="close-settings" class="mm-sidepanel-icon-btn" title="Back" data-i18n-title="sidepanel.backToChat" aria-label="Back to chat">
               <span data-icon="back" class="mm-icon-slot"></span>
             </button>
-            <h2 class="mm-sidepanel-settings-title">Settings</h2>
+            <h2 class="mm-sidepanel-settings-title" data-i18n="sidepanel.settings">Settings</h2>
           </div>
         </div>
 
@@ -44,9 +47,9 @@
           <div class="mm-sidepanel-chat-stage" data-ref="chat-stage" data-empty="true">
             <div class="mm-sidepanel-empty" data-ref="chat-empty">
               <span class="mm-sidepanel-empty-icon" data-icon="chatSparkle" aria-hidden="true"></span>
-              <p class="mm-sidepanel-empty-title">Start a conversation</p>
-              <p class="mm-sidepanel-empty-hint">Ask what this page can do, or describe the change you want.</p>
-              <p class="mm-sidepanel-empty-tools" data-ref="webmcp-tools-status" role="status">Checking WebMCP tools…</p>
+              <p class="mm-sidepanel-empty-title" data-i18n="sidepanel.startConversation">Start a conversation</p>
+              <p class="mm-sidepanel-empty-hint" data-i18n="sidepanel.startHint">Ask what this page can do, or describe the change you want.</p>
+              <p class="mm-sidepanel-empty-tools" data-ref="webmcp-tools-status" role="status" data-i18n="sidepanel.checkingTools">Checking WebMCP tools…</p>
             </div>
             <div class="mm-scroll-indicator-shell mm-sidepanel-chat-scroll-shell">
               <div class="mm-scroll-indicator-scroller mm-sidepanel-chat-log" data-ref="chat-log" aria-live="polite"></div>
@@ -63,6 +66,7 @@
                 rows="1"
                 class="mm-sidepanel-composer-input"
                 placeholder="Message Agent…"
+                data-i18n-placeholder="sidepanel.messagePlaceholder"
                 aria-label="Agent message"
               ></textarea>
               <div class="mm-sidepanel-composer-footer">
@@ -76,6 +80,7 @@
                       aria-haspopup="listbox"
                       aria-expanded="false"
                       title="Select model"
+                      data-i18n-title="sidepanel.selectModel"
                       aria-label="Select Gemini model"
                     >
                       <span class="mm-sidepanel-model-status" data-ref="model-status" data-icon="alertCircle" hidden aria-hidden="true"></span>
@@ -86,10 +91,10 @@
                       <div class="mm-sidepanel-model-empty" data-ref="model-empty">Configure API key in Settings</div>
                     </div>
                   </div>
-                  <button type="button" data-action="stop-chat" class="mm-sidepanel-stop-btn hidden" title="Stop" aria-label="Stop generating">
+                  <button type="button" data-action="stop-chat" class="mm-sidepanel-stop-btn hidden" title="Stop" data-i18n-title="sidepanel.stop" aria-label="Stop generating">
                     <span data-icon="stop" class="mm-icon-slot text-white"></span>
                   </button>
-                  <button type="button" data-action="send-chat" class="mm-sidepanel-send-btn" title="Send" aria-label="Send message" disabled>
+                  <button type="button" data-action="send-chat" class="mm-sidepanel-send-btn" title="Send" data-i18n-title="sidepanel.send" aria-label="Send message" disabled>
                     <span data-icon="send" class="mm-icon-slot text-white"></span>
                   </button>
                 </div>
@@ -105,18 +110,33 @@
 <%- include('../partials/options-section-head', { headingId: 'agent-llm-title', title: 'Model provider', meta: 'Local only' }) %>
               <div class="mm-options-field-grid mm-options-field-grid-single">
                 <mm-field class="mm-options-field">
-                  <label for="agent-llm-provider" class="mm-label">Provider</label>
-                  <select id="agent-llm-provider" data-ref="llm-provider" class="mm-native-input" aria-label="LLM provider">
-                    <option value="gemini" selected>Gemini</option>
-                    <option value="openai">OpenAI</option>
-                    <option value="anthropic">Claude</option>
-                    <option value="ollama">Ollama</option>
-                  </select>
+                  <label for="agent-llm-provider" class="mm-label" data-i18n="sidepanel.provider">Provider</label>
+                  <mm-select id="agent-llm-provider">
+                    <input type="hidden" data-ref="llm-provider" value="gemini" aria-label="LLM provider" />
+                    <button type="button" class="mm-select-trigger" data-ref="select-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="LLM provider">
+                      <span class="mm-select-value" data-ref="select-value">Gemini</span>
+                      <%- include('../partials/mm-select-chevron') %>
+                    </button>
+                    <div class="mm-select-menu" role="listbox">
+                      <button type="button" class="mm-select-option" data-value="gemini" data-label="Gemini" aria-selected="true">
+                        <span class="mm-select-option-label">Gemini</span>
+                      </button>
+                      <button type="button" class="mm-select-option" data-value="openai" data-label="OpenAI" aria-selected="false">
+                        <span class="mm-select-option-label">OpenAI</span>
+                      </button>
+                      <button type="button" class="mm-select-option" data-value="anthropic" data-label="Claude" aria-selected="false">
+                        <span class="mm-select-option-label">Claude</span>
+                      </button>
+                      <button type="button" class="mm-select-option" data-value="ollama" data-label="Ollama" aria-selected="false">
+                        <span class="mm-select-option-label">Ollama</span>
+                      </button>
+                    </div>
+                  </mm-select>
                   <p class="mm-hint" data-ref="llm-provider-hint">More providers will appear here as they are added. Settings are saved per provider.</p>
                 </mm-field>
 
                 <mm-field class="mm-options-field">
-                  <label for="agent-llm-api-key" class="mm-label">API key</label>
+                  <label for="agent-llm-api-key" class="mm-label" data-i18n="sidepanel.apiKey">API key</label>
                   <mm-input>
                     <input
                       id="agent-llm-api-key"
@@ -127,7 +147,7 @@
                       spellcheck="false"
                     />
                   </mm-input>
-                  <p class="mm-hint">Stored in extension storage only. Never sent to MagickMonkey servers. Pick the model next to Send.</p>
+                  <p class="mm-hint" data-i18n="sidepanel.apiKeyHint">Stored in extension storage only. Never sent to MagickMonkey servers. Pick the model next to Send.</p>
                 </mm-field>
 
                 <label class="mm-options-toggle-card">
@@ -176,7 +196,7 @@
               </div>
               <div class="mm-sidepanel-form-actions">
                 <mm-button variant="primary">
-                  <button type="button" data-action="save-llm">Save LLM settings</button>
+                  <button type="button" data-action="save-llm" data-i18n="sidepanel.saveLlm">Save LLM settings</button>
                 </mm-button>
               </div>
             </section>
@@ -185,11 +205,22 @@
 <%- include('../partials/options-section-head', { headingId: 'agent-prefs-title', title: 'Agent preferences', meta: 'Tools + JSON' }) %>
               <div class="mm-options-field-grid mm-options-field-grid-single">
                 <mm-field class="mm-options-field">
-                  <label for="agent-tool-scope" class="mm-label">Tool scope</label>
-                  <select id="agent-tool-scope" data-ref="tool-scope" class="mm-native-input" aria-label="WebMCP tool scope for Agent">
-                    <option value="magickmonkey_only" selected>MagickMonkey first (fallback to page tools)</option>
-                    <option value="all">All page tools</option>
-                  </select>
+                  <label for="agent-tool-scope" class="mm-label" data-i18n="sidepanel.toolScope">Tool scope</label>
+                  <mm-select id="agent-tool-scope">
+                    <input type="hidden" data-ref="tool-scope" value="magickmonkey_only" aria-label="WebMCP tool scope for Agent" />
+                    <button type="button" class="mm-select-trigger" data-ref="select-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="WebMCP tool scope for Agent">
+                      <span class="mm-select-value" data-ref="select-value">MagickMonkey first (fallback to page tools)</span>
+                      <%- include('../partials/mm-select-chevron') %>
+                    </button>
+                    <div class="mm-select-menu" role="listbox">
+                      <button type="button" class="mm-select-option" data-value="magickmonkey_only" data-label="MagickMonkey first (fallback to page tools)" aria-selected="true">
+                        <span class="mm-select-option-label">MagickMonkey first (fallback to page tools)</span>
+                      </button>
+                      <button type="button" class="mm-select-option" data-value="all" data-label="All page tools" aria-selected="false">
+                        <span class="mm-select-option-label">All page tools</span>
+                      </button>
+                    </div>
+                  </mm-select>
                   <p class="mm-hint">Editor tools like <code>editor_*</code> are page-native. MagickMonkey first uses <code>vws.*</code> when present, otherwise falls back to native tools.</p>
                 </mm-field>
                 <mm-field class="mm-options-field">
@@ -209,7 +240,7 @@
               </div>
               <div class="mm-sidepanel-form-actions">
                 <mm-button variant="primary">
-                  <button type="button" data-action="save-prefs">Save preferences</button>
+                  <button type="button" data-action="save-prefs" data-i18n="sidepanel.savePrefs">Save preferences</button>
                 </mm-button>
               </div>
             </section>

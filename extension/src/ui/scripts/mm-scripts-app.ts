@@ -11,6 +11,7 @@ import {
 } from '@ext/shared/extension-storage'
 import { parseAcceptAlphaStorageKey, setAcceptAlphaForScript } from '@ext/shared/extension-storage/accept-alpha'
 import { SERVICES_STORAGE_KEY } from '@ext/types'
+import { autoLocalize } from '@shared/i18n'
 
 import { type AdminRoute, buildAdminHash, parseAdminHash } from '../admin/mm-admin-hash'
 import { subscribeAdminViewActivated } from '../admin/mm-admin-view-lifecycle'
@@ -48,12 +49,14 @@ export class MmScriptsApp extends HTMLElement {
   readonly scriptTogglesIncognito = isDebugLogViewerIncognito()
   readonly handleListScroll = (): void => updateScrollIndicator(this)
   readonly toast = new MmToast(document)
+  private unsubscribeAutoLocalize: (() => void) | undefined
 
   connectedCallback(): void {
     if (this.bound) {
       return
     }
     this.bound = true
+    this.unsubscribeAutoLocalize = autoLocalize(this)
     initMmTooltipDelegation(this)
     this.prepareInitialLoadingShell()
     this.bindEvents()
@@ -163,6 +166,8 @@ export class MmScriptsApp extends HTMLElement {
     this.unsubscribeDebug?.()
     this.unsubscribeAdminView?.()
     this.unsubscribeAdminView = undefined
+    this.unsubscribeAutoLocalize?.()
+    this.unsubscribeAutoLocalize = undefined
     const scroller = this.querySelector('[data-ref="scroller"]') as HTMLElement | null
     scroller?.removeEventListener('scroll', this.handleListScroll)
     this.scrollResizeObserver?.disconnect()

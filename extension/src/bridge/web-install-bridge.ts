@@ -1,3 +1,6 @@
+import { MODEL_PROFILES_STORAGE_KEY } from '@shared/agent/model-profiles'
+import { AGENT_PILL_ENABLED_STORAGE_KEY } from '@shared/agent/web-storage-client'
+
 import { ensureExtensionServicesState } from '../shared/extension-storage'
 import type { ShellResponse } from '../shared/messages'
 import { WEB_MESSAGE_SOURCE, WEB_RESPONSE_SOURCE } from './constants'
@@ -15,6 +18,30 @@ type WebInstallMessage =
       type: 'MAGICKMONKEY_CONNECT_EXTENSION'
       requestId?: string
       payload?: { baseUrl?: string; scriptKey?: string; developMode?: boolean }
+    }
+  | {
+      source: typeof WEB_MESSAGE_SOURCE
+      type: 'MAGICKMONKEY_GET_MODEL_PROFILES'
+      requestId?: string
+      payload?: Record<string, unknown>
+    }
+  | {
+      source: typeof WEB_MESSAGE_SOURCE
+      type: 'MAGICKMONKEY_SAVE_MODEL_PROFILES'
+      requestId?: string
+      payload?: { storeJson?: string }
+    }
+  | {
+      source: typeof WEB_MESSAGE_SOURCE
+      type: 'MAGICKMONKEY_GET_PILL_CONFIG'
+      requestId?: string
+      payload?: Record<string, unknown>
+    }
+  | {
+      source: typeof WEB_MESSAGE_SOURCE
+      type: 'MAGICKMONKEY_SAVE_PILL_CONFIG'
+      requestId?: string
+      payload?: { enabled?: boolean }
     }
 
 function normalizeBaseUrl(value: string): string {
@@ -50,7 +77,15 @@ export function isWebInstallMessage(data: unknown): data is WebInstallMessage {
     return false
   }
   const message = data as { source?: unknown; type?: unknown }
-  return message.source === WEB_MESSAGE_SOURCE && (message.type === 'MAGICKMONKEY_EXTENSION_PING' || message.type === 'MAGICKMONKEY_CONNECT_EXTENSION')
+  return (
+    message.source === WEB_MESSAGE_SOURCE &&
+    (message.type === 'MAGICKMONKEY_EXTENSION_PING' ||
+      message.type === 'MAGICKMONKEY_CONNECT_EXTENSION' ||
+      message.type === 'MAGICKMONKEY_GET_MODEL_PROFILES' ||
+      message.type === 'MAGICKMONKEY_SAVE_MODEL_PROFILES' ||
+      message.type === 'MAGICKMONKEY_GET_PILL_CONFIG' ||
+      message.type === 'MAGICKMONKEY_SAVE_PILL_CONFIG')
+  )
 }
 
 export async function handleWebInstallMessage(event: MessageEvent, data: WebInstallMessage): Promise<void> {
@@ -63,14 +98,62 @@ export async function handleWebInstallMessage(event: MessageEvent, data: WebInst
   }
 
   try {
-    const payload = data.payload ?? {}
-    const baseUrl = typeof payload.baseUrl === 'string' ? normalizeBaseUrl(payload.baseUrl) : event.origin
-    const scriptKey = typeof payload.scriptKey === 'string' ? payload.scriptKey.trim() : ''
-
     if (!getRuntimeId()) {
       postWebInstallFailure(event, data, reloadedPayload)
       return
     }
+
+    if (data.type === 'MAGICKMONKEY_GET_MODEL_PROFILES') {
+      const result = await chrome.storage.local.get(MODEL_PROFILES_STORAGE_KEY)
+      const raw = result[MODEL_PROFILES_STORAGE_KEY] as string | undefined
+      postWebResponse(event, 'MAGICKMONKEY_GET_MODEL_PROFILES_PONG', data.requestId, {
+        ok: true,
+        installed: true,
+        raw: raw ?? null,
+        extensionVersion,
+      })
+      return
+    }
+
+    if (data.type === 'MAGICKMONKEY_SAVE_MODEL_PROFILES') {
+      const storeJson = typeof data.payload?.storeJson === 'string' ? data.payload.storeJson : ''
+      if (storeJson) {
+        await chrome.storage.local.set({ [MODEL_PROFILES_STORAGE_KEY]: storeJson })
+      }
+      postWebResponse(event, 'MAGICKMONKEY_SAVE_MODEL_PROFILES_RESULT', data.requestId, {
+        ok: true,
+        installed: true,
+        extensionVersion,
+      })
+      return
+    }
+
+    if (data.type === 'MAGICKMONKEY_GET_PILL_CONFIG') {
+      const result = await chrome.storage.local.get(AGENT_PILL_ENABLED_STORAGE_KEY)
+      const enabled = result[AGENT_PILL_ENABLED_STORAGE_KEY] !== false
+      postWebResponse(event, 'MAGICKMONKEY_GET_PILL_CONFIG_PONG', data.requestId, {
+        ok: true,
+        installed: true,
+        enabled,
+        extensionVersion,
+      })
+      return
+    }
+
+    if (data.type === 'MAGICKMONKEY_SAVE_PILL_CONFIG') {
+      const enabled = data.payload?.enabled !== false
+      await chrome.storage.local.set({ [AGENT_PILL_ENABLED_STORAGE_KEY]: enabled })
+      postWebResponse(event, 'MAGICKMONKEY_SAVE_PILL_CONFIG_RESULT', data.requestId, {
+        ok: true,
+        installed: true,
+        extensionVersion,
+      })
+      return
+    }
+
+    const payload = data.payload ?? {}
+    const baseUrl = typeof payload.baseUrl === 'string' ? normalizeBaseUrl(payload.baseUrl) : event.origin
+    const scriptKey = typeof payload.scriptKey === 'string' ? payload.scriptKey.trim() : ''
 
     if (!isSameOriginBaseUrl(baseUrl, event.origin)) {
       postWebInstallFailure(event, data, {

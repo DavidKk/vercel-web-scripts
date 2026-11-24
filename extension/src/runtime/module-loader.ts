@@ -245,6 +245,21 @@ async function requestPresetFetch(
   }
   if (res.status === 404) {
     ctx.log.warn(`${ctx.logPrefix} preset-core:fetch:404 url=${fetchUrl.slice(0, 120)}`)
+    if (typeof chrome !== 'undefined' && chrome.runtime?.getURL) {
+      try {
+        const bundledUrl = chrome.runtime.getURL('preset.js')
+        const bundledRes = await fetch(bundledUrl)
+        if (bundledRes.ok) {
+          const bundledText = await bundledRes.text()
+          if (bundledText) {
+            await persistPresetCache(ctx.scopedKeys, bundledText, 'bundled', pendingManifestEtag)
+            return { ok: true, presetText: bundledText, hash: 'bundled', contentChanged: true }
+          }
+        }
+      } catch {
+        // Bundled preset not available
+      }
+    }
     return { ok: false }
   }
   if (res.status === 200 && res.responseText) {

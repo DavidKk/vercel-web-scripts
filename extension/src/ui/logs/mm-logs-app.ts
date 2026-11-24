@@ -4,6 +4,7 @@ import { getIncognitoLogCollectionEnabled, setIncognitoLogCollectionEnabled } fr
 import { focusTabById } from '@ext/shared/focus-or-open-tab'
 import { sendShellMessage } from '@ext/shared/messages'
 import { getCachedShellLogOutputMode, setCachedIncognitoLogCollection } from '@ext/shared/shell-log-output-cache'
+import { autoLocalize } from '@shared/i18n'
 import { normalizeTraceId } from '@shared/trace-id'
 
 import { subscribeAdminViewActivated } from '../admin/mm-admin-view-lifecycle'
@@ -48,6 +49,7 @@ export class MmLogsApp extends HTMLElement {
   private lastTabOptionsKey = ''
   private incognitoCollectionEnabled = false
   private unsubscribeDebug: (() => void) | undefined
+  private unsubscribeAutoLocalize: (() => void) | undefined
   private readonly toast = new MmToast(document)
 
   connectedCallback(): void {
@@ -55,6 +57,7 @@ export class MmLogsApp extends HTMLElement {
       return
     }
     this.bound = true
+    this.unsubscribeAutoLocalize = autoLocalize(this)
     hydrateMmIcons(this)
     initMmTooltipDelegation(this)
     this.syncLevelFilterUi()
@@ -79,6 +82,8 @@ export class MmLogsApp extends HTMLElement {
     this.unsubscribeDebug = undefined
     this.unsubscribeAdminView?.()
     this.unsubscribeAdminView = undefined
+    this.unsubscribeAutoLocalize?.()
+    this.unsubscribeAutoLocalize = undefined
     this.clearPortReconnectTimer()
     this.port?.disconnect()
     this.port = undefined

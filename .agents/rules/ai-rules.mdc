@@ -32,3 +32,4 @@ Read before coding:
 
 - `.cursor/skills/code-quality-check/SKILL.md`
 - `.cursor/skills/typescript-jsdoc-standards/SKILL.md` (and related)
+- `.ai/rules/engineering-standards.md` (Section 3: Zero native browser UI — all dropdowns and form controls must be custom components like `<mm-select>`)

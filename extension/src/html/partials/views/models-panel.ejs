@@ -1,0 +1,269 @@
+        <div class="mm-servers-main">
+          <div class="mm-servers-body">
+            <aside class="mm-servers-list-pane" aria-label="Model Channels">
+              <div class="mm-servers-pane-head">
+                <div class="mm-servers-pane-head-copy">
+                  <h2 class="mm-servers-pane-title" data-i18n="models.title">Model Channels</h2>
+                  <p class="mm-servers-pane-desc" data-i18n="models.desc">Configure OpenAI-compatible LLM connections for the in-page Agent.</p>
+                </div>
+                <div class="mm-servers-pane-head-actions">
+                  <button
+                    type="button"
+                    data-action="add-model"
+                    class="mm-icon-btn"
+                    data-mm-tooltip="Add model channel"
+                    data-mm-tooltip-placement="bottom"
+                    data-i18n-tooltip="models.addChannel"
+                    data-i18n-title="models.addChannel"
+                    aria-label="Add model channel"
+                  >
+                    <span data-icon="plus" class="mm-icon-slot"></span>
+                  </button>
+                </div>
+              </div>
+              <div class="mm-scroll-indicator-shell flex-1 min-h-0 flex flex-col">
+                <div class="mm-servers-list-scroll mm-scroll-indicator-scroller is-empty" data-ref="list-scroll">
+                  <ul class="mm-options-service-items hidden" data-ref="model-list" role="listbox" aria-label="Model channels list"></ul>
+                  <p class="mm-nodata-line" data-ref="model-list-empty" data-i18n-html="models.noneConfigured">
+                    No model channels configured. Click <strong class="font-medium text-mm-secondary">+</strong> to add one.
+                  </p>
+                </div>
+                <div class="mm-scroll-indicator-track" aria-hidden="true">
+                  <span class="mm-scroll-indicator-thumb"></span>
+                </div>
+              </div>
+            </aside>
+
+            <div class="mm-servers-detail-pane" data-ref="model-detail">
+              <div class="mm-servers-pane-head">
+                <div class="mm-servers-pane-head-copy">
+                  <h2 id="model-channel-title" class="mm-servers-pane-title" data-ref="detail-pane-title" data-i18n="models.editChannel">Model Channel Editor</h2>
+                  <p class="mm-servers-pane-desc" data-ref="detail-pane-desc" data-i18n="models.baseUrlHint">Configure endpoint, keys, and model rules.</p>
+                </div>
+              </div>
+
+              <div class="mm-servers-detail-body is-empty" data-ref="detail-body">
+<%- include('../partials/nodata-empty', {
+  dataRef: 'detail-empty',
+  title: 'No channel selected',
+  hint: 'Select a channel from the list, or use <strong class="font-medium text-mm-secondary">+</strong> to add a new model channel.',
+  i18nTitleKey: 'models.noChannelSelected',
+  i18nHintKey: 'models.selectOrAddHint',
+}) %>
+
+                <div class="mm-servers-detail-form hidden" data-ref="detail-form">
+                  <div class="mm-scroll-indicator-shell mm-servers-detail-scroll-shell flex-1 min-h-0 flex flex-col">
+                    <div class="mm-servers-detail-scroll mm-scroll-indicator-scroller">
+                      <section class="mm-options-section" aria-labelledby="model-channel-title">
+                      <div class="mm-options-section-head">
+                        <h2 class="mm-options-section-title" data-i18n="models.channelSection">Channel Profile</h2>
+                      </div>
+                      <div class="mm-options-field-grid">
+                        <mm-field class="mm-options-field">
+                          <label for="modelProviderSelect" class="mm-label" data-i18n="models.provider">Provider</label>
+                          <p class="mm-field-desc" data-i18n="models.providerDesc">Select LLM platform or custom endpoint.</p>
+                          <mm-select id="modelProviderSelect">
+                            <input type="hidden" data-ref="provider" value="deepseek" />
+                            <button type="button" class="mm-select-trigger" data-ref="select-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Provider">
+                              <span class="mm-select-leading mm-icon-slot" data-ref="select-leading" data-icon="agent" aria-hidden="true"></span>
+                              <span class="mm-select-value" data-ref="select-value">DeepSeek Official</span>
+                              <%- include('../partials/mm-select-chevron') %>
+                            </button>
+                            <div class="mm-select-menu" role="listbox">
+                              <button type="button" class="mm-select-option" data-value="gpt" data-label="OpenAI GPT (OpenAPI)" aria-selected="false">
+                                <span class="mm-select-option-icon mm-icon-slot" data-icon="agent" aria-hidden="true"></span>
+                                <span class="mm-select-option-label">OpenAI GPT (OpenAPI)</span>
+                              </button>
+                              <button type="button" class="mm-select-option" data-value="deepseek" data-label="DeepSeek Official" aria-selected="true">
+                                <span class="mm-select-option-icon mm-icon-slot" data-icon="agent" aria-hidden="true"></span>
+                                <span class="mm-select-option-label">DeepSeek Official</span>
+                              </button>
+                              <button type="button" class="mm-select-option" data-value="openai" data-label="OpenAI Official" aria-selected="false">
+                                <span class="mm-select-option-icon mm-icon-slot" data-icon="agent" aria-hidden="true"></span>
+                                <span class="mm-select-option-label">OpenAI Official</span>
+                              </button>
+                              <button type="button" class="mm-select-option" data-value="claude" data-label="Anthropic Claude" aria-selected="false">
+                                <span class="mm-select-option-icon mm-icon-slot" data-icon="agent" aria-hidden="true"></span>
+                                <span class="mm-select-option-label">Anthropic Claude</span>
+                              </button>
+                              <button type="button" class="mm-select-option" data-value="gemini" data-label="Google Gemini" aria-selected="false">
+                                <span class="mm-select-option-icon mm-icon-slot" data-icon="agent" aria-hidden="true"></span>
+                                <span class="mm-select-option-label">Google Gemini</span>
+                              </button>
+                              <button type="button" class="mm-select-option" data-value="ollama" data-label="Ollama (Local / Cloud)" aria-selected="false">
+                                <span class="mm-select-option-icon mm-icon-slot" data-icon="agent" aria-hidden="true"></span>
+                                <span class="mm-select-option-label">Ollama (Local / Cloud)</span>
+                              </button>
+                              <button type="button" class="mm-select-option" data-value="custom" data-label="Custom (OpenAI-compatible)" aria-selected="false">
+                                <span class="mm-select-option-icon mm-icon-slot" data-icon="network" aria-hidden="true"></span>
+                                <span class="mm-select-option-label">Custom (OpenAI-compatible)</span>
+                              </button>
+                            </div>
+                          </mm-select>
+                        </mm-field>
+
+                        <mm-field class="mm-options-field">
+                          <label for="modelNameInput" class="mm-label" data-i18n="models.channelName">Channel Name</label>
+                          <p class="mm-field-desc" data-i18n="models.channelNameDesc">Display label for this model connection.</p>
+                          <mm-input>
+                            <input id="modelNameInput" type="text" data-ref="name" placeholder="DeepSeek Official" autocomplete="off" />
+                          </mm-input>
+                        </mm-field>
+                      </div>
+                    </section>
+
+                    <section class="mm-options-section">
+                      <div class="mm-options-section-head">
+                        <h2 class="mm-options-section-title" data-i18n="models.connectionSection">API Connection</h2>
+                      </div>
+                      <div class="mm-options-field-grid">
+                        <mm-field class="mm-options-field">
+                          <label for="modelBaseUrlInput" class="mm-label" data-i18n="models.baseUrl">Base URL (OpenAI-compatible)</label>
+                          <p class="mm-field-desc" data-i18n="models.baseUrlHint">Standard OpenAI-compatible REST endpoint base (e.g. https://api.deepseek.com/v1).</p>
+                          <div class="mm-base-url-input-suggestion-shell relative">
+                            <mm-input>
+                              <input id="modelBaseUrlInput" type="text" data-ref="base-url" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false" />
+                              <button
+                                type="button"
+                                class="mm-input-action"
+                                data-action="toggle-base-url-suggestions"
+                                aria-label="Toggle endpoint suggestions"
+                                data-mm-tooltip="Toggle suggestions"
+                                data-mm-tooltip-placement="bottom"
+                              >
+                                <span data-icon="chevronDown" class="mm-icon-slot" aria-hidden="true"></span>
+                              </button>
+                            </mm-input>
+                            <div class="mm-model-suggestions-menu hidden" data-ref="base-url-suggestions-menu" role="listbox"></div>
+                          </div>
+                        </mm-field>
+
+                        <mm-field class="mm-options-field">
+                          <label for="modelModelsEndpointInput" class="mm-label" data-i18n="models.modelsEndpoint">Models List Endpoint</label>
+                          <p class="mm-field-desc" data-i18n="models.modelsEndpointHint">Optional endpoint to query available models (defaults to /models).</p>
+                          <mm-input>
+                            <input id="modelModelsEndpointInput" type="text" data-ref="models-endpoint" placeholder="/models" autocomplete="off" spellcheck="false" />
+                          </mm-input>
+                        </mm-field>
+                      </div>
+
+                      <div class="mm-options-field-grid mm-options-field-grid-single">
+                        <mm-field class="mm-options-field">
+                          <label for="modelApiKeyInput" class="mm-label" data-i18n="models.apiKey">API Key</label>
+                          <p class="mm-field-desc" data-i18n="models.apiKeyHint">Stored securely in local storage; never sent to third-party tracking.</p>
+                          <mm-input>
+                            <input id="modelApiKeyInput" type="password" data-ref="api-key" placeholder="sk-..." autocomplete="off" spellcheck="false" />
+                            <button
+                              type="button"
+                              class="mm-input-action"
+                              data-action="toggle-api-key"
+                              data-mm-tooltip="Show or hide API key"
+                              data-mm-tooltip-placement="bottom"
+                              data-i18n-tooltip="models.toggleApiKey"
+                              data-i18n-title="models.toggleApiKey"
+                              aria-label="Show or hide API key"
+                            >
+                              <span data-ref="api-key-visibility-icon" data-icon="eye" class="mm-icon-slot" aria-hidden="true"></span>
+                            </button>
+                          </mm-input>
+                        </mm-field>
+                      </div>
+
+                      <div class="mm-options-field-grid mm-options-field-grid-single">
+                        <mm-field class="mm-options-field">
+                          <div class="mm-field-head-row flex items-center justify-between mb-1">
+                            <label for="modelModelIdInput" class="mm-label mb-0" data-i18n="models.modelId">Default Model</label>
+                            <button
+                              type="button"
+                              class="mm-fetch-models-btn"
+                              data-action="fetch-models"
+                              data-mm-tooltip="Fetch available models from endpoint"
+                              data-mm-tooltip-placement="left"
+                            >
+                              <span data-icon="sync" class="mm-icon-slot" data-ref="fetch-models-icon" aria-hidden="true"></span>
+                              <span data-ref="fetch-models-text" data-i18n="models.fetchModels">Fetch Models</span>
+                            </button>
+                          </div>
+                          <p class="mm-field-desc" data-ref="model-id-hint" data-i18n="models.modelIdHint">Type custom model ID or pick from dropdown. Click Fetch Models to load remote catalogue.</p>
+                          <div class="mm-model-input-suggestion-shell relative">
+                            <mm-input>
+                              <input id="modelModelIdInput" type="text" data-ref="model-id" placeholder="deepseek-chat" autocomplete="off" />
+                              <button
+                                type="button"
+                                class="mm-input-action"
+                                data-action="toggle-model-suggestions"
+                                aria-label="Toggle model suggestions"
+                                data-mm-tooltip="Toggle suggestions"
+                                data-mm-tooltip-placement="bottom"
+                              >
+                                <span data-icon="chevronDown" class="mm-icon-slot" aria-hidden="true"></span>
+                              </button>
+                            </mm-input>
+                            <div class="mm-model-suggestions-menu hidden" data-ref="model-suggestions-menu" role="listbox"></div>
+                          </div>
+                        </mm-field>
+                      </div>
+                    </section>
+
+                    <section class="mm-options-section">
+                      <div class="mm-options-section-head">
+                        <h2 class="mm-options-section-title" data-i18n="models.filterSection">Model Filtering & Routing</h2>
+                      </div>
+                      <div class="mm-options-field-grid">
+                        <mm-field class="mm-options-field">
+                          <label for="modelWhitelistInput" class="mm-label" data-i18n="models.whitelist">Whitelist Models (comma separated)</label>
+                          <p class="mm-field-desc" data-i18n="models.whitelistHint">Available models shown in the Agent selection menu.</p>
+                          <mm-input>
+                            <input id="modelWhitelistInput" type="text" data-ref="whitelist" placeholder="deepseek-chat, deepseek-reasoner" autocomplete="off" />
+                          </mm-input>
+                        </mm-field>
+
+                        <mm-field class="mm-options-field">
+                          <label for="modelBlacklistInput" class="mm-label" data-i18n="models.blacklist">Blacklist Models (comma separated)</label>
+                          <p class="mm-field-desc" data-i18n="models.blacklistHint">Excluded models hidden from the Agent selection menu.</p>
+                          <mm-input>
+                            <input id="modelBlacklistInput" type="text" data-ref="blacklist" placeholder="gpt-3.5-turbo" autocomplete="off" />
+                          </mm-input>
+                        </mm-field>
+                      </div>
+                    </section>
+                  </div>
+                  <div class="mm-scroll-indicator-track" aria-hidden="true">
+                    <span class="mm-scroll-indicator-thumb"></span>
+                  </div>
+                </div>
+
+                <div class="mm-servers-form-actions">
+                    <span data-ref="status" class="mm-servers-status"></span>
+                    <div class="mm-servers-form-actions-btns">
+                      <mm-button variant="secondary">
+                        <button type="button" data-action="test-model-connection">
+                          <span data-icon="test" class="mm-icon-slot"></span>
+                          <span data-ref="test-btn-text" data-i18n="models.testConnection">Test Connection</span>
+                        </button>
+                      </mm-button>
+                      <mm-button variant="secondary">
+                        <button type="button" data-action="set-active-model">
+                          <span data-icon="check" class="mm-icon-slot"></span>
+                          <span data-i18n="models.setActive">Set as Active</span>
+                        </button>
+                      </mm-button>
+                      <mm-button variant="danger">
+                        <button type="button" data-action="delete-model">
+                          <span data-icon="delete" class="mm-icon-slot"></span>
+                          <span data-i18n="common.delete">Delete</span>
+                        </button>
+                      </mm-button>
+                      <mm-button variant="primary">
+                        <button type="button" data-action="save-model">
+                          <span data-icon="check" class="mm-icon-slot"></span>
+                          <span data-i18n="common.save">Save</span>
+                        </button>
+                      </mm-button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>

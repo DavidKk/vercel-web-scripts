@@ -83,24 +83,34 @@ export async function focusOrOpenExtensionPage(pagePath: string): Promise<void> 
   const hashIndex = normalized.indexOf('#')
   const path = hashIndex >= 0 ? normalized.slice(0, hashIndex) : normalized
   const hash = hashIndex >= 0 ? normalized.slice(hashIndex) : ''
-  const adminUrl = `${chrome.runtime.getURL(ADMIN_PAGE)}*`
-  const legacyUrls = [...LEGACY_ADMIN_PAGES].map((legacyPage) => `${chrome.runtime.getURL(legacyPage)}*`)
-  const matches = await chrome.tabs.query({ url: [adminUrl, ...legacyUrls] })
-  const withId = matches.filter((t): t is chrome.tabs.Tab & { id: number } => t.id != null)
+  const fullTargetUrl = `${chrome.runtime.getURL(path)}${hash}`
 
-  if (withId.length > 0) {
-    const [primary, ...duplicates] = withId
-    await chrome.tabs.update(primary.id, { url: `${chrome.runtime.getURL(path)}${hash}`, active: true })
-    if (primary.windowId != null) {
-      await chrome.windows.update(primary.windowId, { focused: true })
+  try {
+    const adminUrl = `${chrome.runtime.getURL(ADMIN_PAGE)}*`
+    const legacyUrls = [...LEGACY_ADMIN_PAGES].map((legacyPage) => `${chrome.runtime.getURL(legacyPage)}*`)
+    const matches = await chrome.tabs.query({ url: [adminUrl, ...legacyUrls] })
+    const withId = matches.filter((t): t is chrome.tabs.Tab & { id: number } => t.id != null)
+
+    if (withId.length > 0) {
+      const [primary, ...duplicates] = withId
+      await chrome.tabs.update(primary.id, { url: fullTargetUrl, active: true })
+      if (primary.windowId != null) {
+        await chrome.windows.update(primary.windowId, { focused: true })
+      }
+      if (duplicates.length > 0) {
+        await chrome.tabs.remove(duplicates.map((t) => t.id))
+      }
+      return
     }
-    if (duplicates.length > 0) {
-      await chrome.tabs.remove(duplicates.map((t) => t.id))
-    }
-    return
+  } catch {
+    // If pattern query fails, continue to tabs.create
   }
 
-  await chrome.tabs.create({ url: `${chrome.runtime.getURL(path)}${hash}` })
+  try {
+    await chrome.tabs.create({ url: fullTargetUrl })
+  } catch {
+    // Ignore
+  }
 }
 
 /**

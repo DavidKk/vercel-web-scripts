@@ -166,11 +166,11 @@
   }
 
   .mm-row-btn {
-    @apply flex w-full items-center gap-2.5 border-0 bg-transparent px-3 py-2.5 text-left text-[13px] leading-none text-mm-secondary outline-none transition-colors hover:bg-mm-muted active:bg-mm-canvas/60;
+    @apply flex w-full items-center gap-2 border-0 bg-transparent px-2.5 py-1.5 text-left text-[13px] leading-none text-mm-secondary outline-none transition-colors hover:bg-mm-muted active:bg-mm-canvas/60;
   }
 
   .mm-row-btn-danger {
-    @apply flex w-full items-center gap-2.5 border-0 bg-transparent px-3 py-2.5 text-left text-[13px] leading-none font-medium text-mm-danger outline-none transition-colors hover:bg-mm-danger-soft active:bg-mm-danger-soft;
+    @apply flex w-full items-center gap-2 border-0 bg-transparent px-2.5 py-1.5 text-left text-[13px] leading-none font-medium text-mm-danger outline-none transition-colors hover:bg-mm-danger-soft active:bg-mm-danger-soft;
   }
 
   .mm-icon-slot {
@@ -219,11 +219,11 @@
   }
 
   .mm-popup-settings-row {
-    @apply flex items-center justify-between gap-3 px-3 py-2.5;
+    @apply flex items-center justify-between gap-2.5 px-2.5 py-1.5;
   }
 
   .mm-switch-row {
-    @apply flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 transition-colors hover:bg-mm-accent-soft/60;
+    @apply flex cursor-pointer items-center justify-between gap-2.5 px-2.5 py-1.5 transition-colors hover:bg-mm-accent-soft/60;
   }
 
   .mm-switch {
@@ -291,7 +291,7 @@
   }
 
   .mm-debug-panel-row.mm-checkbox .mm-checkbox-control {
-    @apply h-4 w-4 shrink-0 border-slate-400 bg-white shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_0_0_1px_rgba(100,116,139,0.16)];
+    @apply h-4 w-4 shrink-0 border-slate-400 bg-mm-surface shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_0_0_1px_rgba(100,116,139,0.16)];
   }
 
   .mm-debug-panel-row.mm-checkbox .mm-checkbox-input:checked + .mm-checkbox-control {
@@ -339,6 +339,10 @@
     @apply mb-1 block text-[13px] font-semibold text-mm-secondary;
   }
 
+  .mm-field-desc {
+    @apply -mt-0.5 mb-1 block text-[11px] leading-snug text-mm-text-muted;
+  }
+
   .mm-field-component > .mm-label {
     @apply mb-0;
   }
@@ -368,6 +372,54 @@
 
   .mm-native-select {
     @apply cursor-pointer pr-9;
+  }
+
+  .mm-permissions-cards mm-select.mm-permissions-select {
+    @apply relative inline-flex shrink-0;
+  }
+
+  .mm-permissions-cards .mm-permissions-select-trigger {
+    @apply flex h-7 cursor-pointer items-center gap-1.5 rounded border border-mm-border-light bg-mm-surface px-2 text-xs font-medium text-mm-secondary transition hover:border-mm-accent/40 hover:bg-mm-accent-soft/60 focus:outline-none;
+  }
+
+  .mm-permissions-cards .mm-permissions-select .mm-select-chevron svg {
+    @apply h-3.5 w-3.5 text-mm-icon;
+  }
+
+  .mm-permissions-select[data-policy='allow'] .mm-permissions-select-trigger {
+    @apply text-emerald-700 dark:text-emerald-400;
+  }
+  .mm-permissions-select[data-policy='allow'] .mm-select-leading {
+    @apply text-emerald-600 dark:text-emerald-400;
+  }
+
+  .mm-permissions-select[data-policy='ask'] .mm-permissions-select-trigger {
+    @apply text-mm-secondary;
+  }
+  .mm-permissions-select[data-policy='ask'] .mm-select-leading {
+    @apply text-mm-icon;
+  }
+
+  .mm-permissions-select[data-policy='deny'] .mm-permissions-select-trigger {
+    @apply text-red-600 dark:text-red-400;
+  }
+  .mm-permissions-select[data-policy='deny'] .mm-select-leading {
+    @apply text-red-600 dark:text-red-400;
+  }
+
+  .mm-permissions-select[data-policy='mixed'] .mm-permissions-select-trigger {
+    @apply text-mm-secondary;
+  }
+  .mm-permissions-select[data-policy='mixed'] .mm-select-leading {
+    @apply text-mm-icon;
+  }
+
+  .mm-permissions-cards .mm-permissions-select .mm-select-menu {
+    @apply min-w-[140px] z-30;
+  }
+
+  .mm-permissions-cards .mm-permissions-select--group {
+    @apply min-w-[7.5rem];
   }
 
   .mm-permissions-cards .mm-permissions-select-wrap {

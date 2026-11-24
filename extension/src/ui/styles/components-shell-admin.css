@@ -150,4 +150,44 @@
   .mm-scripts-main {
     @apply flex min-h-0 flex-1 flex-col overflow-hidden bg-mm-surface;
   }
+
+  .mm-admin-subnav-shell {
+    @apply flex h-full w-full min-h-0 flex-1 flex-row overflow-hidden;
+  }
+
+  .mm-admin-subnav-sidebar {
+    @apply flex w-48 shrink-0 flex-col border-r border-solid border-mm-border-light bg-mm-canvas/40 px-3 py-3.5 dark:bg-mm-surface/30;
+  }
+
+  .mm-admin-subnav-nav {
+    @apply flex flex-col gap-1;
+  }
+
+  .mm-admin-subnav-item {
+    @apply flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-mm-secondary transition hover:bg-mm-muted hover:text-mm-ink focus:outline-none;
+  }
+
+  .mm-admin-subnav-item[aria-current='page'] {
+    @apply bg-mm-accent-soft font-semibold text-mm-accent;
+  }
+
+  .mm-admin-subnav-item .mm-icon-slot {
+    @apply flex h-4 w-4 shrink-0 items-center justify-center;
+  }
+
+  .mm-admin-subnav-item .mm-icon-slot svg {
+    @apply h-4 w-4;
+  }
+
+  .mm-admin-subnav-content {
+    @apply relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden;
+  }
+
+  .mm-admin-subnav-pane {
+    @apply flex min-h-0 flex-1 flex-col overflow-hidden;
+  }
+
+  .mm-admin-subnav-pane[hidden] {
+    display: none !important;
+  }
 }

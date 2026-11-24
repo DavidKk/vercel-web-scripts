@@ -2,8 +2,8 @@
           <div class="mm-logs-main">
             <div class="mm-logs-page-head">
               <div class="mm-logs-head-copy">
-                <h2 class="mm-servers-pane-title">Logs</h2>
-                <p class="mm-servers-pane-desc">Session debug log buffer from background, admin, content scripts, and pages. Incognito tab logs are off by default.</p>
+                <h2 class="mm-servers-pane-title" data-i18n="logs.title">Logs</h2>
+                <p class="mm-servers-pane-desc" data-i18n="logs.desc">Session debug log buffer from background, admin, content scripts, and pages. Incognito tab logs are off by default.</p>
               </div>
               <div class="mm-logs-session-actions" role="group" aria-label="Log viewer">
                 <button
@@ -12,32 +12,38 @@
                   data-ref="follow-toggle"
                   aria-pressed="true"
                   data-mm-tooltip="Auto-scroll to newest entries"
+                  data-i18n-tooltip="logs.follow"
+                  data-i18n-title="logs.follow"
                   data-mm-tooltip-placement="bottom"
                 >
                   <span data-icon="follow" class="mm-icon-slot mm-logs-session-btn-icon" aria-hidden="true"></span>
-                  <span>Follow</span>
+                  <span data-i18n="logs.follow">Follow</span>
                 </button>
                 <button
                   type="button"
                   class="mm-logs-session-btn mm-logs-copy-logs-btn"
                   data-action="copy-logs"
                   data-mm-tooltip="Copy session logs to clipboard (TSV; respects active filters)"
+                  data-i18n-tooltip="logs.copyAll"
+                  data-i18n-title="logs.copyAll"
                   data-mm-tooltip-placement="bottom"
                   aria-label="Copy all logs"
                 >
                   <span data-icon="copy" class="mm-icon-slot mm-logs-session-btn-icon" aria-hidden="true"></span>
-                  <span>Copy all</span>
+                  <span data-i18n="logs.copyAll">Copy all</span>
                 </button>
                 <button
                   type="button"
                   class="mm-logs-session-btn mm-logs-clear-logs-btn"
                   data-action="clear-logs"
                   data-mm-tooltip="Clear all session logs"
+                  data-i18n-tooltip="logs.clearAll"
+                  data-i18n-title="logs.clearAll"
                   data-mm-tooltip-placement="bottom"
                   aria-label="Clear all logs"
                 >
                   <span data-icon="clear" class="mm-icon-slot mm-logs-session-btn-icon" aria-hidden="true"></span>
-                  <span>Clear all</span>
+                  <span data-i18n="logs.clearAll">Clear all</span>
                 </button>
                 <button
                   type="button"
@@ -45,18 +51,20 @@
                   data-ref="incognito-collect-toggle"
                   aria-pressed="false"
                   data-mm-tooltip="Incognito tab logs are not collected (click to enable)"
+                  data-i18n-tooltip="logs.incognito"
+                  data-i18n-title="logs.incognito"
                   data-mm-tooltip-placement="bottom"
                   aria-label="Collect incognito tab logs"
                 >
                   <span data-icon="eyeOff" class="mm-icon-slot mm-logs-session-btn-icon" aria-hidden="true"></span>
-                  <span>Incognito</span>
+                  <span data-i18n="logs.incognito">Incognito</span>
                 </button>
               </div>
             </div>
 
             <div class="mm-logs-filters">
               <div class="mm-logs-filters-levels">
-                <p class="mm-logs-filters-title">Filter</p>
+                <p class="mm-logs-filters-title" data-i18n="logs.filter">Filter</p>
                 <div class="mm-logs-level-filter" data-ref="level-filters" role="group" aria-label="Log levels">
                   <button type="button" class="mm-logs-level-chip" data-level="debug" aria-pressed="false" data-mm-tooltip="Toggle debug logs" data-mm-tooltip-placement="bottom">
                     <span class="mm-logs-level-chip-icon" aria-hidden="true"><span data-icon="logDebug"></span></span>

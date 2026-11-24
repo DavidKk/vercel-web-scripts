@@ -3,26 +3,85 @@
     @apply relative min-h-0 min-w-0;
   }
 
-  .mm-scroll-indicator-scroller {
-    scrollbar-width: none;
+  .mm-scroll-indicator-scroller,
+  .mm-servers-list-scroll,
+  .mm-servers-detail-scroll,
+  .mm-permissions-body,
+  .mm-rules-list-scroll,
+  .mm-rules-list,
+  .mm-scripts-table-scroll,
+  .mm-select-menu-scroll,
+  .mm-logs-list {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
   }
 
-  .mm-scroll-indicator-scroller::-webkit-scrollbar {
-    display: none;
-    width: 0;
-    height: 0;
+  .mm-scroll-indicator-scroller::-webkit-scrollbar,
+  .mm-servers-list-scroll::-webkit-scrollbar,
+  .mm-servers-detail-scroll::-webkit-scrollbar,
+  .mm-permissions-body::-webkit-scrollbar,
+  .mm-rules-list-scroll::-webkit-scrollbar,
+  .mm-rules-list::-webkit-scrollbar,
+  .mm-scripts-table-scroll::-webkit-scrollbar,
+  .mm-select-menu-scroll::-webkit-scrollbar,
+  .mm-logs-list::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
   }
 
   .mm-scroll-indicator-track {
-    @apply pointer-events-none absolute bottom-1 right-0.5 top-1 w-0.5 overflow-hidden rounded-full bg-mm-border-light/50;
+    @apply pointer-events-none absolute bottom-1 right-0.5 top-1 z-10 w-[1px] overflow-hidden rounded-full bg-transparent opacity-25 transition-opacity duration-200 ease-out motion-reduce:transition-none;
+  }
+
+  .mm-scroll-indicator-track.is-active,
+  .mm-scroll-indicator-shell:hover .mm-scroll-indicator-track {
+    @apply opacity-100;
   }
 
   .mm-scroll-indicator-thumb {
-    @apply absolute left-0 top-0 block w-full rounded-full bg-mm-secondary/40;
+    @apply pointer-events-none absolute left-0 top-0 block w-full rounded-full bg-mm-secondary/50;
     transition:
-      height 120ms ease,
-      transform 80ms linear,
+      height 80ms ease,
+      transform 50ms linear,
       opacity 160ms ease;
+  }
+
+  .mm-scroll-indicator-track--horizontal {
+    @apply pointer-events-none absolute bottom-0.5 left-1 right-1 z-10 h-[1px] overflow-hidden rounded-full bg-transparent opacity-25 transition-opacity duration-200 ease-out motion-reduce:transition-none;
+  }
+
+  .mm-scroll-indicator-track--horizontal.is-active,
+  .mm-scroll-indicator-shell:hover .mm-scroll-indicator-track--horizontal {
+    @apply opacity-100;
+  }
+
+  .mm-scroll-indicator-thumb--horizontal {
+    @apply pointer-events-none absolute left-0 top-0 block h-full rounded-full bg-mm-secondary/50;
+    transition:
+      width 80ms ease,
+      transform 50ms linear,
+      opacity 160ms ease;
+  }
+
+  /* Universal custom scrollbar baseline (1px non-draggable position indicator) */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(104, 117, 137, 0.25) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 1px;
+    height: 1px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: rgba(104, 117, 137, 0.25);
+    border-radius: 9999px;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgba(104, 117, 137, 0.45);
   }
 
   .mm-search-select-empty {
@@ -222,7 +281,7 @@
   }
 
   .mm-notification {
-    @apply pointer-events-auto flex items-center gap-2.5 rounded-lg border bg-white px-3 py-2.5 text-sm leading-snug text-mm-ink shadow-mm opacity-0 transition-all duration-300 ease-out;
+    @apply pointer-events-auto flex items-center gap-2.5 rounded-lg border border-mm-border-light bg-mm-surface px-3 py-2.5 text-sm leading-snug text-mm-ink shadow-mm opacity-0 transition-all duration-300 ease-out;
     transform: translateY(-0.35rem);
   }
 

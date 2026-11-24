@@ -1,0 +1,135 @@
+        <div class="mm-servers-main">
+          <div class="mm-servers-pane-head border-b border-mm-border-light bg-mm-surface px-6 py-4">
+            <div class="mm-servers-pane-head-copy">
+              <h2 class="mm-servers-pane-title text-base font-semibold text-mm-ink" data-i18n="agents.inPageTitle">In-Page Agent UI</h2>
+              <p class="mm-servers-pane-desc text-xs text-mm-text-muted mt-0.5" data-i18n="agents.inPageDesc">Configure in-page floating pill, hotkey shortcuts, and interaction behavior.</p>
+            </div>
+          </div>
+
+          <div class="mm-scroll-indicator-shell flex-1 min-h-0 flex flex-col">
+            <div class="mm-servers-detail-scroll mm-scroll-indicator-scroller flex-1 p-6 space-y-6 max-w-3xl">
+              <section class="mm-options-section">
+                <div class="mm-options-section-head">
+                  <h3 class="mm-options-section-title font-semibold text-sm text-mm-ink" data-i18n="agents.showPillTitle">Floating Pill Activation</h3>
+                  <span class="mm-options-section-meta text-xs text-mm-text-muted">Global</span>
+                </div>
+
+                <div class="space-y-3">
+                  <label class="mm-options-toggle-card flex items-center justify-between p-3.5 rounded-lg border border-mm-border-light bg-mm-surface hover:border-mm-accent/40 transition cursor-pointer">
+                    <span class="mm-options-toggle-copy min-w-0 flex-1 pr-4">
+                      <span class="mm-options-toggle-title block text-xs font-semibold text-mm-ink" data-i18n="agents.showPillTitle">Show Floating Pill</span>
+                      <span class="mm-options-toggle-text block text-xs text-mm-text-muted mt-0.5" data-i18n="agents.showPillDesc">Display Agent pill on web pages by default (press ⌘J to summon when hidden).</span>
+                    </span>
+                    <span class="mm-switch-control shrink-0">
+                      <input type="checkbox" class="mm-switch-input" data-ref="pill-enabled" checked />
+                      <span class="mm-switch-track" aria-hidden="true"></span>
+                      <span class="mm-switch-thumb" aria-hidden="true"></span>
+                    </span>
+                  </label>
+
+                  <div class="flex items-center justify-between p-3.5 rounded-lg border border-mm-border-light bg-mm-surface">
+                    <div class="min-w-0 flex-1 pr-4">
+                      <span class="block text-xs font-semibold text-mm-ink" data-i18n="agents.shortcutTitle">Summon Shortcut</span>
+                      <span class="block text-xs text-mm-text-muted mt-0.5" data-i18n="agents.shortcutDesc">Press this hotkey on any web page to immediately summon or hide the in-page Agent pill.</span>
+                    </div>
+                    <kbd class="shrink-0 px-2.5 py-1 text-xs font-mono font-semibold rounded border border-mm-border-light bg-mm-canvas text-mm-ink shadow-sm">⌘J / Ctrl+J</kbd>
+                  </div>
+                </div>
+              </section>
+
+              <section class="mm-options-section">
+                <div class="mm-options-section-head">
+                  <h3 class="mm-options-section-title font-semibold text-sm text-mm-ink" data-i18n="agents.positionTitle">Position & Appearance</h3>
+                </div>
+
+                <div class="mm-options-field-grid grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <mm-field class="mm-options-field">
+                    <label for="inpageAgentPositionSelect" class="mm-label" data-i18n="agents.positionTitle">Default Screen Position</label>
+                    <p class="mm-field-desc" data-i18n="agents.positionDesc">Where the floating pill docks on web pages.</p>
+                    <mm-select id="inpageAgentPositionSelect">
+                      <input type="hidden" data-ref="pill-position" value="bottom-right" />
+                      <button type="button" class="mm-select-trigger" data-ref="select-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Default Screen Position">
+                        <span class="mm-select-value" data-ref="select-value" data-i18n="agents.posBottomRight">Bottom Right</span>
+                        <%- include('../mm-select-chevron') %>
+                      </button>
+                      <div class="mm-select-menu" role="listbox">
+                        <button type="button" class="mm-select-option" data-value="bottom-right" data-label="Bottom Right" aria-selected="true">
+                          <span class="mm-select-option-label" data-i18n="agents.posBottomRight">Bottom Right</span>
+                        </button>
+                        <button type="button" class="mm-select-option" data-value="bottom-left" data-label="Bottom Left" aria-selected="false">
+                          <span class="mm-select-option-label" data-i18n="agents.posBottomLeft">Bottom Left</span>
+                        </button>
+                        <button type="button" class="mm-select-option" data-value="top-right" data-label="Top Right" aria-selected="false">
+                          <span class="mm-select-option-label" data-i18n="agents.posTopRight">Top Right</span>
+                        </button>
+                        <button type="button" class="mm-select-option" data-value="top-left" data-label="Top Left" aria-selected="false">
+                          <span class="mm-select-option-label" data-i18n="agents.posTopLeft">Top Left</span>
+                        </button>
+                      </div>
+                    </mm-select>
+                  </mm-field>
+
+                  <mm-field class="mm-options-field">
+                    <label for="inpageAgentThemeSelect" class="mm-label" data-i18n="agents.themeTitle">Appearance Mode</label>
+                    <p class="mm-field-desc" data-i18n="agents.themeDesc">Theme mode applied to the in-page floating pill and card.</p>
+                    <mm-select id="inpageAgentThemeSelect">
+                      <input type="hidden" data-ref="pill-theme" value="auto" />
+                      <button type="button" class="mm-select-trigger" data-ref="select-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Appearance Mode">
+                        <span class="mm-select-value" data-ref="select-value" data-i18n="theme.auto">System</span>
+                        <%- include('../mm-select-chevron') %>
+                      </button>
+                      <div class="mm-select-menu" role="listbox">
+                        <button type="button" class="mm-select-option" data-value="auto" data-label="System" aria-selected="true">
+                          <span class="mm-select-option-label" data-i18n="theme.auto">System</span>
+                        </button>
+                        <button type="button" class="mm-select-option" data-value="light" data-label="Light" aria-selected="false">
+                          <span class="mm-select-option-label" data-i18n="theme.light">Light</span>
+                        </button>
+                        <button type="button" class="mm-select-option" data-value="dark" data-label="Dark" aria-selected="false">
+                          <span class="mm-select-option-label" data-i18n="theme.dark">Dark</span>
+                        </button>
+                      </div>
+                    </mm-select>
+                  </mm-field>
+                </div>
+              </section>
+
+              <section class="mm-options-section">
+                <div class="mm-options-section-head">
+                  <h3 class="mm-options-section-title font-semibold text-sm text-mm-ink" data-i18n="agents.whitelistTitle">Domain Filters</h3>
+                </div>
+
+                <div class="space-y-4">
+                  <mm-field class="mm-options-field">
+                    <label for="inpageWhitelistInput" class="mm-label" data-i18n="agents.whitelistTitle">Domain Whitelist</label>
+                    <p class="mm-field-desc" data-i18n="agents.whitelistDesc">Comma-separated domains where the in-page Agent pill is enabled.</p>
+                    <mm-input>
+                      <input id="inpageWhitelistInput" type="text" data-ref="pill-whitelist" placeholder="github.com, gitlab.com" autocomplete="off" />
+                    </mm-input>
+                  </mm-field>
+
+                  <mm-field class="mm-options-field">
+                    <label for="inpageBlacklistInput" class="mm-label" data-i18n="agents.blacklistTitle">Domain Blacklist</label>
+                    <p class="mm-field-desc" data-i18n="agents.blacklistDesc">Comma-separated domains where the in-page Agent pill is disabled.</p>
+                    <mm-input>
+                      <input id="inpageBlacklistInput" type="text" data-ref="pill-blacklist" placeholder="bank.com, localhost" autocomplete="off" />
+                    </mm-input>
+                  </mm-field>
+                </div>
+              </section>
+            </div>
+            <div class="mm-scroll-indicator-track" aria-hidden="true">
+              <span class="mm-scroll-indicator-thumb"></span>
+            </div>
+          </div>
+
+          <div class="mm-servers-form-actions border-t border-mm-border-light bg-mm-surface px-6 py-3 flex items-center justify-between">
+            <span data-ref="inpage-status" class="mm-servers-status text-xs"></span>
+            <mm-button variant="primary">
+              <button type="button" data-action="save-inpage-config" class="font-medium">
+                <span data-icon="check" class="mm-icon-slot"></span>
+                <span data-i18n="common.save">Save</span>
+              </button>
+            </mm-button>
+          </div>
+        </div>

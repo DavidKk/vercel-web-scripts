@@ -2,9 +2,11 @@ import { loadScriptKeyScriptsGroupsFromCache } from '@ext/shared/extension-stora
 import { navigateExtensionPage } from '@ext/shared/focus-or-open-tab'
 import { sendShellMessage } from '@ext/shared/messages'
 import { PERMISSION_REGISTRY_CHANGED_MESSAGE_TYPE } from '@ext/shell/permission-manager'
+import { autoLocalize, t } from '@shared/i18n'
 import { type ScriptPermissionRequest } from '@shared/script-permission'
 
 import { subscribeAdminViewActivated } from '../admin/mm-admin-view-lifecycle'
+import { bindScrollIndicator } from '../mm-form-components/scroll-indicator'
 import type { mmPopupIcons } from '../mm-icons'
 import { hydrateMmIcons, setIconSlotKey } from '../mm-icons'
 import { buildScriptsPageScriptUrl } from '../scripts/mm-scripts-hash'
@@ -45,6 +47,7 @@ export class MmPermissionsApp extends HTMLElement {
   private unsubscribeAdminView: (() => void) | undefined
   private unsubscribeDebug: (() => void) | undefined
   private registryListener: ((message: unknown) => void) | undefined
+  private unsubscribeAutoLocalize: (() => void) | undefined
   private readonly toast = new MmToast(document)
 
   connectedCallback(): void {
@@ -52,8 +55,11 @@ export class MmPermissionsApp extends HTMLElement {
       return
     }
     this.bound = true
+    this.unsubscribeAutoLocalize = autoLocalize(this)
     this.bindEvents()
     hydrateMmIcons(this)
+    const bodyScroll = this.querySelector<HTMLElement>('[data-ref="body"]')
+    if (bodyScroll) bindScrollIndicator(bodyScroll)
     this.registryListener = (message: unknown): void => {
       if (!message || typeof message !== 'object') {
         return
@@ -85,6 +91,8 @@ export class MmPermissionsApp extends HTMLElement {
     this.unsubscribeAdminView = undefined
     this.unsubscribeDebug?.()
     this.unsubscribeDebug = undefined
+    this.unsubscribeAutoLocalize?.()
+    this.unsubscribeAutoLocalize = undefined
   }
 
   private bindEvents(): void {
@@ -100,29 +108,30 @@ export class MmPermissionsApp extends HTMLElement {
       }
     })
     this.addEventListener('change', (event) => {
-      const select = (event.target as HTMLElement).closest<HTMLSelectElement>('select[data-permission-field]')
-      if (select) {
-        const field = select.dataset.permissionField
+      const target = event.target as HTMLElement
+      const input = target.closest<HTMLInputElement | HTMLSelectElement>('[data-permission-field]')
+      if (input) {
+        const field = input.dataset.permissionField
         if (field === 'group-policy') {
-          const groupKey = select.dataset.groupKey
-          const policy = select.value as PermissionPolicy
-          syncPermissionSelectIcon(select)
+          const groupKey = input.dataset.groupKey
+          const policy = input.value as PermissionPolicy
+          syncPermissionSelectIcon(input)
           if (groupKey && (policy === 'allow' || policy === 'ask' || policy === 'deny')) {
             void this.applyGroupUpdate(groupKey, policy)
           }
           return
         }
         if (field === 'policy') {
-          const rowId = select.dataset.rowId
-          syncPermissionSelectIcon(select)
+          const rowId = input.dataset.rowId
+          syncPermissionSelectIcon(input)
           if (!rowId) {
             return
           }
-          void this.applyRowUpdate(rowId, select.value as PermissionPolicy)
+          void this.applyRowUpdate(rowId, input.value as PermissionPolicy)
         }
         return
       }
-      const filter = (event.target as HTMLElement).closest<HTMLInputElement>('[data-ref="policy-filter"]')
+      const filter = target.closest<HTMLInputElement>('[data-ref="policy-filter"]')
       if (filter) {
         this.renderTable({ preserveScroll: true })
       }
@@ -180,13 +189,29 @@ export class MmPermissionsApp extends HTMLElement {
   }
 
   private syncRowPolicyInDom(row: PermissionRow): void {
-    const select = this.querySelector<HTMLSelectElement>(`select[data-registry-key="${CSS.escape(row.registryKey)}"][data-permission-field="policy"]`)
-    if (select) {
-      select.dataset.rowId = row.rowId
-      select.value = row.policy
-      syncPermissionSelectIcon(select)
+    const input = this.querySelector<HTMLInputElement>(`input[data-registry-key="${CSS.escape(row.registryKey)}"][data-permission-field="policy"]`)
+    if (input) {
+      input.dataset.rowId = row.rowId
+      input.value = row.policy
+      const selectComp = input.closest('mm-select')
+      if (selectComp) {
+        const valEl = selectComp.querySelector('[data-ref="select-value"]')
+        if (valEl) valEl.textContent = buildPolicyLabel(row.policy)
+        syncPermissionSelectIcon(input)
+        hydrateMmIcons(selectComp)
+        const opts = selectComp.querySelectorAll<HTMLElement>('.mm-select-option')
+        for (const opt of opts) {
+          opt.setAttribute('aria-selected', String(opt.dataset.value === row.policy))
+        }
+      }
     }
-    const item = select?.closest('.mm-permissions-item')
+    const legacySelect = this.querySelector<HTMLSelectElement>(`select[data-registry-key="${CSS.escape(row.registryKey)}"][data-permission-field="policy"]`)
+    if (legacySelect) {
+      legacySelect.dataset.rowId = row.rowId
+      legacySelect.value = row.policy
+      syncPermissionSelectIcon(legacySelect)
+    }
+    const item = (input || legacySelect)?.closest('.mm-permissions-item')
     const updated = item?.querySelector('.mm-permissions-item-updated')
     if (updated) {
       updated.textContent = formatScriptUpdatedAt(row.updatedAt)
@@ -199,6 +224,21 @@ export class MmPermissionsApp extends HTMLElement {
         continue
       }
       this.syncRowPolicyInDom(row)
+    }
+    const groupInput = this.querySelector<HTMLInputElement>(`input[data-permission-field="group-policy"][data-group-key="${CSS.escape(groupKey)}"]`)
+    if (groupInput) {
+      groupInput.value = policy
+      const selectComp = groupInput.closest('mm-select')
+      if (selectComp) {
+        const valEl = selectComp.querySelector('[data-ref="select-value"]')
+        if (valEl) valEl.textContent = buildPolicyLabel(policy)
+        syncPermissionSelectIcon(groupInput)
+        hydrateMmIcons(selectComp)
+        const opts = selectComp.querySelectorAll<HTMLElement>('.mm-select-option')
+        for (const opt of opts) {
+          opt.setAttribute('aria-selected', String(opt.dataset.value === policy))
+        }
+      }
     }
     const groupSelect = this.querySelector<HTMLSelectElement>(`select[data-group-key="${CSS.escape(groupKey)}"]`)
     if (groupSelect) {
@@ -426,9 +466,7 @@ export class MmPermissionsApp extends HTMLElement {
   }
 
   private confirmClearAllPermissions(): boolean {
-    return window.confirm(
-      'Clear all script permissions?\n\nThis removes persistent grants, tab session grants, and permission history. Reload open pages before testing permission prompts again.\n\nThis cannot be undone.'
-    )
+    return window.confirm(t('permissions.clearConfirm'))
   }
 
   private async clearAllPermissions(): Promise<void> {
@@ -590,18 +628,30 @@ function buildGroupPolicySelect(group: PermissionScriptGroup): string {
   }
   const policies = new Set(editableRows.map((row) => row.policy))
   const sharedPolicy = policies.size === 1 ? editableRows[0]?.policy : null
-  const placeholder = sharedPolicy === null ? '<option value="" selected>Mixed</option>' : ''
-  const options = (['allow', 'ask', 'deny'] as const)
-    .map((value) => {
-      const selected = sharedPolicy === value ? ' selected' : ''
-      return `<option value="${value}"${selected}>${escapeHtml(buildPolicyLabel(value))}</option>`
-    })
-    .join('')
-  return buildPolicySelectWrap(
-    `<select class="mm-native-select mm-permissions-select mm-permissions-select--group" data-permission-field="group-policy" data-group-key="${escapeAttr(group.groupKey)}" data-policy="${escapeAttr(sharedPolicy ?? 'mixed')}" aria-label="Set all permissions for ${escapeAttr(group.scriptName)}">${placeholder}${options}</select>`,
-    policyIconKey(sharedPolicy),
-    sharedPolicy ?? 'mixed'
-  )
+  const displayLabel = sharedPolicy ? buildPolicyLabel(sharedPolicy) : 'Mixed'
+  const displayPolicy = sharedPolicy ?? 'mixed'
+  return `<mm-select class="mm-permissions-select mm-permissions-select--group" data-policy="${escapeAttr(displayPolicy)}">
+    <input type="hidden" data-permission-field="group-policy" data-group-key="${escapeAttr(group.groupKey)}" value="${escapeAttr(sharedPolicy ?? '')}" />
+    <button type="button" class="mm-select-trigger mm-permissions-select-trigger" data-ref="select-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Set all permissions for ${escapeAttr(group.scriptName)}">
+      <span class="mm-select-leading mm-icon-slot" data-ref="select-leading" data-icon="${policyIconKey(sharedPolicy)}" aria-hidden="true"></span>
+      <span class="mm-select-value" data-ref="select-value">${escapeHtml(displayLabel)}</span>
+      <span class="mm-select-chevron" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="m6 8 4 4 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+    </button>
+    <div class="mm-select-menu" role="listbox">
+      <button type="button" class="mm-select-option" data-value="allow" data-label="Allow" data-icon="permissionAllow" aria-selected="${sharedPolicy === 'allow'}">
+        <span class="mm-select-option-icon mm-icon-slot" data-icon="permissionAllow" aria-hidden="true"></span>
+        <span class="mm-select-option-label">Allow</span>
+      </button>
+      <button type="button" class="mm-select-option" data-value="ask" data-label="Ask each time" data-icon="permissionAsk" aria-selected="${sharedPolicy === 'ask'}">
+        <span class="mm-select-option-icon mm-icon-slot" data-icon="permissionAsk" aria-hidden="true"></span>
+        <span class="mm-select-option-label">Ask each time</span>
+      </button>
+      <button type="button" class="mm-select-option" data-value="deny" data-label="Deny" data-icon="permissionDeny" aria-selected="${sharedPolicy === 'deny'}">
+        <span class="mm-select-option-icon mm-icon-slot" data-icon="permissionDeny" aria-hidden="true"></span>
+        <span class="mm-select-option-label">Deny</span>
+      </button>
+    </div>
+  </mm-select>`
 }
 
 function buildPolicyCell(row: PermissionRow): string {
@@ -612,17 +662,29 @@ function buildPolicyCell(row: PermissionRow): string {
 }
 
 function buildPolicySelect(row: PermissionRow): string {
-  const options = (['allow', 'ask', 'deny'] as const)
-    .map((value) => {
-      const selected = row.policy === value ? ' selected' : ''
-      return `<option value="${value}"${selected}>${escapeHtml(buildPolicyLabel(value))}</option>`
-    })
-    .join('')
-  return buildPolicySelectWrap(
-    `<select class="mm-native-select mm-permissions-select mm-permissions-select--policy" data-permission-field="policy" data-policy="${escapeAttr(row.policy)}" data-row-id="${escapeAttr(row.rowId)}" data-registry-key="${escapeAttr(row.registryKey)}" aria-label="Permission policy">${options}</select>`,
-    policyIconKey(row.policy),
-    row.policy
-  )
+  const policy = row.policy
+  return `<mm-select class="mm-permissions-select mm-permissions-select--policy" data-policy="${escapeAttr(policy)}">
+    <input type="hidden" data-permission-field="policy" data-row-id="${escapeAttr(row.rowId)}" data-registry-key="${escapeAttr(row.registryKey)}" value="${escapeAttr(policy)}" />
+    <button type="button" class="mm-select-trigger mm-permissions-select-trigger" data-ref="select-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Permission policy">
+      <span class="mm-select-leading mm-icon-slot" data-ref="select-leading" data-icon="${policyIconKey(policy)}" aria-hidden="true"></span>
+      <span class="mm-select-value" data-ref="select-value">${escapeHtml(buildPolicyLabel(policy))}</span>
+      <span class="mm-select-chevron" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="m6 8 4 4 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+    </button>
+    <div class="mm-select-menu" role="listbox">
+      <button type="button" class="mm-select-option" data-value="allow" data-label="Allow" data-icon="permissionAllow" aria-selected="${policy === 'allow'}">
+        <span class="mm-select-option-icon mm-icon-slot" data-icon="permissionAllow" aria-hidden="true"></span>
+        <span class="mm-select-option-label">Allow</span>
+      </button>
+      <button type="button" class="mm-select-option" data-value="ask" data-label="Ask each time" data-icon="permissionAsk" aria-selected="${policy === 'ask'}">
+        <span class="mm-select-option-icon mm-icon-slot" data-icon="permissionAsk" aria-hidden="true"></span>
+        <span class="mm-select-option-label">Ask each time</span>
+      </button>
+      <button type="button" class="mm-select-option" data-value="deny" data-label="Deny" data-icon="permissionDeny" aria-selected="${policy === 'deny'}">
+        <span class="mm-select-option-icon mm-icon-slot" data-icon="permissionDeny" aria-hidden="true"></span>
+        <span class="mm-select-option-label">Deny</span>
+      </button>
+    </div>
+  </mm-select>`
 }
 
 type PermissionIconKey = keyof typeof mmPopupIcons
@@ -640,29 +702,19 @@ function policyIconKey(policy: PermissionPolicy | null): PermissionIconKey {
   return 'permissionMixed'
 }
 
-function buildPolicySelectWrap(selectHtml: string, iconKey: PermissionIconKey, policy: PermissionPolicy | 'mixed'): string {
-  return `<span class="mm-permissions-select-wrap" data-policy="${escapeAttr(policy)}">
-    <span class="mm-permissions-select-icon mm-icon-slot" data-icon="${iconKey}" aria-hidden="true"></span>
-    ${selectHtml}
-  </span>`
-}
-
-function syncPermissionSelectIcon(select: HTMLSelectElement): void {
-  const wrap = select.closest('.mm-permissions-select-wrap')
-  const icon = wrap?.querySelector<HTMLElement>('.mm-permissions-select-icon')
-  if (!wrap || !icon) {
+function syncPermissionSelectIcon(el: HTMLElement): void {
+  const selectComp = el.closest('mm-select') ?? el.closest('.mm-permissions-select-wrap')
+  if (!selectComp) return
+  const icon = selectComp.querySelector<HTMLElement>('[data-ref="select-leading"]') ?? selectComp.querySelector<HTMLElement>('.mm-permissions-select-icon')
+  const input = selectComp.querySelector<HTMLInputElement>('input[data-permission-field]')
+  const val = (input?.value ?? (el as HTMLSelectElement).value) as PermissionPolicy | ''
+  if (val === 'allow' || val === 'ask' || val === 'deny') {
+    if (icon) setIconSlotKey(icon, policyIconKey(val))
+    selectComp.setAttribute('data-policy', val)
     return
   }
-  const value = select.value
-  if (value === 'allow' || value === 'ask' || value === 'deny') {
-    setIconSlotKey(icon, policyIconKey(value))
-    wrap.setAttribute('data-policy', value)
-    select.setAttribute('data-policy', value)
-    return
-  }
-  setIconSlotKey(icon, 'permissionMixed')
-  wrap.setAttribute('data-policy', 'mixed')
-  select.setAttribute('data-policy', 'mixed')
+  if (icon) setIconSlotKey(icon, 'permissionMixed')
+  selectComp.setAttribute('data-policy', 'mixed')
 }
 
 function buildPolicyLabel(policy: PermissionPolicy): string {

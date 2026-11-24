@@ -8,7 +8,6 @@ import { FiChevronDown, FiLock, FiLogOut, FiPlay, FiPlayCircle, FiUnlock, FiUser
 import { IoExtensionPuzzleOutline } from 'react-icons/io5'
 import { LuAsterisk } from 'react-icons/lu'
 import { MdOutlineCloudUpload, MdOutlineKeyboard } from 'react-icons/md'
-import { SiTampermonkey } from 'react-icons/si'
 
 import { Spinner } from '@/components/Spinner'
 import { Tooltip } from '@/components/Tooltip'
@@ -120,7 +119,6 @@ export default function EditorHeader({
   isRulesOpen = false,
 }: EditorHeaderProps) {
   const router = useRouter()
-  const [isChecking, setIsChecking] = useState(false)
   const [extensionState, setExtensionState] = useState<ExtensionConnectState>('checking')
   const [shortcutsHelpOpen, setShortcutsHelpOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
@@ -217,25 +215,6 @@ export default function EditorHeader({
       window.removeEventListener('pageshow', scheduleExtensionPing)
     }
   }, [pingExtension])
-
-  const handleInstall = async () => {
-    if (isChecking || isSaving) return
-    setIsChecking(true)
-    const baseUrl = typeof window !== 'undefined' ? window.location.origin : 'https://vercel-web-scripts.vercel.app'
-    const userUrl = `${baseUrl}/static/${scriptKey}/tampermonkey.user.js`
-    try {
-      const res = await fetch(userUrl, { method: 'HEAD' })
-      if (res.ok) {
-        window.open(userUrl, '_blank', 'noopener')
-      } else {
-        window.alert('Script is not ready. Please check compilation or try again later.')
-      }
-    } catch {
-      window.alert('Could not validate script. Check network and try again.')
-    } finally {
-      setIsChecking(false)
-    }
-  }
 
   const handleConnectExtension = async () => {
     if (isSaving || extensionState === 'checking' || extensionState === 'connecting') {
@@ -373,24 +352,6 @@ export default function EditorHeader({
               </span>
             ) : (
               <IoExtensionPuzzleOutline className="w-4 h-4" />
-            )}
-          </button>
-        </Tooltip>
-
-        <Tooltip content={isChecking ? 'Checking Tampermonkey userscript' : 'Install Tampermonkey userscript'} placement="bottom">
-          <button
-            type="button"
-            onClick={handleInstall}
-            disabled={isSaving || isChecking}
-            className={iconBtn}
-            aria-label={isChecking ? 'Checking Tampermonkey userscript' : 'Install Tampermonkey userscript'}
-          >
-            {isChecking ? (
-              <span className="w-4 h-4 flex items-center justify-center">
-                <Spinner />
-              </span>
-            ) : (
-              <SiTampermonkey className="w-4 h-4" />
             )}
           </button>
         </Tooltip>

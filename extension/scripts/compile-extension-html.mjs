@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 import ejs from 'ejs'
 
-import pkg from '../../package.json'
+const pkg = JSON.parse(readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../package.json'), 'utf-8'))
 
 const PAGE_OUTPUT = {
   popup: 'popup.html',

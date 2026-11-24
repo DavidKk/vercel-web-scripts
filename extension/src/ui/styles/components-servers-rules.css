@@ -68,7 +68,7 @@
   }
 
   .mm-rules-list .mm-options-service-card {
-    @apply relative border-mm-border-light bg-white shadow-none;
+    @apply relative border-mm-border-light bg-mm-surface shadow-none;
   }
 
   .mm-rules-list .mm-options-service-card:hover {
@@ -175,7 +175,7 @@
   }
 
   .mm-rules-detail-pane {
-    @apply border-l border-mm-border-light bg-white;
+    @apply border-l border-mm-border-light bg-mm-surface;
   }
 
   .mm-servers-detail-body {
@@ -214,6 +214,10 @@
     @apply flex min-h-0 flex-1 flex-col overflow-hidden;
   }
 
+  .mm-servers-detail-scroll-shell {
+    @apply flex min-h-0 flex-1 flex-col;
+  }
+
   .mm-servers-detail-scroll {
     @apply min-h-0 flex-1 overflow-y-auto;
   }
@@ -245,6 +249,10 @@
 
   .mm-servers-detail-form .mm-label {
     @apply text-xs font-semibold leading-snug text-mm-secondary;
+  }
+
+  .mm-servers-detail-form .mm-field-desc {
+    @apply -mt-1 block text-[11px] leading-snug text-mm-text-muted;
   }
 
   .mm-servers-detail-form .mm-options-field .mm-native-input,
@@ -365,5 +373,50 @@
   .mm-panel-toolbar mm-button.mm-panel-toolbar-btn-danger > button:hover {
     @apply bg-red-50 text-red-700;
     box-shadow: 0 0 0 1px theme('colors.red.200');
+  }
+
+  .mm-fetch-models-btn {
+    @apply inline-flex items-center gap-1.5 rounded border border-mm-border-light bg-mm-surface px-2.5 py-1 text-xs font-medium text-mm-secondary transition hover:bg-mm-accent-soft hover:text-mm-accent hover:border-mm-accent/40 active:brightness-95 disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .mm-fetch-models-btn .mm-icon-slot {
+    @apply h-3.5 w-3.5 shrink-0;
+  }
+
+  .mm-model-input-suggestion-shell,
+  .mm-base-url-input-suggestion-shell {
+    @apply relative block w-full;
+  }
+
+  .mm-model-suggestions-menu {
+    @apply absolute left-0 right-0 top-[calc(100%+0.25rem)] z-30 max-h-60 overflow-y-auto rounded border border-mm-border-light bg-mm-surface p-1 shadow-mm;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .mm-model-suggestions-menu::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+
+  .mm-model-suggestion-item {
+    @apply flex w-full items-center justify-between gap-3 rounded border-0 bg-transparent px-2.5 py-1.5 text-left text-xs text-mm-ink transition hover:bg-mm-accent-soft hover:text-mm-accent focus:bg-mm-accent-soft focus:text-mm-accent focus:outline-none cursor-pointer;
+  }
+
+  .mm-model-suggestion-item.is-selected {
+    @apply bg-mm-accent-soft font-semibold text-mm-accent;
+  }
+
+  .mm-model-suggestion-id {
+    @apply min-w-0 flex-1 truncate font-mono text-[12px];
+  }
+
+  .mm-model-suggestion-name {
+    @apply shrink-0 truncate text-[11px] text-mm-secondary max-w-[50%];
+  }
+
+  .mm-model-suggestion-empty {
+    @apply px-3 py-2 text-center text-xs text-mm-text-muted;
   }
 }

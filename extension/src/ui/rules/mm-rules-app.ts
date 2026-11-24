@@ -1,8 +1,10 @@
 import { buildQuickRuleScriptSelectOptions } from '@ext/shared/extension-storage'
 import { sendShellMessage } from '@ext/shared/messages'
+import { autoLocalize } from '@shared/i18n'
 
 import { buildAdminHash, parseAdminHash } from '../admin/mm-admin-hash'
 import { subscribeAdminViewActivated } from '../admin/mm-admin-view-lifecycle'
+import { bindScrollIndicator } from '../mm-form-components/scroll-indicator'
 import { hydrateMmIcons } from '../mm-icons'
 import { MmToast } from '../shared/mm-toast'
 import { initMmTooltipDelegation } from '../shared/mm-tooltip'
@@ -39,6 +41,7 @@ export class MmRulesApp extends HTMLElement {
   private scriptSelectOptions: SearchSelectOption[] = []
   private suppressHashRoute = false
   private unsubscribeAdminView: (() => void) | undefined
+  private unsubscribeAutoLocalize: (() => void) | undefined
   private readonly toast = new MmToast(document)
   private readonly onHashChange = (): void => {
     if (this.suppressHashRoute) {
@@ -50,7 +53,12 @@ export class MmRulesApp extends HTMLElement {
   connectedCallback(): void {
     initMmTooltipDelegation(this)
     hydrateMmIcons(this)
+    this.unsubscribeAutoLocalize = autoLocalize(this)
     this.bindEvents()
+    const listScroll = this.querySelector<HTMLElement>('[data-ref="list-scroll"]')
+    if (listScroll) bindScrollIndicator(listScroll)
+    const detailScroll = this.querySelector<HTMLElement>('.mm-servers-detail-scroll')
+    if (detailScroll) bindScrollIndicator(detailScroll)
     this.unsubscribeAdminView = subscribeAdminViewActivated('rules', () => {
       void this.reload()
     })
@@ -60,6 +68,8 @@ export class MmRulesApp extends HTMLElement {
     window.removeEventListener('hashchange', this.onHashChange)
     this.unsubscribeAdminView?.()
     this.unsubscribeAdminView = undefined
+    this.unsubscribeAutoLocalize?.()
+    this.unsubscribeAutoLocalize = undefined
   }
 
   private bindEvents(): void {

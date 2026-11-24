@@ -6,12 +6,15 @@ import { sendShellMessage } from '@ext/shared/messages'
 import { reportDebugLog } from '@ext/shared/report-debug-log'
 import { captureAdminPageForDevReload } from '@ext/shell/dev-admin-restore'
 import { openAgentSidePanelFromUserGesture } from '@ext/shell/webmcp/webmcp-side-panel'
+import { autoLocalize, t } from '@shared/i18n'
 import type { ShellLogOutputMode } from '@shared/shell-log-output'
+import { currentThemePreference, setTheme, subscribeTheme, themeIconSvg, type ThemePreference } from '@shared/theme'
 import { createTraceId } from '@shared/trace-id'
 
 import { bindAdminNavIndicator, syncAdminNavIndicator } from '../admin/mm-admin-nav'
 import { hydrateIconSlot, hydrateMmIcons, setIconSlotLoading } from '../mm-icons'
 import { bindComboClickTrigger } from '../shared/combo-click-trigger'
+import { formatRuntimeSummary } from './popup-runtime-summary'
 import { formatPopupVersionFooter, POPUP_VERSION_FOOTER_COMBO_CLICKS } from './popup-version-footer'
 
 type SearchSelectOption = { value: string; label: string }
@@ -37,13 +40,20 @@ export class MmPopupApp extends HTMLElement {
   private versionFooterDownloadPending = false
   private static readonly QUICK_RULE_RECENT_SCRIPT_KEY = 'vws_popup_quick_rule_recent_script'
   private defaultPopupSize: { width: number; height: number } | null = null
+  private unsubscribeAutoLocalize: (() => void) | undefined
+  private unsubscribeTheme: (() => void) | undefined
 
   connectedCallback(): void {
     if (this.bound) {
       return
     }
     this.bound = true
+    this.unsubscribeAutoLocalize = autoLocalize(this)
+    this.unsubscribeTheme = subscribeTheme(() => {
+      this.updateThemeButton()
+    })
     hydrateMmIcons(this)
+    this.updateThemeButton()
     const logNav = this.querySelector('[data-ref="log-output-tabs"]')
     if (logNav instanceof HTMLElement) {
       bindAdminNavIndicator(logNav)
@@ -67,10 +77,32 @@ export class MmPopupApp extends HTMLElement {
     }
     this.versionFooterComboCleanup?.()
     this.versionFooterComboCleanup = null
+    this.unsubscribeAutoLocalize?.()
+    this.unsubscribeAutoLocalize = undefined
+    this.unsubscribeTheme?.()
+    this.unsubscribeTheme = undefined
     this.closeShellDisableMenu()
   }
 
+  private updateThemeButton(): void {
+    const btn = this.querySelector<HTMLButtonElement>('[data-action="toggle-theme"]')
+    if (!btn) return
+    const pref = currentThemePreference()
+    const iconSpan = btn.querySelector<HTMLElement>('[data-ref="theme-icon"]')
+    if (iconSpan) {
+      iconSpan.innerHTML = themeIconSvg(pref)
+    }
+    const label = pref === 'auto' ? t('theme.auto') : pref === 'dark' ? t('theme.dark') : t('theme.light')
+    btn.title = `${t('theme.switch')} (${label})`
+    btn.setAttribute('aria-label', `${t('theme.switch')} (${label})`)
+  }
+
   private bindEvents(): void {
+    this.querySelector('[data-action="toggle-theme"]')?.addEventListener('click', () => {
+      const currentPref = currentThemePreference()
+      const nextPref: ThemePreference = currentPref === 'light' ? 'dark' : currentPref === 'dark' ? 'auto' : 'light'
+      setTheme(nextPref)
+    })
     this.querySelector('[data-action="options"]')?.addEventListener('click', () => {
       void sendShellMessage({ type: 'OPEN_OPTIONS' })
     })
@@ -97,7 +129,7 @@ export class MmPopupApp extends HTMLElement {
       void this.run((traceId) => sendShellMessage({ type: 'UPDATE_RUNTIME', traceId }), 'update')
     })
     this.querySelector('[data-action="reset"]')?.addEventListener('click', () => {
-      if (!window.confirm('Reset runtime state and reload?')) {
+      if (!window.confirm(t('popup.resetConfirm'))) {
         return
       }
       void this.run((traceId) => sendShellMessage({ type: 'RESET_RUNTIME', traceId }), 'reset')
@@ -110,6 +142,14 @@ export class MmPopupApp extends HTMLElement {
     })
     this.querySelector('[data-action="rules"]')?.addEventListener('click', () => {
       void this.openRulesView()
+    })
+    this.querySelector('[data-action="open-inpage-agent"]')?.addEventListener('click', () => {
+      void chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
+        if (tab?.id) {
+          chrome.tabs.sendMessage(tab.id, { type: 'MAGICKMONKEY_OPEN_AGENT_PILL' }).catch(() => undefined)
+        }
+        window.close()
+      })
     })
     this.querySelector('[data-action="open-agent"]')?.addEventListener('click', () => {
       void openAgentSidePanelFromUserGesture()
@@ -563,11 +603,7 @@ export class MmPopupApp extends HTMLElement {
   }
 
   private formatRuntimeSummary(serverCount: number, scriptCount: number): string {
-    const servers = Math.max(0, Number.isFinite(serverCount) ? serverCount : 0)
-    const scripts = Math.max(0, Number.isFinite(scriptCount) ? scriptCount : 0)
-    const serversLabel = `${servers} servers`
-    const scriptsLabel = `${scripts} scripts`
-    return `${serversLabel} · ${scriptsLabel}`
+    return formatRuntimeSummary(serverCount, scriptCount)
   }
 
   private deriveWildcardByTemplate(url: string, template: 'host' | 'path' | 'exact'): string {

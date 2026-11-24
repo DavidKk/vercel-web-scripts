@@ -7,6 +7,7 @@ import { TbApi, TbCode, TbRobot } from 'react-icons/tb'
 import { buildCursorMcpInstallDeepLink, buildCursorMcpJson, buildVsCodeMcpInstallDeepLink, MCP_INSTALL_SERVER_KEY, normalizeMcpAuthHeaders } from '@/app/api/mcp/installSnippets'
 import { useNotification } from '@/components/Notification'
 import { Tooltip } from '@/components/Tooltip'
+import { ScrollArea } from '@/components/ui'
 
 type ModalId = 'mcp' | 'api' | 'tools' | null
 
@@ -145,9 +146,9 @@ export function EditorIntegrationModals() {
               <FiX className="w-4 h-4" />
             </button>
           </div>
-          <div className="flex-1 overflow-auto p-3 text-xs text-[#cbd5e1] [&::-webkit-scrollbar]:hidden" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+          <ScrollArea className="flex-1 min-h-0" scrollClassName="p-3 text-xs text-[#cbd5e1]">
             {body}
-          </div>
+          </ScrollArea>
         </div>
       </div>
     )

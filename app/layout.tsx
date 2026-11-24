@@ -5,6 +5,9 @@ import { SpeedInsights } from '@vercel/speed-insights/next'
 import type { Metadata } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
 
+import { InPageAgentPillHost } from '@/components/agent/InPageAgentPillHost'
+import { LocaleProvider } from '@/components/i18n/LocaleProvider'
+
 const geistSans = Geist({
   variable: '--font-geist-sans',
   subsets: ['latin'],
@@ -42,7 +45,10 @@ export default function RootLayout(props: Readonly<RootLayoutProps>) {
       <Analytics />
       <SpeedInsights />
       <body suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen flex flex-col bg-[#111318]`}>
-        {children}
+        <LocaleProvider>
+          {children}
+          <InPageAgentPillHost />
+        </LocaleProvider>
       </body>
     </html>
   )

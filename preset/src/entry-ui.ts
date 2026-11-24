@@ -11,6 +11,7 @@ import '@/ui/node-selector/NodeSelector'
 import '@/ui/node-selector/index'
 import '@/ui/log-viewer/index'
 import '@/ui/command-palette/index'
+import '@/ui/agent-pill/index'
 
 import { registerPresetUiModule } from '@/services/preset-ui-register'
 

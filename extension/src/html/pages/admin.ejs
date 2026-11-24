@@ -11,19 +11,69 @@
           </mm-options-app>
         </div>
         <div class="mm-admin-view" data-admin-view="scripts" hidden>
-          <mm-scripts-app class="mm-admin-view-host" data-loading>
+          <div class="mm-admin-subnav-shell" data-ref="scripts-subnav-shell">
+            <aside class="mm-admin-subnav-sidebar" aria-label="Scripts navigation">
+              <nav class="mm-admin-subnav-nav">
+                <button type="button" class="mm-admin-subnav-item" data-subnav-target="scripts" aria-current="page">
+                  <span class="mm-icon-slot" data-icon="scripts"></span>
+                  <span data-i18n="nav.scripts">Scripts</span>
+                </button>
+                <button type="button" class="mm-admin-subnav-item" data-subnav-target="permissions">
+                  <span class="mm-icon-slot" data-icon="rulesManage"></span>
+                  <span data-i18n="nav.permissions">Permissions</span>
+                </button>
+                <button type="button" class="mm-admin-subnav-item" data-subnav-target="rules">
+                  <span class="mm-icon-slot" data-icon="settings"></span>
+                  <span data-i18n="nav.rules">Rules</span>
+                </button>
+              </nav>
+            </aside>
+            <div class="mm-admin-subnav-content">
+              <div class="mm-admin-subnav-pane" data-subview="scripts">
+                <mm-scripts-app class="mm-admin-view-host" data-loading>
 <%- include('../partials/views/scripts-panel') %>
-          </mm-scripts-app>
-        </div>
-        <div class="mm-admin-view" data-admin-view="permissions" hidden>
-          <mm-permissions-app class="mm-admin-view-host">
+                </mm-scripts-app>
+              </div>
+              <div class="mm-admin-subnav-pane" data-subview="permissions" hidden>
+                <mm-permissions-app class="mm-admin-view-host">
 <%- include('../partials/views/permissions-panel') %>
-          </mm-permissions-app>
-        </div>
-        <div class="mm-admin-view" data-admin-view="rules" hidden>
-          <mm-rules-app class="mm-admin-view-host">
+                </mm-permissions-app>
+              </div>
+              <div class="mm-admin-subnav-pane" data-subview="rules" hidden>
+                <mm-rules-app class="mm-admin-view-host">
 <%- include('../partials/views/rules-panel') %>
-          </mm-rules-app>
+                </mm-rules-app>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="mm-admin-view" data-admin-view="agents" hidden>
+          <div class="mm-admin-subnav-shell" data-ref="agents-subnav-shell">
+            <aside class="mm-admin-subnav-sidebar" aria-label="Agents navigation">
+              <nav class="mm-admin-subnav-nav">
+                <button type="button" class="mm-admin-subnav-item" data-subnav-target="models" aria-current="page">
+                  <span class="mm-icon-slot" data-icon="chatSparkle"></span>
+                  <span data-i18n="agents.channels">Model Channels</span>
+                </button>
+                <button type="button" class="mm-admin-subnav-item" data-subnav-target="inpage">
+                  <span class="mm-icon-slot" data-icon="agentAvatar"></span>
+                  <span data-i18n="agents.inPageTitle">In-Page Agent UI</span>
+                </button>
+              </nav>
+            </aside>
+            <div class="mm-admin-subnav-content">
+              <div class="mm-admin-subnav-pane" data-subview="models">
+                <mm-models-app class="mm-admin-view-host">
+<%- include('../partials/views/models-panel') %>
+                </mm-models-app>
+              </div>
+              <div class="mm-admin-subnav-pane" data-subview="inpage" hidden>
+                <mm-inpage-agent-config class="mm-admin-view-host">
+<%- include('../partials/views/inpage-agent-panel') %>
+                </mm-inpage-agent-config>
+              </div>
+            </div>
+          </div>
         </div>
         <div class="mm-admin-view" data-admin-view="logs" hidden>
 <%- include('../partials/views/logs-panel') %>

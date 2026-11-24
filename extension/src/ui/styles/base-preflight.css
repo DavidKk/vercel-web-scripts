@@ -1,4 +1,105 @@
 @layer base {
+  :root {
+    color-scheme: light;
+    --mm-color-canvas: 246 248 251;
+    --mm-color-surface: 255 255 255;
+    --mm-color-muted: 238 243 248;
+    --mm-color-border: 184 199 217;
+    --mm-color-border-light: 220 229 239;
+    --mm-color-accent: 37 99 235;
+    --mm-color-accent-hover: 29 78 216;
+    --mm-color-accent-soft: 234 242 255;
+    --mm-color-magic: 139 92 246;
+    --mm-color-magic-soft: 241 236 255;
+    --mm-color-cyan: 6 182 212;
+    --mm-color-cyan-soft: 230 250 253;
+    --mm-color-ink: 22 32 51;
+    --mm-color-secondary: 51 65 85;
+    --mm-color-text-muted: 104 117 137;
+    --mm-color-label: 139 154 175;
+    --mm-color-icon: 123 140 163;
+    --mm-color-danger: 239 68 68;
+    --mm-color-danger-soft: 255 241 241;
+    --mm-color-warn: 245 158 11;
+    --mm-color-warn-hover: 217 119 6;
+    --mm-color-warn-soft: 255 251 235;
+    --mm-color-success: 16 185 129;
+    --mm-color-success-soft: 236 253 245;
+
+    --mm-shadow: 0 1px 2px rgba(22, 32, 51, 0.05), 0 10px 26px rgba(22, 32, 51, 0.08);
+    --mm-shadow-sm: 0 1px 4px rgba(22, 32, 51, 0.09);
+    --mm-shadow-glow: 0 0 0 1px rgba(139, 92, 246, 0.08), 0 12px 30px rgba(37, 99, 235, 0.16);
+  }
+
+  :root[data-theme='dark'],
+  html[data-theme='dark'],
+  html.dark,
+  :root.dark {
+    color-scheme: dark;
+    --mm-color-canvas: 11 15 23;
+    --mm-color-surface: 20 28 43;
+    --mm-color-muted: 27 38 59;
+    --mm-color-border: 46 61 82;
+    --mm-color-border-light: 30 43 62;
+    --mm-color-accent: 59 130 246;
+    --mm-color-accent-hover: 96 165 250;
+    --mm-color-accent-soft: 23 42 70;
+    --mm-color-magic: 167 139 250;
+    --mm-color-magic-soft: 40 30 68;
+    --mm-color-cyan: 34 211 238;
+    --mm-color-cyan-soft: 20 44 56;
+    --mm-color-ink: 241 245 249;
+    --mm-color-secondary: 203 213 225;
+    --mm-color-text-muted: 148 163 184;
+    --mm-color-label: 100 116 139;
+    --mm-color-icon: 148 163 184;
+    --mm-color-danger: 248 113 113;
+    --mm-color-danger-soft: 59 28 28;
+    --mm-color-warn: 251 191 36;
+    --mm-color-warn-hover: 245 158 11;
+    --mm-color-warn-soft: 59 44 20;
+    --mm-color-success: 52 211 153;
+    --mm-color-success-soft: 21 51 38;
+
+    --mm-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.5);
+    --mm-shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.35);
+    --mm-shadow-glow: 0 0 0 1px rgba(167, 139, 250, 0.2), 0 12px 30px rgba(59, 130, 246, 0.25);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) {
+      color-scheme: dark;
+      --mm-color-canvas: 11 15 23;
+      --mm-color-surface: 20 28 43;
+      --mm-color-muted: 27 38 59;
+      --mm-color-border: 46 61 82;
+      --mm-color-border-light: 30 43 62;
+      --mm-color-accent: 59 130 246;
+      --mm-color-accent-hover: 96 165 250;
+      --mm-color-accent-soft: 23 42 70;
+      --mm-color-magic: 167 139 250;
+      --mm-color-magic-soft: 40 30 68;
+      --mm-color-cyan: 34 211 238;
+      --mm-color-cyan-soft: 20 44 56;
+      --mm-color-ink: 241 245 249;
+      --mm-color-secondary: 203 213 225;
+      --mm-color-text-muted: 148 163 184;
+      --mm-color-label: 100 116 139;
+      --mm-color-icon: 148 163 184;
+      --mm-color-danger: 248 113 113;
+      --mm-color-danger-soft: 59 28 28;
+      --mm-color-warn: 251 191 36;
+      --mm-color-warn-hover: 245 158 11;
+      --mm-color-warn-soft: 59 44 20;
+      --mm-color-success: 52 211 153;
+      --mm-color-success-soft: 21 51 38;
+
+      --mm-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.5);
+      --mm-shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.35);
+      --mm-shadow-glow: 0 0 0 1px rgba(167, 139, 250, 0.2), 0 12px 30px rgba(59, 130, 246, 0.25);
+    }
+  }
+
   .hidden {
     display: none !important;
   }

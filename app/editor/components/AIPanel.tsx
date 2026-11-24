@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { FiCheck } from 'react-icons/fi'
 
 import { Spinner } from '@/components/Spinner'
+import { ScrollArea } from '@/components/ui'
 
 interface ChatMessage {
   /** Message ID */
@@ -248,7 +249,7 @@ export function AIPanel({ onApplyDiff, tampermonkeyTypings }: AIPanelProps) {
   return (
     <div className="w-full h-full bg-[#111318] border-l border-[#2a303a] flex flex-col">
       {/* Chat History - Middle */}
-      <div ref={chatContainerRef} className="flex-1 overflow-y-auto min-h-0">
+      <ScrollArea scrollRef={chatContainerRef} className="flex-1 min-h-0">
         {chatHistory.length === 0 ? (
           <div className="h-full flex items-center justify-center text-[#6f7a8a] text-sm">
             <div className="text-center px-4">
@@ -384,7 +385,7 @@ export function AIPanel({ onApplyDiff, tampermonkeyTypings }: AIPanelProps) {
             })}
           </div>
         )}
-      </div>
+      </ScrollArea>
 
       {/* Input Area - Bottom */}
       <div className="border-t border-[#2a303a] p-4 flex-shrink-0 bg-[#111318]">

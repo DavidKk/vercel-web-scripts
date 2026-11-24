@@ -84,10 +84,37 @@ rg 'px-[^\s"\']+.*\bpr-|px-[^\s"\']+.*\bpl-' --glob '*.{css,tsx,ts}'
 
 ---
 
+## 3. UI Form Components Standards (Zero Native Browser UI)
+
+All form controls across the extension (Admin dashboard, Popup, Sidepanel, and injected In-Page UI) must strictly use custom components rather than browser/OS native controls.
+
+### Native UI Prohibition
+
+- **NEVER use native `<select>` and `<option>` elements**. Operating systems (macOS, Windows, Linux, iOS, Android) render native select popups using platform-specific, hardcoded overlays (e.g. detached blue menus, non-themeable background colors) that ignore CSS variables, break dark/light mode synchronization, and clash with the MagickMonkey design language.
+- **NEVER use browser `alert()`, `confirm()`, or `prompt()`**. Always use custom modal dialogs (`.mm-modal-backdrop`), inline notifications (`showMmNotification`), or custom confirmation triggers (`data-action="...-confirm"`).
+
+### Mandatory Custom Form Components
+
+1. **Dropdown Selects**:
+   - Always use the `<mm-select>` custom element with `.mm-select-trigger`, `.mm-select-menu`, and `.mm-select-option` (or `.mm-search-select` for filterable lists).
+   - Use hidden input `<input type="hidden" ...>` to hold the value and emit native-compatible bubbling `change` and `mm-select-change` events.
+   - For combined input + suggestion menus, use `.mm-*-input-suggestion-shell` with `.mm-model-suggestions-menu`.
+2. **Inputs**:
+   - Use `<mm-input>` wrapping an `<input>` or `.mm-native-input` with design token styling.
+3. **Switches / Toggles**:
+   - Use `<mm-switch>` (`.mm-switch-component` with `.mm-switch-track` and `.mm-switch-thumb`).
+4. **Checkboxes & Radios**:
+   - Use `<mm-checkbox>` with custom SVG checkmarks.
+5. **Scrollbars in Dropdowns / Lists**:
+   - Suppress OS default scrollbars with `scrollbar-width: none; -ms-overflow-style: none; ::-webkit-scrollbar { display: none; }` and bind `.mm-scroll-indicator-shell` via `bindScrollIndicator(...)`.
+
+---
+
 ## When to apply
 
 - Voluntary refactor or tech-debt PRs.
 - Any new file approaching **800 lines**.
 - CSS changes in `extension/src/ui/styles/` or Preset `*.css`.
+- Any form component or dropdown added to the extension or web UI.
 
 Do **not** block product features on these rules unless the touched file already exceeds thresholds.

@@ -31,7 +31,7 @@
   top: 4px;
   bottom: 4px;
   right: 3px;
-  width: 2px;
+  width: 1px;
   overflow: hidden;
   border-radius: 999px;
   background: color-mix(in srgb, var(--vws-border) 70%, transparent);
@@ -43,6 +43,7 @@
 }
 
 .vws-scroll-indicator-thumb {
+  pointer-events: none;
   position: absolute;
   left: 0;
   top: 0;
