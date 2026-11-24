@@ -6,16 +6,33 @@ import { sendShellMessage } from '@ext/shared/messages'
 import { reportDebugLog } from '@ext/shared/report-debug-log'
 import { captureAdminPageForDevReload } from '@ext/shell/dev-admin-restore'
 import { openAgentSidePanelFromUserGesture } from '@ext/shell/webmcp/webmcp-side-panel'
-import { autoLocalize, t } from '@shared/i18n'
+import {
+  autoLocalize,
+  currentLocale,
+  currentLocalePreference,
+  detectSystemLocale,
+  LOCALE_NATIVE_LABEL,
+  type LocalePreference,
+  LOCALES,
+  setLocale,
+  subscribeLocale,
+  t,
+} from '@shared/i18n'
 import type { ShellLogOutputMode } from '@shared/shell-log-output'
-import { currentThemePreference, setTheme, subscribeTheme, themeIconSvg, type ThemePreference } from '@shared/theme'
+import { currentThemePreference, setTheme, subscribeTheme, THEME_ICONS_SVG, themeIconSvg, type ThemePreference } from '@shared/theme'
 import { createTraceId } from '@shared/trace-id'
 
 import { bindAdminNavIndicator, syncAdminNavIndicator } from '../admin/mm-admin-nav'
+import { bindScrollIndicator, refreshScrollIndicator } from '../mm-form-components/scroll-indicator'
 import { hydrateIconSlot, hydrateMmIcons, setIconSlotLoading } from '../mm-icons'
 import { bindComboClickTrigger } from '../shared/combo-click-trigger'
 import { formatRuntimeSummary } from './popup-runtime-summary'
 import { formatPopupVersionFooter, POPUP_VERSION_FOOTER_COMBO_CLICKS } from './popup-version-footer'
+
+const GLOBE_SVG =
+  '<svg class="mm-admin-nav-locale-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>'
+const CHECK_SVG =
+  '<svg class="mm-admin-locale-check" viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"/></svg>'
 
 type SearchSelectOption = { value: string; label: string }
 type SearchSelectElement = HTMLElement & {
@@ -42,6 +59,8 @@ export class MmPopupApp extends HTMLElement {
   private defaultPopupSize: { width: number; height: number } | null = null
   private unsubscribeAutoLocalize: (() => void) | undefined
   private unsubscribeTheme: (() => void) | undefined
+  private unsubscribeLocale: (() => void) | undefined
+  private onDocClickBound = false
 
   connectedCallback(): void {
     if (this.bound) {
@@ -51,9 +70,30 @@ export class MmPopupApp extends HTMLElement {
     this.unsubscribeAutoLocalize = autoLocalize(this)
     this.unsubscribeTheme = subscribeTheme(() => {
       this.updateThemeButton()
+      this.renderThemeMenuItems()
+    })
+    this.unsubscribeLocale = subscribeLocale(() => {
+      this.updateLocaleButton()
+      this.renderLocaleMenuItems()
+      this.updateThemeButton()
+      this.renderThemeMenuItems()
     })
     hydrateMmIcons(this)
     this.updateThemeButton()
+    this.renderThemeMenuItems()
+    this.updateLocaleButton()
+    this.renderLocaleMenuItems()
+
+    const localeList = this.querySelector<HTMLElement>('[data-ref="locale-list"]')
+    if (localeList) {
+      bindScrollIndicator(localeList)
+    }
+
+    if (!this.onDocClickBound) {
+      document.addEventListener('click', this.onDocClick)
+      this.onDocClickBound = true
+    }
+
     const logNav = this.querySelector('[data-ref="log-output-tabs"]')
     if (logNav instanceof HTMLElement) {
       bindAdminNavIndicator(logNav)
@@ -75,13 +115,106 @@ export class MmPopupApp extends HTMLElement {
     if (this.toastTimer) {
       clearTimeout(this.toastTimer)
     }
+    if (this.onDocClickBound) {
+      document.removeEventListener('click', this.onDocClick)
+      this.onDocClickBound = false
+    }
     this.versionFooterComboCleanup?.()
     this.versionFooterComboCleanup = null
     this.unsubscribeAutoLocalize?.()
     this.unsubscribeAutoLocalize = undefined
     this.unsubscribeTheme?.()
     this.unsubscribeTheme = undefined
+    this.unsubscribeLocale?.()
+    this.unsubscribeLocale = undefined
+    this.closeAllHeaderMenus()
+  }
+
+  private onDocClick = (e: MouseEvent): void => {
+    const target = e.target as Node | null
+    if (!target) return
+
+    const shellWrapper = this.querySelector('[data-ref="shell-master-wrapper"]')
+    if (shellWrapper && !shellWrapper.contains(target)) {
+      this.closeShellDisableMenu()
+    }
+
+    const themeWrapper = this.querySelector('[data-ref="theme-switcher"]')
+    if (themeWrapper && !themeWrapper.contains(target)) {
+      this.closeThemeMenu()
+    }
+
+    const localeWrapper = this.querySelector('[data-ref="locale-switcher"]')
+    if (localeWrapper && !localeWrapper.contains(target)) {
+      this.closeLocaleMenu()
+    }
+  }
+
+  private closeAllHeaderMenus(): void {
     this.closeShellDisableMenu()
+    this.closeThemeMenu()
+    this.closeLocaleMenu()
+  }
+
+  private toggleThemeMenu(): void {
+    this.closeShellDisableMenu()
+    this.closeLocaleMenu()
+    const themeWrapper = this.querySelector<HTMLElement>('[data-ref="theme-switcher"]')
+    const menu = this.querySelector<HTMLElement>('[data-ref="theme-menu"]')
+    const btn = this.querySelector<HTMLButtonElement>('[data-action="toggle-theme"]')
+    if (!menu || !btn) return
+
+    const isOpen = !menu.classList.contains('hidden')
+    if (isOpen) {
+      this.closeThemeMenu()
+    } else {
+      this.renderThemeMenuItems()
+      menu.classList.remove('hidden')
+      btn.setAttribute('aria-expanded', 'true')
+      themeWrapper?.setAttribute('data-open', 'true')
+    }
+  }
+
+  private closeThemeMenu(): void {
+    const themeWrapper = this.querySelector<HTMLElement>('[data-ref="theme-switcher"]')
+    const menu = this.querySelector<HTMLElement>('[data-ref="theme-menu"]')
+    const btn = this.querySelector<HTMLButtonElement>('[data-action="toggle-theme"]')
+    menu?.classList.add('hidden')
+    btn?.setAttribute('aria-expanded', 'false')
+    themeWrapper?.removeAttribute('data-open')
+  }
+
+  private toggleLocaleMenu(): void {
+    this.closeShellDisableMenu()
+    this.closeThemeMenu()
+    const localeWrapper = this.querySelector<HTMLElement>('[data-ref="locale-switcher"]')
+    const menu = this.querySelector<HTMLElement>('[data-ref="locale-menu"]')
+    const btn = this.querySelector<HTMLButtonElement>('[data-action="toggle-locale"]')
+    if (!menu || !btn) return
+
+    const isOpen = !menu.classList.contains('hidden')
+    if (isOpen) {
+      this.closeLocaleMenu()
+    } else {
+      this.renderLocaleMenuItems()
+      menu.classList.remove('hidden')
+      btn.setAttribute('aria-expanded', 'true')
+      localeWrapper?.setAttribute('data-open', 'true')
+      const scroller = this.querySelector<HTMLElement>('[data-ref="locale-list"]')
+      if (scroller) {
+        scroller.scrollTop = 0
+        refreshScrollIndicator(scroller)
+      }
+    }
+  }
+
+  private closeLocaleMenu(): void {
+    const localeWrapper = this.querySelector<HTMLElement>('[data-ref="locale-switcher"]')
+    const menu = this.querySelector<HTMLElement>('[data-ref="locale-menu"]')
+    const btn = this.querySelector<HTMLButtonElement>('[data-action="toggle-locale"]')
+    menu?.classList.add('hidden')
+    btn?.setAttribute('aria-expanded', 'false')
+    localeWrapper?.removeAttribute('data-open')
   }
 
   private updateThemeButton(): void {
@@ -97,17 +230,109 @@ export class MmPopupApp extends HTMLElement {
     btn.setAttribute('aria-label', `${t('theme.switch')} (${label})`)
   }
 
+  private renderThemeMenuItems(): void {
+    const menu = this.querySelector<HTMLElement>('[data-ref="theme-menu"]')
+    if (!menu) return
+    menu.innerHTML = ''
+    const pref = currentThemePreference()
+
+    const options: Array<{ value: ThemePreference; label: string; icon: string }> = [
+      { value: 'auto', label: t('theme.auto'), icon: THEME_ICONS_SVG.monitor },
+      { value: 'light', label: t('theme.light'), icon: THEME_ICONS_SVG.sun },
+      { value: 'dark', label: t('theme.dark'), icon: THEME_ICONS_SVG.moon },
+    ]
+
+    for (const opt of options) {
+      const isSelected = pref === opt.value
+      const item = document.createElement('button')
+      item.type = 'button'
+      item.className = 'mm-admin-theme-item'
+      item.dataset.themePref = opt.value
+      item.setAttribute('role', 'option')
+      item.setAttribute('aria-selected', String(isSelected))
+      item.innerHTML = `<span class="mm-admin-theme-item-left">${opt.icon}<span>${opt.label}</span></span>${isSelected ? CHECK_SVG : ''}`
+
+      item.addEventListener('click', (e) => {
+        e.stopPropagation()
+        setTheme(opt.value)
+        this.closeThemeMenu()
+      })
+
+      menu.appendChild(item)
+    }
+  }
+
+  private updateLocaleButton(): void {
+    const btn = this.querySelector<HTMLButtonElement>('[data-action="toggle-locale"]')
+    if (!btn) return
+    const iconSpan = btn.querySelector<HTMLElement>('[data-ref="locale-icon"]')
+    if (iconSpan && !iconSpan.innerHTML.trim()) {
+      iconSpan.innerHTML = GLOBE_SVG
+    }
+    const currentLoc = currentLocale()
+    const label = LOCALE_NATIVE_LABEL[currentLoc] || currentLoc
+    btn.title = `${t('locale.switch')} (${label})`
+    btn.setAttribute('aria-label', `${t('locale.switch')} (${label})`)
+  }
+
+  private renderLocaleMenuItems(): void {
+    const menu = this.querySelector<HTMLElement>('[data-ref="locale-menu"]')
+    if (!menu) return
+    const list = menu.querySelector<HTMLElement>('[data-ref="locale-list"]') || menu
+    list.innerHTML = ''
+    const pref = currentLocalePreference()
+    const sysLocale = detectSystemLocale()
+    const sysLabel = LOCALE_NATIVE_LABEL[sysLocale] || 'English'
+    const autoLabel = `${t('locale.auto')} (${sysLabel})`
+
+    const autoItem = this.createLocaleItem('auto', autoLabel, pref === 'auto')
+    list.appendChild(autoItem)
+
+    const divider = document.createElement('div')
+    divider.className = 'mm-admin-locale-divider'
+    list.appendChild(divider)
+
+    for (const loc of LOCALES) {
+      const item = this.createLocaleItem(loc, LOCALE_NATIVE_LABEL[loc], pref === loc)
+      list.appendChild(item)
+    }
+  }
+
+  private createLocaleItem(value: LocalePreference, label: string, isSelected: boolean): HTMLButtonElement {
+    const item = document.createElement('button')
+    item.type = 'button'
+    item.className = 'mm-admin-locale-item'
+    item.dataset.locale = value
+    item.setAttribute('role', 'option')
+    item.setAttribute('aria-selected', String(isSelected))
+    item.innerHTML = `<span>${label}</span>${isSelected ? CHECK_SVG : ''}`
+
+    item.addEventListener('click', (e) => {
+      e.stopPropagation()
+      setLocale(value)
+      this.closeLocaleMenu()
+    })
+
+    return item
+  }
+
   private bindEvents(): void {
-    this.querySelector('[data-action="toggle-theme"]')?.addEventListener('click', () => {
-      const currentPref = currentThemePreference()
-      const nextPref: ThemePreference = currentPref === 'light' ? 'dark' : currentPref === 'dark' ? 'auto' : 'light'
-      setTheme(nextPref)
+    this.querySelector('[data-action="toggle-theme"]')?.addEventListener('click', (event) => {
+      event.stopPropagation()
+      this.toggleThemeMenu()
+    })
+    this.querySelector('[data-action="toggle-locale"]')?.addEventListener('click', (event) => {
+      event.stopPropagation()
+      this.toggleLocaleMenu()
     })
     this.querySelector('[data-action="options"]')?.addEventListener('click', () => {
+      this.closeAllHeaderMenus()
       void sendShellMessage({ type: 'OPEN_OPTIONS' })
     })
     this.querySelector('[data-action="shell-master"]')?.addEventListener('click', (event) => {
       event.stopPropagation()
+      this.closeThemeMenu()
+      this.closeLocaleMenu()
       this.handleShellMasterClick()
     })
     this.querySelector('[data-action="shell-disable-tab"]')?.addEventListener('click', (event) => {
@@ -247,6 +472,7 @@ export class MmPopupApp extends HTMLElement {
   }
 
   private openRulesView(): void {
+    this.closeAllHeaderMenus()
     const main = this.querySelector('[data-ref="main-view"]') as HTMLElement | null
     const rules = this.querySelector('[data-ref="rules-view"]') as HTMLElement | null
     if (!main || !rules) return

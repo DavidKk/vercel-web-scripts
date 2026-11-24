@@ -24,12 +24,12 @@ export const BASE_URL_SUGGESTIONS: Record<string, BaseUrlSuggestion[]> = {
   gpt: [
     { id: 'openai-official', url: 'https://api.openai.com/v1', label: 'OpenAI 官方 (Official OpenAPI)' },
     { id: 'cpa', url: 'http://localhost:8317/v1', label: 'CPA (CLIProxyAPI: localhost:8317)' },
-    { id: 'magpie', url: 'http://localhost:3425/v1', label: 'Magpie (yetone/magpie: localhost:3425)', modelsEndpoint: '/models' },
+    { id: 'magpie', url: 'http://127.0.0.1:3425/v1', label: 'Magpie (yetone/magpie: 127.0.0.1:3425)', modelsEndpoint: 'http://127.0.0.1:3425/v1/codex/models' },
   ],
   openai: [
     { id: 'openai-official', url: 'https://api.openai.com/v1', label: 'OpenAI 官方 (Official OpenAPI)' },
     { id: 'cpa', url: 'http://localhost:8317/v1', label: 'CPA (CLIProxyAPI: localhost:8317)' },
-    { id: 'magpie', url: 'http://localhost:3425/v1', label: 'Magpie (yetone/magpie: localhost:3425)', modelsEndpoint: '/models' },
+    { id: 'magpie', url: 'http://127.0.0.1:3425/v1', label: 'Magpie (yetone/magpie: 127.0.0.1:3425)', modelsEndpoint: 'http://127.0.0.1:3425/v1/codex/models' },
   ],
   deepseek: [{ id: 'deepseek-official', url: 'https://api.deepseek.com/v1', label: 'DeepSeek 官方 (Official API)' }],
   claude: [{ id: 'claude-official', url: 'https://api.anthropic.com/v1', label: 'Anthropic Claude (Official API)' }],
@@ -38,7 +38,7 @@ export const BASE_URL_SUGGESTIONS: Record<string, BaseUrlSuggestion[]> = {
   custom: [
     { id: 'openai-official', url: 'https://api.openai.com/v1', label: 'OpenAI 官方 (Official OpenAPI)' },
     { id: 'cpa', url: 'http://localhost:8317/v1', label: 'CPA (CLIProxyAPI: localhost:8317)' },
-    { id: 'magpie', url: 'http://localhost:3425/v1', label: 'Magpie (yetone/magpie: localhost:3425)', modelsEndpoint: '/models' },
+    { id: 'magpie', url: 'http://127.0.0.1:3425/v1', label: 'Magpie (yetone/magpie: 127.0.0.1:3425)', modelsEndpoint: 'http://127.0.0.1:3425/v1/codex/models' },
     { id: 'ollama-local', url: 'http://localhost:11434/v1', label: 'Ollama 本地服务 (localhost:11434)' },
   ],
 }
@@ -232,7 +232,7 @@ export class MmModelsApp extends HTMLElement {
       const modelsEndpointInput = this.querySelector<HTMLInputElement>('[data-ref="models-endpoint"]')
       if (modelsEndpointInput) {
         if (suggestionId === 'magpie' || endpoint) {
-          modelsEndpointInput.value = endpoint || '/models'
+          modelsEndpointInput.value = endpoint || (suggestionId === 'magpie' ? 'http://127.0.0.1:3425/v1/codex/models' : '/models')
           modelsEndpointInput.dispatchEvent(new Event('input', { bubbles: true }))
           modelsEndpointInput.dispatchEvent(new Event('change', { bubbles: true }))
         }

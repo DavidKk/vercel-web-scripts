@@ -36,11 +36,11 @@
   }
 
   .mm-servers-pane-title {
-    @apply m-0 min-w-0 truncate text-sm font-semibold leading-tight text-mm-ink;
+    @apply m-0 min-w-0 truncate text-mm-title font-semibold leading-tight text-mm-ink;
   }
 
   .mm-servers-pane-desc {
-    @apply m-0 min-w-0 text-[11px] leading-snug text-mm-text-muted;
+    @apply m-0 min-w-0 text-mm-caption leading-snug text-mm-text-muted;
   }
 
   .mm-servers-pane-desc:empty {
@@ -92,11 +92,11 @@
   }
 
   .mm-rules-script-text {
-    @apply inline-flex min-w-0 flex-1 items-center truncate text-[13px] leading-tight;
+    @apply inline-flex min-w-0 flex-1 items-center truncate text-mm-ui font-medium leading-tight;
   }
 
   .mm-rules-file-text {
-    @apply ml-2 shrink-0 truncate font-mono text-[11px] leading-tight text-mm-text-muted;
+    @apply ml-2 shrink-0 truncate font-mono text-mm-caption leading-tight text-mm-text-muted;
     max-width: 42%;
   }
 
@@ -223,75 +223,95 @@
   }
 
   /* Compact form: smaller controls; more space between label and field */
+  .mm-options-section,
   .mm-servers-detail-form .mm-options-section {
     @apply gap-3 px-4 py-3 sm:px-4 sm:py-3;
   }
 
+  .mm-options-section-head,
   .mm-servers-detail-form .mm-options-section-head {
     @apply gap-2;
   }
 
+  .mm-options-section-title,
   .mm-servers-detail-form .mm-options-section-title {
     @apply text-xs font-semibold;
   }
 
+  .mm-options-section-meta,
   .mm-servers-detail-form .mm-options-section-meta {
     @apply px-1.5 py-0.5 text-[10px];
   }
 
+  .mm-options-field-grid,
   .mm-servers-detail-form .mm-options-field-grid {
     @apply gap-3;
   }
 
+  .mm-field-component,
   .mm-servers-detail-form .mm-field-component {
     @apply gap-2.5;
   }
 
+  .mm-label,
   .mm-servers-detail-form .mm-label {
     @apply text-xs font-semibold leading-snug text-mm-secondary;
   }
 
+  .mm-field-desc,
   .mm-servers-detail-form .mm-field-desc {
     @apply -mt-1 block text-[11px] leading-snug text-mm-text-muted;
   }
 
+  .mm-options-field .mm-native-input,
+  .mm-options-field mm-input > input,
   .mm-servers-detail-form .mm-options-field .mm-native-input,
   .mm-servers-detail-form .mm-options-field mm-input > input {
-    @apply h-8 rounded px-2.5 text-xs leading-normal;
+    @apply h-8 rounded px-2.5 text-xs leading-normal text-mm-ink;
+    box-shadow: 0 0 0 1px theme('colors.mm.border-light');
   }
 
+  .mm-options-field mm-input > input.mm-input-script-key,
   .mm-servers-detail-form .mm-options-field mm-input > input.mm-input-script-key {
     @apply font-mono tracking-tight;
   }
 
+  .mm-hint,
   .mm-servers-detail-form .mm-hint {
     @apply mt-1.5 text-[11px] leading-snug;
   }
 
+  .mm-options-toggle-card,
   .mm-servers-detail-form .mm-options-toggle-card {
     @apply gap-3 border-mm-border-light bg-mm-muted px-3 py-2.5 hover:border-mm-accent/30 hover:bg-mm-accent-soft;
   }
 
+  .mm-options-toggle-title,
   .mm-servers-detail-form .mm-options-toggle-title {
-    @apply text-xs font-semibold leading-tight;
+    @apply text-xs font-semibold leading-tight text-mm-ink;
   }
 
+  .mm-options-toggle-text,
   .mm-servers-detail-form .mm-options-toggle-text {
-    @apply mt-0.5 text-[11px] leading-snug;
+    @apply mt-0.5 text-[11px] leading-snug text-mm-text-muted;
   }
 
+  .mm-switch-control,
   .mm-servers-detail-form .mm-switch-control {
     @apply h-[18px] w-8;
   }
 
+  .mm-switch-track,
   .mm-servers-detail-form .mm-switch-track {
     @apply h-[18px] w-8;
   }
 
+  .mm-switch-thumb,
   .mm-servers-detail-form .mm-switch-thumb {
     @apply h-3.5 w-3.5;
   }
 
+  .mm-switch-input:checked ~ .mm-switch-thumb,
   .mm-servers-detail-form .mm-switch-input:checked ~ .mm-switch-thumb {
     transform: translateX(0.875rem);
   }
@@ -315,7 +335,7 @@
 
   /* Shared admin panel toolbar — search, select, and button controls share one height. */
   .mm-panel-toolbar {
-    --mm-panel-toolbar-h: 2.25rem;
+    --mm-panel-toolbar-h: 1.75rem;
     @apply flex min-w-0 max-w-full shrink-0 flex-nowrap items-center justify-end gap-1.5;
   }
 
@@ -324,11 +344,11 @@
   }
 
   .mm-panel-toolbar > mm-input {
-    @apply block w-[11rem] min-w-[8.5rem] shrink-0;
+    @apply block w-36 shrink-0;
   }
 
   .mm-panel-toolbar > mm-select {
-    @apply block w-auto min-w-[7.5rem] max-w-[9.5rem] shrink-0;
+    @apply block w-32 shrink-0;
   }
 
   .mm-panel-toolbar > mm-button {
@@ -347,19 +367,38 @@
 
   .mm-panel-toolbar mm-input:has(.mm-input-icon) > input,
   .mm-panel-toolbar .mm-input-with-icon .mm-native-input {
-    @apply pl-9;
+    @apply pl-7;
   }
 
   .mm-panel-toolbar .mm-input-icon {
-    @apply left-2.5 h-4 w-4;
+    @apply left-2 h-3.5 w-3.5;
   }
 
   .mm-panel-toolbar .mm-input-icon svg {
-    @apply h-4 w-4;
+    @apply h-3.5 w-3.5;
   }
 
   .mm-panel-toolbar .mm-select-trigger {
-    @apply w-full;
+    @apply w-full gap-1;
+  }
+
+  .mm-panel-toolbar .mm-select-leading,
+  .mm-panel-toolbar .mm-select-chevron {
+    @apply h-3.5 w-3.5;
+  }
+
+  .mm-panel-toolbar .mm-select-leading svg,
+  .mm-panel-toolbar .mm-select-chevron svg {
+    @apply h-3.5 w-3.5;
+  }
+
+  .mm-panel-toolbar .mm-select-option {
+    @apply h-7 px-2.5 text-xs;
+  }
+
+  .mm-panel-toolbar .mm-select-option-icon,
+  .mm-panel-toolbar .mm-select-option-icon svg {
+    @apply h-3.5 w-3.5;
   }
 
   .mm-panel-toolbar mm-button[variant='secondary'] > button {

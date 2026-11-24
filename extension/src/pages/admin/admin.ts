@@ -6,6 +6,7 @@ import { defineMmInpageAgentConfig } from '@ext/ui/agent-config/mm-inpage-agent-
 import { MmLogsApp } from '@ext/ui/logs/mm-logs-app'
 import { mountLogsDebugPanel } from '@ext/ui/logs/mm-logs-debug-panel'
 import { defineMmFormComponents } from '@ext/ui/mm-form-components'
+import { hydrateMmIcons } from '@ext/ui/mm-icons'
 import { mountMmNotificationHost } from '@ext/ui/mm-notification'
 import { defineMmModelsApp } from '@ext/ui/models/mm-models-app'
 import { MmPermissionsApp } from '@ext/ui/permissions/mm-permissions-app'
@@ -14,13 +15,15 @@ import { MmRulesApp } from '@ext/ui/rules/mm-rules-app'
 import { MmScriptsApp } from '@ext/ui/scripts/mm-scripts-app'
 import { mountScriptsDebugPanel } from '@ext/ui/scripts/mm-scripts-debug-panel'
 import { MmOptionsApp } from '@ext/ui/servers/mm-options-app'
-import { defineMmTooltip } from '@ext/ui/shared/mm-tooltip'
+import { defineMmTooltip, initMmTooltipDelegation } from '@ext/ui/shared/mm-tooltip'
 import { initTheme } from '@shared/theme'
 
 initTheme()
 defineMmFormComponents()
 defineMmAdminTabs()
 defineMmTooltip()
+initMmTooltipDelegation(document.body)
+hydrateMmIcons(document.body)
 defineMmModelsApp()
 defineMmInpageAgentConfig()
 

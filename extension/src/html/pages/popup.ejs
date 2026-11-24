@@ -9,10 +9,10 @@
             <img src="./icons/icon32.png" width="32" height="32" alt="" class="h-8 w-8 shrink-0 rounded-lg shadow-mm-sm ring-1 ring-mm-border-light" />
             <div class="min-w-0 flex-1">
               <div class="font-semibold leading-tight tracking-tight text-mm-ink" data-i18n="popup.title">MagickMonkey</div>
-              <div class="truncate text-[11px] leading-tight text-mm-text-muted" data-ref="subtitle" data-i18n="popup.subtitleNotConfigured">Not configured</div>
+              <div class="truncate text-mm-caption leading-tight text-mm-text-muted" data-ref="subtitle" data-i18n="popup.subtitleNotConfigured">Not configured</div>
             </div>
             <div class="flex shrink-0 items-center gap-[2px]">
-              <div class="relative shrink-0">
+              <div class="relative shrink-0" data-ref="shell-master-wrapper">
                 <button type="button" data-action="shell-master" title="Extension enabled" data-i18n-title="popup.extensionEnabled" class="mm-icon-btn" aria-haspopup="menu" aria-expanded="false">
                   <span data-ref="shell-master-icon" data-icon="serviceOn" class="mm-icon-slot"></span>
                 </button>
@@ -23,9 +23,27 @@
                   <button type="button" data-action="shell-reload" role="menuitem" class="mm-shell-disable-menu-item" data-i18n="popup.reloadExtension">Reload extension</button>
                 </div>
               </div>
-              <button type="button" data-action="toggle-theme" title="Switch theme" data-i18n-title="theme.switch" class="mm-icon-btn">
-                <span data-ref="theme-icon" class="mm-icon-slot"></span>
-              </button>
+              <div class="relative shrink-0" data-ref="theme-switcher">
+                <button type="button" data-action="toggle-theme" title="Switch theme" data-i18n-title="theme.switch" class="mm-icon-btn" aria-haspopup="listbox" aria-expanded="false">
+                  <span data-ref="theme-icon" class="mm-icon-slot"></span>
+                </button>
+                <div data-ref="theme-menu" class="mm-admin-theme-menu mm-popup-theme-menu hidden" role="listbox" aria-label="Theme"></div>
+              </div>
+              <div class="relative shrink-0" data-ref="locale-switcher">
+                <button type="button" data-action="toggle-locale" title="Switch language" data-i18n-title="locale.switch" class="mm-icon-btn" aria-haspopup="listbox" aria-expanded="false">
+                  <span data-ref="locale-icon" class="mm-icon-slot">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+                  </span>
+                </button>
+                <div data-ref="locale-menu" class="mm-admin-locale-menu mm-popup-locale-menu hidden" role="listbox" aria-label="Language">
+                  <div class="mm-scroll-indicator-shell mm-admin-locale-shell">
+                    <div class="mm-admin-locale-list mm-scroll-indicator-scroller" data-ref="locale-list"></div>
+                    <div class="mm-scroll-indicator-track" aria-hidden="true">
+                      <span class="mm-scroll-indicator-thumb"></span>
+                    </div>
+                  </div>
+                </div>
+              </div>
               <button type="button" data-action="options" title="Servers" data-i18n-title="popup.servers" class="mm-icon-btn">
                 <span data-icon="settings" class="mm-icon-slot"></span>
               </button>
@@ -53,7 +71,7 @@
               <label class="mm-switch-row">
                 <span class="flex min-w-0 items-center gap-2.5">
                   <span data-icon="network"></span>
-                  <span class="text-[13px] text-mm-secondary" data-i18n="popup.shellNetwork">Shell network</span>
+                  <span class="text-mm-body text-mm-secondary" data-i18n="popup.shellNetwork">Shell network</span>
                 </span>
                 <span class="mm-switch">
                   <input type="checkbox" data-ref="network" class="mm-switch-input" role="switch" />
@@ -65,7 +83,7 @@
               <div class="mm-popup-settings-row">
                 <span class="flex min-w-0 items-center gap-2.5">
                   <span data-icon="logs" aria-hidden="true"></span>
-                  <span class="text-[13px] text-mm-secondary" data-i18n="popup.logger">Logger</span>
+                  <span class="text-mm-body text-mm-secondary" data-i18n="popup.logger">Logger</span>
                 </span>
                 <nav class="mm-admin-nav mm-popup-log-nav is-indicator-ready" data-ref="log-output-tabs" role="tablist" aria-label="Logger output">
                   <button type="button" role="tab" class="mm-admin-nav-link" data-log-mode="console" aria-current="page" data-i18n="popup.loggerConsole">Console</button>
@@ -115,7 +133,7 @@
             <button type="button" data-action="rules-back" class="mm-icon-btn" title="Back" data-i18n-title="common.back">
               <span data-icon="close" class="mm-icon-slot"></span>
             </button>
-            <div class="text-[13px] font-semibold leading-none text-mm-ink" data-i18n="popup.quickRuleTitle">Quick add local rule</div>
+            <div class="text-mm-body font-semibold leading-none text-mm-ink" data-i18n="popup.quickRuleTitle">Quick add local rule</div>
           </header>
           <div class="flex flex-1 min-h-0 flex-col p-2">
             <div class="space-y-1.5">

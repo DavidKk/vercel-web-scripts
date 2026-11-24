@@ -468,7 +468,7 @@
   }
 
   .mm-sidepanel-composer-input {
-    @apply block max-h-32 min-h-[2.75rem] w-full resize-none border-0 bg-transparent py-1 text-sm leading-relaxed text-mm-ink placeholder:text-mm-text-muted focus:outline-none focus:ring-0;
+    @apply block max-h-32 min-h-[2.75rem] w-full resize-none border-0 bg-transparent py-1 text-mm-body leading-relaxed text-mm-ink placeholder:text-mm-text-muted focus:outline-none focus:ring-0;
   }
 
   .mm-sidepanel-composer-footer {
@@ -624,30 +624,30 @@
   }
 
   .mm-sidepanel-settings .mm-options-section-title {
-    @apply text-[13px];
+    @apply text-mm-ui;
   }
 
   .mm-sidepanel-settings .mm-options-section-meta {
-    @apply px-1.5 py-0.5 text-[10px];
+    @apply px-1.5 py-0.5 text-mm-micro;
   }
 
   .mm-sidepanel-settings .mm-label {
-    @apply text-xs;
+    @apply text-mm-ui;
   }
 
   .mm-sidepanel-settings .mm-hint {
-    @apply text-[11px] leading-snug;
+    @apply text-mm-caption leading-snug;
   }
 
   .mm-sidepanel-settings .mm-options-field .mm-native-input,
   .mm-sidepanel-settings .mm-options-field mm-input > input,
   .mm-sidepanel-settings .mm-options-field mm-input > textarea {
-    @apply h-8 rounded-md bg-mm-surface px-2.5 text-[13px];
+    @apply h-8 rounded-md bg-mm-surface px-2.5 text-mm-ui;
     box-shadow: 0 0 0 1px theme('colors.mm.border');
   }
 
   .mm-sidepanel-settings .mm-options-field select.mm-native-input {
-    @apply h-8 w-full appearance-none px-2.5 pr-8 text-[13px] leading-8;
+    @apply h-8 w-full appearance-none px-2.5 pr-8 text-mm-ui leading-8;
     background-color: theme('colors.mm.surface');
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='m6 8 4 4 4-4' stroke='%237B8CA3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     background-position: right 0.5rem center;

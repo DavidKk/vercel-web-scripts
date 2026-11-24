@@ -109,11 +109,11 @@
   }
 
   .mm-permissions-script-name {
-    @apply max-w-full truncate text-[13px] font-semibold leading-snug text-mm-secondary;
+    @apply max-w-full truncate text-mm-ui font-semibold leading-snug text-mm-secondary;
   }
 
   .mm-permissions-index {
-    @apply mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-mm-muted/60 text-[11px] font-medium leading-none text-mm-label;
+    @apply mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-mm-muted/60 text-mm-caption font-medium leading-none text-mm-label;
   }
 
   .mm-permissions-script-cell {
@@ -121,11 +121,11 @@
   }
 
   .mm-permissions-script-file {
-    @apply inline-flex max-w-full cursor-pointer truncate border-0 bg-transparent p-0 font-mono text-[11px] leading-snug text-mm-text-muted underline-offset-2 hover:text-mm-accent hover:underline;
+    @apply inline-flex max-w-full cursor-pointer truncate border-0 bg-transparent p-0 font-mono text-mm-caption leading-snug text-mm-text-muted underline-offset-2 hover:text-mm-accent hover:underline;
   }
 
   .mm-permissions-script-file--primary {
-    @apply font-sans text-[12px] font-medium text-mm-secondary;
+    @apply font-sans text-mm-ui font-medium text-mm-secondary;
   }
 
   .mm-permissions-script-file--static {

@@ -29,6 +29,13 @@
     --mm-shadow: 0 1px 2px rgba(22, 32, 51, 0.05), 0 10px 26px rgba(22, 32, 51, 0.08);
     --mm-shadow-sm: 0 1px 4px rgba(22, 32, 51, 0.09);
     --mm-shadow-glow: 0 0 0 1px rgba(139, 92, 246, 0.08), 0 12px 30px rgba(37, 99, 235, 0.16);
+
+    /* Standard PC-only Typography Scale */
+    --mm-text-title: 14px;
+    --mm-text-body: 13px;
+    --mm-text-ui: 12px;
+    --mm-text-caption: 11px;
+    --mm-text-micro: 10px;
   }
 
   :root[data-theme='dark'],

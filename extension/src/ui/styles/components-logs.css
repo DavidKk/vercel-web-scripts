@@ -315,7 +315,7 @@
   }
 
   .mm-logs-empty {
-    @apply px-6 py-12 text-center text-sm leading-relaxed text-mm-text-muted;
+    @apply px-6 py-12 text-center text-mm-ui leading-relaxed text-mm-text-muted;
   }
 
   .mm-logs-error {

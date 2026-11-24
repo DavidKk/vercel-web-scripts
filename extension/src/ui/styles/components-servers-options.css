@@ -79,11 +79,11 @@
   }
 
   .mm-scripts-empty {
-    @apply flex flex-1 items-center justify-center bg-mm-surface px-6 py-12 text-center text-sm leading-relaxed text-mm-text-muted;
+    @apply flex flex-1 items-center justify-center bg-mm-surface px-6 py-12 text-center text-mm-ui leading-relaxed text-mm-text-muted;
   }
 
   .mm-scripts-error {
-    @apply flex flex-1 items-center justify-center bg-mm-surface px-6 py-12 text-center text-sm leading-relaxed text-mm-danger;
+    @apply flex flex-1 items-center justify-center bg-mm-surface px-6 py-12 text-center text-mm-ui leading-relaxed text-mm-danger;
   }
 
   mm-scripts-debug-panel {
@@ -143,7 +143,7 @@
   }
 
   .mm-debug-panel-row {
-    @apply mb-2 flex w-full cursor-pointer items-center gap-2 text-sm text-mm-secondary;
+    @apply mb-2 flex w-full cursor-pointer items-center gap-2 text-mm-ui text-mm-secondary;
   }
 
   .mm-debug-panel-row.mm-checkbox {
@@ -151,7 +151,7 @@
   }
 
   .mm-debug-panel-row .mm-checkbox-label {
-    @apply text-sm text-mm-secondary;
+    @apply text-mm-ui text-mm-secondary;
   }
 
   .mm-debug-panel-input {
@@ -190,7 +190,7 @@
   .mm-input,
   .mm-native-input,
   .mm-native-select {
-    @apply box-border block h-9 w-full rounded border-0 bg-mm-surface px-3 text-sm leading-normal text-mm-ink placeholder:text-mm-text-muted;
+    @apply box-border block h-8 w-full rounded border-0 bg-mm-surface px-2.5 text-xs leading-normal text-mm-ink placeholder:text-mm-text-muted;
     outline: none;
     box-shadow: 0 0 0 1px theme('colors.mm.border-light');
   }
@@ -350,7 +350,7 @@
   }
 
   .mm-script-stage-badge {
-    @apply inline-flex shrink-0 items-center rounded-sm px-1 py-0.5 text-[8px] font-bold uppercase tracking-wide leading-none text-white;
+    @apply inline-flex shrink-0 items-center rounded-sm px-1 py-0.5 text-mm-micro font-bold uppercase tracking-wide leading-none text-white;
   }
 
   .mm-script-stage-badge--alpha {
@@ -366,11 +366,11 @@
   }
 
   .mm-script-lock-badge {
-    @apply inline-flex shrink-0 items-center rounded-sm px-1 py-0.5 text-[8px] font-semibold leading-none text-mm-text-muted;
+    @apply inline-flex shrink-0 items-center rounded-sm px-1 py-0.5 text-mm-micro font-semibold leading-none text-mm-text-muted;
   }
 
   .mm-script-release-inner .mm-script-updated {
-    @apply block max-w-full truncate text-[9px] font-medium leading-snug text-mm-text-muted tabular-nums;
+    @apply block max-w-full truncate text-mm-micro font-medium leading-snug text-mm-text-muted tabular-nums;
   }
 
   .mm-scripts-switch {

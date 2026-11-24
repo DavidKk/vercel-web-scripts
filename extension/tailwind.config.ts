@@ -45,6 +45,13 @@ export default {
       colors: {
         mm: { ...mmPalette },
       },
+      fontSize: {
+        'mm-title': ['var(--mm-text-title)', { lineHeight: '1.35' }],
+        'mm-body': ['var(--mm-text-body)', { lineHeight: '1.45' }],
+        'mm-ui': ['var(--mm-text-ui)', { lineHeight: '1.4' }],
+        'mm-caption': ['var(--mm-text-caption)', { lineHeight: '1.4' }],
+        'mm-micro': ['var(--mm-text-micro)', { lineHeight: '1.2' }],
+      },
       boxShadow: {
         mm: 'var(--mm-shadow)',
         'mm-sm': 'var(--mm-shadow-sm)',
