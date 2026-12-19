@@ -1,0 +1,185 @@
+/**
+ * Background handlers for Agent Skills:
+ * list, read, toggle, upsert (remote Gist or local draft), sync, and contextual URL/keyword matching.
+ */
+
+import { ensureExtensionServicesState } from '@ext/shared/extension-storage'
+import { deleteLocalSkillDraft, loadMergedSkills, saveLocalSkillDraft, setSkillEnabledFlag, syncRemoteSkillsForEnabledServices } from '@ext/shared/extension-storage/skills-cache'
+import { isManagedSkillFilename, toManagedSkillFilename } from '@shared/skills/filenames'
+import { buildSkillsSystemPrompt, matchSkillsForContext } from '@shared/skills/matcher'
+import type { SkillPromptInjectionMode } from '@shared/skills/types'
+
+export type AgentSkillToolResult = { ok: true; data?: unknown } | { ok: false; error: string }
+
+async function resolveTargetService(scriptKey?: string): Promise<{ baseUrl: string; scriptKey: string } | null> {
+  const state = await ensureExtensionServicesState()
+  const enabled = state.services.filter((s) => s.enabled !== false && s.baseUrl.trim() && s.scriptKey.trim())
+  if (enabled.length === 0) return null
+  const normalized = scriptKey?.trim()
+  const found = normalized ? enabled.find((s) => s.scriptKey.trim() === normalized) : enabled[0]
+  if (!found) return null
+  return {
+    baseUrl: found.baseUrl.trim().replace(/\/+$/, ''),
+    scriptKey: found.scriptKey.trim(),
+  }
+}
+
+export async function handleAgentSkillsList(): Promise<AgentSkillToolResult> {
+  const skills = await loadMergedSkills()
+  return {
+    ok: true,
+    data: {
+      count: skills.length,
+      skills: skills.map((s) => ({
+        id: s.id,
+        name: s.name,
+        description: s.description,
+        version: s.version,
+        sourceType: s.source.type,
+        filename: s.source.filename,
+        scriptKey: s.source.scriptKey,
+        enabled: s.enabled,
+        readOnly: Boolean(s.readOnly),
+        triggers: s.triggers,
+      })),
+    },
+  }
+}
+
+export async function handleAgentSkillsGet(details: { id?: string; filename?: string }): Promise<AgentSkillToolResult> {
+  const skills = await loadMergedSkills()
+  const id = typeof details.id === 'string' ? details.id.trim() : ''
+  const filename = typeof details.filename === 'string' ? details.filename.trim() : ''
+  const found = skills.find((s) => (id && s.id === id) || (filename && s.source.filename === filename) || (id && s.name === id))
+  if (!found) {
+    return { ok: false, error: `Skill not found: ${id || filename || '(empty)'}` }
+  }
+  return { ok: true, data: found }
+}
+
+export async function handleAgentSkillsToggle(details: { id?: string; enabled?: boolean }): Promise<AgentSkillToolResult> {
+  const id = typeof details.id === 'string' ? details.id.trim() : ''
+  if (!id || typeof details.enabled !== 'boolean') {
+    return { ok: false, error: 'Missing required parameters: id and boolean enabled.' }
+  }
+  await setSkillEnabledFlag(id, details.enabled)
+  return { ok: true, data: { id, enabled: details.enabled } }
+}
+
+export async function handleAgentSkillsUpsert(details: {
+  id?: string
+  scriptKey?: string
+  filename?: string
+  content?: string
+  target?: 'remote' | 'local'
+}): Promise<AgentSkillToolResult> {
+  const content = typeof details.content === 'string' ? details.content : ''
+  if (!content.trim()) {
+    return { ok: false, error: 'Skill content (SKILL.md) cannot be empty.' }
+  }
+
+  // Local draft path (offline or explicit local)
+  if (details.target === 'local') {
+    const id = details.id?.trim() || `local:${Date.now().toString(36)}`
+    const saved = await saveLocalSkillDraft(id, content)
+    return { ok: true, data: saved }
+  }
+
+  // Default: persist to server/edge Gist (`*.skill.md`)
+  const service = await resolveTargetService(details.scriptKey)
+  if (!service) {
+    // Graceful fallback to local draft when no service is connected
+    const id = details.id?.trim() || `local:${Date.now().toString(36)}`
+    const saved = await saveLocalSkillDraft(id, content)
+    return { ok: true, data: { ...saved, note: 'No remote service configured; saved as local draft.' } }
+  }
+
+  const rawFilename = details.filename?.trim() || ''
+  const filename = isManagedSkillFilename(rawFilename) ? rawFilename : toManagedSkillFilename(rawFilename || `skill-${Date.now().toString(36)}`)
+
+  try {
+    const res = await fetch(`${service.baseUrl}/api/v1/skills/${encodeURIComponent(filename)}`, {
+      method: 'PUT',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content }),
+    })
+    if (res.status === 401) {
+      return { ok: false, error: `Not signed in to ${service.baseUrl}. Sign in to the web workspace first or save as a local draft.` }
+    }
+    if (!res.ok) {
+      const text = await res.text().catch(() => res.statusText)
+      return { ok: false, error: `Failed to save skill "${filename}" (HTTP ${res.status}): ${text.slice(0, 300)}` }
+    }
+
+    await syncRemoteSkillsForEnabledServices().catch(() => undefined)
+    return { ok: true, data: { scriptKey: service.scriptKey, filename, saved: true, target: 'remote' } }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+export async function handleAgentSkillsDelete(details: { id?: string; scriptKey?: string; filename?: string }): Promise<AgentSkillToolResult> {
+  const id = typeof details.id === 'string' ? details.id.trim() : ''
+  if (id.startsWith('local:')) {
+    const removed = await deleteLocalSkillDraft(id)
+    return removed ? { ok: true, data: { id, deleted: true } } : { ok: false, error: `Local skill draft not found: ${id}` }
+  }
+  const filename = details.filename?.trim() || ''
+  if (!isManagedSkillFilename(filename)) {
+    return { ok: false, error: 'Invalid or missing remote skill filename.' }
+  }
+  const service = await resolveTargetService(details.scriptKey)
+  if (!service) {
+    return { ok: false, error: 'No enabled service configured.' }
+  }
+  try {
+    const res = await fetch(`${service.baseUrl}/api/v1/skills/${encodeURIComponent(filename)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    })
+    if (!res.ok) {
+      return { ok: false, error: `Failed to delete remote skill "${filename}" (HTTP ${res.status}).` }
+    }
+    await syncRemoteSkillsForEnabledServices().catch(() => undefined)
+    return { ok: true, data: { filename, deleted: true } }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+export async function handleAgentSkillsSync(): Promise<AgentSkillToolResult> {
+  const result = await syncRemoteSkillsForEnabledServices()
+  const skills = await loadMergedSkills()
+  return { ok: true, data: { ...result, totalCount: skills.length } }
+}
+
+export async function handleAgentSkillsMatch(details: {
+  url?: string
+  userText?: string
+  toolNames?: string[]
+  mode?: SkillPromptInjectionMode
+  maxMatched?: number
+}): Promise<AgentSkillToolResult> {
+  const skills = await loadMergedSkills()
+  const matched = matchSkillsForContext(skills, {
+    url: details.url,
+    userText: details.userText,
+    toolNames: details.toolNames,
+    maxMatched: details.maxMatched ?? 3,
+  })
+  const prompt = buildSkillsSystemPrompt(matched, details.mode ?? 'compact')
+  return {
+    ok: true,
+    data: {
+      prompt,
+      matched: matched.map((item) => ({
+        id: item.skill.id,
+        name: item.skill.name,
+        sourceType: item.skill.source.type,
+        score: item.score,
+        reasons: item.reasons,
+      })),
+    },
+  }
+}

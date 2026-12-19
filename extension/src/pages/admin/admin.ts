@@ -16,6 +16,7 @@ import { MmScriptsApp } from '@ext/ui/scripts/mm-scripts-app'
 import { mountScriptsDebugPanel } from '@ext/ui/scripts/mm-scripts-debug-panel'
 import { MmOptionsApp } from '@ext/ui/servers/mm-options-app'
 import { defineMmTooltip, initMmTooltipDelegation } from '@ext/ui/shared/mm-tooltip'
+import { defineMmSkillsApp } from '@ext/ui/skills/mm-skills-app'
 import { initTheme } from '@shared/theme'
 
 initTheme()
@@ -25,6 +26,7 @@ defineMmTooltip()
 initMmTooltipDelegation(document.body)
 hydrateMmIcons(document.body)
 defineMmModelsApp()
+defineMmSkillsApp()
 defineMmInpageAgentConfig()
 
 if (!customElements.get('mm-options-app')) {

@@ -160,6 +160,26 @@
     @apply cursor-not-allowed opacity-60;
   }
 
+  mm-button[data-state] > button > :not([data-mm-btn-spinner]),
+  .mm-button-component[data-state] .mm-button-native > :not([data-mm-btn-spinner]) {
+    display: none !important;
+  }
+
+  .mm-button-status-icon.is-ok,
+  .mm-button-status-icon.is-ok svg {
+    @apply text-mm-success;
+  }
+
+  .mm-button-status-icon.is-error,
+  .mm-button-status-icon.is-error svg {
+    @apply text-mm-danger;
+  }
+
+  mm-button[data-state] > button:disabled,
+  .mm-button-component[data-state] .mm-button-native:disabled {
+    @apply cursor-wait opacity-85;
+  }
+
   mm-input,
   .mm-input-component {
     @apply relative block;

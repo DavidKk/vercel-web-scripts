@@ -1,7 +1,7 @@
 import { getScriptsGistUpdatedAt } from '@/app/actions/tampermonkey'
 import { api } from '@/initializer/controller'
 import { josnNotFound, jsonSuccess } from '@/initializer/response'
-import { getTampermonkeyScriptKey } from '@/services/tampermonkey/createBanner'
+import { getTampermonkeyScriptKey } from '@/services/runtime/scriptKey'
 
 export interface Params {
   key: string

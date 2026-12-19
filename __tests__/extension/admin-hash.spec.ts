@@ -10,6 +10,14 @@ describe('admin-hash', () => {
     it('should default empty hash to servers tab', () => {
       expect(parseAdminHash('')).toEqual({ tab: 'servers', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
       expect(parseAdminHash('#servers')).toEqual({ tab: 'servers', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#servers/')).toEqual({ tab: 'servers', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#servers/svc-a')).toEqual({ tab: 'servers', serviceId: 'svc-a', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#servers/my%20server')).toEqual({
+        tab: 'servers',
+        serviceId: 'my server',
+        rules: EMPTY_RULES,
+        scripts: EMPTY_SCRIPTS,
+      })
     })
 
     it('should parse top-level admin tabs and legacy aliases', () => {
@@ -72,6 +80,12 @@ describe('admin-hash', () => {
 
     it('should build logs tab hash', () => {
       expect(buildAdminHash({ tab: 'logs' })).toBe('#logs')
+    })
+
+    it('should round-trip servers sub-routes', () => {
+      const hash = buildAdminHash({ tab: 'servers', serviceId: 'svc-axxx' })
+      expect(hash).toBe('#servers/svc-axxx')
+      expect(parseAdminHash(hash)).toEqual({ tab: 'servers', serviceId: 'svc-axxx', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
     })
 
     it('should round-trip rules sub-routes', () => {

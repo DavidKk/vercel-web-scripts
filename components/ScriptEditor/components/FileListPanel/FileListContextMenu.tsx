@@ -39,10 +39,14 @@ export function FileListContextMenu({
   }
 
   return (
-    <div ref={contextMenuRef} className="fixed bg-[#171a21] shadow-xl border border-[#2a303a] py-1 z-[100] min-w-[120px]" style={{ top: contextMenu.y, left: contextMenu.x }}>
+    <div
+      ref={contextMenuRef}
+      className="fixed z-[100] min-w-[132px] rounded-md border border-[var(--mm-border)] bg-[var(--mm-surface)] py-1"
+      style={{ top: contextMenu.y, left: contextMenu.x, boxShadow: 'var(--mm-shadow)' }}
+    >
       {onRenameFile && (
         <button
-          className="w-full text-left px-3 py-1.5 text-sm text-[#cbd5e1] hover:bg-[#1f3b63] hover:text-white transition-colors"
+          className="w-full px-3 py-1.5 text-left text-xs text-[var(--mm-ink)] transition-colors hover:bg-[var(--mm-hover)] hover:text-[var(--mm-ink-strong)]"
           onClick={() => onStartRename(contextMenu.path, contextMenu.name)}
         >
           Rename
@@ -50,7 +54,7 @@ export function FileListContextMenu({
       )}
       {!contextMenu.isDirectory && hasUnsavedChanges(contextMenu.path) && (
         <button
-          className="w-full text-left px-3 py-1.5 text-sm text-[#cbd5e1] hover:bg-[#1f3b63] hover:text-white transition-colors"
+          className="w-full px-3 py-1.5 text-left text-xs text-[var(--mm-ink)] transition-colors hover:bg-[var(--mm-hover)] hover:text-[var(--mm-ink-strong)]"
           onClick={() => {
             setConfirmState({ open: true, type: 'resetFile', path: contextMenu.path, name: contextMenu.name })
             setContextMenu(null)
@@ -61,7 +65,7 @@ export function FileListContextMenu({
       )}
       {onDeleteFile && (
         <button
-          className="w-full text-left px-3 py-1.5 text-sm text-[#cbd5e1] hover:bg-[#ef4444] hover:text-white transition-colors"
+          className="w-full px-3 py-1.5 text-left text-xs text-[var(--mm-danger-text)] transition-colors hover:bg-[var(--mm-danger-bg)]"
           onClick={() => {
             setConfirmState({
               open: true,

@@ -87,6 +87,28 @@ export function renderServiceList(host: MmOptionsListRenderHost, root: HTMLEleme
     const badges = document.createElement('span')
     badges.className = 'mm-options-service-item-badges'
 
+    if (service.workspaceType === 'team') {
+      const wsBadge = document.createElement('span')
+      wsBadge.className = 'mm-options-service-badge is-shared'
+      wsBadge.textContent = 'Team'
+      wsBadge.setAttribute('data-mm-tooltip', 'Team workspace (read-only lock enabled by default; cannot be used as personal sync target)')
+      badges.appendChild(wsBadge)
+    } else if (service.workspaceType === 'personal') {
+      const wsBadge = document.createElement('span')
+      wsBadge.className = 'mm-options-service-badge'
+      wsBadge.textContent = 'Personal'
+      wsBadge.setAttribute('data-mm-tooltip', 'Personal workspace (isolated instance eligible for settings sync)')
+      badges.appendChild(wsBadge)
+    }
+
+    if (service.syncRole === 'primary' && service.workspaceType !== 'team' && service.enabled) {
+      const syncBadge = document.createElement('span')
+      syncBadge.className = 'mm-options-service-badge'
+      syncBadge.textContent = 'Sync primary'
+      syncBadge.setAttribute('data-mm-tooltip', 'Primary target for cross-device personal settings sync')
+      badges.appendChild(syncBadge)
+    }
+
     if ((scriptKeyCounts.get(service.scriptKey.trim()) ?? 0) > 1) {
       const sharedBadge = document.createElement('span')
       sharedBadge.className = 'mm-options-service-badge is-shared'

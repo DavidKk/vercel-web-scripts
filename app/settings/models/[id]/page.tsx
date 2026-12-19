@@ -1,24 +1,19 @@
-import type { Metadata } from 'next'
-import React from 'react'
+import { redirect } from 'next/navigation'
 
-import { ModelChannelEditor } from '@/components/agent/settings/ModelChannelEditor'
+import { ModelChannelEditorForm } from '@/app/admin/models/_components/ModelChannelEditorForm'
+import { getPublicAiChannelById } from '@/services/turso/aiChannels'
+import { getTursoClient } from '@/services/turso/client'
+import { getWorkspaceType } from '@/services/turso/workspace'
 
-export const metadata: Metadata = {
-  title: '编辑模型渠道 — MagickMonkey',
-  description: '编辑现有的大模型 OpenAPI 接入渠道与过滤规则',
-}
+export const dynamic = 'force-dynamic'
 
-interface EditModelPageProps {
-  params: Promise<{ id: string }>
-}
-
-/**
- * Page for editing an existing model channel.
- * @param props Page props containing route params
- * @returns React page component
- */
-export default async function EditModelChannelPage(props: EditModelPageProps): Promise<React.ReactElement> {
+export default async function SettingsModelDetailPage(props: { params: Promise<{ id: string }> }) {
   const { id } = await props.params
+  const db = getTursoClient()
+  if (db && (await getWorkspaceType(db)) === 'team') {
+    redirect(`/admin/models/${encodeURIComponent(id)}`)
+  }
+  const channel = db ? await getPublicAiChannelById(id, db) : null
 
-  return <ModelChannelEditor profileId={id} />
+  return <ModelChannelEditorForm mode="edit" initialChannel={channel} basePath="/settings/models" apiBasePath="/api/admin/models" />
 }

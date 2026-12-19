@@ -9,7 +9,9 @@ import { FiCheck, FiEye, FiEyeOff, FiGithub, FiLock, FiUser } from 'react-icons/
 
 import type { AlertImperativeHandler } from '@/components/Alert'
 import Alert from '@/components/Alert'
+import { LocaleSwitcher } from '@/components/i18n/LocaleSwitcher'
 import { Spinner } from '@/components/Spinner'
+import { ThemeSwitcher } from '@/components/theme/ThemeSwitcher'
 import { Vercel2FALoginButton } from '@/components/Vercel2FALoginButton'
 import { repositoryUrl } from '@/config/package'
 import { useOAuthLoginContext, withOAuthLogin } from '@/services/oauth-login/withOAuthLogin'
@@ -30,9 +32,9 @@ function LoginForm(props: LoginFormProps) {
 
   if (oauth.isHandlingCallback) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-[#111318] gap-4">
-        <Spinner color="text-[#3b82f6]" />
-        <p className="text-[#e6eaf0] text-sm">Validating third-party login...</p>
+      <div className="flex flex-col items-center justify-center min-h-screen bg-[var(--mm-canvas)] gap-4">
+        <Spinner color="text-[var(--mm-accent)]" />
+        <p className="text-[var(--mm-ink)] text-sm">Validating third-party login...</p>
       </div>
     )
   }
@@ -134,43 +136,47 @@ function LoginForm(props: LoginFormProps) {
 
   const githubUrl = repositoryUrl || 'https://github.com/DavidKk/vercel-web-scripts'
   const inputClass =
-    'mt-1 w-full px-3.5 py-2.5 bg-[#171a21] border border-[#2a303a] rounded text-[#e6eaf0] placeholder:text-[#6f7a8a] placeholder:tracking-normal text-base shadow-inner focus:ring-2 focus:ring-[#3b82f6]/30 focus:border-[#3b82f6] focus:outline-none transition-colors'
+    'mt-1 w-full px-3.5 py-2.5 bg-[var(--mm-input-bg)] border border-[var(--mm-border)] rounded-md text-[var(--mm-ink)] placeholder:text-[var(--mm-ink-subtle)] placeholder:tracking-normal text-sm focus:ring-2 focus:ring-[var(--mm-accent)]/25 focus:border-[var(--mm-accent)] focus:outline-none transition-colors'
   const inputWithLeftIconClass =
-    'mt-1 w-full pl-10 pr-3.5 py-2.5 bg-[#171a21] border border-[#2a303a] rounded text-[#e6eaf0] placeholder:text-[#6f7a8a] placeholder:tracking-normal text-base shadow-inner focus:ring-2 focus:ring-[#3b82f6]/30 focus:border-[#3b82f6] focus:outline-none transition-colors'
+    'mt-1 w-full pl-10 pr-3.5 py-2.5 bg-[var(--mm-input-bg)] border border-[var(--mm-border)] rounded-md text-[var(--mm-ink)] placeholder:text-[var(--mm-ink-subtle)] placeholder:tracking-normal text-sm focus:ring-2 focus:ring-[var(--mm-accent)]/25 focus:border-[var(--mm-accent)] focus:outline-none transition-colors'
   const passwordInputClass =
-    'mt-1 w-full pl-10 pr-10 py-2.5 bg-[#171a21] border border-[#2a303a] rounded text-[#e6eaf0] placeholder:text-[#6f7a8a] placeholder:tracking-normal text-base shadow-inner focus:ring-2 focus:ring-[#3b82f6]/30 focus:border-[#3b82f6] focus:outline-none transition-colors'
+    'mt-1 w-full pl-10 pr-10 py-2.5 bg-[var(--mm-input-bg)] border border-[var(--mm-border)] rounded-md text-[var(--mm-ink)] placeholder:text-[var(--mm-ink-subtle)] placeholder:tracking-normal text-sm focus:ring-2 focus:ring-[var(--mm-accent)]/25 focus:border-[var(--mm-accent)] focus:outline-none transition-colors'
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-[#111318] px-4 py-8 text-[#e6eaf0]">
-      {/* GitHub link in top right corner */}
-      {githubUrl && (
-        <a
-          href={githubUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="absolute top-4 right-4 p-2 text-[#9aa4b2] hover:text-white hover:bg-[#1b1f27] rounded transition-colors"
-          title="View on GitHub"
-        >
-          <FiGithub className="w-5 h-5" />
-        </a>
-      )}
-      <form onSubmit={handleSubmit} className="w-full max-w-md rounded-lg border border-[#2a303a] bg-[#1b1f27] p-5 shadow-2xl shadow-black/30">
+    <div className="relative flex min-h-screen items-center justify-center bg-[var(--mm-canvas)] px-4 py-8 text-[var(--mm-ink)]">
+      {/* Top-right theme/locale + GitHub link */}
+      <div className="absolute top-4 right-4 flex items-center gap-1.5">
+        <ThemeSwitcher compact />
+        <LocaleSwitcher compact />
+        {githubUrl && (
+          <a
+            href={githubUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--mm-ink-muted)] hover:text-[var(--mm-ink-strong)] hover:bg-[var(--mm-hover)] transition-colors"
+            title="View on GitHub"
+          >
+            <FiGithub className="w-4 h-4" />
+          </a>
+        )}
+      </div>
+      <form onSubmit={handleSubmit} className="w-full max-w-md rounded-xl border border-[var(--mm-border)] bg-[var(--mm-surface)] p-6" style={{ boxShadow: 'var(--mm-shadow)' }}>
         <div className="mb-5 flex flex-col items-center gap-3">
-          <Link href="/" className="flex flex-col items-center gap-3 rounded-md hover:opacity-90 transition-opacity" aria-label="MagickMonkey home">
-            <Image src="/logo.png" alt="MagickMonkey logo" width={72} height={72} className="rounded-md" priority />
-            <h1 className="text-xl font-semibold text-white">MagickMonkey</h1>
+          <Link href="/" className="flex flex-col items-center gap-3 rounded-md hover:opacity-90 transition-opacity" aria-label="Magky home">
+            <Image src="/logo.png" alt="Magky logo" width={72} height={72} className="rounded-md" priority />
+            <h1 className="text-xl font-semibold text-[var(--mm-ink-strong)]">Magky</h1>
           </Link>
-          <p className="text-center text-sm text-[#9aa4b2]">Sign in to open the script editor</p>
+          <p className="text-center text-sm text-[var(--mm-ink-muted)]">Sign in to open the script editor</p>
         </div>
 
         <div className="flex flex-col items-center gap-3">
           <div className="relative w-full">
-            <FiUser className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6f7a8a]" />
+            <FiUser className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--mm-ink-subtle)]" />
             <input type="text" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Username" required className={inputWithLeftIconClass} />
           </div>
 
           <div className="relative w-full">
-            <FiLock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6f7a8a]" />
+            <FiLock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--mm-ink-subtle)]" />
             <input
               type={showPassword ? 'text' : 'password'}
               value={password}
@@ -182,7 +188,7 @@ function LoginForm(props: LoginFormProps) {
             <button
               type="button"
               onClick={() => setShowPassword((value) => !value)}
-              className="absolute right-2 top-1/2 rounded p-1 text-[#6f7a8a] -translate-y-1/2 transition-colors hover:bg-[#2a303a] hover:text-white"
+              className="absolute right-2 top-1/2 rounded p-1 text-[var(--mm-ink-subtle)] -translate-y-1/2 transition-colors hover:bg-[var(--mm-hover)] hover:text-[var(--mm-ink-strong)]"
               aria-label={showPassword ? 'Hide password' : 'Show password'}
               title={showPassword ? 'Hide password' : 'Show password'}
             >
@@ -202,10 +208,10 @@ function LoginForm(props: LoginFormProps) {
             />
           )}
 
-          <label className="flex w-full cursor-pointer select-none items-center gap-2 text-sm text-[#9aa4b2]">
+          <label className="flex w-full cursor-pointer select-none items-center gap-2 text-sm text-[var(--mm-ink-muted)]">
             <span className="relative flex h-4 w-4 shrink-0 items-center justify-center">
               <input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} className="peer sr-only" />
-              <span className="absolute inset-0 rounded border border-[#2a303a] bg-[#171a21] transition-colors peer-checked:border-[#3b82f6] peer-checked:bg-[#3b82f6]" />
+              <span className="absolute inset-0 rounded border border-[var(--mm-border)] bg-[var(--mm-input-bg)] transition-colors peer-checked:border-[var(--mm-accent)] peer-checked:bg-[var(--mm-accent)]" />
               <FiCheck className="relative h-3 w-3 text-white opacity-0 transition-opacity peer-checked:opacity-100" />
             </span>
             <span>Remember me</span>
@@ -214,7 +220,7 @@ function LoginForm(props: LoginFormProps) {
           <button
             disabled={submitting || complete}
             type="submit"
-            className="relative w-full bg-[#3b82f6] text-white px-4 py-2.5 rounded font-medium hover:bg-[#2563eb] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="relative w-full bg-[var(--mm-accent)] text-white px-4 py-2.5 rounded-md text-sm font-medium hover:bg-[var(--mm-accent-hover)] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             {submitting ? (
               <div>
@@ -233,10 +239,10 @@ function LoginForm(props: LoginFormProps) {
           <div className="w-full max-w-lg">
             <div className="relative">
               <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-[#2a303a]"></div>
+                <div className="w-full border-t border-[var(--mm-border-subtle)]"></div>
               </div>
-              <div className="relative flex justify-center text-sm">
-                <span className="px-2 bg-[#1b1f27] text-[#6f7a8a]">Or</span>
+              <div className="relative flex justify-center text-xs">
+                <span className="px-2 bg-[var(--mm-surface)] text-[var(--mm-ink-subtle)]">Or</span>
               </div>
             </div>
           </div>
@@ -244,9 +250,10 @@ function LoginForm(props: LoginFormProps) {
           {vercel2FAOrigin && signetSdkModuleUrl ? (
             <Vercel2FALoginButton authCenterOrigin={vercel2FAOrigin} signetSdkModuleUrl={signetSdkModuleUrl} postLoginPath={redirectUrl} rememberMe={rememberMe} />
           ) : (
-            <p className="text-xs text-[#6f7a8a] text-center max-w-lg leading-relaxed">
-              Optional: set <code className="text-[#cbd5e1]">SIGNET_SDK_URL</code> to your hosted <code className="text-[#cbd5e1]">signet-client.mjs</code> (same-origin Signet);
-              see <code className="text-[#cbd5e1]">.env.example</code>.
+            <p className="text-xs text-[var(--mm-ink-subtle)] text-center max-w-lg leading-relaxed">
+              Optional: set <code className="font-mono text-[var(--mm-ink-muted)]">SIGNET_SDK_URL</code> to your hosted{' '}
+              <code className="font-mono text-[var(--mm-ink-muted)]">signet-client.mjs</code> (same-origin Signet); see{' '}
+              <code className="font-mono text-[var(--mm-ink-muted)]">.env.example</code>.
             </p>
           )}
 

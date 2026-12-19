@@ -4,7 +4,8 @@ import { DiffEditor, Editor } from '@monaco-editor/react'
 import { useRef, useState } from 'react'
 
 import { useOptionalEditorPageSlot } from '@/app/editor/webmcp/editorPageHandleSystem'
-import { Spinner } from '@/components/Spinner'
+import { useThemeMode } from '@/components/theme/ThemeProvider'
+import { CodeEditorSkeleton } from '@/components/ui'
 
 import { DEFAULT_EDITOR_OPTIONS, DIFF_EDITOR_OPTIONS, setupMonacoEditor } from './config'
 import { registerEditorShortcuts } from './shortcuts'
@@ -201,16 +202,15 @@ export default function InternalCodeEditor({
   }
 
   const isDiffMode = !!diffMode
+  const themeMode = useThemeMode()
+  const monacoTheme = themeMode === 'light' ? 'vs-code-light' : 'vs-code-dark'
 
   return (
-    <div className="h-full w-full overflow-hidden relative border border-[#2a303a] bg-[#111318]">
+    <div className="h-full w-full overflow-hidden relative border border-[var(--mm-border)] bg-[var(--mm-surface)]">
       {/* Loading Overlay - only shows until the active mode is ready */}
       {((!isDiffMode && !isEditorReady) || (isDiffMode && !isDiffEditorReady)) && (
-        <div className="absolute inset-0 bg-[#111318] flex items-center justify-center z-50">
-          <div className="flex flex-col items-center gap-3">
-            <Spinner color="text-[#cbd5e1]" />
-            <span className="text-sm text-[#cbd5e1]">Loading {isDiffMode ? 'Diff Editor' : 'Editor'}...</span>
-          </div>
+        <div className="absolute inset-0 z-50 bg-[var(--mm-surface)]">
+          <CodeEditorSkeleton diff={isDiffMode} />
         </div>
       )}
 
@@ -222,7 +222,7 @@ export default function InternalCodeEditor({
           path={path}
           defaultValue={defaultValue}
           language={language}
-          theme="vs-code-dark"
+          theme={monacoTheme}
           beforeMount={handleEditorWillMount}
           onMount={handleEditorDidMount}
           onChange={handleEditorChange}
@@ -242,18 +242,18 @@ export default function InternalCodeEditor({
             original={diffMode?.original || ''}
             modified={diffMode?.modified || ''}
             language={language}
-            theme="vs-code-dark"
+            theme={monacoTheme}
             beforeMount={handleEditorWillMount}
             onMount={() => setIsDiffEditorReady(true)}
             options={DIFF_EDITOR_OPTIONS}
           />
         </div>
         {isDiffMode && (diffMode.onAccept || diffMode.onReject) && (
-          <div className="flex items-center justify-end gap-2 p-3 border-t border-[#2a303a] bg-[#111318] flex-shrink-0">
+          <div className="flex items-center justify-end gap-2 p-3 border-t border-[var(--mm-border)] bg-[var(--mm-header)] flex-shrink-0">
             {diffMode.onReject && (
               <button
                 onClick={diffMode.onReject}
-                className="px-4 py-2 text-[#e6eaf0] hover:text-[#ffffff] hover:bg-[#2a303a] rounded transition-colors flex items-center gap-2 text-sm"
+                className="px-4 py-2 text-[var(--mm-ink)] hover:text-[var(--mm-ink-strong)] hover:bg-[var(--mm-hover)] rounded transition-colors flex items-center gap-2 text-sm"
               >
                 Reject
               </button>

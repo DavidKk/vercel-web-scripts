@@ -1,0 +1,143 @@
+        <div class="mm-servers-main">
+          <div class="mm-servers-body">
+            <aside class="mm-servers-list-pane" aria-label="Agent Skills">
+              <div class="mm-servers-pane-head">
+                <div class="mm-servers-pane-head-copy">
+                  <h2 class="mm-servers-pane-title" data-i18n="agents.skillsTitle">Agent Skills</h2>
+                  <p class="mm-servers-pane-desc" data-i18n="agents.skillsDesc">Manage SKILL.md workflows synced from server (Gist), local drafts, and builtin meta Skills.</p>
+                </div>
+                <div class="mm-servers-pane-head-actions">
+                  <button
+                    type="button"
+                    data-action="sync-skills"
+                    class="mm-icon-btn"
+                    data-mm-tooltip="Sync skills from server"
+                    data-mm-tooltip-placement="bottom"
+                    aria-label="Sync skills from server"
+                  >
+                    <span data-icon="sync" class="mm-icon-slot"></span>
+                  </button>
+                  <button
+                    type="button"
+                    data-action="add-skill"
+                    class="mm-icon-btn"
+                    data-mm-tooltip="New skill"
+                    data-mm-tooltip-placement="bottom"
+                    aria-label="New skill"
+                  >
+                    <span data-icon="plus" class="mm-icon-slot"></span>
+                  </button>
+                </div>
+              </div>
+              <div class="mm-scroll-indicator-shell flex-1 min-h-0 flex flex-col">
+                <div class="mm-servers-list-scroll mm-scroll-indicator-scroller is-empty" data-ref="skill-list-scroll">
+                  <ul class="mm-options-service-items hidden" data-ref="skill-list" role="listbox" aria-label="Skills list"></ul>
+                  <p class="mm-nodata-line" data-ref="skill-list-empty">No skills loaded yet.</p>
+                </div>
+                <div class="mm-scroll-indicator-track" aria-hidden="true">
+                  <span class="mm-scroll-indicator-thumb"></span>
+                </div>
+              </div>
+            </aside>
+
+            <div class="mm-servers-detail-pane" data-ref="skill-detail">
+              <div class="mm-servers-pane-head">
+                <div class="mm-servers-pane-head-copy">
+                  <h2 class="mm-servers-pane-title" data-ref="skill-detail-title">Skill Editor (SKILL.md)</h2>
+                  <p class="mm-servers-pane-desc" data-ref="skill-detail-desc">Remote skills are stored in the same Gist as Web Scripts (*.skill.md) and cached locally.</p>
+                </div>
+              </div>
+
+              <div class="mm-servers-detail-body is-empty" data-ref="skill-detail-body">
+<%- include('../partials/nodata-empty', {
+  dataRef: 'skill-detail-empty',
+  title: 'No skill selected',
+  hint: 'Select a Skill from the list, or click <strong class="font-medium text-mm-secondary">+</strong> to create one.',
+}) %>
+
+                <div class="mm-servers-detail-form hidden" data-ref="skill-detail-form">
+                  <div class="mm-scroll-indicator-shell mm-servers-detail-scroll-shell flex-1 min-h-0 flex flex-col">
+                    <div class="mm-servers-detail-scroll mm-scroll-indicator-scroller">
+                      <section class="mm-options-section">
+                        <div class="mm-options-section-head">
+                          <h2 class="mm-options-section-title">Skill Metadata</h2>
+                          <span class="mm-options-section-meta" data-ref="skill-source-meta">remote</span>
+                        </div>
+
+                        <div class="flex flex-col gap-2.5">
+                          <div class="mm-options-toggle-card">
+                            <span class="mm-options-toggle-copy">
+                              <span class="mm-options-toggle-title">Enable on this device</span>
+                              <span class="mm-options-toggle-text">Allow Agent to match and inject this Skill when relevant.</span>
+                            </span>
+                            <span class="mm-switch-control">
+                              <input type="checkbox" class="mm-switch-input" data-ref="skill-enabled" checked />
+                              <span class="mm-switch-track" aria-hidden="true"></span>
+                              <span class="mm-switch-thumb" aria-hidden="true"></span>
+                            </span>
+                          </div>
+                        </div>
+
+                        <div class="mm-options-field-grid mt-3">
+                          <mm-field class="mm-options-field">
+                            <label for="skillFilenameInput" class="mm-label">Filename (*.skill.md)</label>
+                            <mm-input>
+                              <input id="skillFilenameInput" type="text" data-ref="skill-filename" placeholder="bilibili-clean.skill.md" autocomplete="off" spellcheck="false" />
+                            </mm-input>
+                          </mm-field>
+
+                          <mm-field class="mm-options-field">
+                            <label for="skillNamePreview" class="mm-label">Source URI</label>
+                            <mm-input>
+                              <input id="skillNamePreview" type="text" data-ref="skill-uri" readonly placeholder="gist://..." />
+                            </mm-input>
+                          </mm-field>
+                        </div>
+                      </section>
+
+                      <section class="mm-options-section">
+                        <div class="mm-options-section-head">
+                          <h2 class="mm-options-section-title">SKILL.md Content</h2>
+                        </div>
+                        <mm-field class="mm-options-field w-full">
+                          <textarea
+                            data-ref="skill-content"
+                            rows="16"
+                            spellcheck="false"
+                            class="w-full rounded-lg border border-solid border-mm-border-light bg-mm-canvas p-3 font-mono text-xs leading-relaxed text-mm-ink focus:border-mm-accent focus:outline-none"
+                            placeholder="---&#10;name: my-site-helper&#10;description: Help Agent operate this site&#10;triggers:&#10;  scope: page&#10;  matches:&#10;    - &quot;*://example.com/*&quot;&#10;  keywords:&#10;    - helper&#10;  scripts:&#10;    - my-helper.user.js&#10;---&#10;&#10;# Workflow"
+                          ></textarea>
+                        </mm-field>
+                      </section>
+                    </div>
+                    <div class="mm-scroll-indicator-track" aria-hidden="true">
+                      <span class="mm-scroll-indicator-thumb"></span>
+                    </div>
+                  </div>
+
+                  <div class="mm-servers-form-actions">
+                    <div class="mm-servers-form-actions-btns">
+                      <mm-button variant="danger">
+                        <button type="button" data-action="delete-skill">
+                          <span data-icon="delete" class="mm-icon-slot"></span>
+                          <span data-i18n="common.delete">Delete</span>
+                        </button>
+                      </mm-button>
+                      <mm-button variant="secondary">
+                        <button type="button" data-action="save-skill-local">
+                          <span>Save Local Draft</span>
+                        </button>
+                      </mm-button>
+                      <mm-button variant="primary">
+                        <button type="button" data-action="save-skill-remote">
+                          <span data-icon="check" class="mm-icon-slot"></span>
+                          <span>Save to Server</span>
+                        </button>
+                      </mm-button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>

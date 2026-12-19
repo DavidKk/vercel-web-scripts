@@ -1,13 +1,13 @@
 import { getRules } from '@/app/actions/tampermonkey'
-import { EXCLUDED_FILES, SCRIPTS_FILE_EXTENSION } from '@/constants/file'
-import { fetchGist, getGistInfo } from '@/services/gist'
-import { extractMeta } from '@/services/tampermonkey/meta'
+import { resolveWorkspaceOwnerUserId } from '@/services/artifacts/gitTursoStore'
 import type { RuleConfig } from '@/services/tampermonkey/types'
+import { listArtifactsForUser } from '@/services/turso/artifacts'
+import { getTursoClient } from '@/services/turso/client'
 import { matchUrl } from '@/utils/url'
 
 export interface TabMatchSummary {
   url: string
-  /** Script filenames that would run on this URL (@match or rules.json wildcard). */
+  /** Script filenames that would run on this URL (@match or configured URL rules). */
   scripts: string[]
   count: number
 }
@@ -20,27 +20,34 @@ function scriptMatchesUrl(file: string, headerMatch: string[], rules: RuleConfig
 }
 
 /**
- * List Gist scripts that would execute on the given page URL (same logic as compiled remote bundle).
- * @param url - Full page URL (http/https)
+ * List managed scripts that would execute on the given page URL (backed by Turso `artifacts` + `user_settings.url_rules`).
  */
 export async function getTabMatchSummary(url: string): Promise<TabMatchSummary> {
   if (!url.startsWith('http://') && !url.startsWith('https://')) {
     return { url, scripts: [], count: 0 }
   }
 
-  const { gistId, gistToken } = getGistInfo()
-  const [gist, rules] = await Promise.all([fetchGist({ gistId, gistToken }), getRules()])
+  const db = getTursoClient()
+  if (!db) {
+    return { url, scripts: [], count: 0 }
+  }
+  const userId = await resolveWorkspaceOwnerUserId(db)
+  const [rows, rules] = await Promise.all([listArtifactsForUser(userId, { type: 'script' }, db), getRules()])
 
   const scripts: string[] = []
-  for (const [file, { content }] of Object.entries(gist.files)) {
-    if (!SCRIPTS_FILE_EXTENSION.some((ext) => file.endsWith(ext)) || EXCLUDED_FILES.includes(file)) {
-      continue
+  for (const row of rows) {
+    if (!row.enabled) continue
+    let headerMatch: string[] = []
+    try {
+      const meta = JSON.parse(row.metaJson || '{}') as { matches?: unknown }
+      if (Array.isArray(meta.matches)) {
+        headerMatch = meta.matches.filter((m): m is string => typeof m === 'string' && Boolean(m))
+      }
+    } catch {
+      headerMatch = []
     }
-    const meta = extractMeta(content)
-    const headerMatch = !meta.match ? [] : Array.isArray(meta.match) ? meta.match : [meta.match]
-    const patterns = headerMatch.filter((m): m is string => typeof m === 'string' && Boolean(m))
-    if (scriptMatchesUrl(file, patterns, rules, url)) {
-      scripts.push(file)
+    if (scriptMatchesUrl(row.filename, headerMatch, rules, url)) {
+      scripts.push(row.filename)
     }
   }
 

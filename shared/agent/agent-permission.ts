@@ -5,7 +5,7 @@
 
 import type { AgentAuditRecord } from './types'
 
-export const SENSITIVE_AGENT_TOOLS = new Set(['ext_scripts_upsert', 'ext_scripts_toggle', 'ext_config_update'])
+export const SENSITIVE_AGENT_TOOLS = new Set(['ext_scripts_upsert', 'ext_scripts_toggle', 'ext_config_update', 'ext_skills_upsert', 'ext_skills_toggle'])
 
 export const PERMISSION_TIMEOUT_MS = 60_000
 export const MAX_AUDIT_LOGS_RETENTION = 100

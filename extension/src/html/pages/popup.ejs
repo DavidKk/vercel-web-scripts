@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en" class="h-full">
-<%- include('../partials/document-head', { title: 'MagickMonkey' }) %>
+<%- include('../partials/document-head', { title: 'Magky' }) %>
   <body class="m-0 h-full overflow-hidden bg-mm-canvas p-0 antialiased">
     <mm-popup-app>
       <div class="mm-shell mm-popup-shell w-[340px] overflow-hidden" data-ref="popup-shell">
@@ -8,7 +8,7 @@
           <header class="mm-popup-header flex shrink-0 items-center gap-2.5 border-b border-mm-border-light bg-mm-surface px-2.5 py-2 shadow-mm-sm">
             <img src="./icons/icon32.png" width="32" height="32" alt="" class="h-8 w-8 shrink-0 rounded-lg shadow-mm-sm ring-1 ring-mm-border-light" />
             <div class="min-w-0 flex-1">
-              <div class="font-semibold leading-tight tracking-tight text-mm-ink" data-i18n="popup.title">MagickMonkey</div>
+              <div class="font-semibold leading-tight tracking-tight text-mm-ink" data-i18n="popup.title">Magky</div>
               <div class="truncate text-mm-caption leading-tight text-mm-text-muted" data-ref="subtitle" data-i18n="popup.subtitleNotConfigured">Not configured</div>
             </div>
             <div class="flex shrink-0 items-center gap-[2px]">
@@ -110,8 +110,19 @@
             </div>
 
             <div class="mm-card divide-y divide-mm-border-light">
+              <label class="mm-switch-row">
+                <span class="flex min-w-0 items-center gap-2.5">
+                  <span data-icon="agentAvatar"></span>
+                  <span class="text-mm-body text-mm-secondary" data-i18n="popup.inPageAgentPill">Show In-Page Agent</span>
+                </span>
+                <span class="mm-switch">
+                  <input type="checkbox" data-ref="inpage-agent-enabled" class="mm-switch-input" role="switch" checked />
+                  <span class="mm-switch-track" aria-hidden="true"></span>
+                  <span class="mm-switch-thumb" aria-hidden="true"></span>
+                </span>
+              </label>
               <button type="button" data-action="open-inpage-agent" class="mm-row-btn">
-                <span data-icon="agentAvatar"></span>
+                <span data-icon="chatSparkle"></span>
                 <span data-i18n="popup.summonInPageAgent">Summon In-Page Agent (⌘J)</span>
               </button>
               <button type="button" data-action="open-agent" class="mm-row-btn">

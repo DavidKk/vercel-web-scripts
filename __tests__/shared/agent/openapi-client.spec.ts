@@ -1,5 +1,6 @@
 import {
   buildAuthHeaders,
+  buildModelsCandidateUrls,
   extractModelsFromResponse,
   fetchRemoteModels,
   resolveChatCompletionsEndpoint,
@@ -259,14 +260,14 @@ describe('openapi-client', () => {
       expect(resolveModelsEndpoint(config)).toBe('https://api.openai.com/v1/models')
     })
 
-    it('should append relative modelsEndpoint to custom baseUrl', () => {
+    it('should resolve origin-relative modelsEndpoint against base origin', () => {
       const config: EphemeralAgentConfig = {
         provider: 'custom',
         model: 'custom-model',
         baseUrl: 'https://gateway.example.com/v1',
         modelsEndpoint: '/api/v1/custom-models',
       }
-      expect(resolveModelsEndpoint(config)).toBe('https://gateway.example.com/v1/api/v1/custom-models')
+      expect(resolveModelsEndpoint(config)).toBe('https://gateway.example.com/api/v1/custom-models')
     })
 
     it('should use full URL modelsEndpoint directly', () => {
@@ -375,13 +376,58 @@ describe('openapi-client', () => {
     })
   })
 
-  describe('gpt provider preset', () => {
-    it('should have gpt defined in AGENT_PRESETS', () => {
-      expect(AGENT_PRESETS.gpt).toBeDefined()
-      expect(AGENT_PRESETS.gpt.provider).toBe('gpt')
+  describe('gpt and YGGIT-aligned gateway presets', () => {
+    it('should have gpt, cpa, magpie, lm-studio, vercel-free, and kilo-free defined in AGENT_PRESETS', () => {
       expect(AGENT_PRESETS.gpt.baseUrl).toBe('https://api.openai.com/v1')
-      expect(AGENT_PRESETS.gpt.defaultModel).toBe('gpt-4o')
-      expect(AGENT_PRESETS.gpt.models.length).toBeGreaterThan(0)
+      expect(AGENT_PRESETS.cpa.baseUrl).toBe('http://localhost:8317/v1')
+      expect(AGENT_PRESETS.cpa.requiresKey).toBe(false)
+      expect(AGENT_PRESETS.magpie.modelsEndpoint).toBe('http://127.0.0.1:3425/v1/codex/models')
+      expect(AGENT_PRESETS['lm-studio'].baseUrl).toBe('http://127.0.0.1:1234/v1')
+      expect(AGENT_PRESETS['vercel-free'].baseUrl).toBe('https://ai-gateway.vercel.sh/v1')
+      expect(AGENT_PRESETS['kilo-free'].baseUrl).toBe('https://ai-gateway.kilo.ai/api/v1')
+    })
+
+    it('resolves origin-relative, base-relative, and fallback model catalog URLs', () => {
+      expect(
+        resolveModelsEndpoint({
+          provider: 'magpie',
+          model: '',
+          baseUrl: 'http://127.0.0.1:3425/v1',
+          modelsEndpoint: '/v1/codex/models',
+        })
+      ).toBe('http://127.0.0.1:3425/v1/codex/models')
+
+      expect(
+        resolveModelsEndpoint({
+          provider: 'cpa',
+          model: '',
+          baseUrl: 'http://localhost:8317/v1',
+          modelsEndpoint: '/models',
+        })
+      ).toBe('http://localhost:8317/v1/models')
+
+      const ollamaUrls = buildModelsCandidateUrls({ provider: 'ollama', model: '', baseUrl: 'http://localhost:11434/v1' })
+      expect(ollamaUrls).toEqual(['http://localhost:11434/v1/models', 'http://localhost:11434/api/tags'])
+
+      const geminiUrls = buildModelsCandidateUrls({ provider: 'gemini', model: '', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai' })
+      expect(geminiUrls).toEqual([
+        'https://generativelanguage.googleapis.com/v1beta/openai/models',
+        'https://generativelanguage.googleapis.com/v1beta/openai/v1/models',
+        'https://generativelanguage.googleapis.com/v1beta/models',
+      ])
+    })
+
+    it('builds provider-specific auth headers including vercel-free and gemini', () => {
+      expect(buildAuthHeaders({ provider: 'vercel-free', model: '', apiKey: 'vg-key' })).toMatchObject({
+        'x-ai-gateway-api-key': 'vg-key',
+        Authorization: 'Bearer vg-key',
+      })
+      expect(buildAuthHeaders({ provider: 'gemini', model: '', apiKey: 'gm-key' })).toMatchObject({
+        'x-goog-api-key': 'gm-key',
+      })
+      expect(buildAuthHeaders({ provider: 'cpa', model: '' })).toEqual({
+        'Content-Type': 'application/json',
+      })
     })
   })
 })

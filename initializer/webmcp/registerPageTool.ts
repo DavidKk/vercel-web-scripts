@@ -32,6 +32,10 @@ export function releasePageLevelWebMcpRegistration(pageId: string): void {
   }
 }
 
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && (error.name === 'AbortError' || (error.name === 'DOMException' && /abort/i.test(error.message)))
+}
+
 /**
  * Register one WebMCP tool for a page (deduped by tool name).
  * @param pageId Page id for diagnostics
@@ -39,6 +43,9 @@ export function releasePageLevelWebMcpRegistration(pageId: string): void {
  * @param signal Abort signal that unregisters the tool
  */
 export async function registerPageTool(pageId: string, definition: WebMcpToolDefinition, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) {
+    return
+  }
   if (registeredToolNames.has(definition.name)) {
     throw new Error(`[WebMCP] duplicate tool on page "${pageId}": ${definition.name}`)
   }
@@ -60,7 +67,14 @@ export async function registerPageTool(pageId: string, definition: WebMcpToolDef
   // Chromium listTools often drops annotations; stash readOnlyHint for the extension Agent.
   rememberVwsWebMcpPageToolHint(definition.name, definition.annotations?.readOnlyHint === true, signal)
 
-  await modelContext.registerTool(definition, { signal })
+  try {
+    await modelContext.registerTool(definition, { signal })
+  } catch (error) {
+    if (signal.aborted && isAbortError(error)) {
+      return
+    }
+    throw error
+  }
 }
 
 /**

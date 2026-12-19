@@ -1,5 +1,6 @@
 /**
- * Floating Quick Answer Card controller with streaming output and Live Code block controls.
+ * Floating Quick Answer Card controller with streaming output, tool status pills,
+ * inline approval banner, and Live Code block controls.
  */
 
 import { t } from '@shared/i18n'
@@ -21,6 +22,9 @@ export interface QuickCardOptions {
 export class AgentQuickCardController {
   private element: HTMLElement
   private streamContainer: HTMLElement
+  private statusEl: HTMLElement | null = null
+  private toolsEl: HTMLElement | null = null
+  private approvalEl: HTMLElement | null = null
   private codeBox: HTMLElement
   private codePreview: HTMLElement
   private bodyEl: HTMLElement | null = null
@@ -28,6 +32,7 @@ export class AgentQuickCardController {
   private options: QuickCardOptions
   private isCollapsingState = false
   private collapseTimer: ReturnType<typeof setTimeout> | null = null
+  private pendingApprovalResolve: ((approved: boolean) => void) | null = null
 
   /**
    * Initialize Quick Card controller wrapping the host element.
@@ -40,6 +45,9 @@ export class AgentQuickCardController {
 
     this.bodyEl = this.element.querySelector('.quick-card-body') as HTMLElement | null
     this.streamContainer = this.element.querySelector('.quick-card-stream-text') || this.element
+    this.statusEl = this.element.querySelector('.quick-card-status') as HTMLElement | null
+    this.toolsEl = this.element.querySelector('.quick-card-tools') as HTMLElement | null
+    this.approvalEl = this.element.querySelector('.quick-card-approval') as HTMLElement | null
     this.codeBox = this.element.querySelector('.live-code-box') || document.createElement('div')
     this.codePreview = this.element.querySelector('.live-code-content') || document.createElement('pre')
 
@@ -56,6 +64,7 @@ export class AgentQuickCardController {
   private bindEvents(): void {
     this.element.querySelector('[data-action="close-card"]')?.addEventListener('click', (e) => {
       e.stopPropagation()
+      this.resolvePendingApproval(false)
       this.collapseCard('close')
     })
 
@@ -140,12 +149,127 @@ export class AgentQuickCardController {
   }
 
   /**
-   * Clear previous conversation text and hide live code box.
+   * Clear previous conversation text, tool badges, approval banner, and live code box.
    */
   reset(): void {
     this.streamContainer.textContent = ''
+    this.setStatus('')
+    this.clearTools()
+    this.resolvePendingApproval(false)
     this.codeBox.classList.add('hidden')
     this.currentCode = ''
+  }
+
+  /**
+   * Update subtle live phase status text inside the card header.
+   */
+  setStatus(text: string): void {
+    if (!this.statusEl) return
+    const trimmed = text.trim()
+    this.statusEl.textContent = trimmed
+    this.statusEl.classList.toggle('hidden', !trimmed)
+  }
+
+  /**
+   * Clear tool invocation chips.
+   */
+  clearTools(): void {
+    if (!this.toolsEl) return
+    this.toolsEl.innerHTML = ''
+    this.toolsEl.classList.add('hidden')
+  }
+
+  /**
+   * Add or update a tool execution chip inside the card.
+   */
+  upsertToolBadge(id: string, name: string, state: 'running' | 'ok' | 'error'): void {
+    if (!this.toolsEl) return
+    this.toolsEl.classList.remove('hidden')
+
+    let chip = this.toolsEl.querySelector<HTMLElement>(`[data-tool-id="${id}"]`)
+    if (!chip) {
+      chip = document.createElement('span')
+      chip.dataset.toolId = id
+      chip.className = 'quick-card-tool-chip'
+      this.toolsEl.appendChild(chip)
+    }
+
+    chip.dataset.state = state
+    const glyph = state === 'running' ? '⋯' : state === 'ok' ? '✓' : '✕'
+    chip.textContent = `${glyph} ${name}`
+
+    if (this.bodyEl) {
+      refreshScrollIndicator(this.bodyEl)
+    }
+  }
+
+  /**
+   * Render an inline approval banner inside the Quick Card (replacing window.confirm).
+   * Resolves with true if user allows, false if denied or superseded.
+   */
+  showApprovalPrompt(tool: string, params: Record<string, unknown>): Promise<boolean> {
+    this.show()
+    if (!this.approvalEl) {
+      return Promise.resolve(false)
+    }
+
+    this.resolvePendingApproval(false)
+
+    const summary = JSON.stringify(params, null, 2)
+    const truncated = summary.length > 360 ? `${summary.slice(0, 360)}…` : summary
+
+    this.approvalEl.innerHTML = ''
+    this.approvalEl.classList.remove('hidden')
+
+    const header = document.createElement('div')
+    header.className = 'quick-card-approval-title'
+    header.textContent = `Approval required: ${tool}`
+
+    const preview = document.createElement('pre')
+    preview.className = 'quick-card-approval-params'
+    preview.textContent = truncated
+
+    const actions = document.createElement('div')
+    actions.className = 'quick-card-approval-actions'
+
+    const allowBtn = document.createElement('button')
+    allowBtn.type = 'button'
+    allowBtn.className = 'btn-approval-allow'
+    allowBtn.textContent = 'Allow'
+
+    const denyBtn = document.createElement('button')
+    denyBtn.type = 'button'
+    denyBtn.className = 'btn-approval-deny'
+    denyBtn.textContent = 'Deny'
+
+    actions.append(denyBtn, allowBtn)
+    this.approvalEl.append(header, preview, actions)
+
+    if (this.bodyEl) {
+      refreshScrollIndicator(this.bodyEl)
+    }
+
+    return new Promise((resolve) => {
+      this.pendingApprovalResolve = resolve
+      allowBtn.addEventListener('click', (e) => {
+        e.stopPropagation()
+        this.resolvePendingApproval(true)
+      })
+      denyBtn.addEventListener('click', (e) => {
+        e.stopPropagation()
+        this.resolvePendingApproval(false)
+      })
+    })
+  }
+
+  private resolvePendingApproval(approved: boolean): void {
+    if (this.approvalEl) {
+      this.approvalEl.classList.add('hidden')
+      this.approvalEl.innerHTML = ''
+    }
+    const resolver = this.pendingApprovalResolve
+    this.pendingApprovalResolve = null
+    resolver?.(approved)
   }
 
   /**

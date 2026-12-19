@@ -89,23 +89,24 @@ describe('agent-tools', () => {
     expect(filterToolsForAgent(tools, prefs).map((tool) => tool.name)).toEqual(['vws.demo.foo'])
   })
 
-  it('filterToolsForAgent includes orphan vws.* when scope is all', () => {
+  it('filterToolsForAgent includes orphan vws.* and prioritizes script -> native -> vws.page.*', () => {
     const tools: WebMcpListedTool[] = [
+      { name: 'vws.page.snapshot', provider: 'magickmonkey' },
       { name: 'editor_add_rule', provider: 'native' },
       { name: 'vws.demo.foo', provider: 'magickmonkey' },
       { name: 'vws.ghost.tool', provider: 'unknown' },
     ]
     const prefs: AgentPrefs = { global: { toolProviderScope: 'all' } }
-    expect(filterToolsForAgent(tools, prefs).map((tool) => tool.name)).toEqual(['editor_add_rule', 'vws.demo.foo', 'vws.ghost.tool'])
+    expect(filterToolsForAgent(tools, prefs).map((tool) => tool.name)).toEqual(['vws.demo.foo', 'vws.ghost.tool', 'editor_add_rule', 'vws.page.snapshot'])
   })
 
-  it('filterToolsForAgent keeps builtin vws.page.* tools as MagickMonkey', () => {
+  it('filterToolsForAgent does not let builtin vws.page.* hide site-native WebMCP tools', () => {
     const tools: WebMcpListedTool[] = [
       { name: 'vws.page.snapshot', provider: 'magickmonkey' },
       { name: 'editor_add_rule', provider: 'native' },
     ]
     const prefs: AgentPrefs = { global: { toolProviderScope: 'magickmonkey_only' } }
-    expect(filterToolsForAgent(tools, prefs).map((tool) => tool.name)).toEqual(['vws.page.snapshot'])
+    expect(filterToolsForAgent(tools, prefs).map((tool) => tool.name)).toEqual(['editor_add_rule', 'vws.page.snapshot'])
   })
 
   it('shouldConfirmTool confirms non-read-only tools including native editor writes', () => {

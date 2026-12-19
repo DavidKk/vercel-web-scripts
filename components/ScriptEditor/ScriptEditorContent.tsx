@@ -150,8 +150,8 @@ function ScriptEditorContentBody({
   /**
    * Handle file addition
    */
-  function handleAddFile(fileName: string) {
-    fileState.createFile(fileName, '')
+  function handleAddFile(fileName: string, initialContent = '') {
+    fileState.createFile(fileName, initialContent)
     tabBar.openTab(fileName)
   }
 
@@ -249,14 +249,14 @@ function ScriptEditorContentBody({
   const unsavedFiles = fileState.getUnsavedFiles()
 
   return (
-    <div className={`w-full h-full flex flex-col bg-[#111318] text-[#cbd5e1] ${className}`}>
+    <div className={`w-full h-full flex flex-col bg-[var(--mm-header)] text-[var(--mm-ink)] ${className}`}>
       {/* Header */}
       {!hideHeader && (
-        <div className="h-[40px] bg-[#2a303a] border-b border-[#3a4352] flex items-center justify-between px-4 sticky top-0 z-20 flex-shrink-0">
+        <div className="h-[40px] bg-[var(--mm-hover)] border-b border-[var(--mm-border-hover)] flex items-center justify-between px-4 sticky top-0 z-20 flex-shrink-0">
           <div className="flex items-center gap-4">
             <div className="text-sm font-semibold truncate">{title}</div>
             {showFileCount && (
-              <div className="text-xs text-[#6f7a8a] hidden sm:block">
+              <div className="text-xs text-[var(--mm-ink-subtle)] hidden sm:block">
                 {Object.keys(fileState.files).length} files
                 {unsavedFiles.length > 0 && ` • ${unsavedFiles.length} unsaved`}
               </div>
@@ -290,7 +290,7 @@ function ScriptEditorContentBody({
           {/* Tab Bar */}
           <TabBar onTabClick={handleSelectFile} onTabClose={(path) => tabBar.closeTab(path)} />
 
-          <div className="flex-1 min-w-0 relative bg-[#111318]">
+          <div className="flex-1 min-w-0 relative bg-[var(--mm-header)]">
             {/* 
               Render CodeEditor always to speed up initialization.
               It will show its own loading spinner initially.
@@ -328,7 +328,7 @@ function ScriptEditorContentBody({
 
             {/* Overlay if no tab is selected. Only show when editor is ready or when definitely no file. */}
             {!tabBar.activeTab && (
-              <div className="absolute inset-0 flex items-center justify-center text-[#6f7a8a] bg-[#111318] z-10 pointer-events-none">
+              <div className="absolute inset-0 flex items-center justify-center text-[var(--mm-ink-subtle)] bg-[var(--mm-header)] z-10 pointer-events-none">
                 <div className="text-center p-8">
                   <p className="text-lg mb-2">No file selected</p>
                   <p className="text-sm">Select a file from the sidebar to start editing</p>
@@ -342,7 +342,7 @@ function ScriptEditorContentBody({
         {layout.rightPanelType && renderRightPanel && (
           <>
             <Resizer initialWidth={layout.rightPanelWidth} minWidth={300} maxWidth={800} onResize={layout.setRightPanelWidth} reverse={true} />
-            <div className="flex-shrink-0 bg-[#111318] border-l border-[#3a4352]" style={{ width: `${layout.rightPanelWidth}px` }}>
+            <div className="flex-shrink-0 bg-[var(--mm-header)] border-l border-[var(--mm-border-hover)]" style={{ width: `${layout.rightPanelWidth}px` }}>
               {renderRightPanel(layout.rightPanelType)}
             </div>
           </>

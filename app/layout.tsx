@@ -4,9 +4,19 @@ import { Analytics } from '@vercel/analytics/react'
 import { SpeedInsights } from '@vercel/speed-insights/next'
 import type { Metadata } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
+import { cookies, headers } from 'next/headers'
 
 import { InPageAgentPillHost } from '@/components/agent/InPageAgentPillHost'
+import { WorkspaceAgentDrawer, WorkspaceAgentProvider } from '@/components/agent/workspace-agent'
+import { DebugMenu, DebugMenuProvider } from '@/components/debug'
 import { LocaleProvider } from '@/components/i18n/LocaleProvider'
+import { ThemeProvider } from '@/components/theme/ThemeProvider'
+import { WorkspaceProvider } from '@/components/workspace/WorkspaceProvider'
+import { getTursoClient } from '@/services/turso/client'
+import { getWorkspaceType } from '@/services/turso/workspace'
+import { isLocalePreference, type Locale, LOCALE_COOKIE_KEY, LOCALE_HTML_LANG, localeForPreference, localeFromLanguageTags, type LocalePreference } from '@/shared/i18n'
+import type { WorkspaceType } from '@/shared/sync/extension-settings'
+import type { ThemeMode, ThemePreference } from '@/shared/theme'
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -19,7 +29,7 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'MagickMonkey',
+  title: 'Magky',
   description: 'Self-hosted userscript workspace — editor, Chrome extension, Tampermonkey launcher, and MCP on your own infrastructure.',
   manifest: '/site.webmanifest',
   icons: {
@@ -37,18 +47,64 @@ interface RootLayoutProps {
   children: React.ReactNode
 }
 
-export default function RootLayout(props: Readonly<RootLayoutProps>) {
+async function resolveInitialTheme(): Promise<{ theme: ThemeMode; preference: ThemePreference }> {
+  const cookieStore = await cookies()
+  const rawPref = cookieStore.get('magickmonkey.themePref')?.value
+  const rawTheme = cookieStore.get('magickmonkey.theme')?.value
+  const preference: ThemePreference = rawPref === 'light' || rawPref === 'dark' || rawPref === 'auto' ? rawPref : 'auto'
+  const theme: ThemeMode = preference === 'light' || preference === 'dark' ? preference : rawTheme === 'light' ? 'light' : 'dark'
+  return { theme, preference }
+}
+
+async function resolveInitialLocale(): Promise<{ locale: Locale; preference: LocalePreference }> {
+  const [cookieStore, headerStore] = await Promise.all([cookies(), headers()])
+  const rawPref = cookieStore.get(LOCALE_COOKIE_KEY)?.value
+  const preference: LocalePreference = isLocalePreference(rawPref) ? rawPref : 'auto'
+  const acceptLanguage = headerStore.get('accept-language') || ''
+  const tags = acceptLanguage
+    .split(',')
+    .map((part) => part.split(';')[0]?.trim())
+    .filter(Boolean)
+  const systemLocale = localeFromLanguageTags(tags)
+  const locale = localeForPreference(preference, systemLocale)
+  return { locale, preference }
+}
+
+async function resolveWorkspaceType(): Promise<WorkspaceType> {
+  const db = getTursoClient()
+  if (!db) return 'personal'
+  return getWorkspaceType(db).catch(() => 'personal')
+}
+
+export default async function RootLayout(props: Readonly<RootLayoutProps>) {
   const { children } = props
+  const [{ theme, preference: themePreference }, { locale, preference: localePreference }, workspaceType] = await Promise.all([
+    resolveInitialTheme(),
+    resolveInitialLocale(),
+    resolveWorkspaceType(),
+  ])
 
   return (
-    <html lang="en" suppressHydrationWarning>
-      <Analytics />
-      <SpeedInsights />
-      <body suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen flex flex-col bg-[#111318]`}>
-        <LocaleProvider>
-          {children}
-          <InPageAgentPillHost />
-        </LocaleProvider>
+    <html lang={LOCALE_HTML_LANG[locale]} data-theme={theme} className={theme === 'dark' ? 'dark' : undefined} style={{ colorScheme: theme }} suppressHydrationWarning>
+      <body suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen flex flex-col bg-[var(--mm-canvas)] text-[var(--mm-ink)]`}>
+        <WorkspaceProvider workspaceType={workspaceType}>
+          <ThemeProvider initialTheme={theme} initialPreference={themePreference}>
+            <LocaleProvider initialLocale={locale} initialPreference={localePreference}>
+              <DebugMenuProvider>
+                <WorkspaceAgentProvider>
+                  <div className="flex h-screen w-full min-h-0 overflow-hidden">
+                    <div className="min-w-0 flex-1 h-full overflow-y-auto overflow-x-hidden">{children}</div>
+                    <WorkspaceAgentDrawer />
+                  </div>
+                  <InPageAgentPillHost />
+                  <DebugMenu />
+                </WorkspaceAgentProvider>
+              </DebugMenuProvider>
+            </LocaleProvider>
+          </ThemeProvider>
+        </WorkspaceProvider>
+        <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   )

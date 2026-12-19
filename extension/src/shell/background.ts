@@ -2,6 +2,7 @@ import { gmStorageKey, removeShellDisabledTabId, SHELL_DISABLED_TAB_IDS_STORAGE_
 import type { ShellMessage, ShellResponse } from '@ext/shared/messages'
 import { invalidateTabMatchCache, shouldInvalidateTabMatchCache } from '@ext/shared/tab-match-cache'
 import { clearTabTriggerState, ensureTabTriggerHydrated } from '@ext/shared/tab-trigger-badge'
+import { AGENT_LLM_STREAM_PORT } from '@shared/agent/agent-bridge'
 import { detectBrowserLocale, isLocale, LOCALE_STORAGE_KEY, setLocale, t } from '@shared/i18n'
 import { SHELL_INCOGNITO_LOG_COLLECTION_KEY, SHELL_LOG_OUTPUT_MODE_KEY, shouldLogToMemoryForMode } from '@shared/shell-log-output'
 
@@ -10,6 +11,7 @@ import { installPassiveOtaListener } from '../runtime/passive-ota-listener'
 import { DEBUG_LOG_PORT_NAME } from '../shared/debug-log-types'
 import { extensionLogger } from '../shared/logger'
 import { getCachedIncognitoLogCollection, getCachedShellLogOutputMode, refreshIncognitoLogCollectionCache, refreshShellLogOutputModeCache } from '../shared/shell-log-output-cache'
+import { bindExtensionSyncStorageListener, pullAndMergeExtensionSettings } from '../shared/sync/extension-sync-client'
 import { handleShellMessage } from './background-message-handlers'
 import { initBackgroundDefaults, initExtensionInstall, refreshAllBadges, updateBadgeForTab } from './background-status'
 import { clearBadgeTimersForTab, scheduleInitializingIdleFallback } from './badge-controller'
@@ -19,6 +21,7 @@ import { restoreAdminPageAfterDevReload } from './dev-admin-restore'
 import { initDevExtensionReload } from './dev-extension-reload'
 import { clearSessionPermissionsForTab } from './permission-manager'
 import { ensureOllamaOriginBypassRules } from './webmcp/agent-llm-ollama-origin-bypass'
+import { attachAgentLlmStreamPort } from './webmcp/agent-llm-stream'
 import { registerWebMcpSidePanelCommandListener } from './webmcp/webmcp-side-panel'
 
 void DEV_BUILD_STAMP
@@ -33,6 +36,10 @@ setDebugLogCollectionGate(() => shouldLogToMemoryForMode(getCachedShellLogOutput
 setIncognitoLogCollectionGate(() => getCachedIncognitoLogCollection())
 
 chrome.runtime.onConnect.addListener((port) => {
+  if (port.name === AGENT_LLM_STREAM_PORT) {
+    attachAgentLlmStreamPort(port)
+    return
+  }
   if (port.name !== DEBUG_LOG_PORT_NAME) {
     return
   }
@@ -75,6 +82,9 @@ chrome.runtime.onStartup.addListener(() => {
   initAgentContextMenu()
   void ensureOllamaOriginBypassRules().catch((error) => {
     extensionLogger.warn('Ollama Origin bypass DNR install failed onStartup', error)
+  })
+  void pullAndMergeExtensionSettings().catch((error) => {
+    extensionLogger.warn('Extension settings sync failed onStartup', error)
   })
 })
 
@@ -169,3 +179,7 @@ initDevExtensionReload()
 registerWebMcpSidePanelCommandListener()
 void restoreAdminPageAfterDevReload()
 installPassiveOtaListener()
+bindExtensionSyncStorageListener()
+void pullAndMergeExtensionSettings().catch((error) => {
+  extensionLogger.warn('Extension settings sync failed on SW start', error)
+})

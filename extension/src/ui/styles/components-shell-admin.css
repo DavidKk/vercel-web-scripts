@@ -13,6 +13,7 @@
   mm-permissions-app,
   mm-rules-app,
   mm-models-app,
+  mm-skills-app,
   mm-inpage-agent-config,
   mm-logs-app,
   .mm-admin-view-host {
@@ -112,7 +113,7 @@
   }
 
   .mm-admin-header {
-    @apply relative z-20 flex h-[60px] shrink-0 flex-row flex-nowrap items-center justify-between gap-4 border-b border-solid border-mm-border-light bg-mm-surface px-4 py-0;
+    @apply relative z-20 flex h-[60px] shrink-0 flex-row flex-nowrap items-center justify-between gap-4 border-0 border-b border-solid border-mm-border-light bg-mm-surface px-4 py-0;
   }
 
   .mm-admin-brand {
@@ -160,7 +161,7 @@
   }
 
   .mm-admin-subnav-sidebar {
-    @apply flex w-12 shrink-0 flex-col items-center border-r border-solid border-mm-border-light bg-mm-canvas/40 px-1.5 py-3 dark:bg-mm-surface/30;
+    @apply flex w-12 shrink-0 flex-col items-center border-0 border-r border-solid border-mm-border-light bg-mm-canvas/40 px-1.5 py-3 dark:bg-mm-surface/30;
   }
 
   .mm-admin-subnav-nav {

@@ -8,7 +8,7 @@ export { ADMIN_PAGE }
 
 export type AdminTab = 'servers' | 'scripts' | 'agents' | 'logs' | 'permissions' | 'rules' | 'models'
 export type ScriptsSubview = 'scripts' | 'permissions' | 'rules'
-export type AgentsSubview = 'models' | 'inpage'
+export type AgentsSubview = 'models' | 'skills' | 'inpage'
 
 const EMPTY_SCRIPTS_ROUTE: ScriptsHashRoute = { kind: 'empty' }
 const EMPTY_RULES_ROUTE: RulesHashRoute = { kind: 'empty' }
@@ -16,6 +16,7 @@ const EMPTY_RULES_ROUTE: RulesHashRoute = { kind: 'empty' }
 export type AdminRoute = {
   tab: AdminTab
   subview?: string
+  serviceId?: string
   rules: RulesHashRoute
   scripts: ScriptsHashRoute
 }
@@ -26,15 +27,23 @@ export function parseAdminHash(hash: string): AdminRoute {
   if (!raw || raw === 'servers') {
     return { tab: 'servers', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
   }
+  if (raw.startsWith('servers/')) {
+    const serviceId = decodeURIComponent(raw.slice('servers/'.length)).trim()
+    return serviceId
+      ? { tab: 'servers', serviceId, rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
+      : { tab: 'servers', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
+  }
   if (raw === 'logs' || raw === 'scripts/logs') {
     return { tab: 'logs', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
   }
 
   // Agents module & subviews
-  if (raw === 'agents' || raw.startsWith('agents/') || raw === 'models') {
+  if (raw === 'agents' || raw.startsWith('agents/') || raw === 'models' || raw === 'skills') {
     let subview = 'models'
     if (raw === 'agents/inpage' || raw === 'agents/ui') {
       subview = 'inpage'
+    } else if (raw === 'skills' || raw.startsWith('agents/skills')) {
+      subview = 'skills'
     } else if (raw.startsWith('agents/models')) {
       subview = 'models'
     }
@@ -80,9 +89,9 @@ export function parseAdminHash(hash: string): AdminRoute {
 }
 
 /** Serialize admin tab route (with optional sub-path). */
-export function buildAdminHash(route: { tab: AdminTab; subview?: string; rules?: RulesHashRoute; scripts?: ScriptsHashRoute }): string {
+export function buildAdminHash(route: { tab: AdminTab; subview?: string; serviceId?: string; rules?: RulesHashRoute; scripts?: ScriptsHashRoute }): string {
   if (route.tab === 'servers') {
-    return '#servers'
+    return route.serviceId ? `#servers/${encodeURIComponent(route.serviceId)}` : '#servers'
   }
   if (route.tab === 'logs') {
     return '#logs'
@@ -90,6 +99,9 @@ export function buildAdminHash(route: { tab: AdminTab; subview?: string; rules?:
   if (route.tab === 'agents' || route.tab === 'models') {
     if (route.subview === 'inpage') {
       return '#agents/inpage'
+    }
+    if (route.subview === 'skills') {
+      return '#agents/skills'
     }
     return '#agents/models'
   }
@@ -109,7 +121,7 @@ export function buildAdminHash(route: { tab: AdminTab; subview?: string; rules?:
 }
 
 /** Extension-relative admin page URL with hash route. */
-export function buildAdminPageUrl(route: { tab: AdminTab; subview?: string; rules?: RulesHashRoute; scripts?: ScriptsHashRoute }): string {
+export function buildAdminPageUrl(route: { tab: AdminTab; subview?: string; serviceId?: string; rules?: RulesHashRoute; scripts?: ScriptsHashRoute }): string {
   return `${ADMIN_PAGE}${buildAdminHash(route)}`
 }
 

@@ -1,7 +1,7 @@
 import { MODEL_PROFILES_STORAGE_KEY } from '@shared/agent/model-profiles'
 import { AGENT_PILL_ENABLED_STORAGE_KEY } from '@shared/agent/web-storage-client'
 
-import { ensureExtensionServicesState } from '../shared/extension-storage'
+import { ensureExtensionServicesState, getShellGloballyEnabled } from '../shared/extension-storage'
 import type { ShellResponse } from '../shared/messages'
 import { WEB_MESSAGE_SOURCE, WEB_RESPONSE_SOURCE } from './constants'
 import { getExtensionVersion, getRuntimeId, isExtensionContextInvalidated } from './extension-context'
@@ -42,6 +42,12 @@ type WebInstallMessage =
       type: 'MAGICKMONKEY_SAVE_PILL_CONFIG'
       requestId?: string
       payload?: { enabled?: boolean }
+    }
+  | {
+      source: typeof WEB_MESSAGE_SOURCE
+      type: 'MAGICKMONKEY_OPEN_AGENT_SIDEPANEL'
+      requestId?: string
+      payload?: Record<string, unknown>
     }
 
 function normalizeBaseUrl(value: string): string {
@@ -84,7 +90,8 @@ export function isWebInstallMessage(data: unknown): data is WebInstallMessage {
       message.type === 'MAGICKMONKEY_GET_MODEL_PROFILES' ||
       message.type === 'MAGICKMONKEY_SAVE_MODEL_PROFILES' ||
       message.type === 'MAGICKMONKEY_GET_PILL_CONFIG' ||
-      message.type === 'MAGICKMONKEY_SAVE_PILL_CONFIG')
+      message.type === 'MAGICKMONKEY_SAVE_PILL_CONFIG' ||
+      message.type === 'MAGICKMONKEY_OPEN_AGENT_SIDEPANEL')
   )
 }
 
@@ -129,12 +136,13 @@ export async function handleWebInstallMessage(event: MessageEvent, data: WebInst
     }
 
     if (data.type === 'MAGICKMONKEY_GET_PILL_CONFIG') {
-      const result = await chrome.storage.local.get(AGENT_PILL_ENABLED_STORAGE_KEY)
+      const [result, shellEnabled] = await Promise.all([chrome.storage.local.get(AGENT_PILL_ENABLED_STORAGE_KEY), getShellGloballyEnabled()])
       const enabled = result[AGENT_PILL_ENABLED_STORAGE_KEY] !== false
       postWebResponse(event, 'MAGICKMONKEY_GET_PILL_CONFIG_PONG', data.requestId, {
         ok: true,
         installed: true,
         enabled,
+        shellEnabled,
         extensionVersion,
       })
       return
@@ -148,6 +156,26 @@ export async function handleWebInstallMessage(event: MessageEvent, data: WebInst
         installed: true,
         extensionVersion,
       })
+      return
+    }
+
+    if (data.type === 'MAGICKMONKEY_OPEN_AGENT_SIDEPANEL') {
+      try {
+        const response = (await chrome.runtime.sendMessage({ type: 'OPEN_SIDE_PANEL' })) as ShellResponse
+        postWebResponse(event, 'MAGICKMONKEY_OPEN_AGENT_SIDEPANEL_RESULT', data.requestId, {
+          ok: response?.ok !== false,
+          installed: true,
+          error: response?.ok === false ? response.error : undefined,
+          extensionVersion,
+        })
+      } catch (err) {
+        postWebResponse(event, 'MAGICKMONKEY_OPEN_AGENT_SIDEPANEL_RESULT', data.requestId, {
+          ok: false,
+          installed: true,
+          error: err instanceof Error ? err.message : 'Failed to open side panel.',
+          extensionVersion,
+        })
+      }
       return
     }
 

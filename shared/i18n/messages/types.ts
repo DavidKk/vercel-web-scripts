@@ -19,6 +19,7 @@ export interface CommonMessages {
   copy: string
   copied: string
   search: string
+  noData: string
   all: string
   none: string
   error: string
@@ -51,6 +52,7 @@ export interface PopupMessages {
   manageLocalRules: string
   quickAddLocalRule: string
   summonInPageAgent: string
+  inPageAgentPill: string
   agentSidePanel: string
   newVersion: string
   downloadLatest: string
@@ -83,14 +85,46 @@ export interface ServersMessages {
   label: string
   labelPlaceholder: string
   labelDesc: string
+  enabledDesc: string
+  sectionConnection: string
+  metaRequired: string
+  sectionScriptKeyScope: string
+  metaShared: string
+  sectionSync: string
+  metaPerService: string
+  sectionDevelopment: string
   serverUrl: string
   serverUrlDesc: string
   scriptKey: string
   scriptKeyDesc: string
+  scriptKeyHintShared: string
+  scriptKeyHintValid: string
+  scriptKeyHintInvalid: string
   gmScope: string
   gmScopeDesc: string
   permissionMode: string
   permissionModeDesc: string
+  permissionAsk: string
+  permissionTrust: string
+  syncWorkspacePersonal: string
+  syncWorkspaceTeam: string
+  syncWorkspaceUnprobed: string
+  syncPrimaryTitle: string
+  syncPrimaryDesc: string
+  syncNotSynced: string
+  syncSaveFirst: string
+  syncSaveFirstTip: string
+  syncSaveToDetect: string
+  syncTeamDisabledTip: string
+  syncEnableFirstTip: string
+  syncEnablePrimaryFirstTip: string
+  syncTeamStatus: string
+  syncTurnOnStatus: string
+  syncReadyStatus: string
+  syncNowTip: string
+  devAutoReloadTitle: string
+  devAutoReloadHint: string
+  devAutoReloadDesc: string
   apiKey: string
   syncRules: string
   autoUpdate: string
@@ -111,7 +145,15 @@ export interface ScriptsMessages {
   allServices: string
   searchServices: string
   colName: string
+  colFile: string
+  colRelease: string
+  colOta: string
   colService: string
+  colNameTip: string
+  colFileTip: string
+  colReleaseTip: string
+  colOtaTip: string
+  colServiceTip: string
   colMatchRules: string
   colActions: string
   install: string
@@ -145,12 +187,22 @@ export interface RulesMessages {
   noRuleSelected: string
   noRuleHint: string
   ruleBasics: string
+  ruleTarget: string
+  linkedScript: string
   ruleMode: string
   ruleModeHint: string
+  modeInclude: string
+  modeExclude: string
   patternTemplate: string
   patternTemplateHint: string
+  templateHost: string
+  templatePath: string
+  templateExact: string
+  templateCustom: string
   pattern: string
+  patternHint: string
   script: string
+  scriptHint: string
   deleteRule: string
   saveRule: string
 }
@@ -167,7 +219,56 @@ export interface LogsMessages {
   levelInfo: string
   levelWarn: string
   levelError: string
+  chipDebug: string
+  chipInfo: string
+  chipOk: string
+  chipWarn: string
+  chipError: string
+  toggleDebugTip: string
+  toggleInfoTip: string
+  toggleOkTip: string
+  toggleWarnTip: string
+  toggleErrorTip: string
   searchLogs: string
+  searchLogsTip: string
+  allSources: string
+  searchSources: string
+  filterSourceTip: string
+  allScopes: string
+  searchScopes: string
+  filterScopeTip: string
+  allHosts: string
+  searchHosts: string
+  filterHostTip: string
+  allTabs: string
+  searchTabs: string
+  filterTabTip: string
+  allContexts: string
+  searchContexts: string
+  filterContextTip: string
+  contextNormal: string
+  contextIncognito: string
+  clearFilters: string
+  clearFiltersTip: string
+  colTime: string
+  colLevel: string
+  colSource: string
+  colScope: string
+  colHost: string
+  colTab: string
+  colTrace: string
+  colMessage: string
+  colTimeTip: string
+  colLevelTip: string
+  colSourceTip: string
+  colScopeTip: string
+  colHostTip: string
+  colTabTip: string
+  colTraceTip: string
+  colMessageTip: string
+  footerTip: string
+  emptyNoLogs: string
+  emptyNoMatch: string
   noLogs: string
 }
 
@@ -298,6 +399,9 @@ export interface AgentsMessages {
   title: string
   desc: string
   modelsNav: string
+  skillsNav: string
+  skillsTitle: string
+  skillsDesc: string
   inPageNav: string
   inPageTitle: string
   inPageDesc: string
@@ -321,6 +425,361 @@ export interface AgentsMessages {
   saved: string
 }
 
+export interface AdminMessages {
+  navUsers: string
+  navModels: string
+  navGit: string
+  navSso: string
+  navTokens: string
+  navAudit: string
+  navAbout: string
+  openWorkbench: string
+  openAdmin: string
+  signOut: string
+  signingOut: string
+  usersTitle: string
+  usersSubtitle: string
+  addUserTitle: string
+  addUserBtn: string
+  addingBtn: string
+  editUser: string
+  userNewTitle: string
+  userNewSubtitle: string
+  userEditTitle: string
+  userEditSubtitle: string
+  userNotFound: string
+  backToUsers: string
+  saveUserBtn: string
+  savingUserBtn: string
+  usernameImmutableReason: string
+  passwordKeepHint: string
+  noUsersYet: string
+  accountsCount: string
+  accountsCardDesc: string
+  username: string
+  email: string
+  signetSub: string
+  password: string
+  role: string
+  status: string
+  authBinding: string
+  lastLogin: string
+  actions: string
+  makeAdmin: string
+  demote: string
+  enable: string
+  disable: string
+  youTag: string
+  roleSelfDisabled: string
+  disableSelfDisabled: string
+  updatingUser: string
+  creatingUser: string
+  optional: string
+  min8Chars: string
+  modelsTitle: string
+  modelsSubtitle: string
+  activeAiChannel: string
+  openModelSettings: string
+  modelsCardTitle: string
+  modelsCardDesc: string
+  addModelBtn: string
+  editModel: string
+  deleteModel: string
+  enableModel: string
+  disableModel: string
+  modelsEmptyTitle: string
+  modelsEmptyDesc: string
+  modelNewTitle: string
+  modelNewSubtitle: string
+  modelEditTitle: string
+  modelEditSubtitle: string
+  modelNotFound: string
+  backToModels: string
+  modelNameLabel: string
+  modelNameDesc: string
+  modelProviderLabel: string
+  modelProviderDesc: string
+  modelBaseUrlLabel: string
+  modelBaseUrlDesc: string
+  modelEndpointLabel: string
+  modelEndpointDesc: string
+  modelDefaultLabel: string
+  modelDefaultDesc: string
+  modelFetchBtn: string
+  modelFetching: string
+  modelFetchEmpty: string
+  modelApiKeyLabel: string
+  modelApiKeyDesc: string
+  modelApiKeyKeepHint: string
+  modelClearApiKey: string
+  modelApiKeySealedBadge: string
+  modelLocalBadge: string
+  modelEnabledLabel: string
+  modelEnabledDesc: string
+  modelSyncKeyLabel: string
+  modelSyncKeyDesc: string
+  modelSaveBtn: string
+  modelCreateBtn: string
+  modelDeleteConfirmTitle: string
+  modelDeleteConfirmDesc: string
+  modelBaseUrlRequired: string
+  modelDefaultRequired: string
+  modelSuggestionsLabel: string
+  modelUseCustomHint: string
+  gitTitle: string
+  gitSubtitle: string
+  ssoTitle: string
+  ssoSubtitle: string
+  githubOAuthTitle: string
+  githubOAuthDesc: string
+  notConnected: string
+  authorizedPickRepo: string
+  connectGitHub: string
+  reconnectGitHub: string
+  createWorkspaceBtn: string
+  creatingRepo: string
+  createRepoModalTitle: string
+  createRepoModalDesc: string
+  createRepoOwnerLabel: string
+  createRepoOwnerDesc: string
+  createRepoOwnerPlaceholder: string
+  createRepoOwnerUserBadge: string
+  createRepoOwnerOrgBadge: string
+  createRepoNameLabel: string
+  createRepoNameDesc: string
+  createRepoConfirmBtn: string
+  loadingOwners: string
+  selectOwnerFirst: string
+  noOwnersFound: string
+  refreshRepos: string
+  loadingRepos: string
+  disconnect: string
+  githubEnvMissing: string
+  githubEnvMissingReason: string
+  repoSafetyHint: string
+  repoLabel: string
+  repoDesc: string
+  repoPlaceholder: string
+  searchRepoPlaceholder: string
+  noMatchingRepos: string
+  branchLabel: string
+  branchDesc: string
+  branchSuggestionsLabel: string
+  branchLoading: string
+  branchEmptyText: string
+  branchDefaultBadge: string
+  branchCreateOnBindHint: string
+  refreshBranches: string
+  bindRepo: string
+  publicRepoConfirmTitle: string
+  publicRepoConfirmDesc: string
+  publicRepoConfirmBtn: string
+  repoBindConfirmTitle: string
+  repoBindConfirmOrgDesc: string
+  repoBindConfirmPersonalDesc: string
+  repoPrivateBadge: string
+  repoPublicBadge: string
+  repoOrgBadge: string
+  repoUserBadge: string
+  createRepoOrgWarnOnPersonal: string
+  createRepoPersonalWarnOnTeam: string
+  cancel: string
+  saving: string
+  selectRepoFirst: string
+  tokensTitle: string
+  tokensSubtitle: string
+  issueTokenTitle: string
+  tokenNamePlaceholder: string
+  createToken: string
+  working: string
+  selectScopeFirst: string
+  copyTokenOnce: string
+  tokensListTitle: string
+  tokensCardDesc: string
+  addTokenBtn: string
+  editToken: string
+  tokenNewTitle: string
+  tokenNewSubtitle: string
+  tokenEditTitle: string
+  tokenEditSubtitle: string
+  tokenNotFound: string
+  backToTokens: string
+  tokenNameLabel: string
+  tokenNameDesc: string
+  tokenScopesDesc: string
+  tokenSaveBtn: string
+  tokenRevokedReadonly: string
+  noTokensYet: string
+  name: string
+  prefix: string
+  scopes: string
+  lastUsed: string
+  revoke: string
+  auditTitle: string
+  auditSubtitle: string
+  auditLogsCount: string
+  noAuditLogs: string
+  time: string
+  actor: string
+  action: string
+  target: string
+  details: string
+  aboutTitle: string
+  aboutSubtitle: string
+  waitPending: string
+  gitDebugTitle: string
+  gitDebugSimulateUnconnected: string
+}
+
+export interface DebugMessages {
+  title: string
+  hint: string
+  clearAll: string
+}
+
+export interface EditorMessages {
+  rules: string
+  closeRules: string
+  ai: string
+  closeAi: string
+  devMode: string
+  disableDevMode: string
+  compiling: string
+  saveSkill: string
+  saveSkillTip: string
+  publishTip: string
+  publishAlpha: string
+  publishAlphaDesc: string
+  publishStable: string
+  publishStableDesc: string
+  selectScriptFirst: string
+  lockVersion: string
+  unlockVersion: string
+  settings: string
+}
+
+export interface SettingsMessages {
+  navRules: string
+  rulesTitle: string
+  rulesSubtitle: string
+  rulesCardTitle: string
+  rulesCardDesc: string
+  addRuleBtn: string
+  saveRulesBtn: string
+  rulesEmptyTitle: string
+  rulesEmptyDesc: string
+  rulePatternPlaceholder: string
+  ruleScriptPlaceholder: string
+  ruleSearchScript: string
+  deleteRule: string
+  editRule: string
+  rulesSaved: string
+  ruleIncompleteWarn: string
+  ruleCreateTitle: string
+  ruleCreateSubtitle: string
+  ruleEditTitle: string
+  ruleEditSubtitle: string
+  rulePatternLabel: string
+  rulePatternDesc: string
+  ruleScriptLabel: string
+  ruleScriptDesc: string
+  ruleTargetTypeLabel: string
+  ruleTargetTypeDesc: string
+  ruleTypeScript: string
+  ruleTypeSkill: string
+  ruleSkillLabel: string
+  ruleSkillDesc: string
+  ruleSkillPlaceholder: string
+  ruleSearchSkill: string
+  createRuleBtn: string
+  saveRuleBtn: string
+  backToRules: string
+  ruleNotFound: string
+  ruleCreated: string
+  ruleUpdated: string
+  ruleDeleted: string
+  ruleDeleteConfirmTitle: string
+  ruleDeleteConfirmDesc: string
+  navSkills: string
+  skillsTitle: string
+  skillsSubtitle: string
+  skillsNoticeTitle: string
+  skillsNoticeDesc: string
+  skillsPresetsTitle: string
+  skillsPresetsDesc: string
+  skillsCustomTitle: string
+  skillsCustomDesc: string
+  skillsCustomEmptyTitle: string
+  skillsCustomEmptyDesc: string
+  addSkillBtn: string
+  skillBuiltInBadge: string
+  skillCustomBadge: string
+  skillView: string
+  skillEdit: string
+  skillDuplicate: string
+  skillDelete: string
+  skillEnable: string
+  skillDisable: string
+  skillCreateTitle: string
+  skillCreateSubtitle: string
+  skillEditTitle: string
+  skillEditSubtitle: string
+  skillViewTitle: string
+  skillViewSubtitle: string
+  skillNameLabel: string
+  skillNameDesc: string
+  skillNamePlaceholder: string
+  skillDescLabel: string
+  skillDescFieldDesc: string
+  skillDescPlaceholder: string
+  skillCategoryLabel: string
+  skillCategoryDesc: string
+  skillContentLabel: string
+  skillContentDesc: string
+  skillContentPlaceholder: string
+  skillEnabledLabel: string
+  skillEnabledDesc: string
+  skillCreateBtn: string
+  skillSaveBtn: string
+  backToSkills: string
+  skillNotFound: string
+  skillCreated: string
+  skillUpdated: string
+  skillDeleted: string
+  skillDuplicated: string
+  skillDeleteConfirmTitle: string
+  skillDeleteConfirmDesc: string
+  skillIncompleteWarn: string
+}
+
+export interface SetupMessages {
+  eyebrow: string
+  title: string
+  desc: string
+  tokenLabel: string
+  tokenPlaceholder: string
+  usernameLabel: string
+  emailLabel: string
+  passwordLabel: string
+  submit: string
+  submitting: string
+  tokenMissingWarn: string
+  tokenMissingReason: string
+  completedTitle: string
+  goLogin: string
+  openAdmin: string
+  workspaceTypeLabel: string
+  workspacePersonalTitle: string
+  workspacePersonalDesc: string
+  workspaceTeamTitle: string
+  workspaceTeamDesc: string
+}
+
+export interface WorkspaceMessages {
+  badgePersonal: string
+  badgeTeam: string
+}
+
 export interface MessageTree {
   common: CommonMessages
   popup: PopupMessages
@@ -336,4 +795,10 @@ export interface MessageTree {
   sidepanel: SidepanelMessages
   locale: LocaleMessages
   theme: ThemeMessages
+  admin: AdminMessages
+  setup: SetupMessages
+  debug: DebugMessages
+  editor: EditorMessages
+  settings: SettingsMessages
+  workspace: WorkspaceMessages
 }

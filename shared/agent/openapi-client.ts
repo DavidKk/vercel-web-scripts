@@ -55,9 +55,16 @@ export function buildAuthHeaders(config: EphemeralAgentConfig): Record<string, s
     return headers
   }
 
-  if (config.provider === 'claude') {
+  const base = (config.baseUrl ?? '').toLowerCase()
+  if (config.provider === 'claude' || base.includes('anthropic.com')) {
     headers['x-api-key'] = key
     headers['anthropic-version'] = '2023-06-01'
+  } else if (config.provider === 'gemini' || base.includes('googleapis.com')) {
+    headers['x-goog-api-key'] = key
+    headers['Authorization'] = `Bearer ${key}`
+  } else if (config.provider === 'vercel-free' || base.includes('ai-gateway.vercel.sh')) {
+    headers['x-ai-gateway-api-key'] = key
+    headers['Authorization'] = `Bearer ${key}`
   } else {
     headers['Authorization'] = `Bearer ${key}`
   }
@@ -113,16 +120,15 @@ export interface RemoteModelItem {
 }
 
 /**
- * Resolve the models list endpoint URL from configuration.
+ * Resolve the primary models list endpoint URL from configuration.
+ * Supports full URLs, origin-relative paths (e.g. `/v1/codex/models`), and relative paths (`/models`).
  * @param config Ephemeral agent configuration
  * @returns Fully qualified models listing URL
  */
 export function resolveModelsEndpoint(config: EphemeralAgentConfig): string {
   const custom = config.modelsEndpoint?.trim()
-  if (custom) {
-    if (/^https?:\/\//i.test(custom)) {
-      return custom
-    }
+  if (custom && /^https?:\/\//i.test(custom)) {
+    return custom
   }
 
   let base = config.baseUrl?.trim()
@@ -133,6 +139,15 @@ export function resolveModelsEndpoint(config: EphemeralAgentConfig): string {
   base = base.replace(/\/+$/, '')
 
   if (custom) {
+    // Origin-relative paths like `/v1/codex/models` or `/api/tags` resolve against origin,
+    // while simple `/models` appends cleanly to base (e.g. `.../v1` + `/models` → `.../v1/models`).
+    if (custom.startsWith('/') && /^\/(?:v\d+|api)\b/i.test(custom)) {
+      try {
+        return `${new URL(base).origin}${custom}`
+      } catch {
+        return `${base}${custom}`
+      }
+    }
     const rel = custom.startsWith('/') ? custom : `/${custom}`
     return `${base}${rel}`
   }
@@ -142,6 +157,43 @@ export function resolveModelsEndpoint(config: EphemeralAgentConfig): string {
   }
 
   return `${base}/models`
+}
+
+/**
+ * Build prioritized model catalog probe URLs (aligned with Yggdrasil `models-catalog.ts`).
+ */
+export function buildModelsCandidateUrls(config: EphemeralAgentConfig): string[] {
+  const primary = resolveModelsEndpoint(config)
+  const urls: string[] = [primary]
+
+  const hasCustom = Boolean(config.modelsEndpoint?.trim())
+  const base = (config.baseUrl?.trim() || AGENT_PRESETS[config.provider]?.baseUrl || '').replace(/\/+$/, '')
+  const cleanBase = base.endsWith('/chat/completions') ? base.replace(/\/chat\/completions$/, '') : base
+
+  if (!hasCustom && cleanBase) {
+    const v1Candidate = cleanBase.endsWith('/v1') ? `${cleanBase}/models` : `${cleanBase}/v1/models`
+    if (!urls.includes(v1Candidate)) {
+      urls.push(v1Candidate)
+    }
+  }
+
+  const isOllama = config.provider === 'ollama' || cleanBase.includes(':11434')
+  if (isOllama && cleanBase) {
+    const tagsUrl = `${cleanBase.replace(/\/v1$/, '')}/api/tags`
+    if (!urls.includes(tagsUrl)) {
+      urls.push(tagsUrl)
+    }
+  }
+
+  const isGemini = config.provider === 'gemini' || cleanBase.includes('googleapis.com')
+  if (isGemini && cleanBase.endsWith('/openai')) {
+    const nativeUrl = `${cleanBase.slice(0, -'/openai'.length)}/models`
+    if (!urls.includes(nativeUrl)) {
+      urls.push(nativeUrl)
+    }
+  }
+
+  return urls
 }
 
 /**
@@ -203,7 +255,8 @@ export function extractModelsFromResponse(json: unknown): RemoteModelItem[] {
 }
 
 /**
- * Fetch available models from an upstream LLM endpoint.
+ * Fetch available models from an upstream LLM endpoint with YGGIT-style fallback probing
+ * (`/models` → `/v1/models` → Ollama `/api/tags` → Gemini native `/models`).
  * @param config Ephemeral agent configuration with optional modelsEndpoint
  * @returns Remote model items or error details
  */
@@ -212,28 +265,41 @@ export async function fetchRemoteModels(config: EphemeralAgentConfig): Promise<{
   models: RemoteModelItem[]
   error?: string
 }> {
-  const endpoint = resolveModelsEndpoint(config)
+  const candidates = buildModelsCandidateUrls(config)
   const headers = buildAuthHeaders(config)
+  const isLoopback = /^https?:\/\/(localhost|127\.0\.0\.1|\[\:\:1\])/i.test(config.baseUrl?.trim() || AGENT_PRESETS[config.provider]?.baseUrl || '')
+  let lastError: string | undefined
 
-  try {
-    const res = await fetch(endpoint, {
-      method: 'GET',
-      headers,
-    })
+  for (const endpoint of candidates) {
+    try {
+      let res = await fetch(endpoint, { method: 'GET', headers })
 
-    if (!res.ok) {
-      const errBody = (await res.json().catch(() => null)) as { error?: { message?: string }; message?: string } | null
-      const message = errBody?.error?.message || errBody?.message || `HTTP ${res.status}: ${res.statusText}`
-      return { ok: false, models: [], error: message }
+      // Local gateways (CPA / Magpie / Ollama / LM Studio) sometimes reject stale Bearer headers
+      if ((res.status === 401 || res.status === 403) && isLoopback && headers.Authorization) {
+        const unauthHeaders: Record<string, string> = { 'Content-Type': 'application/json' }
+        res = await fetch(endpoint, { method: 'GET', headers: unauthHeaders })
+      }
+
+      if (!res.ok) {
+        const errBody = (await res.json().catch(() => null)) as { error?: { message?: string }; message?: string } | null
+        lastError = errBody?.error?.message || errBody?.message || `HTTP ${res.status}: ${res.statusText}`
+        continue
+      }
+
+      const data = await res.json()
+      const models = extractModelsFromResponse(data)
+      if (models.length > 0) {
+        return { ok: true, models }
+      }
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : 'Failed to fetch models'
     }
-
-    const data = await res.json()
-    const models = extractModelsFromResponse(data)
-    return { ok: true, models }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Failed to fetch models'
-    return { ok: false, models: [], error: message }
   }
+
+  if (!lastError) {
+    return { ok: true, models: [] }
+  }
+  return { ok: false, models: [], error: lastError }
 }
 
 /**

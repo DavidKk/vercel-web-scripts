@@ -4,6 +4,7 @@ import { autoLocalize, t } from '@shared/i18n'
 import { subscribeAdminViewActivated } from '../admin/mm-admin-view-lifecycle'
 import { bindScrollIndicator } from '../mm-form-components/scroll-indicator'
 import { hydrateMmIcons } from '../mm-icons'
+import { showMmNotification } from '../mm-notification'
 
 export const AGENT_PILL_POSITION_STORAGE_KEY = 'vws.agent.pill.position'
 export const AGENT_PILL_THEME_STORAGE_KEY = 'vws.agent.pill.theme'
@@ -23,7 +24,6 @@ export interface InPageAgentConfig {
 
 export class MmInpageAgentConfig extends HTMLElement {
   private bound = false
-  private statusTimer: ReturnType<typeof setTimeout> | undefined
   private unsubscribeActivated: (() => void) | undefined
   private unsubscribeAutoLocalize: (() => void) | undefined
 
@@ -53,10 +53,6 @@ export class MmInpageAgentConfig extends HTMLElement {
     this.unsubscribeActivated = undefined
     this.unsubscribeAutoLocalize?.()
     this.unsubscribeAutoLocalize = undefined
-    if (this.statusTimer) {
-      clearTimeout(this.statusTimer)
-      this.statusTimer = undefined
-    }
   }
 
   private async loadConfig(): Promise<void> {
@@ -189,26 +185,10 @@ export class MmInpageAgentConfig extends HTMLElement {
           .catch(() => undefined)
       }
 
-      this.setStatus(t('common.save') + ' ✓', false)
+      showMmNotification(t('common.save'), 'success')
     } catch (err) {
-      this.setStatus(err instanceof Error ? err.message : String(err), true)
+      showMmNotification(err instanceof Error ? err.message : String(err), 'error')
     }
-  }
-
-  private setStatus(msg: string, isError: boolean): void {
-    const statusEl = this.querySelector<HTMLElement>('[data-ref="inpage-status"]')
-    if (!statusEl) return
-    statusEl.textContent = msg
-    statusEl.classList.toggle('text-mm-danger', isError)
-    statusEl.classList.toggle('text-mm-success', !isError && Boolean(msg))
-
-    if (this.statusTimer) {
-      clearTimeout(this.statusTimer)
-    }
-    this.statusTimer = setTimeout(() => {
-      statusEl.textContent = ''
-      statusEl.classList.remove('text-mm-danger', 'text-mm-success')
-    }, 3000)
   }
 
   private bindEvents(): void {

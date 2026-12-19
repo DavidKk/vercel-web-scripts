@@ -45,6 +45,15 @@ Purpose: task -> file routing. Do not read the full `.ai/**` tree by default.
   - Read: `rules/engineering-standards.md` §2, `tasks/done/css-logical-properties-review.md`
 - **Gist script history & rollback** (editor version browse/restore — backlog)
   - Read: `tasks/backlog/gist-script-rollback.md`
+- **Skills taxonomy（两类 Skills 区分：Platform Skills vs Page/Script Skills）**
+  - Read: `specs/skills-taxonomy.md`
+  - Related: `app/settings/skills/`, `services/skills/platformSkills.ts`, `public/docs/`
+- **Unified Theme & Typography（Web + Extension + Preset 统一深浅主题色与字号）**
+  - Read: `specs/unified-theme-and-typography.md`
+  - Related: `app/globals.css`, `extension/src/ui/styles/base-preflight.css`, `preset/src/ui/shared/vws-ui-tokens.css`
+- **Workspace isolation & personal sync（独立实例个人/团队隔离与个人配置同步）**
+  - Read: `specs/workspace-isolation-and-personal-sync.requirements.md`, `specs/workspace-isolation-and-personal-sync.md`
+  - Related: `specs/unified-artifact-storage-and-editor.requirements.md`, `sql/schema.sql`
 - **OTA publish policy** (SERVER per-script autoUpgrade / alpha / version lock)
   - Read: `specs/ota-publish-policy.md`, `tasks/done/ota-publish-policy.md`
 - **Extension CI release** (正式壳 semver / ZIP 由 GitHub Actions；与 Vercel 解耦 — **已评审可开工**)

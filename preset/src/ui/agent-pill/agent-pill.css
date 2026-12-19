@@ -12,41 +12,41 @@
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 
-  /* Theme tokens - Dark Mode (Default) */
-  --vws-pill-bg: rgba(23, 26, 33, 0.92);
+  /* Theme tokens - Dark Mode (aligned with shared/theme/tokens.css) */
+  --vws-pill-bg: rgba(21, 24, 33, 0.92);
   --vws-pill-border: rgba(96, 165, 250, 0.35);
   --vws-pill-border-hover: rgba(96, 165, 250, 0.65);
-  --vws-pill-text: #e6eaf0;
-  --vws-pill-text-muted: rgba(154, 164, 178, 0.65);
-  --vws-pill-shadow: 0 8px 32px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.2);
-  --vws-pill-shadow-hover: 0 10px 36px rgba(0, 0, 0, 0.5), 0 0 16px rgba(59, 130, 246, 0.25);
+  --vws-pill-text: #e2e8f0;
+  --vws-pill-text-muted: rgba(148, 163, 184, 0.75);
+  --vws-pill-shadow: 0 10px 30px rgba(0, 0, 0, 0.48), 0 1px 3px rgba(0, 0, 0, 0.32);
+  --vws-pill-shadow-hover: 0 12px 36px rgba(0, 0, 0, 0.52), 0 0 16px rgba(59, 130, 246, 0.24);
   --vws-pill-accent: #60a5fa;
   --vws-pill-accent-hover: #93c5fd;
   --vws-pill-hover-bg: rgba(255, 255, 255, 0.08);
-  --vws-pill-badge-ring: #171a21;
+  --vws-pill-badge-ring: #151821;
 
-  --vws-card-bg: rgba(23, 26, 33, 0.95);
-  --vws-card-border: rgba(255, 255, 255, 0.14);
-  --vws-card-head-bg: rgba(255, 255, 255, 0.03);
-  --vws-card-head-border: rgba(255, 255, 255, 0.08);
-  --vws-card-text: #e6eaf0;
-  --vws-card-text-muted: #9ba1b0;
+  --vws-card-bg: rgba(21, 24, 33, 0.95);
+  --vws-card-border: #2a303d;
+  --vws-card-head-bg: #1b1f2a;
+  --vws-card-head-border: #202531;
+  --vws-card-text: #e2e8f0;
+  --vws-card-text-muted: #94a3b8;
   --vws-card-shadow: 0 20px 60px rgba(0, 0, 0, 0.55), 0 0 24px rgba(59, 130, 246, 0.15);
 
-  --vws-popover-bg: rgba(23, 26, 33, 0.96);
-  --vws-popover-border: rgba(255, 255, 255, 0.14);
-  --vws-popover-divider: rgba(255, 255, 255, 0.08);
+  --vws-popover-bg: rgba(21, 24, 33, 0.96);
+  --vws-popover-border: #2a303d;
+  --vws-popover-divider: #202531;
   --vws-popover-select-bg: rgba(255, 255, 255, 0.06);
-  --vws-popover-select-border: rgba(255, 255, 255, 0.12);
-  --vws-popover-select-opt-bg: #1e222b;
+  --vws-popover-select-border: #2a303d;
+  --vws-popover-select-opt-bg: #1b1f2a;
   --vws-popover-shadow: 0 16px 48px rgba(0, 0, 0, 0.6), 0 0 20px rgba(59, 130, 246, 0.15);
 
-  --vws-code-bg: #111318;
-  --vws-code-border: rgba(255, 255, 255, 0.12);
-  --vws-code-text: #a5b4fc;
+  --vws-code-bg: #0e1015;
+  --vws-code-border: #2a303d;
+  --vws-code-text: #c4b5fd;
   --vws-code-actions-bg: rgba(0, 0, 0, 0.2);
   --vws-code-btn-bg: rgba(255, 255, 255, 0.06);
-  --vws-code-btn-border: rgba(255, 255, 255, 0.12);
+  --vws-code-btn-border: #2a303d;
 
   color: var(--vws-pill-text);
 }
@@ -54,39 +54,39 @@
 /* Light Theme Variables */
 :host([data-theme='light']) {
   --vws-pill-bg: rgba(255, 255, 255, 0.94);
-  --vws-pill-border: rgba(59, 130, 246, 0.35);
-  --vws-pill-border-hover: rgba(37, 99, 235, 0.6);
+  --vws-pill-border: rgba(37, 99, 235, 0.32);
+  --vws-pill-border-hover: rgba(29, 78, 216, 0.58);
   --vws-pill-text: #0f172a;
-  --vws-pill-text-muted: rgba(100, 116, 139, 0.7);
-  --vws-pill-shadow: 0 8px 30px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
-  --vws-pill-shadow-hover: 0 12px 36px rgba(0, 0, 0, 0.16), 0 0 16px rgba(59, 130, 246, 0.2);
+  --vws-pill-text-muted: #64748b;
+  --vws-pill-shadow: 0 8px 24px rgba(15, 23, 42, 0.1), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --vws-pill-shadow-hover: 0 12px 32px rgba(15, 23, 42, 0.14), 0 0 16px rgba(37, 99, 235, 0.18);
   --vws-pill-accent: #2563eb;
   --vws-pill-accent-hover: #1d4ed8;
-  --vws-pill-hover-bg: rgba(0, 0, 0, 0.05);
+  --vws-pill-hover-bg: rgba(15, 23, 42, 0.05);
   --vws-pill-badge-ring: #ffffff;
 
   --vws-card-bg: rgba(255, 255, 255, 0.97);
-  --vws-card-border: rgba(203, 213, 225, 0.85);
-  --vws-card-head-bg: rgba(241, 245, 249, 0.8);
-  --vws-card-head-border: rgba(226, 232, 240, 0.9);
+  --vws-card-border: #d5dde8;
+  --vws-card-head-bg: #f8fafc;
+  --vws-card-head-border: #e5eaf2;
   --vws-card-text: #1e293b;
-  --vws-card-text-muted: #64748b;
-  --vws-card-shadow: 0 20px 50px rgba(0, 0, 0, 0.14), 0 0 20px rgba(59, 130, 246, 0.1);
+  --vws-card-text-muted: #475569;
+  --vws-card-shadow: 0 16px 40px rgba(15, 23, 42, 0.12), 0 0 20px rgba(37, 99, 235, 0.08);
 
   --vws-popover-bg: rgba(255, 255, 255, 0.98);
-  --vws-popover-border: rgba(203, 213, 225, 0.9);
-  --vws-popover-divider: rgba(226, 232, 240, 0.9);
-  --vws-popover-select-bg: rgba(241, 245, 249, 0.9);
-  --vws-popover-select-border: rgba(203, 213, 225, 0.9);
+  --vws-popover-border: #d5dde8;
+  --vws-popover-divider: #e5eaf2;
+  --vws-popover-select-bg: #f1f5f9;
+  --vws-popover-select-border: #d5dde8;
   --vws-popover-select-opt-bg: #ffffff;
-  --vws-popover-shadow: 0 16px 40px rgba(0, 0, 0, 0.15), 0 0 16px rgba(59, 130, 246, 0.12);
+  --vws-popover-shadow: 0 12px 32px rgba(15, 23, 42, 0.12), 0 0 16px rgba(37, 99, 235, 0.1);
 
-  --vws-code-bg: #f8fafc;
-  --vws-code-border: rgba(203, 213, 225, 0.85);
-  --vws-code-text: #312e81;
-  --vws-code-actions-bg: rgba(241, 245, 249, 0.8);
-  --vws-code-btn-bg: rgba(255, 255, 255, 0.9);
-  --vws-code-btn-border: rgba(203, 213, 225, 0.85);
+  --vws-code-bg: #f1f5f9;
+  --vws-code-border: #d5dde8;
+  --vws-code-text: #6d28d9;
+  --vws-code-actions-bg: #f8fafc;
+  --vws-code-btn-bg: #ffffff;
+  --vws-code-btn-border: #d5dde8;
 }
 
 /* Fallback for auto mode when OS prefers light and data-theme is not explicitly dark */
@@ -358,6 +358,10 @@
     border-color 200ms ease,
     box-shadow 200ms ease,
     opacity 250ms ease;
+}
+
+:host(.is-fullscreen-hidden) {
+  display: none !important;
 }
 
 .agent-pill-bar.is-dormant {
@@ -697,15 +701,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
-  transform: translate(1px, -1px);
+  width: 15px;
+  height: 15px;
 }
 
 .btn-send-prompt .send-icon svg {
   display: block;
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
 }
 
 .btn-send-prompt:hover {
@@ -929,6 +932,119 @@
   background: rgba(37, 99, 235, 0.4);
 }
 
+/* Tool execution chips & inline approval banner */
+.quick-card-status {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--vws-card-text-muted);
+  margin-inline-start: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 180px;
+}
+
+.quick-card-status.hidden {
+  display: none !important;
+}
+
+.quick-card-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.quick-card-tools.hidden {
+  display: none !important;
+}
+
+.quick-card-tool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--vws-card-text-muted);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.quick-card-tool-chip[data-state='ok'] {
+  background: rgba(16, 185, 129, 0.12);
+  color: #10b981;
+  border-color: rgba(16, 185, 129, 0.28);
+}
+
+.quick-card-tool-chip[data-state='error'] {
+  background: rgba(239, 68, 68, 0.12);
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.28);
+}
+
+.quick-card-approval {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quick-card-approval.hidden {
+  display: none !important;
+}
+
+.quick-card-approval-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #f59e0b;
+}
+
+.quick-card-approval-params {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  max-height: 120px;
+  overflow: auto;
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--vws-card-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.quick-card-approval-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.btn-approval-allow,
+.btn-approval-deny {
+  padding: 4px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  border: none;
+  cursor: pointer;
+}
+
+.btn-approval-allow {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.btn-approval-deny {
+  background: rgba(148, 163, 184, 0.2);
+  color: var(--vws-card-text);
+}
+
 /* Spinner Animation */
 .agent-spinner {
   animation: agent-spin 0.8s linear infinite;
@@ -941,4 +1057,22 @@
   to {
     transform: rotate(360deg);
   }
+}
+
+/* Kiki smooth animated WebP avatar inside the pill handle and ghost pills */
+.agent-handle-icon {
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+}
+
+.kiki-pill-img {
+  display: block;
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
 }

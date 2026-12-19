@@ -47,6 +47,14 @@
     @apply hidden;
   }
 
+  .mm-servers-ota-hint {
+    @apply inline-flex h-7 w-7 items-center justify-center rounded text-mm-warn transition hover:bg-mm-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mm-accent;
+  }
+
+  .mm-servers-ota-hint[hidden] {
+    display: none;
+  }
+
   .mm-servers-pane-head-actions {
     @apply flex shrink-0 items-center gap-1 self-center;
   }
@@ -279,6 +287,18 @@
   .mm-hint,
   .mm-servers-detail-form .mm-hint {
     @apply mt-1.5 text-[11px] leading-snug;
+  }
+
+  .mm-servers-detail-form [data-ref='script-key-hint'] {
+    @apply m-0 min-h-[1rem] truncate text-mm-caption leading-4;
+  }
+
+  .mm-field-component.is-invalid [data-ref='script-key-hint'] {
+    display: none;
+  }
+
+  .mm-field-component:not(.is-invalid) [data-ref='script-key-error'][hidden] {
+    display: none;
   }
 
   .mm-options-toggle-card,

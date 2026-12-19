@@ -46,7 +46,7 @@
                   <div class="mm-scroll-indicator-shell mm-servers-detail-scroll-shell flex-1 min-h-0 flex flex-col">
                     <div class="mm-servers-detail-scroll mm-scroll-indicator-scroller">
                       <section class="mm-options-section" aria-labelledby="rule-basic-title">
-<%- include('../partials/options-section-head', { headingId: 'rule-basic-title', title: 'Rule basics', meta: 'Required' }) %>
+<%- include('../partials/options-section-head', { headingId: 'rule-basic-title', title: 'Rule basics', meta: 'Required', i18nTitleKey: 'rules.ruleBasics', i18nMetaKey: 'servers.metaRequired' }) %>
 
                       <div class="mm-options-field-grid">
 <%- include('../partials/rule-mode-select', {
@@ -67,26 +67,26 @@
                     </section>
 
                     <section class="mm-options-section" aria-labelledby="rule-target-title">
-<%- include('../partials/options-section-head', { headingId: 'rule-target-title', title: 'Rule target', meta: 'Required' }) %>
+<%- include('../partials/options-section-head', { headingId: 'rule-target-title', title: 'Rule target', meta: 'Required', i18nTitleKey: 'rules.ruleTarget', i18nMetaKey: 'servers.metaRequired' }) %>
 
                       <div class="mm-options-field-grid mm-options-field-grid-single">
                         <mm-field class="mm-options-field">
                           <label for="rulePatternInput" class="mm-label" data-i18n="rules.pattern">URL pattern</label>
                           <mm-input><input id="rulePatternInput" data-ref="pattern" type="text" placeholder="*://example.com/*" data-i18n-placeholder="popup.patternPlaceholder" list="rule-pattern-suggestions" /></mm-input>
-                          <p class="mm-hint">Supports wildcard patterns such as <code>*://*.example.com/*</code>.</p>
+                          <p class="mm-hint" data-i18n="rules.patternHint">Supports wildcard patterns such as *://*.example.com/*.</p>
                         </mm-field>
                       </div>
                       <datalist id="rule-pattern-suggestions"></datalist>
                     </section>
 
                     <section class="mm-options-section" aria-labelledby="rule-script-title">
-<%- include('../partials/options-section-head', { headingId: 'rule-script-title', title: 'Linked script', meta: 'Required' }) %>
+<%- include('../partials/options-section-head', { headingId: 'rule-script-title', title: 'Linked script', meta: 'Required', i18nTitleKey: 'rules.linkedScript', i18nMetaKey: 'servers.metaRequired' }) %>
 
                       <div class="mm-options-field-grid mm-options-field-grid-single">
                         <mm-field class="mm-options-field">
                           <label class="mm-label" data-i18n="rules.script">Script</label>
                           <mm-search-select data-ref="script-select"></mm-search-select>
-                          <p class="mm-hint">Choose the script to apply this local rule against.</p>
+                          <p class="mm-hint" data-i18n="rules.scriptHint">Choose the script to apply this local rule against.</p>
                         </mm-field>
                       </div>
                     </section>

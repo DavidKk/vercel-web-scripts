@@ -4,6 +4,8 @@ import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { fetchFiles, fetchManagedScriptMeta, lockScriptVersion, publishScriptStable, saveScriptFiles, unlockScriptVersion } from '@/app/api/scripts/actions'
+import type { UserMenuUser } from '@/components/auth/UserMenu'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { useNotification } from '@/components/Notification'
 import { useFileState } from '@/components/ScriptEditor/context/FileStateContext'
 import { useTabBar } from '@/components/ScriptEditor/hooks/useTabBar'
@@ -12,11 +14,13 @@ import { FileStatus } from '@/components/ScriptEditor/types'
 import { ENTRY_SCRIPT_RULES_FILE, EXCLUDED_FILES, isManagedScriptFilename, SCRIPTS_FILE_EXTENSION } from '@/constants/file'
 import type { RuleConfig } from '@/services/tampermonkey/types'
 import type { ScriptOtaPolicy } from '@/shared/script-ota-policy'
+import { isManagedSkillFilename } from '@/shared/skills/filenames'
+import { parseSkillMarkdown } from '@/shared/skills/parser'
 import { createTraceId, shortTraceId } from '@/shared/trace-id'
 import { tracedFetch } from '@/shared/traced-fetch'
 
 import { useEditorContentWebMcpSlots } from '../webmcp/slots/useEditorContentWebMcpSlots'
-import { AIPanel } from './AIPanel'
+import type { EditorArtifactType } from './EditorHeader'
 import { EditorHeaderWrapper } from './EditorHeaderWrapper'
 import { RulePanel } from './RulePanel'
 
@@ -29,6 +33,7 @@ const EDITOR_POST_MESSAGE_TYPE = 'web-script-editor-message'
 export interface EditorContentProps {
   scriptKey: string
   displayUsername: string
+  currentUser: UserMenuUser
   initialFiles: Record<string, string>
   tampermonkeyTypings: string
   rules: RuleConfig[]
@@ -47,6 +52,7 @@ export interface EditorContentProps {
 export function EditorContent({
   scriptKey,
   displayUsername,
+  currentUser,
   initialFiles,
   tampermonkeyTypings,
   rules,
@@ -61,6 +67,7 @@ export function EditorContent({
   const router = useRouter()
   const [isPublishing, setIsPublishing] = useState(false)
   const [activeScriptOta, setActiveScriptOta] = useState<ScriptOtaPolicy | null>(null)
+  const [versionConfirm, setVersionConfirm] = useState<{ open: false } | { open: true; mode: 'lock' | 'unlock'; filename: string }>({ open: false })
   const notification = useNotification()
 
   // Only compile + push when file content changed (avoids POST and re-execution every 2s when user didn't change code)
@@ -173,7 +180,7 @@ export function EditorContent({
   }, [])
 
   /**
-   * Save changed scripts to Gist as ALPHA debug builds (does not promote to stable).
+   * Save changed Scripts (as ALPHA debug builds) and Skills (`*.skill.md`) without compiling Markdown.
    */
   const handlePublish = useCallback(async () => {
     if (isPublishing || isSaving) {
@@ -183,63 +190,78 @@ export function EditorContent({
     setIsPublishing(true)
 
     try {
-      // Get all files to write plus deleted script files to remove from Gist.
-      const filesToPublish: Record<string, string> = {}
+      const scriptsToPublish: Record<string, string> = {}
+      const skillsToPublish: Record<string, string> = {}
       const filesToDelete: string[] = []
+      let deletedScriptCount = 0
+      let deletedSkillCount = 0
 
       Object.values(fileState.files).forEach((file) => {
-        // Skip excluded files (rules file, entry script file)
         if (EXCLUDED_FILES.includes(file.path)) {
           return
         }
 
-        // Only include script files (.ts, .js)
+        const isSkillFile = isManagedSkillFilename(file.path)
         const isScriptFile = SCRIPTS_FILE_EXTENSION.some((ext) => file.path.endsWith(ext))
-        if (!isScriptFile) {
+        if (!isSkillFile && !isScriptFile) {
           return
         }
 
         if (file.status === FileStatus.Deleted) {
           filesToDelete.push(file.path)
+          if (isSkillFile) deletedSkillCount += 1
+          else deletedScriptCount += 1
           return
         }
 
-        filesToPublish[file.path] = file.content.modifiedContent
+        if (isSkillFile) {
+          skillsToPublish[file.path] = file.content.modifiedContent
+        } else {
+          scriptsToPublish[file.path] = file.content.modifiedContent
+        }
       })
 
-      if (Object.keys(filesToPublish).length === 0 && filesToDelete.length === 0) {
-        notification.warning('No files to publish')
-        setIsPublishing(false)
+      const scriptCount = Object.keys(scriptsToPublish).length
+      const skillCount = Object.keys(skillsToPublish).length
+
+      if (scriptCount === 0 && skillCount === 0 && filesToDelete.length === 0) {
+        notification.warning('No scripts or skills to save')
         return
       }
 
-      if (Object.keys(filesToPublish).length > 0) {
-        // Validate scripts server-side (same as remote bundle; no preset) before persisting to Gist.
-        // Delete-only publishes have no script body to compile.
+      // Validate Skill frontmatter before syncing so broken Skills never enter the extension cache.
+      for (const [skillPath, content] of Object.entries(skillsToPublish)) {
+        const trimmed = content.trim()
+        if (!trimmed.startsWith('---')) {
+          notification.error(`${skillPath}: Skill must start with YAML frontmatter (---)`)
+          return
+        }
+        const parsed = parseSkillMarkdown(content)
+        if (!parsed.name || parsed.name === 'Untitled Skill') {
+          notification.error(`${skillPath}: Skill frontmatter must define a non-empty "name"`)
+          return
+        }
+      }
+
+      if (scriptCount > 0) {
+        // Validate scripts server-side (same as remote bundle; no preset) before persisting.
         const compileRes = await fetch('/tampermonkey/compile', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ files: filesToPublish }),
+          body: JSON.stringify({ files: scriptsToPublish }),
         })
         if (!compileRes.ok) {
           const errText = (await compileRes.text()).trim()
           notification.error(errText || 'Failed to compile script')
-          setIsPublishing(false)
           return
         }
       }
 
-      // First, save all files to Gist
-      const filesToSave: Array<{ file: string; content: string | null }> = Object.entries(filesToPublish).map(([path, content]) => ({
-        file: path,
-        content,
-      }))
-      filesToDelete.forEach((path) => {
-        filesToSave.push({
-          file: path,
-          content: null,
-        })
-      })
+      const filesToSave: Array<{ file: string; content: string | null }> = [
+        ...Object.entries(scriptsToPublish).map(([path, content]) => ({ file: path, content })),
+        ...Object.entries(skillsToPublish).map(([path, content]) => ({ file: path, content })),
+        ...filesToDelete.map((path) => ({ file: path, content: null })),
+      ]
 
       // Also save rules file if it exists
       const rulesFile = fileState.getFile(ENTRY_SCRIPT_RULES_FILE)
@@ -250,35 +272,26 @@ export function EditorContent({
         })
       }
 
-      // Save all files to Gist (alpha / debug OTA for managed scripts)
       const traceId = createTraceId()
       // eslint-disable-next-line no-console -- editor action correlation
-      console.info(`[editor] save-debug traceId=${traceId} short=${shortTraceId(traceId)}`)
-      await saveScriptFiles(filesToSave, { saveAsDebug: true, traceId })
+      console.info(`[editor] save-artifacts traceId=${traceId} short=${shortTraceId(traceId)} scripts=${scriptCount} skills=${skillCount} deletes=${filesToDelete.length}`)
+      await saveScriptFiles(filesToSave, { saveAsDebug: scriptCount > 0, traceId })
 
-      // Mark all saved files as saved
-      Object.keys(filesToPublish).forEach((path) => {
-        fileState.markFileAsSaved(path)
-      })
-      filesToDelete.forEach((path) => {
+      const savedPaths = [...Object.keys(scriptsToPublish), ...Object.keys(skillsToPublish), ...filesToDelete]
+      savedPaths.forEach((path) => {
         fileState.markFileAsSaved(path)
       })
       if (rulesFile && rulesFile.status !== FileStatus.Deleted) {
         fileState.markFileAsSaved(ENTRY_SCRIPT_RULES_FILE)
       }
 
-      // Skip compile validation for publish: only persist files to Gist.
-
-      // After successful publish, mark all published files as unchanged
-      // This includes both script files and rules file
-      Object.keys(filesToPublish).forEach((path) => {
+      ;[...Object.keys(scriptsToPublish), ...Object.keys(skillsToPublish)].forEach((path) => {
         const file = fileState.getFile(path)
         if (file && (file.status === FileStatus.ModifiedSaved || file.status === FileStatus.NewSaved)) {
           fileState.markFileAsUnchanged(path)
         }
       })
 
-      // Mark rules file as unchanged if it was published
       if (rulesFile && rulesFile.status !== FileStatus.Deleted) {
         const currentRulesFile = fileState.getFile(ENTRY_SCRIPT_RULES_FILE)
         if (currentRulesFile && (currentRulesFile.status === FileStatus.ModifiedSaved || currentRulesFile.status === FileStatus.NewSaved)) {
@@ -286,21 +299,29 @@ export function EditorContent({
         }
       }
 
-      // Refresh to get updated data
       router.refresh()
 
-      notification.success('Saved as debug (ALPHA). Reload extension tabs to pick up changes.')
+      const hasScriptChanges = scriptCount > 0 || deletedScriptCount > 0
+      const hasSkillChanges = skillCount > 0 || deletedSkillCount > 0
+      if (hasSkillChanges && !hasScriptChanges) {
+        notification.success(`Synced ${skillCount + deletedSkillCount} skill file(s).`)
+      } else if (hasSkillChanges && hasScriptChanges) {
+        notification.success(`Saved ${scriptCount + deletedScriptCount} script(s) (ALPHA) and synced ${skillCount + deletedSkillCount} skill(s).`)
+      } else {
+        notification.success('Saved as debug (ALPHA). Reload extension tabs to pick up changes.')
+      }
 
-      if (tabBar.activeTab && (filesToPublish[tabBar.activeTab] !== undefined || filesToDelete.includes(tabBar.activeTab))) {
+      if (tabBar.activeTab && savedPaths.includes(tabBar.activeTab)) {
         await refreshActiveScriptOta(tabBar.activeTab)
       }
 
-      // Push in-place script update to open Tampermonkey tabs (no page reload)
-      triggerScriptUpdatePush()
+      if (hasScriptChanges) {
+        triggerScriptUpdatePush()
+      }
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error('Publish failed:', error)
-      notification.error(`Publish failed: ${error instanceof Error ? error.message : 'Unknown error'}`)
+      notification.error(`Save failed: ${error instanceof Error ? error.message : 'Unknown error'}`)
     } finally {
       setIsPublishing(false)
     }
@@ -362,7 +383,47 @@ export function EditorContent({
     }
   }, [fileState, tabBar.activeTab, router, isPublishing, isSaving, notification, triggerScriptUpdatePush, refreshActiveScriptOta])
 
-  const handleLockVersion = useCallback(async () => {
+  const executeLockVersion = useCallback(
+    async (filename: string) => {
+      setIsPublishing(true)
+      try {
+        const traceId = createTraceId()
+        // eslint-disable-next-line no-console -- editor action correlation
+        console.info(`[editor] lock-version traceId=${traceId} short=${shortTraceId(traceId)}`)
+        const updated = await lockScriptVersion(filename, undefined, { traceId })
+        setActiveScriptOta(updated.ota ?? null)
+        router.refresh()
+        notification.success(`Locked ${filename} to v${updated.ota?.lockedVersion ?? updated.version ?? '?'}`)
+      } catch (error) {
+        notification.error(`Lock failed: ${error instanceof Error ? error.message : 'Unknown error'}`)
+      } finally {
+        setIsPublishing(false)
+      }
+    },
+    [notification, router]
+  )
+
+  const executeUnlockVersion = useCallback(
+    async (filename: string) => {
+      setIsPublishing(true)
+      try {
+        const traceId = createTraceId()
+        // eslint-disable-next-line no-console -- editor action correlation
+        console.info(`[editor] unlock-version traceId=${traceId} short=${shortTraceId(traceId)}`)
+        const updated = await unlockScriptVersion(filename, { traceId })
+        setActiveScriptOta(updated.ota ?? null)
+        router.refresh()
+        notification.success(`Unlocked ${filename}`)
+      } catch (error) {
+        notification.error(`Unlock failed: ${error instanceof Error ? error.message : 'Unknown error'}`)
+      } finally {
+        setIsPublishing(false)
+      }
+    },
+    [notification, router]
+  )
+
+  const handleLockVersion = useCallback(() => {
     if (isPublishing || isSaving) {
       return
     }
@@ -371,27 +432,10 @@ export function EditorContent({
       notification.warning('Select a .ts or .js script file to lock version')
       return
     }
-    const confirmed = window.confirm(`Fleet-lock ${filename} to its current @version? Clients on stable track will pin to the releases snapshot.`)
-    if (!confirmed) {
-      return
-    }
-    setIsPublishing(true)
-    try {
-      const traceId = createTraceId()
-      // eslint-disable-next-line no-console -- editor action correlation
-      console.info(`[editor] lock-version traceId=${traceId} short=${shortTraceId(traceId)}`)
-      const updated = await lockScriptVersion(filename, undefined, { traceId })
-      setActiveScriptOta(updated.ota ?? null)
-      router.refresh()
-      notification.success(`Locked ${filename} to v${updated.ota?.lockedVersion ?? updated.version ?? '?'}`)
-    } catch (error) {
-      notification.error(`Lock failed: ${error instanceof Error ? error.message : 'Unknown error'}`)
-    } finally {
-      setIsPublishing(false)
-    }
-  }, [tabBar.activeTab, isPublishing, isSaving, notification, router])
+    setVersionConfirm({ open: true, mode: 'lock', filename })
+  }, [tabBar.activeTab, isPublishing, isSaving, notification])
 
-  const handleUnlockVersion = useCallback(async () => {
+  const handleUnlockVersion = useCallback(() => {
     if (isPublishing || isSaving) {
       return
     }
@@ -404,27 +448,26 @@ export function EditorContent({
       notification.warning('Script is not fleet-locked')
       return
     }
-    const confirmed = window.confirm(`Remove fleet lock from ${filename}?`)
-    if (!confirmed) {
-      return
-    }
-    setIsPublishing(true)
-    try {
-      const traceId = createTraceId()
-      // eslint-disable-next-line no-console -- editor action correlation
-      console.info(`[editor] unlock-version traceId=${traceId} short=${shortTraceId(traceId)}`)
-      const updated = await unlockScriptVersion(filename, { traceId })
-      setActiveScriptOta(updated.ota ?? null)
-      router.refresh()
-      notification.success(`Unlocked ${filename}`)
-    } catch (error) {
-      notification.error(`Unlock failed: ${error instanceof Error ? error.message : 'Unknown error'}`)
-    } finally {
-      setIsPublishing(false)
-    }
-  }, [tabBar.activeTab, activeScriptOta?.lockedVersion, isPublishing, isSaving, notification, router])
+    setVersionConfirm({ open: true, mode: 'unlock', filename })
+  }, [tabBar.activeTab, activeScriptOta?.lockedVersion, isPublishing, isSaving, notification])
 
   const canPublishStable = Boolean(tabBar.activeTab && isManagedScriptFilename(tabBar.activeTab))
+  const activeArtifactType: EditorArtifactType = !tabBar.activeTab
+    ? null
+    : isManagedSkillFilename(tabBar.activeTab)
+      ? 'skill'
+      : isManagedScriptFilename(tabBar.activeTab)
+        ? 'script'
+        : 'config'
+
+  const handleHeaderNotify = useCallback(
+    (type: 'success' | 'error' | 'warning', message: string) => {
+      if (type === 'success') notification.success(message)
+      else if (type === 'error') notification.error(message)
+      else notification.warning(message)
+    },
+    [notification]
+  )
 
   useEditorContentWebMcpSlots({
     isEditorDevMode,
@@ -443,10 +486,12 @@ export function EditorContent({
       <EditorHeaderWrapper
         scriptKey={scriptKey}
         displayUsername={displayUsername}
+        currentUser={currentUser}
         onSave={handlePublish}
         onPublishStable={handlePublishStable}
         canPublishStable={canPublishStable}
         activeScriptFilename={tabBar.activeTab}
+        activeArtifactType={activeArtifactType}
         activeScriptOta={activeScriptOta}
         onLockVersion={handleLockVersion}
         onUnlockVersion={handleUnlockVersion}
@@ -454,6 +499,7 @@ export function EditorContent({
         isEditorDevMode={isEditorDevMode}
         onToggleEditorDevMode={onToggleEditorDevMode}
         isCompiling={false}
+        onNotify={handleHeaderNotify}
       />
       <div className="flex-1 overflow-hidden">
         <ScriptEditorContent
@@ -475,9 +521,6 @@ export function EditorContent({
             else notification.warning(message)
           }}
           renderRightPanel={(panelType) => {
-            if (panelType === 'ai') {
-              return <AIPanel onApplyDiff={() => {}} tampermonkeyTypings={tampermonkeyTypings} />
-            }
             if (panelType === 'rules') {
               return <RulePanel allRules={rules} onRulesChange={onRulesChange} />
             }
@@ -485,6 +528,31 @@ export function EditorContent({
           }}
         />
       </div>
+      {versionConfirm.open ? (
+        <ConfirmDialog
+          open
+          title={versionConfirm.mode === 'lock' ? 'Lock script version' : 'Unlock script version'}
+          message={
+            versionConfirm.mode === 'lock'
+              ? `Fleet-lock ${versionConfirm.filename} to its current @version? Clients on stable track will pin to the releases snapshot.`
+              : `Remove fleet lock from ${versionConfirm.filename}?`
+          }
+          buttons={[
+            { label: 'Cancel', value: 'cancel' },
+            { label: versionConfirm.mode === 'lock' ? 'Lock' : 'Unlock', value: 'confirm', variant: 'primary' },
+          ]}
+          onClose={(value) => {
+            const target = versionConfirm
+            setVersionConfirm({ open: false })
+            if (value !== 'confirm') return
+            if (target.mode === 'lock') {
+              void executeLockVersion(target.filename)
+            } else {
+              void executeUnlockVersion(target.filename)
+            }
+          }}
+        />
+      ) : null}
     </div>
   )
 }

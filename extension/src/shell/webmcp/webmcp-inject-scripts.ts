@@ -2,6 +2,7 @@ import { VWS_WEBMCP_PAGE_TOOL_HINTS_KEY, VWS_WEBMCP_TOOL_REGISTRY_KEY } from '@s
 
 /**
  * Build MAIN-world JavaScript that lists WebMCP tools and MagickMonkey metadata.
+ * Probes all standard WebMCP entry points: navigator.modelContextTesting, navigator.modelContext, and document.modelContext.
  * @returns Executable source for `chrome.userScripts.execute`
  */
 export function buildListToolsProbeCode(): string {
@@ -15,6 +16,8 @@ export function buildListToolsProbeCode(): string {
     const isSecure=typeof window!=="undefined"&&window.isSecureContext;
     const origin=typeof window!=="undefined"?window.location.origin:null;
     const testing=typeof navigator!=="undefined"?navigator.modelContextTesting:null;
+    const navCtx=typeof navigator!=="undefined"?navigator.modelContext:null;
+    const docCtx=typeof document!=="undefined"?document.modelContext:null;
     const hosts=[];
     try{if(globalThis.__GLOBAL__&&typeof globalThis.__GLOBAL__==="object"){hosts.push(globalThis.__GLOBAL__);}}catch(_){}
     hosts.push(globalThis);
@@ -34,13 +37,16 @@ export function buildListToolsProbeCode(): string {
     const registryEntries=Array.from(registryMap.entries());
     const pageHintEntries=Array.from(pageHintsMap.entries());
     const hasListTools=typeof testing?.listTools==="function";
-    const hasExecuteTool=typeof testing?.executeTool==="function";
-    const hasGetTools=typeof document?.modelContext?.getTools==="function";
+    const hasNavGetTools=typeof navCtx?.getTools==="function";
+    const hasDocGetTools=typeof docCtx?.getTools==="function";
+    const hasGetTools=hasNavGetTools||hasDocGetTools;
+    const hasExecuteTool=typeof testing?.executeTool==="function"||typeof navCtx?.executeTool==="function"||typeof docCtx?.executeTool==="function";
     out.details={isSecure,origin,hasTesting:Boolean(testing),hasListTools,hasExecuteTool,hasGetTools};
     if(!isSecure){out.reason="no_secure_context";return out;}
     let tools=[];
     if(hasListTools){tools=await testing.listTools();}
-    else if(hasGetTools){tools=await document.modelContext.getTools();}
+    else if(hasNavGetTools){tools=await navCtx.getTools();}
+    else if(hasDocGetTools){tools=await docCtx.getTools();}
     else{out.reason="api_missing";return out;}
     const normalizeReadOnly=(tool)=>{
       if(!tool||typeof tool!=="object"){return false;}
@@ -83,11 +89,12 @@ export function buildListToolsProbeCode(): string {
  * Build MAIN-world JavaScript that executes a WebMCP tool by canonical name.
  * Chrome `modelContextTesting.executeTool` requires args as a JSON **string**
  * (not a plain object); passing an object yields "Failed to parse input arguments".
+ * Falls back to `navigator.modelContext` / `document.modelContext` when testing API is absent.
  * @param name Canonical tool name
  * @param args Tool arguments
  */
 export function buildExecuteToolCode(name: string, args: Record<string, unknown>): string {
   const nameLiteral = JSON.stringify(name)
   const argsLiteral = JSON.stringify(args ?? {})
-  return `(async()=>{const name=${nameLiteral};const args=${argsLiteral};const testing=navigator.modelContextTesting;if(typeof testing?.executeTool!=="function"){return{ok:false,reason:"api_missing",message:"executeTool unavailable"};}try{let result=await testing.executeTool(name,JSON.stringify(args));if(typeof result==="string"){try{result=JSON.parse(result);}catch(_){}}return{ok:true,result};}catch(e){return{ok:false,reason:"tool_execute_failed",message:e instanceof Error?e.message:String(e)};}})();`
+  return `(async()=>{const name=${nameLiteral};const args=${argsLiteral};const testing=typeof navigator!=="undefined"?navigator.modelContextTesting:null;const navCtx=typeof navigator!=="undefined"?navigator.modelContext:null;const docCtx=typeof document!=="undefined"?document.modelContext:null;const parse=(r)=>{if(typeof r==="string"){try{return JSON.parse(r);}catch(_){}}return r;};try{if(typeof testing?.executeTool==="function"){const result=await testing.executeTool(name,JSON.stringify(args));return{ok:true,result:parse(result)};}if(typeof navCtx?.executeTool==="function"){const result=await navCtx.executeTool(name,args);return{ok:true,result:parse(result)};}if(typeof docCtx?.executeTool==="function"){const result=await docCtx.executeTool(name,args);return{ok:true,result:parse(result)};}const list=typeof navCtx?.getTools==="function"?await navCtx.getTools():typeof docCtx?.getTools==="function"?await docCtx.getTools():null;if(Array.isArray(list)){const found=list.find((t)=>t&&t.name===name&&typeof t.execute==="function");if(found){const result=await found.execute(args);return{ok:true,result:parse(result)};}}return{ok:false,reason:"api_missing",message:"executeTool unavailable"};}catch(e){return{ok:false,reason:"tool_execute_failed",message:e instanceof Error?e.message:String(e)};}})();`
 }

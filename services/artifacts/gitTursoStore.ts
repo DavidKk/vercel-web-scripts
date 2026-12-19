@@ -1,0 +1,511 @@
+/**
+ * Unified Git + Turso artifact store (replaces Gist-based storage).
+ *
+ * - Source of truth & full commit history: user's GitHub repository (`scripts/`, `skills/`, `config/`).
+ * - Hot runtime reads & metadata indexes: Turso (`artifacts` + `compiled_artifacts`).
+ * - `compiled_artifacts` stores at most 2 rows per artifact (`alpha`, `stable`) via UPSERT.
+ */
+
+import type { Client } from '@libsql/client'
+import { randomUUID } from 'crypto'
+
+import { getCurrentSessionUser } from '@/services/auth/session'
+import { deleteGitHubFile, type GitHubRepoTarget, readGitHubFile, upsertGitHubFile } from '@/services/git/githubRepo'
+import { compileRemoteScriptModulePayload } from '@/services/tampermonkey/remoteScriptBundle.server'
+import {
+  type ArtifactRecord,
+  type ArtifactTrack,
+  type ArtifactType,
+  getArtifactByKey,
+  getCompiledArtifact,
+  listArtifactsForUser,
+  promoteAlphaToStable,
+  sha1Hex,
+  softDeleteArtifact,
+  upsertArtifact,
+  upsertCompiledArtifact,
+} from '@/services/turso/artifacts'
+import { requireTursoClient } from '@/services/turso/client'
+import { getResolvedGitConnection } from '@/services/turso/gitConnections'
+import { resolvePrimaryAdminUserId } from '@/services/turso/userSettings'
+import { ENTRY_SCRIPT_RULES_FILE, isManagedScriptFilename } from '@/shared/managed-script-files'
+import { isManagedSkillFilename } from '@/shared/skills/filenames'
+import { parseSkillMarkdown } from '@/shared/skills/parser'
+
+export interface WorkspaceFileWrite {
+  file: string
+  content: string | null
+  message?: string
+}
+
+export interface HotSkillSummary {
+  id: string
+  filename: string
+  gitPath: string
+  name: string
+  description: string
+  version: string | null
+  contentHash: string | null
+  byteLength: number
+  commitSha: string | null
+  enabled: boolean
+  updatedAt: number
+  content?: string
+}
+
+export function classifyArtifactFilename(filename: string): { type: ArtifactType; gitPath: string } | null {
+  if (!filename || filename.includes('/') || filename.includes('\\') || filename.includes('..')) {
+    return null
+  }
+  if (isManagedSkillFilename(filename)) {
+    return { type: 'skill', gitPath: `skills/${filename}` }
+  }
+  if (isManagedScriptFilename(filename)) {
+    return { type: 'script', gitPath: `scripts/${filename}` }
+  }
+  if (filename === ENTRY_SCRIPT_RULES_FILE) {
+    return { type: 'config', gitPath: `config/${filename}` }
+  }
+  return null
+}
+
+async function resolveRepoTarget(userId: string, db: Client): Promise<GitHubRepoTarget> {
+  const conn = await getResolvedGitConnection(userId, db)
+  if (!conn || !conn.repoOwner || !conn.repoName || !conn.accessToken) {
+    throw new Error('GitHub source repository is not connected. Configure it in /admin -> Git & Auth.')
+  }
+  return {
+    owner: conn.repoOwner,
+    repo: conn.repoName,
+    branch: conn.defaultBranch || 'main',
+    token: conn.accessToken,
+  }
+}
+
+async function recordAudit(
+  db: Client,
+  userId: string,
+  actorKind: 'user' | 'agent' | 'mcp' | 'system',
+  action: string,
+  targetType: string,
+  targetId: string,
+  meta: Record<string, unknown>,
+  traceId?: string
+): Promise<void> {
+  try {
+    await db.execute({
+      sql: `INSERT INTO audit_logs (id, user_id, actor_kind, action, target_type, target_id, trace_id, meta_json, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [randomUUID(), userId, actorKind, action, targetType, targetId, traceId ?? null, JSON.stringify(meta), Date.now()],
+    })
+  } catch {
+    // Non-fatal
+  }
+}
+
+function extractScriptMeta(filename: string, source: string): { name: string; description: string; version: string | null; metaJson: string } {
+  const nameMatch = source.match(/@name\s+([^\r\n]+)/)
+  const descMatch = source.match(/@description\s+([^\r\n]+)/)
+  const versionMatch = source.match(/@version\s+([^\r\n]+)/)
+  const matches = Array.from(source.matchAll(/@match\s+([^\r\n]+)/g)).map((m) => m[1].trim())
+  return {
+    name: nameMatch?.[1]?.trim() || filename,
+    description: descMatch?.[1]?.trim() || '',
+    version: versionMatch?.[1]?.trim() || null,
+    metaJson: JSON.stringify({ matches }),
+  }
+}
+
+/**
+ * Resolve the workspace owner userId (prefer active session user, fall back to primary admin).
+ */
+export async function resolveWorkspaceOwnerUserId(db?: Client): Promise<string> {
+  const client = db ?? requireTursoClient()
+  const session = await getCurrentSessionUser().catch(() => null)
+  if (session?.user.id) {
+    return session.user.id
+  }
+  const adminId = await resolvePrimaryAdminUserId(client)
+  if (!adminId) {
+    throw new Error('No workspace owner user found in Turso. Complete /setup first.')
+  }
+  return adminId
+}
+
+const SOURCE_CACHE_TTL_MS = 20_000
+interface SourceCacheEntry {
+  fingerprint: string
+  fetchedAt: number
+  files: Record<string, { content: string; commitSha: string | null; type: ArtifactType }>
+  updatedAt: number
+}
+
+const sourceCache = new Map<string, SourceCacheEntry>()
+
+/**
+ * Invalidate in-memory source cache for a user after any write/delete.
+ */
+export function invalidateWorkspaceSourceCache(userId?: string): void {
+  if (userId) {
+    sourceCache.delete(userId)
+  } else {
+    sourceCache.clear()
+  }
+}
+
+/**
+ * Load all active artifacts' source content from GitHub (cached briefly by DB fingerprint).
+ */
+export async function listWorkspaceSourceFiles(
+  userId: string,
+  options?: { db?: Client; target?: GitHubRepoTarget; skipCache?: boolean }
+): Promise<{ files: Record<string, { content: string; commitSha: string | null; type: ArtifactType }>; updatedAt: number }> {
+  const db = options?.db ?? requireTursoClient()
+  const rows = await listArtifactsForUser(userId, undefined, db)
+  const fingerprint = rows.map((r) => `${r.filename}:${r.headCommitSha ?? ''}:${r.updatedAt}`).join('|')
+  const cached = sourceCache.get(userId)
+  if (!options?.skipCache && cached && cached.fingerprint === fingerprint && Date.now() - cached.fetchedAt < SOURCE_CACHE_TTL_MS) {
+    return { files: cached.files, updatedAt: cached.updatedAt }
+  }
+
+  const target = options?.target ?? (await resolveRepoTarget(userId, db))
+  const files: Record<string, { content: string; commitSha: string | null; type: ArtifactType }> = {}
+  let latestUpdated = 0
+
+  await Promise.all(
+    rows.map(async (row) => {
+      if (row.updatedAt > latestUpdated) latestUpdated = row.updatedAt
+      const gitFile = await readGitHubFile(target, row.gitPath)
+      if (gitFile) {
+        files[row.filename] = {
+          content: gitFile.content,
+          commitSha: row.headCommitSha,
+          type: row.type,
+        }
+      }
+    })
+  )
+
+  const updatedAt = latestUpdated || Date.now()
+  sourceCache.set(userId, { fingerprint, fetchedAt: Date.now(), files, updatedAt })
+  return { files, updatedAt }
+}
+
+/**
+ * Persist file writes/deletes to GitHub Repo (source truth) and update Turso `artifacts`
+ * plus the active `alpha` hot row in `compiled_artifacts`.
+ */
+export async function saveWorkspaceArtifacts(
+  userId: string,
+  writes: WorkspaceFileWrite[],
+  options?: {
+    actorKind?: 'user' | 'agent' | 'mcp'
+    traceId?: string
+    db?: Client
+    target?: GitHubRepoTarget
+  }
+): Promise<{ saved: ArtifactRecord[]; deleted: string[] }> {
+  const db = options?.db ?? requireTursoClient()
+  const target = options?.target ?? (await resolveRepoTarget(userId, db))
+  const actorKind = options?.actorKind ?? 'user'
+  const builtAt = Date.now()
+
+  const saved: ArtifactRecord[] = []
+  const deleted: string[] = []
+
+  for (const write of writes) {
+    const classified = classifyArtifactFilename(write.file)
+    if (!classified) {
+      continue
+    }
+
+    const { type, gitPath } = classified
+    if (write.content === null) {
+      await deleteGitHubFile(target, gitPath, write.message || `chore(${type}): delete ${write.file}`)
+      await softDeleteArtifact(userId, type, write.file, db)
+      await recordAudit(db, userId, actorKind, `${type}.delete`, type, write.file, { gitPath }, options?.traceId)
+      deleted.push(write.file)
+      continue
+    }
+
+    const commitMsg = write.message || `chore(${type}): update ${write.file}`
+    const written = await upsertGitHubFile(target, gitPath, write.content, commitMsg)
+    const contentHash = sha1Hex(write.content)
+    const byteLength = Buffer.byteLength(write.content, 'utf8')
+
+    let name = write.file
+    let description = ''
+    let version: string | null = null
+    let metaJson = '{}'
+
+    if (type === 'skill') {
+      const parsed = parseSkillMarkdown(write.content)
+      name = parsed.name
+      description = parsed.description
+      version = parsed.version ?? null
+      metaJson = JSON.stringify({ compactHint: parsed.compactHint, triggers: parsed.triggers })
+    } else if (type === 'script') {
+      const extracted = extractScriptMeta(write.file, write.content)
+      name = extracted.name
+      description = extracted.description
+      version = extracted.version
+      metaJson = extracted.metaJson
+    }
+
+    const record = await upsertArtifact(
+      {
+        userId,
+        type,
+        filename: write.file,
+        gitPath,
+        name,
+        description,
+        version,
+        headCommitSha: written.commitSha,
+        contentHash,
+        byteLength,
+        metaJson,
+        otaStage: 'alpha',
+      },
+      db
+    )
+
+    if (type === 'script') {
+      const compiled = await compileRemoteScriptModulePayload(write.file, write.content, 'alpha', builtAt)
+      if (!compiled) {
+        throw new Error(`Script ${write.file} compiled to empty output.`)
+      }
+      await upsertCompiledArtifact(
+        {
+          artifactId: record.id,
+          userId,
+          track: 'alpha',
+          commitSha: written.commitSha,
+          compiledContent: compiled.content,
+        },
+        db
+      )
+    } else {
+      // Cache active Skill / Config body in Turso so extension reads never hit GitHub API.
+      await upsertCompiledArtifact(
+        {
+          artifactId: record.id,
+          userId,
+          track: 'alpha',
+          commitSha: written.commitSha,
+          compiledContent: write.content,
+        },
+        db
+      )
+    }
+
+    await recordAudit(db, userId, actorKind, `${type}.save`, type, record.id, { filename: write.file, commitSha: written.commitSha }, options?.traceId)
+    saved.push(record)
+  }
+
+  invalidateWorkspaceSourceCache(userId)
+  return { saved, deleted }
+}
+
+/**
+ * Fleet-lock a script to a semver (defaults to its stored header `@version`).
+ */
+export async function lockArtifactVersion(userId: string, filename: string, version?: string, options?: { db?: Client; traceId?: string }): Promise<ArtifactRecord> {
+  const db = options?.db ?? requireTursoClient()
+  const record = await getArtifactByKey(userId, 'script', filename, db)
+  if (!record || record.deletedAt !== null) {
+    throw new Error(`Script not found: ${filename}`)
+  }
+  const lockedVersion = version?.trim() || record.version?.trim() || '0.0.0'
+  const now = Date.now()
+  await db.execute({
+    sql: `UPDATE artifacts SET locked_version = ?, auto_upgrade = 0, optimistic_ver = optimistic_ver + 1, updated_at = ? WHERE id = ? AND user_id = ?`,
+    args: [lockedVersion, now, record.id, userId],
+  })
+  const updated = await getArtifactByKey(userId, 'script', filename, db)
+  if (!updated) throw new Error('Failed to reload locked artifact.')
+  await recordAudit(db, userId, 'user', 'script.lock_version', 'script', record.id, { filename, lockedVersion }, options?.traceId)
+  return updated
+}
+
+/**
+ * Remove fleet lock from a script and re-enable auto-upgrade.
+ */
+export async function unlockArtifactVersion(userId: string, filename: string, options?: { db?: Client; traceId?: string }): Promise<ArtifactRecord> {
+  const db = options?.db ?? requireTursoClient()
+  const record = await getArtifactByKey(userId, 'script', filename, db)
+  if (!record || record.deletedAt !== null) {
+    throw new Error(`Script not found: ${filename}`)
+  }
+  const now = Date.now()
+  await db.execute({
+    sql: `UPDATE artifacts SET locked_version = NULL, auto_upgrade = 1, optimistic_ver = optimistic_ver + 1, updated_at = ? WHERE id = ? AND user_id = ?`,
+    args: [now, record.id, userId],
+  })
+  const updated = await getArtifactByKey(userId, 'script', filename, db)
+  if (!updated) throw new Error('Failed to reload unlocked artifact.')
+  await recordAudit(db, userId, 'user', 'script.unlock_version', 'script', record.id, { filename }, options?.traceId)
+  return updated
+}
+
+/**
+ * Hot read of one compiled script module directly from Turso (zero GitHub API calls).
+ */
+export async function getHotScriptModule(
+  userId: string,
+  filename: string,
+  track: ArtifactTrack = 'stable',
+  db?: Client
+): Promise<{ content: string; hash: string; track: ArtifactTrack } | null> {
+  const client = db ?? requireTursoClient()
+  const record = await getArtifactByKey(userId, 'script', filename, client)
+  if (!record || record.deletedAt !== null || !record.enabled) {
+    return null
+  }
+  const compiled = await getCompiledArtifact(record.id, track, client)
+  if (!compiled?.compiledContent) {
+    return null
+  }
+  return {
+    content: compiled.compiledContent,
+    hash: compiled.contentHash,
+    track,
+  }
+}
+
+/**
+ * Hot read of all active script module metadata + compiled hashes from Turso (1 SQL query).
+ */
+export async function listHotScriptModulesForManifest(
+  userId: string,
+  db?: Client
+): Promise<Array<{ record: ArtifactRecord; track: ArtifactTrack; contentHash: string; matches: string[] }>> {
+  const client = db ?? requireTursoClient()
+  const res = await client.execute({
+    sql: `SELECT a.*, ca.track AS ca_track, ca.content_hash AS ca_hash
+          FROM artifacts a
+          INNER JOIN compiled_artifacts ca ON ca.artifact_id = a.id
+          WHERE a.user_id = ? AND a.type = 'script' AND a.enabled = 1 AND a.deleted_at IS NULL
+            AND ca.track = CASE WHEN a.ota_stage = 'alpha' THEN 'alpha' ELSE 'stable' END
+          ORDER BY a.filename ASC`,
+    args: [userId],
+  })
+  return res.rows.map((r) => {
+    const row = r as Record<string, unknown>
+    let matches: string[] = []
+    try {
+      const parsed = JSON.parse(String(row.meta_json ?? '{}')) as { matches?: unknown }
+      if (Array.isArray(parsed.matches)) {
+        matches = parsed.matches.filter((m): m is string => typeof m === 'string' && Boolean(m))
+      }
+    } catch {
+      matches = []
+    }
+    const record: ArtifactRecord = {
+      id: String(row.id),
+      userId: String(row.user_id),
+      type: 'script',
+      filename: String(row.filename),
+      gitPath: String(row.git_path),
+      name: String(row.name),
+      description: String(row.description ?? ''),
+      version: row.version != null ? String(row.version) : null,
+      headCommitSha: row.head_commit_sha != null ? String(row.head_commit_sha) : null,
+      stableCommitSha: row.stable_commit_sha != null ? String(row.stable_commit_sha) : null,
+      contentHash: row.content_hash != null ? String(row.content_hash) : null,
+      byteLength: Number(row.byte_length ?? 0),
+      metaJson: String(row.meta_json ?? '{}'),
+      otaStage: row.ota_stage === 'stable' ? 'stable' : 'alpha',
+      autoUpgrade: Number(row.auto_upgrade ?? 1) === 1,
+      lockedVersion: row.locked_version != null ? String(row.locked_version) : null,
+      enabled: Number(row.enabled ?? 1) === 1,
+      optimisticVer: Number(row.optimistic_ver ?? 1),
+      deletedAt: row.deleted_at != null ? Number(row.deleted_at) : null,
+      createdAt: Number(row.created_at ?? 0),
+      updatedAt: Number(row.updated_at ?? 0),
+    }
+    return {
+      record,
+      track: row.ca_track === 'alpha' ? 'alpha' : 'stable',
+      contentHash: String(row.ca_hash ?? ''),
+      matches,
+    }
+  })
+}
+
+/**
+ * Promote a script's current `alpha` hot build to `stable` without recompiling or calling GitHub.
+ */
+export async function publishArtifactStable(userId: string, filename: string, options?: { db?: Client; traceId?: string }) {
+  const db = options?.db ?? requireTursoClient()
+  const record = await getArtifactByKey(userId, 'script', filename, db)
+  if (!record || record.deletedAt !== null) {
+    throw new Error(`Script not found: ${filename}`)
+  }
+  const promoted = await promoteAlphaToStable(userId, record.id, db)
+  if (!promoted) {
+    throw new Error(`No compiled alpha build found for ${filename}. Save the script first.`)
+  }
+  await recordAudit(db, userId, 'user', 'script.publish_stable', 'script', record.id, { filename, commitSha: promoted.commitSha }, options?.traceId)
+  return promoted
+}
+
+/**
+ * Hot read of all active Skills directly from Turso (zero GitHub API calls).
+ */
+export async function listHotSkills(userId: string, options?: { includeContent?: boolean; db?: Client }): Promise<HotSkillSummary[]> {
+  const db = options?.db ?? requireTursoClient()
+  const rows = await listArtifactsForUser(userId, { type: 'skill' }, db)
+
+  const results: HotSkillSummary[] = []
+  for (const row of rows) {
+    let content: string | undefined
+    if (options?.includeContent) {
+      const cached = await getCompiledArtifact(row.id, 'alpha', db)
+      content = cached?.compiledContent
+    }
+    results.push({
+      id: row.id,
+      filename: row.filename,
+      gitPath: row.gitPath,
+      name: row.name,
+      description: row.description,
+      version: row.version,
+      contentHash: row.contentHash,
+      byteLength: row.byteLength,
+      commitSha: row.headCommitSha,
+      enabled: row.enabled,
+      updatedAt: row.updatedAt,
+      ...(options?.includeContent ? { content: content ?? '' } : {}),
+    })
+  }
+  return results
+}
+
+/**
+ * Hot read of compiled script bundle directly from Turso (zero recompilation, zero GitHub API calls).
+ */
+export async function getHotScriptBundle(
+  userId: string,
+  track: ArtifactTrack = 'stable',
+  db?: Client
+): Promise<{ content: string; hash: string; count: number; track: ArtifactTrack }> {
+  const client = db ?? requireTursoClient()
+  const res = await client.execute({
+    sql: `SELECT ca.compiled_content, ca.commit_sha, a.filename
+          FROM compiled_artifacts ca
+          INNER JOIN artifacts a ON a.id = ca.artifact_id
+          WHERE ca.user_id = ? AND ca.track = ? AND a.type = 'script' AND a.enabled = 1 AND a.deleted_at IS NULL
+          ORDER BY a.filename ASC`,
+    args: [userId, track],
+  })
+
+  const parts = res.rows.map((row) => String((row as Record<string, unknown>).compiled_content))
+  const content = parts.join('\n\n')
+  return {
+    content,
+    hash: sha1Hex(content),
+    count: parts.length,
+    track,
+  }
+}

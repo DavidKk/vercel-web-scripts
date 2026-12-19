@@ -46,8 +46,9 @@ export default {
         mm: { ...mmPalette },
       },
       fontSize: {
+        'mm-page': ['var(--mm-text-page)', { lineHeight: '1.35' }],
         'mm-title': ['var(--mm-text-title)', { lineHeight: '1.35' }],
-        'mm-body': ['var(--mm-text-body)', { lineHeight: '1.45' }],
+        'mm-body': ['var(--mm-text-body)', { lineHeight: '1.5' }],
         'mm-ui': ['var(--mm-text-ui)', { lineHeight: '1.4' }],
         'mm-caption': ['var(--mm-text-caption)', { lineHeight: '1.4' }],
         'mm-micro': ['var(--mm-text-micro)', { lineHeight: '1.2' }],

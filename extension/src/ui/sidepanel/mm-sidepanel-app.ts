@@ -1,12 +1,12 @@
 import { sendShellMessage } from '@ext/shared/messages'
 import { isValidApiBaseUrl, normalizeApiBaseUrl } from '@ext/shell/webmcp/agent-llm-api-root'
-import { type AgentLlmProviderId, agentLlmProviderNeedsApiKey, getAgentLlmProviderMeta, isAgentLlmProviderId } from '@ext/shell/webmcp/agent-llm-providers'
-import { formatProxyHeadersJson, parseProxyHeadersJson } from '@ext/shell/webmcp/agent-llm-proxy-headers'
-import { type AgentLlmConfig, type AgentLlmModelInfo, type AgentPrefs, switchAgentLlmProvider } from '@ext/shell/webmcp/agent-types'
+import { agentLlmProviderNeedsApiKey, getAgentLlmProviderMeta } from '@ext/shell/webmcp/agent-llm-providers'
+import { type AgentLlmModelInfo } from '@ext/shell/webmcp/agent-types'
 import type { WebMcpListedTool } from '@ext/shell/webmcp/webmcp-types'
 import { hydrateIconSlot, hydrateMmIcons, setIconSlotKey, setIconSlotLoading } from '@ext/ui/mm-icons'
 import { showMmNotification } from '@ext/ui/mm-notification'
 import { updateMmTooltip } from '@ext/ui/shared/mm-tooltip'
+import { MODEL_PROFILES_STORAGE_KEY } from '@shared/agent/model-profiles'
 import { formatAbsoluteTime24h, formatRelativeTime } from '@shared/format-relative-time'
 import { autoLocalize, t } from '@shared/i18n'
 import { currentThemePreference, setTheme, subscribeTheme, themeIconSvg, type ThemePreference } from '@shared/theme'
@@ -16,7 +16,7 @@ import { type AgentUiMessage, runAgentLoop } from './agent-loop'
 import { renderAgentMarkdownToHtml } from './agent-markdown'
 import { bindMmScrollIndicatorByRef, createMmScrollIndicatorShell, refreshScrollIndicator } from './agent-scroll'
 import { type AgentChatSession, type AgentChatSessionStore, createEmptySession, loadAgentSessionStore, saveAgentSessionStore } from './agent-session-storage'
-import { loadAgentLlmConfig, loadAgentPrefs, saveAgentPrefs, updateAgentLlmConfig } from './agent-storage'
+import { loadAgentLlmConfig, loadAgentPrefs, updateActiveModelId } from './agent-storage'
 import { createThinkingCardElement, finalizeThinkingCard, updateThinkingCard } from './agent-thinking-card'
 import { filterToolsForAgent } from './agent-tools'
 
@@ -60,12 +60,10 @@ export class MmSidepanelApp extends HTMLElement {
   private modelsRefreshPromise: Promise<void> | null = null
   /** Bumped on each list attempt so stale in-flight runs cannot clobber newer UI state. */
   private modelsRefreshGeneration = 0
-  /** Debounced autosave for LLM form fields. */
-  private llmPersistTimer: ReturnType<typeof setTimeout> | null = null
   private thinkingCard: HTMLElement | null = null
   private thinkingStartedAt = 0
   private chatScrollRefresh: (() => void) | null = null
-  private settingsScrollRefresh: (() => void) | null = null
+  private storageListener: ((changes: Record<string, chrome.storage.StorageChange>, area: string) => void) | undefined
   /** Polls WebMCP listTools so late script registration is visible in the empty state. */
   private webMcpToolsWatchTimer: ReturnType<typeof setInterval> | null = null
   /** Bumped on each status probe so stale in-flight results cannot clobber newer UI. */
@@ -89,7 +87,6 @@ export class MmSidepanelApp extends HTMLElement {
 
   private onDocumentVisibilityChange = (): void => {
     if (document.visibilityState === 'hidden') {
-      void this.flushLlmPersist()
       return
     }
     void this.refreshWebMcpToolsStatus()
@@ -122,12 +119,19 @@ export class MmSidepanelApp extends HTMLElement {
     chrome.tabs.onUpdated.addListener(this.onTabUpdated)
     chrome.webNavigation.onHistoryStateUpdated.addListener(this.onHistoryStateUpdated)
     document.addEventListener('visibilitychange', this.onDocumentVisibilityChange)
+    if (typeof chrome !== 'undefined' && chrome?.storage?.onChanged) {
+      this.storageListener = (changes, area) => {
+        if (area === 'local' && changes[MODEL_PROFILES_STORAGE_KEY]) {
+          void this.syncFromModelChannels()
+        }
+      }
+      chrome.storage.onChanged.addListener(this.storageListener)
+    }
     void this.bootstrap()
   }
 
   private bindPanelScrollIndicators(): void {
     this.chatScrollRefresh = bindMmScrollIndicatorByRef(this, 'chat-log')
-    this.settingsScrollRefresh = bindMmScrollIndicatorByRef(this, 'settings-form')
   }
 
   private scrollChatLogToBottom(): void {
@@ -150,11 +154,14 @@ export class MmSidepanelApp extends HTMLElement {
     chrome.tabs.onUpdated.removeListener(this.onTabUpdated)
     chrome.webNavigation.onHistoryStateUpdated.removeListener(this.onHistoryStateUpdated)
     document.removeEventListener('visibilitychange', this.onDocumentVisibilityChange)
+    if (this.storageListener && typeof chrome !== 'undefined' && chrome?.storage?.onChanged) {
+      chrome.storage.onChanged.removeListener(this.storageListener)
+      this.storageListener = undefined
+    }
     if (this.webMcpToolsWatchTimer) {
       clearInterval(this.webMcpToolsWatchTimer)
       this.webMcpToolsWatchTimer = null
     }
-    void this.flushLlmPersist()
   }
 
   private updateThemeButton(): void {
@@ -186,19 +193,7 @@ export class MmSidepanelApp extends HTMLElement {
       void this.newSession()
     })
     this.querySelector('[data-action="open-settings"]')?.addEventListener('click', () => {
-      this.showSettings(true)
-    })
-    this.querySelector('[data-action="close-settings"]')?.addEventListener('click', () => {
-      this.showSettings(false)
-    })
-    this.querySelector('[data-action="save-llm"]')?.addEventListener('click', () => {
-      void this.saveLlmSettings()
-    })
-    this.querySelector('[data-action="save-prefs"]')?.addEventListener('click', () => {
-      void this.savePrefsSettings()
-    })
-    this.querySelector('[data-ref="tool-scope"]')?.addEventListener('change', () => {
-      this.syncToolScopeIntoPrefsJson()
+      this.openModelChannelsAdmin()
     })
     this.querySelector('[data-ref="model-trigger"]')?.addEventListener('click', (event) => {
       event.stopPropagation()
@@ -225,36 +220,6 @@ export class MmSidepanelApp extends HTMLElement {
       if (!modelPicker?.contains(target)) {
         this.hideModelMenu()
       }
-    })
-    this.querySelector('[data-ref="llm-api-key"]')?.addEventListener('input', () => {
-      this.modelsLoaded = false
-      this.scheduleLlmPersist()
-    })
-    this.querySelector('[data-ref="llm-api-key"]')?.addEventListener('change', () => {
-      this.modelsLoaded = false
-      void this.flushLlmPersist()
-    })
-    this.querySelector('[data-ref="llm-provider"]')?.addEventListener('change', () => {
-      void this.onProviderChange()
-    })
-    this.querySelector('[data-ref="llm-proxy-enabled"]')?.addEventListener('change', () => {
-      void this.onProxyEnabledChange()
-    })
-    this.querySelector('[data-ref="llm-base-url"]')?.addEventListener('input', () => {
-      this.modelsLoaded = false
-      this.scheduleLlmPersist()
-    })
-    this.querySelector('[data-ref="llm-base-url"]')?.addEventListener('change', () => {
-      this.modelsLoaded = false
-      void this.flushLlmPersist()
-    })
-    this.querySelector('[data-ref="llm-proxy-headers"]')?.addEventListener('input', () => {
-      this.modelsLoaded = false
-      this.scheduleLlmPersist()
-    })
-    this.querySelector('[data-ref="llm-proxy-headers"]')?.addEventListener('change', () => {
-      this.modelsLoaded = false
-      void this.flushLlmPersist()
     })
 
     this.querySelector('[data-ref="session-trigger"]')?.addEventListener('click', (event) => {
@@ -351,13 +316,28 @@ export class MmSidepanelApp extends HTMLElement {
 
   private async bootstrap(): Promise<void> {
     this.sessionStore = await loadAgentSessionStore()
-    await this.loadSettingsForm()
+    const llm = await loadAgentLlmConfig()
+    this.preferredModelId = llm.model
     this.syncModelLabel()
     await this.refreshActiveTab()
     this.renderSessionMenu()
     this.renderChatLog()
     void this.refreshGeminiModelsIfConfigured()
     this.startWebMcpToolsWatch()
+  }
+
+  private async syncFromModelChannels(): Promise<void> {
+    const llm = await loadAgentLlmConfig()
+    this.preferredModelId = llm.model
+    this.modelsLoaded = false
+    this.syncModelLabel()
+    await this.refreshGeminiModelsIfConfigured()
+  }
+
+  private openModelChannelsAdmin(): void {
+    this.hideModelMenu()
+    this.hideSessionMenu()
+    void sendShellMessage({ type: 'OPEN_ADMIN_PAGE', page: 'admin.html#agents/models' })
   }
 
   /**
@@ -462,25 +442,17 @@ export class MmSidepanelApp extends HTMLElement {
    * Ollama is local and does not require an API key.
    */
   private async refreshGeminiModelsIfConfigured(): Promise<void> {
-    const provider = this.readProviderFromForm()
-    if (!agentLlmProviderNeedsApiKey(provider)) {
+    const llm = await loadAgentLlmConfig()
+    if (!agentLlmProviderNeedsApiKey(llm.provider)) {
       await this.refreshGeminiModels()
       return
     }
-    const proxyState = this.tryReadProxyFormState()
-    if (!proxyState.ok) {
+    if (llm.proxyEnabled) {
+      if (!isValidApiBaseUrl(normalizeApiBaseUrl(llm.baseUrl))) {
+        return
+      }
+    } else if (!llm.apiKey.trim()) {
       return
-    }
-    const { proxyEnabled, baseUrl } = proxyState.value
-    if (proxyEnabled) {
-      if (!isValidApiBaseUrl(normalizeApiBaseUrl(baseUrl))) {
-        return
-      }
-    } else {
-      const apiKey = await this.resolveApiKey()
-      if (!apiKey) {
-        return
-      }
     }
     await this.refreshGeminiModels()
   }
@@ -680,24 +652,6 @@ export class MmSidepanelApp extends HTMLElement {
     this.chatAbort = null
     this.finishThinkingCard(outcome)
     this.setChatRunning(false)
-  }
-
-  private showSettings(open: boolean): void {
-    this.querySelector('[data-ref="header-chat"]')?.toggleAttribute('hidden', open)
-    this.querySelector('[data-ref="header-settings"]')?.toggleAttribute('hidden', !open)
-    this.querySelector('[data-ref="chat-main"]')?.toggleAttribute('hidden', open)
-    this.querySelector('[data-ref="settings-panel"]')?.toggleAttribute('hidden', !open)
-    if (open) {
-      void this.openSettingsPanel().then(() => {
-        this.settingsScrollRefresh?.()
-      })
-    }
-  }
-
-  private async openSettingsPanel(): Promise<void> {
-    this.hideModelMenu()
-    this.hideSessionMenu()
-    await this.loadSettingsForm()
   }
 
   private shortModelLabel(modelId: string): string {
@@ -916,183 +870,7 @@ export class MmSidepanelApp extends HTMLElement {
     this.syncModelLabel()
     this.renderModelMenu()
 
-    await updateAgentLlmConfig((current) => ({ ...current, model: modelId }))
-  }
-
-  private syncProxyFieldsVisibility(): void {
-    const apiProxyEnabled = (this.querySelector('[data-ref="llm-proxy-enabled"]') as HTMLInputElement | null)?.checked ?? false
-    this.querySelector('[data-ref="llm-proxy-fields"]')?.toggleAttribute('hidden', !apiProxyEnabled)
-    // Mutually hide API key when proxy is on; do NOT clear the input value.
-    this.querySelector('[data-ref="llm-api-key"]')?.closest('mm-field')?.toggleAttribute('hidden', apiProxyEnabled)
-  }
-
-  /**
-   * Toggle proxy. Empty/invalid Base URL must not block enabling the UI —
-   * fields are hidden while Off, so rejecting the toggle creates a chicken-and-egg.
-   * Persist `proxyEnabled: true` only once the Base URL is valid.
-   */
-  private async onProxyEnabledChange(): Promise<void> {
-    const proxyEnabledInput = this.querySelector('[data-ref="llm-proxy-enabled"]') as HTMLInputElement | null
-    const enabling = proxyEnabledInput?.checked ?? false
-    this.modelsLoaded = false
-    this.syncProxyFieldsVisibility()
-
-    if (enabling) {
-      const baseUrlInput = this.querySelector('[data-ref="llm-base-url"]') as HTMLInputElement | null
-      const baseUrl = baseUrlInput?.value.trim() ?? ''
-      const normalized = normalizeApiBaseUrl(baseUrl)
-      if (!isValidApiBaseUrl(normalized)) {
-        showMmNotification('Enter a valid http(s) Base URL — proxy stays inactive until then.', 'warn')
-        baseUrlInput?.focus()
-        await this.persistLlmFormQuietly()
-        return
-      }
-    }
-
-    await this.flushLlmPersist()
-  }
-
-  private readProviderFromForm(): AgentLlmProviderId {
-    const raw = (this.querySelector('[data-ref="llm-provider"]') as HTMLSelectElement | null)?.value ?? 'gemini'
-    return isAgentLlmProviderId(raw) ? raw : 'gemini'
-  }
-
-  private readProxyFormState(): { proxyEnabled: boolean; baseUrl: string; proxyHeaders: Record<string, string> } {
-    const proxyEnabled = (this.querySelector('[data-ref="llm-proxy-enabled"]') as HTMLInputElement | null)?.checked ?? false
-    const baseUrl = (this.querySelector('[data-ref="llm-base-url"]') as HTMLInputElement | null)?.value.trim() ?? ''
-    const headersRaw = (this.querySelector('[data-ref="llm-proxy-headers"]') as HTMLTextAreaElement | null)?.value ?? ''
-    return {
-      proxyEnabled,
-      baseUrl,
-      proxyHeaders: parseProxyHeadersJson(headersRaw),
-    }
-  }
-
-  private tryReadProxyFormState(): { ok: true; value: { proxyEnabled: boolean; baseUrl: string; proxyHeaders: Record<string, string> } } | { ok: false; error: string } {
-    try {
-      return { ok: true, value: this.readProxyFormState() }
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) }
-    }
-  }
-
-  private applyProviderCopy(provider: AgentLlmProviderId): void {
-    const meta = getAgentLlmProviderMeta(provider)
-    const apiKeyInput = this.querySelector('[data-ref="llm-api-key"]') as HTMLInputElement | null
-    const baseUrlInput = this.querySelector('[data-ref="llm-base-url"]') as HTMLInputElement | null
-    const proxyToggleText = this.querySelector('[data-ref="llm-proxy-toggle-text"]')
-    const baseUrlHint = this.querySelector('[data-ref="llm-base-url-hint"]')
-    if (apiKeyInput) {
-      apiKeyInput.placeholder = meta.apiKeyPlaceholder
-    }
-    if (baseUrlInput) {
-      baseUrlInput.placeholder = meta.defaultBaseUrl
-    }
-    if (proxyToggleText) {
-      proxyToggleText.textContent = meta.proxyToggleText
-    }
-    if (baseUrlHint) {
-      baseUrlHint.textContent = meta.baseUrlHint
-    }
-  }
-
-  private fillLlmFormFields(config: AgentLlmConfig): void {
-    const providerSelect = this.querySelector('[data-ref="llm-provider"]') as HTMLSelectElement | null
-    const apiKeyInput = this.querySelector('[data-ref="llm-api-key"]') as HTMLInputElement | null
-    const proxyEnabledInput = this.querySelector('[data-ref="llm-proxy-enabled"]') as HTMLInputElement | null
-    const baseUrlInput = this.querySelector('[data-ref="llm-base-url"]') as HTMLInputElement | null
-    const proxyHeadersInput = this.querySelector('[data-ref="llm-proxy-headers"]') as HTMLTextAreaElement | null
-    if (providerSelect) {
-      providerSelect.value = config.provider
-      const mmSelect = providerSelect.closest('mm-select')
-      if (mmSelect) {
-        const valEl = mmSelect.querySelector('[data-ref="select-value"]')
-        const opt = mmSelect.querySelector<HTMLElement>(`.mm-select-option[data-value="${config.provider}"]`)
-        if (valEl && opt) {
-          valEl.textContent = opt.dataset.label || opt.textContent?.trim() || config.provider
-        }
-        for (const o of mmSelect.querySelectorAll<HTMLElement>('.mm-select-option')) {
-          o.setAttribute('aria-selected', String(o.dataset.value === config.provider))
-        }
-      }
-    }
-    if (apiKeyInput) {
-      apiKeyInput.value = config.apiKey
-    }
-    if (proxyEnabledInput) {
-      proxyEnabledInput.checked = config.proxyEnabled
-    }
-    if (baseUrlInput) {
-      baseUrlInput.value = config.baseUrl
-    }
-    if (proxyHeadersInput) {
-      proxyHeadersInput.value = formatProxyHeadersJson(config.proxyHeaders)
-    }
-    this.preferredModelId = config.model
-    this.applyProviderCopy(config.provider)
-    this.syncProxyFieldsVisibility()
-    this.syncModelLabel()
-  }
-
-  private async onProviderChange(): Promise<void> {
-    const nextProvider = this.readProviderFromForm()
-    try {
-      const switched = await updateAgentLlmConfig((current) => {
-        const apiKey = (this.querySelector('[data-ref="llm-api-key"]') as HTMLInputElement | null)?.value ?? ''
-        const proxyState = this.tryReadProxyFormState()
-        if (!proxyState.ok) {
-          throw new Error(proxyState.error)
-        }
-        if (proxyState.value.proxyEnabled) {
-          const normalized = normalizeApiBaseUrl(proxyState.value.baseUrl)
-          if (!isValidApiBaseUrl(normalized)) {
-            // Allow switching provider while drafting Base URL; keep proxy inactive until valid.
-            const draft: AgentLlmConfig = {
-              ...current,
-              provider: current.provider,
-              apiKey,
-              model: this.preferredModelId || current.model,
-              proxyEnabled: false,
-              baseUrl: proxyState.value.baseUrl,
-              proxyHeaders: proxyState.value.proxyHeaders,
-            }
-            return switchAgentLlmProvider(draft, nextProvider)
-          }
-        }
-        const { proxyEnabled, baseUrl, proxyHeaders } = proxyState.value
-        const draft: AgentLlmConfig = {
-          ...current,
-          provider: current.provider,
-          apiKey,
-          model: this.preferredModelId || current.model,
-          proxyEnabled,
-          baseUrl: proxyEnabled ? normalizeApiBaseUrl(baseUrl) : baseUrl,
-          proxyHeaders,
-        }
-        return switchAgentLlmProvider(draft, nextProvider)
-      })
-      this.fillLlmFormFields(switched)
-      this.modelsLoaded = false
-      void this.refreshGeminiModelsIfConfigured()
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      showMmNotification(message, 'error')
-      const stored = await loadAgentLlmConfig()
-      const providerSelect = this.querySelector('[data-ref="llm-provider"]') as HTMLSelectElement | null
-      if (providerSelect) {
-        providerSelect.value = stored.provider
-      }
-      this.fillLlmFormFields(stored)
-    }
-  }
-
-  private async resolveApiKey(): Promise<string> {
-    const typed = (this.querySelector('[data-ref="llm-api-key"]') as HTMLInputElement | null)?.value.trim() ?? ''
-    if (typed) {
-      return typed
-    }
-    const stored = await loadAgentLlmConfig()
-    return stored.apiKey.trim()
+    await updateActiveModelId(modelId)
   }
 
   private async refreshGeminiModels(options?: { force?: boolean }): Promise<void> {
@@ -1119,47 +897,26 @@ export class MmSidepanelApp extends HTMLElement {
     this.modelsLoading = true
     this.syncModelLabel()
     try {
-      const proxyState = this.tryReadProxyFormState()
+      const llm = await loadAgentLlmConfig()
       if (generation !== this.modelsRefreshGeneration) {
         return
       }
-      if (!proxyState.ok) {
-        this.modelOptions = []
-        this.modelsLoaded = false
-        this.modelsError = proxyState.error
-        showMmNotification(this.formatUserFacingError(proxyState.error), 'error')
-        return
-      }
-      const { proxyEnabled, baseUrl, proxyHeaders } = proxyState.value
-      const provider = this.readProviderFromForm()
+      const { provider, proxyEnabled, baseUrl, proxyHeaders } = llm
+      const apiKey = llm.apiKey.trim()
       if (proxyEnabled) {
         const normalized = normalizeApiBaseUrl(baseUrl)
         if (!isValidApiBaseUrl(normalized)) {
           this.modelOptions = []
           this.modelsLoaded = false
-          this.modelsError = 'Enter a valid http(s) Base URL to use the proxy.'
-          showMmNotification(this.modelsError, 'warn')
-          this.showSettings(true)
-          return
-        }
-      } else if (agentLlmProviderNeedsApiKey(provider)) {
-        const apiKey = await this.resolveApiKey()
-        if (generation !== this.modelsRefreshGeneration) {
-          return
-        }
-        if (!apiKey) {
-          this.modelOptions = []
-          this.modelsLoaded = false
-          this.modelsError = 'Configure an API key in Settings first.'
-          // Explicit Refresh only — do not auto-open Settings on silent/bootstrap paths
-          // (those skip this method via refreshGeminiModelsIfConfigured).
+          this.modelsError = 'Configure a valid Base URL in Admin → Model Channels.'
           showMmNotification(this.modelsError, 'warn')
           return
         }
-      }
-
-      const apiKey = await this.resolveApiKey()
-      if (generation !== this.modelsRefreshGeneration) {
+      } else if (agentLlmProviderNeedsApiKey(provider) && !apiKey) {
+        this.modelOptions = []
+        this.modelsLoaded = false
+        this.modelsError = 'Configure an API key in Admin → Model Channels.'
+        showMmNotification(this.modelsError, 'warn')
         return
       }
       const response = await sendShellMessage({
@@ -1207,167 +964,6 @@ export class MmSidepanelApp extends HTMLElement {
           this.renderModelMenu()
         }
       }
-    }
-  }
-
-  private syncToolScopeIntoPrefsJson(): void {
-    const prefsInput = this.querySelector('[data-ref="prefs-json"]') as HTMLTextAreaElement | null
-    const toolScope = (this.querySelector('[data-ref="tool-scope"]') as HTMLSelectElement | null)?.value
-    if (!prefsInput) {
-      return
-    }
-    try {
-      const parsed = JSON.parse(prefsInput.value || '{}') as AgentPrefs
-      const scope = toolScope === 'all' ? 'all' : 'magickmonkey_only'
-      prefsInput.value = JSON.stringify(
-        {
-          ...parsed,
-          global: {
-            ...parsed.global,
-            toolProviderScope: scope,
-          },
-        },
-        null,
-        2
-      )
-    } catch {
-      // Keep textarea as-is; save path validates JSON.
-    }
-  }
-
-  private async loadSettingsForm(): Promise<void> {
-    const llm = await loadAgentLlmConfig()
-    const prefs = await loadAgentPrefs()
-    const prefsInput = this.querySelector('[data-ref="prefs-json"]') as HTMLTextAreaElement | null
-    const toolScope = this.querySelector('[data-ref="tool-scope"]') as HTMLSelectElement | null
-    this.fillLlmFormFields(llm)
-    if (toolScope) {
-      const scopeVal = prefs.global?.toolProviderScope === 'all' ? 'all' : 'magickmonkey_only'
-      toolScope.value = scopeVal
-      const mmSelect = toolScope.closest('mm-select')
-      if (mmSelect) {
-        const valEl = mmSelect.querySelector('[data-ref="select-value"]')
-        const opt = mmSelect.querySelector<HTMLElement>(`.mm-select-option[data-value="${scopeVal}"]`)
-        if (valEl && opt) {
-          valEl.textContent = opt.dataset.label || opt.textContent?.trim() || scopeVal
-        }
-        for (const o of mmSelect.querySelectorAll<HTMLElement>('.mm-select-option')) {
-          o.setAttribute('aria-selected', String(o.dataset.value === scopeVal))
-        }
-      }
-    }
-    if (prefsInput) {
-      prefsInput.value = JSON.stringify(prefs, null, 2)
-    }
-  }
-
-  /**
-   * Persist LLM form values without toast (autosave).
-   * Re-reads the form inside the write queue so overlapping saves cannot overwrite newer fields.
-   * When the proxy toggle is on but Base URL is incomplete, keeps the toggle visible and
-   * persists `proxyEnabled: false` until the URL is valid.
-   */
-  private async persistLlmFormQuietly(): Promise<'saved' | 'skipped'> {
-    try {
-      await updateAgentLlmConfig((current) => {
-        const provider = this.readProviderFromForm()
-        const apiKey = (this.querySelector('[data-ref="llm-api-key"]') as HTMLInputElement | null)?.value ?? ''
-        const model = this.preferredModelId.trim() || current.model
-        const proxyState = this.tryReadProxyFormState()
-        if (!proxyState.ok) {
-          throw new Error(proxyState.error)
-        }
-        const { proxyEnabled, baseUrl, proxyHeaders } = proxyState.value
-        if (proxyEnabled) {
-          const normalized = normalizeApiBaseUrl(baseUrl)
-          if (!isValidApiBaseUrl(normalized)) {
-            // Keep the form toggle on so Base URL stays visible; do not activate proxy yet.
-            return {
-              ...current,
-              provider,
-              apiKey,
-              model,
-              proxyEnabled: false,
-              baseUrl,
-              proxyHeaders,
-            }
-          }
-          return {
-            ...current,
-            provider,
-            apiKey,
-            model,
-            proxyEnabled: true,
-            baseUrl: normalized,
-            proxyHeaders,
-          }
-        }
-        return {
-          ...current,
-          provider,
-          apiKey,
-          model,
-          proxyEnabled: false,
-          baseUrl,
-          proxyHeaders,
-        }
-      })
-      return 'saved'
-    } catch {
-      // Headers parse errors etc.: skip quiet save to avoid wiping good storage.
-      return 'skipped'
-    }
-  }
-
-  private scheduleLlmPersist(): void {
-    if (this.llmPersistTimer != null) {
-      clearTimeout(this.llmPersistTimer)
-    }
-    this.llmPersistTimer = setTimeout(() => {
-      this.llmPersistTimer = null
-      void this.persistLlmFormQuietly()
-    }, 400)
-  }
-
-  private async flushLlmPersist(): Promise<void> {
-    if (this.llmPersistTimer != null) {
-      clearTimeout(this.llmPersistTimer)
-      this.llmPersistTimer = null
-    }
-    await this.persistLlmFormQuietly()
-  }
-
-  private async saveLlmSettings(): Promise<void> {
-    const result = await this.persistLlmFormQuietly()
-    if (result !== 'saved') {
-      return
-    }
-    this.modelsLoaded = false
-    showMmNotification('LLM settings saved.', 'success')
-    void this.refreshGeminiModelsIfConfigured()
-  }
-
-  private async savePrefsSettings(): Promise<void> {
-    const raw = (this.querySelector('[data-ref="prefs-json"]') as HTMLTextAreaElement | null)?.value ?? ''
-    const toolScope = (this.querySelector('[data-ref="tool-scope"]') as HTMLSelectElement | null)?.value
-    try {
-      const parsed = JSON.parse(raw) as AgentPrefs
-      const scope = toolScope === 'all' ? 'all' : 'magickmonkey_only'
-      const next: AgentPrefs = {
-        ...parsed,
-        global: {
-          ...parsed.global,
-          toolProviderScope: scope,
-        },
-      }
-      await saveAgentPrefs(next)
-      const prefsInput = this.querySelector('[data-ref="prefs-json"]') as HTMLTextAreaElement | null
-      if (prefsInput) {
-        prefsInput.value = JSON.stringify(next, null, 2)
-      }
-      showMmNotification('Agent preferences saved.', 'success')
-    } catch {
-      showMmNotification('Invalid preferences JSON.', 'error')
     }
   }
 
@@ -1831,7 +1427,6 @@ export class MmSidepanelApp extends HTMLElement {
   }
 
   private async runChatTurn(text: string, options?: { skipUserMessageEvent?: boolean }): Promise<void> {
-    await this.flushLlmPersist()
     await this.refreshActiveTab()
     // Tool list for the LLM is refreshed inside runAgentLoop (once per user ask).
     // Skip a second WEBMCP_LIST_TOOLS here to avoid duplicate MAIN-world ensure/list.
@@ -1851,27 +1446,27 @@ export class MmSidepanelApp extends HTMLElement {
 
     const llm = await loadAgentLlmConfig()
     if (this.preferredModelId.trim() && this.preferredModelId.trim() !== llm.model.trim()) {
-      await updateAgentLlmConfig((current) => ({ ...current, model: this.preferredModelId.trim() }))
+      await updateActiveModelId(this.preferredModelId.trim())
     }
 
     const effective = await loadAgentLlmConfig()
     if (effective.provider === 'ollama') {
       const normalized = normalizeApiBaseUrl(effective.baseUrl) || getAgentLlmProviderMeta('ollama').defaultBaseUrl
       if (!isValidApiBaseUrl(normalized)) {
-        showMmNotification('Configure a valid Ollama Base URL in Settings (e.g. http://127.0.0.1:11434/v1).', 'warn')
-        this.showSettings(true)
+        showMmNotification('Configure a valid Ollama Base URL in Admin → Model Channels.', 'warn')
+        this.openModelChannelsAdmin()
         return
       }
     } else if (effective.proxyEnabled) {
       const normalized = normalizeApiBaseUrl(effective.baseUrl)
       if (!isValidApiBaseUrl(normalized)) {
-        showMmNotification('Configure a valid proxy Base URL in Settings.', 'warn')
-        this.showSettings(true)
+        showMmNotification('Configure a valid proxy Base URL in Admin → Model Channels.', 'warn')
+        this.openModelChannelsAdmin()
         return
       }
     } else if (agentLlmProviderNeedsApiKey(effective.provider) && !effective.apiKey.trim()) {
-      showMmNotification('Configure an API key in Settings.', 'warn')
-      this.showSettings(true)
+      showMmNotification('Configure an API key in Admin → Model Channels.', 'warn')
+      this.openModelChannelsAdmin()
       return
     }
     if (!this.preferredModelId.trim() && !effective.model.trim()) {

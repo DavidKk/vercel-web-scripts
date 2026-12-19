@@ -348,4 +348,43 @@ describe('VwsAgentPillElement', () => {
     window.removeEventListener('vws:open_admin_page', eventSpy)
     postSpy.mockRestore()
   })
+
+  it('auto-hides during fullscreen and restores when exiting fullscreen', () => {
+    const originalFullscreen = Object.getOwnPropertyDescriptor(document, 'fullscreenElement')
+    try {
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: document.documentElement })
+      document.dispatchEvent(new Event('fullscreenchange'))
+      expect(element.classList.contains('is-fullscreen-hidden')).toBe(true)
+
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null })
+      document.dispatchEvent(new Event('fullscreenchange'))
+      expect(element.classList.contains('is-fullscreen-hidden')).toBe(false)
+    } finally {
+      if (originalFullscreen) {
+        Object.defineProperty(document, 'fullscreenElement', originalFullscreen)
+      } else {
+        delete (document as unknown as { fullscreenElement?: unknown }).fullscreenElement
+      }
+    }
+  })
+
+  it('immediately closes and hides when disabled via MAGICKMONKEY_PILL_CONFIG_CHANGED', () => {
+    const shadow = element.shadowRoot!
+    const bar = shadow.querySelector('.agent-pill-bar') as HTMLElement
+
+    element.openBar()
+    jest.advanceTimersByTime(400)
+    expect(bar.classList.contains('is-expanded')).toBe(true)
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          type: 'MAGICKMONKEY_PILL_CONFIG_CHANGED',
+          payload: { enabled: false },
+        },
+      })
+    )
+    expect(bar.classList.contains('is-expanded')).toBe(false)
+    expect(bar.classList.contains('is-dormant')).toBe(true)
+  })
 })

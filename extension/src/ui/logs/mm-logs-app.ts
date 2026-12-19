@@ -4,7 +4,7 @@ import { getIncognitoLogCollectionEnabled, setIncognitoLogCollectionEnabled } fr
 import { focusTabById } from '@ext/shared/focus-or-open-tab'
 import { sendShellMessage } from '@ext/shared/messages'
 import { getCachedShellLogOutputMode, setCachedIncognitoLogCollection } from '@ext/shared/shell-log-output-cache'
-import { autoLocalize } from '@shared/i18n'
+import { autoLocalize, subscribeLocale, t } from '@shared/i18n'
 import { normalizeTraceId } from '@shared/trace-id'
 
 import { subscribeAdminViewActivated } from '../admin/mm-admin-view-lifecycle'
@@ -21,7 +21,6 @@ import {
   filterDebugLogEntries,
   formatDebugLogsFooterText,
   formatDebugLogsForClipboard,
-  getDebugLogsEmptyMessage,
   hasActiveDebugLogFilters,
 } from './mm-logs-filter'
 
@@ -50,6 +49,7 @@ export class MmLogsApp extends HTMLElement {
   private incognitoCollectionEnabled = false
   private unsubscribeDebug: (() => void) | undefined
   private unsubscribeAutoLocalize: (() => void) | undefined
+  private unsubscribeLocale: (() => void) | undefined
   private readonly toast = new MmToast(document)
 
   connectedCallback(): void {
@@ -62,7 +62,17 @@ export class MmLogsApp extends HTMLElement {
     initMmTooltipDelegation(this)
     this.syncLevelFilterUi()
     this.syncFollowToggleUi()
+    this.syncFilterSelectPlaceholders()
     this.initIncognitoFilterSelect()
+    this.unsubscribeLocale = subscribeLocale(() => {
+      this.syncFilterSelectPlaceholders()
+      this.initIncognitoFilterSelect()
+      this.lastSourceOptionsKey = ''
+      this.lastScopeOptionsKey = ''
+      this.lastHostOptionsKey = ''
+      this.lastTabOptionsKey = ''
+      this.flushViewUpdate()
+    })
     this.bindEvents()
     this.bindScrollIndicator()
     this.unsubscribeDebug = subscribeLogsDebug(() => this.flushViewUpdate())
@@ -82,6 +92,8 @@ export class MmLogsApp extends HTMLElement {
     this.unsubscribeDebug = undefined
     this.unsubscribeAdminView?.()
     this.unsubscribeAdminView = undefined
+    this.unsubscribeLocale?.()
+    this.unsubscribeLocale = undefined
     this.unsubscribeAutoLocalize?.()
     this.unsubscribeAutoLocalize = undefined
     this.clearPortReconnectTimer()
@@ -294,17 +306,37 @@ export class MmLogsApp extends HTMLElement {
     this.toast.show(next ? 'Incognito tab logs will be collected.' : 'Incognito tab logs will no longer be collected.', 'success')
   }
 
+  private syncFilterSelectPlaceholders(): void {
+    const configs: Array<{ select: MmSearchSelect | null; placeholder: string; searchPlaceholder: string }> = [
+      { select: this.getSourceSelect(), placeholder: t('logs.allSources'), searchPlaceholder: t('logs.searchSources') },
+      { select: this.getScopeSelect(), placeholder: t('logs.allScopes'), searchPlaceholder: t('logs.searchScopes') },
+      { select: this.getHostSelect(), placeholder: t('logs.allHosts'), searchPlaceholder: t('logs.searchHosts') },
+      { select: this.getTabSelect(), placeholder: t('logs.allTabs'), searchPlaceholder: t('logs.searchTabs') },
+      { select: this.getIncognitoSelect(), placeholder: t('logs.allContexts'), searchPlaceholder: t('logs.searchContexts') },
+    ]
+    for (const cfg of configs) {
+      if (!cfg.select) continue
+      cfg.select.setAttribute('placeholder', cfg.placeholder)
+      cfg.select.setAttribute('search-placeholder', cfg.searchPlaceholder)
+      const searchInput = cfg.select.querySelector<HTMLInputElement>('[data-ref="search"]')
+      if (searchInput) {
+        searchInput.placeholder = cfg.searchPlaceholder
+      }
+    }
+  }
+
   private initIncognitoFilterSelect(): void {
     const select = this.getIncognitoSelect()
     if (!select) {
       return
     }
+    const current = select.getValue()
     select.setOptions([
-      { value: '', label: 'All contexts' },
-      { value: 'normal', label: 'Normal only' },
-      { value: 'incognito', label: 'Incognito only' },
+      { value: '', label: t('logs.allContexts') },
+      { value: 'normal', label: t('logs.contextNormal') },
+      { value: 'incognito', label: t('logs.contextIncognito') },
     ])
-    select.setValue('')
+    select.setValue(current)
   }
 
   private connectPort(): void {
@@ -404,7 +436,7 @@ export class MmLogsApp extends HTMLElement {
     this.lastSourceOptionsKey = optionsKey
     const current = select.getValue()
     const next = current && !sources.includes(current as DebugLogSource) ? '' : current
-    select.setOptions([{ value: '', label: 'All sources' }, ...sources.map((source) => ({ value: source, label: this.formatSourceLabel(source) }))])
+    select.setOptions([{ value: '', label: t('logs.allSources') }, ...sources.map((source) => ({ value: source, label: this.formatSourceLabel(source) }))])
     select.setValue(next)
   }
 
@@ -423,7 +455,7 @@ export class MmLogsApp extends HTMLElement {
     this.lastHostOptionsKey = optionsKey
     const current = select.getValue()
     const next = current && !hosts.includes(current) ? '' : current
-    select.setOptions([{ value: '', label: 'All hosts' }, ...hosts.map((host) => ({ value: host, label: host }))])
+    select.setOptions([{ value: '', label: t('logs.allHosts') }, ...hosts.map((host) => ({ value: host, label: host }))])
     select.setValue(next)
   }
 
@@ -442,7 +474,7 @@ export class MmLogsApp extends HTMLElement {
     this.lastScopeOptionsKey = optionsKey
     const current = select.getValue()
     const next = current && !scopes.includes(current) ? '' : current
-    select.setOptions([{ value: '', label: 'All scopes' }, ...scopes.map((scope) => ({ value: scope, label: scope }))])
+    select.setOptions([{ value: '', label: t('logs.allScopes') }, ...scopes.map((scope) => ({ value: scope, label: scope }))])
     select.setValue(next)
   }
 
@@ -459,7 +491,7 @@ export class MmLogsApp extends HTMLElement {
     this.lastTabOptionsKey = optionsKey
     const current = select.getValue()
     const next = current && !tabIds.includes(current) ? '' : current
-    select.setOptions([{ value: '', label: 'All tabs' }, ...tabIds.map((tabId) => ({ value: tabId, label: tabId }))])
+    select.setOptions([{ value: '', label: t('logs.allTabs') }, ...tabIds.map((tabId) => ({ value: tabId, label: tabId }))])
     select.setValue(next)
   }
 
@@ -589,7 +621,7 @@ export class MmLogsApp extends HTMLElement {
     const rows = this.getFilteredEntries()
     if (rows.length === 0) {
       rowsRoot.classList.add('mm-logs-rows--empty')
-      rowsRoot.innerHTML = `<div class="mm-logs-empty">${this.escapeHtml(getDebugLogsEmptyMessage(displayEntries.length))}</div>`
+      rowsRoot.innerHTML = `<div class="mm-logs-empty">${this.escapeHtml(t(displayEntries.length === 0 ? 'logs.emptyNoLogs' : 'logs.emptyNoMatch'))}</div>`
       this.scrollIndicatorRefresh?.()
       return
     }

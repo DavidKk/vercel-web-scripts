@@ -13,6 +13,57 @@ export const AGENT_PILL_ENABLED_STORAGE_KEY = 'vws.agent.pill.enabled'
 const PILL_ENABLED_CHANGED_EVENT = 'vws-agent-pill-enabled-changed'
 
 /**
+ * Ask the Chrome extension bridge to open the native Agent Side Panel.
+ * Resolves `true` if the extension is installed and accepted the open command, `false` otherwise.
+ */
+export async function tryOpenExtensionAgentSidePanel(timeoutMs = 350): Promise<boolean> {
+  if (typeof window === 'undefined') {
+    return false
+  }
+
+  return new Promise((resolve) => {
+    const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    function finish(result: boolean): void {
+      if (settled) return
+      settled = true
+      if (timer) clearTimeout(timer)
+      window.removeEventListener('message', onMessage)
+      resolve(result)
+    }
+
+    function onMessage(event: MessageEvent): void {
+      if (event.source !== window || !event.data || typeof event.data !== 'object') {
+        return
+      }
+      const data = event.data as {
+        source?: string
+        type?: string
+        requestId?: string
+        payload?: { ok?: boolean; installed?: boolean }
+      }
+      if (data.source === WEB_RESPONSE_SOURCE && data.type === 'MAGICKMONKEY_OPEN_AGENT_SIDEPANEL_RESULT' && data.requestId === requestId) {
+        finish(Boolean(data.payload?.ok && data.payload?.installed))
+      }
+    }
+
+    window.addEventListener('message', onMessage)
+    timer = setTimeout(() => finish(false), timeoutMs)
+    window.postMessage(
+      {
+        source: WEB_MESSAGE_SOURCE,
+        type: 'MAGICKMONKEY_OPEN_AGENT_SIDEPANEL',
+        requestId,
+        payload: {},
+      },
+      window.location.origin
+    )
+  })
+}
+
+/**
  * Request stored model profiles from the Chrome extension content bridge.
  * @param timeoutMs Timeout in milliseconds to wait for extension response
  * @returns Serialized profile string from extension, or null if timed out/not installed
@@ -124,7 +175,7 @@ export async function loadWebModelProfiles(): Promise<ModelChannelStore> {
   }
 
   const localRaw = window.localStorage.getItem(MODEL_PROFILES_STORAGE_KEY)
-  const extRaw = await fetchExtensionModelProfiles(200)
+  const extRaw = await fetchExtensionModelProfiles(1000)
 
   if (extRaw) {
     try {
@@ -197,14 +248,33 @@ export function subscribeWebModelProfiles(callback: (store: ModelChannelStore) =
  * @param timeoutMs Timeout in milliseconds to wait for extension response
  * @returns Boolean setting from extension, or null if timed out/not installed
  */
-export async function fetchExtensionPillEnabled(timeoutMs = 300): Promise<boolean | null> {
+export interface ExtensionPillStatus {
+  installed: boolean
+  shellEnabled: boolean
+  pillEnabled: boolean
+}
+
+/**
+ * Query whether the Chrome extension is installed, globally enabled, and has its pill enabled.
+ * Returns `null` when the extension is absent or times out.
+ */
+export async function fetchExtensionPillStatus(timeoutMs = 350): Promise<ExtensionPillStatus | null> {
   if (typeof window === 'undefined') {
     return null
   }
 
   return new Promise((resolve) => {
     const requestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+    let settled = false
     let timer: ReturnType<typeof setTimeout> | undefined
+
+    function finish(status: ExtensionPillStatus | null): void {
+      if (settled) return
+      settled = true
+      if (timer) clearTimeout(timer)
+      window.removeEventListener('message', onMessage)
+      resolve(status)
+    }
 
     function onMessage(event: MessageEvent): void {
       if (event.source !== window || !event.data || typeof event.data !== 'object') {
@@ -214,13 +284,19 @@ export async function fetchExtensionPillEnabled(timeoutMs = 300): Promise<boolea
         source?: string
         type?: string
         requestId?: string
-        payload?: { ok?: boolean; enabled?: boolean }
+        payload?: { ok?: boolean; installed?: boolean; enabled?: boolean; shellEnabled?: boolean }
       }
 
       if (data.source === WEB_RESPONSE_SOURCE && data.type === 'MAGICKMONKEY_GET_PILL_CONFIG_PONG' && data.requestId === requestId) {
-        if (timer) clearTimeout(timer)
-        window.removeEventListener('message', onMessage)
-        resolve(data.payload?.enabled ?? null)
+        if (!data.payload?.installed) {
+          finish(null)
+          return
+        }
+        finish({
+          installed: true,
+          shellEnabled: data.payload.shellEnabled !== false,
+          pillEnabled: data.payload.enabled !== false,
+        })
       }
     }
 
@@ -235,11 +311,13 @@ export async function fetchExtensionPillEnabled(timeoutMs = 300): Promise<boolea
       targetOrigin
     )
 
-    timer = setTimeout(() => {
-      window.removeEventListener('message', onMessage)
-      resolve(null)
-    }, timeoutMs)
+    timer = setTimeout(() => finish(null), timeoutMs)
   })
+}
+
+export async function fetchExtensionPillEnabled(timeoutMs = 300): Promise<boolean | null> {
+  const status = await fetchExtensionPillStatus(timeoutMs)
+  return status ? status.pillEnabled : null
 }
 
 /**

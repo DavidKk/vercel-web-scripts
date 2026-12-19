@@ -6,6 +6,7 @@ import { sendShellMessage } from '@ext/shared/messages'
 import { reportDebugLog } from '@ext/shared/report-debug-log'
 import { captureAdminPageForDevReload } from '@ext/shell/dev-admin-restore'
 import { openAgentSidePanelFromUserGesture } from '@ext/shell/webmcp/webmcp-side-panel'
+import { AGENT_PILL_ENABLED_STORAGE_KEY } from '@shared/agent/web-storage-client'
 import {
   autoLocalize,
   currentLocale,
@@ -101,6 +102,7 @@ export class MmPopupApp extends HTMLElement {
     this.bindEvents()
     this.ensureVersionFooterInitial()
     void this.hydrateCachedPresetVersion()
+    void this.syncInPageAgentToggle()
     void (async () => {
       await this.refresh({ network: false })
       requestAnimationFrame(() => {
@@ -367,6 +369,10 @@ export class MmPopupApp extends HTMLElement {
     })
     this.querySelector('[data-action="rules"]')?.addEventListener('click', () => {
       void this.openRulesView()
+    })
+    this.querySelector('[data-ref="inpage-agent-enabled"]')?.addEventListener('change', (e) => {
+      const checked = (e.target as HTMLInputElement).checked
+      void this.setInPageAgentEnabled(checked)
     })
     this.querySelector('[data-action="open-inpage-agent"]')?.addEventListener('click', () => {
       void chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
@@ -674,11 +680,59 @@ export class MmPopupApp extends HTMLElement {
     if (network) {
       network.checked = s.networkEnabled
     }
+    void this.syncInPageAgentToggle()
     this.syncLogOutputTabs(s.logOutputMode)
     this.renderVersionFooter({ presetVersion: s.presetVersion, runtimeStage: s.runtimeStage, presetLoading: false })
     this.renderExtensionUpdateHint(s)
     this.syncShellMasterSwitch(s)
     this.quickRuleCurrentUrl = s.activeTabUrl || ''
+  }
+
+  private async syncInPageAgentToggle(): Promise<void> {
+    const input = this.querySelector('[data-ref="inpage-agent-enabled"]') as HTMLInputElement | null
+    if (!input) {
+      return
+    }
+    try {
+      const data = await chrome.storage.local.get(AGENT_PILL_ENABLED_STORAGE_KEY)
+      input.checked = data[AGENT_PILL_ENABLED_STORAGE_KEY] !== false
+    } catch {
+      input.checked = true
+    }
+  }
+
+  private async setInPageAgentEnabled(enabled: boolean): Promise<void> {
+    const input = this.querySelector('[data-ref="inpage-agent-enabled"]') as HTMLInputElement | null
+    if (input) {
+      input.disabled = true
+    }
+    try {
+      await chrome.storage.local.set({ [AGENT_PILL_ENABLED_STORAGE_KEY]: enabled })
+      try {
+        localStorage.setItem(AGENT_PILL_ENABLED_STORAGE_KEY, String(enabled))
+      } catch {
+        // Ignore quota errors
+      }
+      if (typeof chrome !== 'undefined' && chrome?.tabs?.query) {
+        const tabs = await chrome.tabs.query({})
+        for (const tab of tabs) {
+          if (tab.id) {
+            chrome.tabs
+              .sendMessage(tab.id, {
+                type: 'MAGICKMONKEY_PILL_CONFIG_CHANGED',
+                payload: { enabled },
+              })
+              .catch(() => undefined)
+          }
+        }
+      }
+    } catch (error) {
+      this.showToast(error instanceof Error ? error.message : String(error), true)
+    } finally {
+      if (input) {
+        input.disabled = false
+      }
+    }
   }
 
   private syncShellMasterSwitch(status: { shellEnabledOnActiveTab: boolean; shellGloballyEnabled: boolean }): void {

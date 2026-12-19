@@ -41,19 +41,21 @@ interface LocaleProviderProps {
 export function LocaleProvider(props: LocaleProviderProps): React.ReactElement {
   const { children, initialLocale, initialPreference = 'auto', syncDocumentLang = true } = props
   const [preference, setPreference] = useState<LocalePreference>(initialPreference)
-  const [systemLocale, setSystemLocale] = useState<Locale>(() => initialLocale ?? detectBrowserLocale())
+  const [systemLocale, setSystemLocale] = useState<Locale>(initialLocale ?? DEFAULT_LOCALE)
   const locale = localeForPreference(preference, systemLocale)
 
   useEffect(() => {
+    const stored = readStoredLocale()
+    if (stored && initialPreference === 'auto') {
+      setPreference(stored)
+    }
     if (initialLocale === undefined) {
-      const stored = readStoredLocale()
-      if (stored) setPreference(stored)
       setSystemLocale(detectBrowserLocale())
     }
     const onLanguageChange = (): void => setSystemLocale(detectBrowserLocale())
     window.addEventListener('languagechange', onLanguageChange)
     return () => window.removeEventListener('languagechange', onLanguageChange)
-  }, [initialLocale])
+  }, [initialLocale, initialPreference])
 
   useEffect(() => {
     if (syncDocumentLang && typeof document !== 'undefined') {

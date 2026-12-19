@@ -177,9 +177,21 @@ export type ShellMessage =
     }
   | { type: 'OPEN_SIDE_PANEL' }
   | { type: 'WEBMCP_GET_SUPPORT'; tabId: number }
-  | { type: 'WEBMCP_LIST_TOOLS'; tabId: number }
-  | { type: 'WEBMCP_EXECUTE_TOOL'; tabId: number; name: string; args: Record<string, unknown> }
+  | { type: 'WEBMCP_LIST_TOOLS'; tabId?: number }
+  | { type: 'WEBMCP_EXECUTE_TOOL'; tabId?: number; name: string; args: Record<string, unknown> }
   | { type: 'WEBMCP_LIST_CANDIDATE_TABS' }
+  | { type: 'AGENT_SCRIPTS_LIST' }
+  | { type: 'AGENT_SCRIPTS_GET'; details: { scriptKey?: string; file?: string } }
+  | { type: 'AGENT_SCRIPTS_TOGGLE'; details: { scriptKey?: string; file?: string; enabled?: boolean } }
+  | { type: 'AGENT_SCRIPTS_UPSERT'; details: { scriptKey?: string; file?: string; content?: string } }
+  | { type: 'AGENT_CONFIG_UPDATE'; details: { key?: string; value?: string } }
+  | { type: 'AGENT_SKILLS_LIST' }
+  | { type: 'AGENT_SKILLS_GET'; details: { id?: string; filename?: string } }
+  | { type: 'AGENT_SKILLS_TOGGLE'; details: { id?: string; enabled?: boolean } }
+  | { type: 'AGENT_SKILLS_UPSERT'; details: { id?: string; scriptKey?: string; filename?: string; content?: string; target?: 'remote' | 'local' } }
+  | { type: 'AGENT_SKILLS_DELETE'; details: { id?: string; scriptKey?: string; filename?: string } }
+  | { type: 'AGENT_SKILLS_SYNC' }
+  | { type: 'AGENT_SKILLS_MATCH'; details: { url?: string; userText?: string; toolNames?: string[]; mode?: 'full' | 'compact'; maxMatched?: number } }
   | {
       type: 'AGENT_LLM_GENERATE'
       requestId: string
@@ -287,6 +299,7 @@ export type ShellResponse =
   | { ok: true; webmcp?: WebMcpProxyResult<unknown> }
   | { ok: true; agentLlm?: AgentLlmGenerateResult }
   | { ok: true; agentLlmModels?: AgentLlmModelInfo[] }
+  | { ok: true; data?: unknown }
   | { ok: false; error: string }
 
 export async function sendShellMessage(message: ShellMessage): Promise<ShellResponse> {

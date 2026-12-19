@@ -66,25 +66,25 @@
               <div class="mm-logs-filters-levels">
                 <p class="mm-logs-filters-title" data-i18n="logs.filter">Filter</p>
                 <div class="mm-logs-level-filter" data-ref="level-filters" role="group" aria-label="Log levels">
-                  <button type="button" class="mm-logs-level-chip" data-level="debug" aria-pressed="false" data-mm-tooltip="Toggle debug logs" data-mm-tooltip-placement="bottom">
+                  <button type="button" class="mm-logs-level-chip" data-level="debug" aria-pressed="false" data-mm-tooltip="Toggle debug logs" data-i18n-tooltip="logs.toggleDebugTip" data-mm-tooltip-placement="bottom">
                     <span class="mm-logs-level-chip-icon" aria-hidden="true"><span data-icon="logDebug"></span></span>
-                    <span class="mm-logs-level-chip-label">Debug</span>
+                    <span class="mm-logs-level-chip-label" data-i18n="logs.chipDebug">Debug</span>
                   </button>
-                  <button type="button" class="mm-logs-level-chip" data-level="info" aria-pressed="true" data-mm-tooltip="Toggle info logs" data-mm-tooltip-placement="bottom">
+                  <button type="button" class="mm-logs-level-chip" data-level="info" aria-pressed="true" data-mm-tooltip="Toggle info logs" data-i18n-tooltip="logs.toggleInfoTip" data-mm-tooltip-placement="bottom">
                     <span class="mm-logs-level-chip-icon" aria-hidden="true"><span data-icon="logInfo"></span></span>
-                    <span class="mm-logs-level-chip-label">Info</span>
+                    <span class="mm-logs-level-chip-label" data-i18n="logs.chipInfo">Info</span>
                   </button>
-                  <button type="button" class="mm-logs-level-chip" data-level="ok" aria-pressed="true" data-mm-tooltip="Toggle ok logs" data-mm-tooltip-placement="bottom">
+                  <button type="button" class="mm-logs-level-chip" data-level="ok" aria-pressed="true" data-mm-tooltip="Toggle ok logs" data-i18n-tooltip="logs.toggleOkTip" data-mm-tooltip-placement="bottom">
                     <span class="mm-logs-level-chip-icon" aria-hidden="true"><span data-icon="logOk"></span></span>
-                    <span class="mm-logs-level-chip-label">Ok</span>
+                    <span class="mm-logs-level-chip-label" data-i18n="logs.chipOk">Ok</span>
                   </button>
-                  <button type="button" class="mm-logs-level-chip" data-level="warn" aria-pressed="true" data-mm-tooltip="Toggle warn logs" data-mm-tooltip-placement="bottom">
+                  <button type="button" class="mm-logs-level-chip" data-level="warn" aria-pressed="true" data-mm-tooltip="Toggle warn logs" data-i18n-tooltip="logs.toggleWarnTip" data-mm-tooltip-placement="bottom">
                     <span class="mm-logs-level-chip-icon" aria-hidden="true"><span data-icon="logWarn"></span></span>
-                    <span class="mm-logs-level-chip-label">Warn</span>
+                    <span class="mm-logs-level-chip-label" data-i18n="logs.chipWarn">Warn</span>
                   </button>
-                  <button type="button" class="mm-logs-level-chip" data-level="error" aria-pressed="true" data-mm-tooltip="Toggle error logs" data-mm-tooltip-placement="bottom">
+                  <button type="button" class="mm-logs-level-chip" data-level="error" aria-pressed="true" data-mm-tooltip="Toggle error logs" data-i18n-tooltip="logs.toggleErrorTip" data-mm-tooltip-placement="bottom">
                     <span class="mm-logs-level-chip-icon" aria-hidden="true"><span data-icon="logError"></span></span>
-                    <span class="mm-logs-level-chip-label">Error</span>
+                    <span class="mm-logs-level-chip-label" data-i18n="logs.chipError">Error</span>
                   </button>
                 </div>
               </div>
@@ -92,6 +92,7 @@
                   <mm-input
                     class="mm-logs-search"
                     data-mm-tooltip="Search message, scope, source, URL, host, tab ID, or TraceId"
+                    data-i18n-tooltip="logs.searchLogsTip"
                     data-mm-tooltip-placement="bottom"
                   >
                     <span class="mm-input-icon" aria-hidden="true">
@@ -100,7 +101,7 @@
                         <circle cx="8.7" cy="8.7" r="5.7" stroke="currentColor" stroke-width="1.7" />
                       </svg>
                     </span>
-                    <input type="text" inputmode="search" enterkeyhint="search" role="searchbox" data-ref="search" placeholder="Filter messages / TraceId" autocomplete="off" spellcheck="false" />
+                    <input type="text" inputmode="search" enterkeyhint="search" role="searchbox" data-ref="search" placeholder="Filter messages / TraceId" data-i18n-placeholder="logs.searchLogs" autocomplete="off" spellcheck="false" />
                   </mm-input>
                   <mm-search-select
                     class="mm-logs-source-filter"
@@ -108,6 +109,7 @@
                     placeholder="All sources"
                     search-placeholder="Search sources..."
                     data-mm-tooltip="Filter by log source"
+                    data-i18n-tooltip="logs.filterSourceTip"
                     data-mm-tooltip-placement="bottom"
                   ></mm-search-select>
                   <mm-search-select
@@ -116,6 +118,7 @@
                     placeholder="All scopes"
                     search-placeholder="Search scopes..."
                     data-mm-tooltip="Filter by scope"
+                    data-i18n-tooltip="logs.filterScopeTip"
                     data-mm-tooltip-placement="bottom"
                   ></mm-search-select>
                   <mm-search-select
@@ -124,6 +127,7 @@
                     placeholder="All hosts"
                     search-placeholder="Search hosts..."
                     data-mm-tooltip="Filter by hostname"
+                    data-i18n-tooltip="logs.filterHostTip"
                     data-mm-tooltip-placement="bottom"
                   ></mm-search-select>
                   <mm-search-select
@@ -132,6 +136,7 @@
                     placeholder="All tabs"
                     search-placeholder="Search tab IDs..."
                     data-mm-tooltip="Filter by Chrome tab ID"
+                    data-i18n-tooltip="logs.filterTabTip"
                     data-mm-tooltip-placement="bottom"
                   ></mm-search-select>
                   <mm-search-select
@@ -140,6 +145,7 @@
                     placeholder="All contexts"
                     search-placeholder="Filter context..."
                     data-mm-tooltip="Filter by normal or incognito context"
+                    data-i18n-tooltip="logs.filterContextTip"
                     data-mm-tooltip-placement="bottom"
                   ></mm-search-select>
                   <button
@@ -147,6 +153,8 @@
                     class="mm-icon-btn-sm mm-logs-clear-filters-btn"
                     data-action="clear-filters"
                     data-mm-tooltip="Clear all level, search, and dropdown filters"
+                    data-i18n-tooltip="logs.clearFiltersTip"
+                    data-i18n-aria="logs.clearFilters"
                     data-mm-tooltip-placement="bottom"
                     aria-label="Clear filters"
                   >
@@ -159,14 +167,14 @@
               <div class="mm-scroll-indicator-shell mm-logs-table-scroll-shell" data-ref="scroll-shell">
                 <div class="mm-logs-list mm-scroll-indicator-scroller" data-ref="list" role="grid" aria-label="Debug logs">
                   <div class="mm-logs-table-head" data-ref="table-head" role="row">
-                    <span class="mm-logs-col mm-logs-col--time" role="columnheader"><span class="mm-logs-col-label" data-mm-tooltip="Local time; hover a row for full timestamp" data-mm-tooltip-placement="bottom">Time</span></span>
-                    <span class="mm-logs-col mm-logs-col--level" role="columnheader"><span class="mm-logs-col-label" data-mm-tooltip="Log severity" data-mm-tooltip-placement="bottom">Level</span></span>
-                    <span class="mm-logs-col mm-logs-col--source" role="columnheader"><span class="mm-logs-col-label" data-mm-tooltip="Where the log was emitted" data-mm-tooltip-placement="bottom">Source</span></span>
-                    <span class="mm-logs-col mm-logs-col--scope" role="columnheader"><span class="mm-logs-col-label" data-mm-tooltip="Logger scope or module name" data-mm-tooltip-placement="bottom">Scope</span></span>
-                    <span class="mm-logs-col mm-logs-col--host" role="columnheader"><span class="mm-logs-col-label" data-mm-tooltip="Page hostname when available" data-mm-tooltip-placement="bottom">Host</span></span>
-                    <span class="mm-logs-col mm-logs-col--tab" role="columnheader"><span class="mm-logs-col-label" data-mm-tooltip="Chrome tab ID; incognito tabs show a badge; click a cell to filter" data-mm-tooltip-placement="bottom">Tab</span></span>
-                    <span class="mm-logs-col mm-logs-col--trace" role="columnheader"><span class="mm-logs-col-label" data-mm-tooltip="TraceId short code; click to filter; hover for full UUID" data-mm-tooltip-placement="bottom">Trace</span></span>
-                    <span class="mm-logs-col mm-logs-col--message" role="columnheader"><span class="mm-logs-col-label" data-mm-tooltip="Log message text" data-mm-tooltip-placement="bottom" data-mm-tooltip-align="start">Message</span></span>
+                    <span class="mm-logs-col mm-logs-col--time" role="columnheader"><span class="mm-logs-col-label" data-mm-tooltip="Local time; hover a row for full timestamp" data-i18n-tooltip="logs.colTimeTip" data-i18n="logs.colTime" data-mm-tooltip-placement="bottom">Time</span></span>
+                    <span class="mm-logs-col mm-logs-col--level" role="columnheader"><span class="mm-logs-col-label" data-mm-tooltip="Log severity" data-i18n-tooltip="logs.colLevelTip" data-i18n="logs.colLevel" data-mm-tooltip-placement="bottom">Level</span></span>
+                    <span class="mm-logs-col mm-logs-col--source" role="columnheader"><span class="mm-logs-col-label" data-mm-tooltip="Where the log was emitted" data-i18n-tooltip="logs.colSourceTip" data-i18n="logs.colSource" data-mm-tooltip-placement="bottom">Source</span></span>
+                    <span class="mm-logs-col mm-logs-col--scope" role="columnheader"><span class="mm-logs-col-label" data-mm-tooltip="Logger scope or module name" data-i18n-tooltip="logs.colScopeTip" data-i18n="logs.colScope" data-mm-tooltip-placement="bottom">Scope</span></span>
+                    <span class="mm-logs-col mm-logs-col--host" role="columnheader"><span class="mm-logs-col-label" data-mm-tooltip="Page hostname when available" data-i18n-tooltip="logs.colHostTip" data-i18n="logs.colHost" data-mm-tooltip-placement="bottom">Host</span></span>
+                    <span class="mm-logs-col mm-logs-col--tab" role="columnheader"><span class="mm-logs-col-label" data-mm-tooltip="Chrome tab ID; incognito tabs show a badge; click a cell to filter" data-i18n-tooltip="logs.colTabTip" data-i18n="logs.colTab" data-mm-tooltip-placement="bottom">Tab</span></span>
+                    <span class="mm-logs-col mm-logs-col--trace" role="columnheader"><span class="mm-logs-col-label" data-mm-tooltip="TraceId short code; click to filter; hover for full UUID" data-i18n-tooltip="logs.colTraceTip" data-i18n="logs.colTrace" data-mm-tooltip-placement="bottom">Trace</span></span>
+                    <span class="mm-logs-col mm-logs-col--message" role="columnheader"><span class="mm-logs-col-label" data-mm-tooltip="Log message text" data-i18n-tooltip="logs.colMessageTip" data-i18n="logs.colMessage" data-mm-tooltip-placement="bottom" data-mm-tooltip-align="start">Message</span></span>
                   </div>
                   <div class="mm-logs-rows" data-ref="rows" role="rowgroup" aria-live="off"></div>
                 </div>
@@ -181,6 +189,7 @@
                 aria-live="polite"
                 aria-atomic="true"
                 data-mm-tooltip="Session-only debug log buffer; cleared when the browser closes or the extension reloads"
+                data-i18n-tooltip="logs.footerTip"
                 data-mm-tooltip-placement="top"
               ></div>
             </div>

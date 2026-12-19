@@ -74,6 +74,10 @@ export function usePageWebMcp(pageId: string, buildTools: () => WebMcpToolDefini
           })
         }
       } catch (error) {
+        const isAbort = error instanceof Error && (error.name === 'AbortError' || /aborted/i.test(error.message))
+        if (controller.signal.aborted && isAbort) {
+          return
+        }
         if (process.env.NODE_ENV === 'development') {
           // eslint-disable-next-line no-console -- dev-only registrar failure
           console.error(`${DEV_LOG_PREFIX} failed to register page tools (${pageId})`, error)
@@ -90,7 +94,16 @@ export function usePageWebMcp(pageId: string, buildTools: () => WebMcpToolDefini
 
     return () => {
       window.clearInterval(timer)
-      controller.abort()
+      if (!controller.signal.aborted) {
+        try {
+          controller.abort()
+        } catch (error) {
+          const isAbort = error instanceof Error && (error.name === 'AbortError' || /aborted/i.test(error.message))
+          if (!isAbort) {
+            throw error
+          }
+        }
+      }
       releasePageLevelWebMcpRegistration(pageId)
     }
   }, [pageId])

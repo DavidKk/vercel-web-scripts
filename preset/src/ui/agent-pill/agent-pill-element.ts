@@ -5,32 +5,49 @@
  * 1:1 Aligned with Yggdrasil GitAgentBar interaction model.
  */
 
+import { AGENT_RESPONSE_SOURCE, type AgentPermissionPromptMessage } from '@shared/agent/agent-bridge'
+import { runUnifiedAgentLoop } from '@shared/agent/agent-loop'
 import { defaultAgentPermissionGate } from '@shared/agent/agent-permission'
+import { AGENT_EXTENSION_TOOLS, AGENT_MAINTENANCE_PRINCIPLE, IN_PAGE_SANDBOX_TOOL, isBuiltinAgentToolName } from '@shared/agent/extension-tools'
 import { getActiveModelProfile } from '@shared/agent/model-profiles'
 import { streamOpenApiChat } from '@shared/agent/openapi-client'
-import type { AgentChatMessage, ModelChannelStore } from '@shared/agent/types'
+import type { AgentChatMessage, AgentToolDefinition, ModelChannelStore } from '@shared/agent/types'
 import { getStoredAgentPillEnabled, loadWebAgentPillEnabled, loadWebModelProfiles, subscribeWebAgentPillEnabled, subscribeWebModelProfiles } from '@shared/agent/web-storage-client'
 import { setLocale, subscribeLocale, t } from '@shared/i18n'
+import { buildSkillsSystemPrompt, matchSkillsForContext } from '@shared/skills/matcher'
+import { BUILTIN_SKILLS } from '@shared/skills/presets'
 
 import { wrapUiStyles } from '../shared/wrap-ui-styles'
-import { callAgentTool } from './agent-bridge-client'
+import {
+  ackPermissionPrompt,
+  callAgentTool,
+  executeDirectPageWebMcpTool,
+  executePageWebMcpToolViaBridge,
+  type ListedPageWebMcpTool,
+  listPageWebMcpToolsViaBridge,
+  sendPermissionDecision,
+  streamAgentTurnViaBridge,
+} from './agent-bridge-client'
 import pillStyles from './agent-pill.css?raw'
 import { computeSafePosition, getDefaultBottomCenterPosition, loadPillPosition, type PillPosition, savePillPosition, shouldSnapToBottomCenter } from './agent-pill-drag'
 import { AgentQuickCardController } from './agent-quick-card'
+import { KIKI_IDLE_SPRITE_DATA_URL, KIKI_WORKING_SPRITE_DATA_URL } from './kiki-sprites'
 
-const SYSTEM_PROMPT = `You are MagickMonkey In-Page Agent, an expert AI assistant that runs directly inside the user's browser page.
-You can help inspect the page, automate workflows, modify DOM styles/elements, and manage scripts.
-When providing executable JavaScript code for this page, format it inside a \`\`\`javascript code block so the user can run it with one click.`
+const SYSTEM_PROMPT = [
+  'You are MagickMonkey In-Page Agent, an AI browser assistant operating directly inside the user’s active web page.',
+  AGENT_MAINTENANCE_PRINCIPLE,
+  'When sharing quick executable JavaScript snippets for one-click execution or saving, format them inside a ```javascript code block.',
+  'Always reply concisely in the user’s language after calling tools.',
+].join('\n\n')
 
 const FULL_LABEL = 'MagickMonkey'
 const ALLOW_ALL_STORAGE_KEY = 'vws.agent.allow-all.v1'
 const PILL_THEME_STORAGE_KEY = 'vws.agent.pill.theme'
 
-const SVG_ROBOT = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>`
 const SVG_CLOSE = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`
 const SVG_SPARKLES = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/><path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/></svg>`
 const SVG_SETTINGS = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`
-const SVG_SEND = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>`
+const SVG_SEND = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>`
 const SVG_MINUS = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>`
 const SVG_SPINNER = `<svg class="agent-spinner" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-opacity="0.25" fill="none"/><path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" stroke-linecap="round" fill="none"/></svg>`
 
@@ -66,6 +83,9 @@ export class VwsAgentPillElement extends HTMLElement {
   private isAllowAll = false
   private contentVisible = false
   private lastAssistantMessage: string | null = null
+  private conversationHistory: AgentChatMessage[] = []
+  private activeAbort: AbortController | null = null
+  private extensionBridgeKnown = false
 
   private dragStartInfo: {
     pointerId: number
@@ -91,6 +111,7 @@ export class VwsAgentPillElement extends HTMLElement {
   private windowMessageListener: ((e: MessageEvent) => void) | undefined
   private pointerDownListener: ((e: PointerEvent) => void) | undefined
   private resizeListener: (() => void) | undefined
+  private fullscreenListener: (() => void) | undefined
   private themePref: 'auto' | 'light' | 'dark' = 'auto'
   private mediaQueryList: MediaQueryList | undefined
   private mediaQueryListener: (() => void) | undefined
@@ -110,6 +131,7 @@ export class VwsAgentPillElement extends HTMLElement {
     this.initPosition()
     this.bindEvents()
     this.bindGlobalListeners()
+    this.syncFullscreenVisibility()
 
     this.isPillEnabled = getStoredAgentPillEnabled()
     if (!this.isPillEnabled) {
@@ -170,6 +192,8 @@ export class VwsAgentPillElement extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    this.activeAbort?.abort()
+    this.activeAbort = null
     this.clearAllTimers()
     this.unsubscribeStore?.()
     this.unsubscribePillEnabled?.()
@@ -194,6 +218,10 @@ export class VwsAgentPillElement extends HTMLElement {
     }
     if (this.resizeListener) {
       window.removeEventListener('resize', this.resizeListener)
+    }
+    if (this.fullscreenListener) {
+      document.removeEventListener('fullscreenchange', this.fullscreenListener)
+      document.removeEventListener('webkitfullscreenchange', this.fullscreenListener)
     }
   }
 
@@ -271,10 +299,13 @@ export class VwsAgentPillElement extends HTMLElement {
     if (typeof data.enabled === 'boolean') {
       this.isPillEnabled = data.enabled
       if (!this.isPillEnabled) {
-        if (!this.isExpanded && !this.quickCardCtrl?.isVisible()) {
-          this.isDormant = true
-          this.bar?.classList.add('is-dormant')
-        }
+        this.quickCardCtrl?.hide()
+        this.isExpanded = false
+        this.isClosing = false
+        this.bar?.classList.remove('is-expanded', 'is-closing', 'content-visible')
+        this.resetTypewriterState()
+        this.isDormant = true
+        this.bar?.classList.add('is-dormant')
       } else {
         this.isDormant = false
         this.bar?.classList.remove('is-dormant')
@@ -299,14 +330,14 @@ export class VwsAgentPillElement extends HTMLElement {
     // 1. Ghost Vanish Pill (for dual-ghost animation during remote open)
     const vanishGhost = document.createElement('div')
     vanishGhost.className = 'agent-ghost-pill vanish hidden'
-    vanishGhost.innerHTML = `<div class="ghost-icon">${SVG_ROBOT}</div>`
+    vanishGhost.innerHTML = `<div class="ghost-icon"><img class="kiki-pill-img" src="${KIKI_IDLE_SPRITE_DATA_URL}" alt="" draggable="false" aria-hidden="true" /></div>`
     shadow.appendChild(vanishGhost)
     this.vanishGhostEl = vanishGhost
 
     // 2. Ghost Reappear Pill (for dual-ghost animation during remote close)
     const reappearGhost = document.createElement('div')
     reappearGhost.className = 'agent-ghost-pill reappear hidden'
-    reappearGhost.innerHTML = `<div class="ghost-icon">${SVG_ROBOT}</div>`
+    reappearGhost.innerHTML = `<div class="ghost-icon"><img class="kiki-pill-img" src="${KIKI_IDLE_SPRITE_DATA_URL}" alt="" draggable="false" aria-hidden="true" /></div>`
     shadow.appendChild(reappearGhost)
     this.reappearGhostEl = reappearGhost
 
@@ -320,6 +351,7 @@ export class VwsAgentPillElement extends HTMLElement {
         <div class="quick-card-title">
           ${SVG_SPARKLES}
           <span>${t('agent.quickCardTitle')}</span>
+          <span class="quick-card-status hidden"></span>
           <span class="quick-card-spinner hidden">${SVG_SPINNER}</span>
         </div>
         <div class="quick-card-controls">
@@ -328,6 +360,8 @@ export class VwsAgentPillElement extends HTMLElement {
         </div>
       </div>
       <div class="quick-card-body">
+        <div class="quick-card-approval hidden"></div>
+        <div class="quick-card-tools hidden"></div>
         <div class="quick-card-stream-text"></div>
         <div class="live-code-box hidden">
           <div class="live-code-head">
@@ -368,10 +402,10 @@ export class VwsAgentPillElement extends HTMLElement {
     const bar = document.createElement('form')
     bar.className = 'agent-pill-bar'
     bar.innerHTML = `
-      <!-- Left Robot Icon: Drag handle when collapsed; Close button when expanded -->
+      <!-- Left Kiki Sprite: Drag handle when collapsed; Close button when expanded -->
       <button type="button" class="agent-handle-btn centered" aria-label="${t('agent.barAria')}" title="${t('agent.barDragHint')}">
         <span class="agent-handle-badge hidden"></span>
-        <span class="agent-handle-icon">${SVG_ROBOT}</span>
+        <span class="agent-handle-icon"><img class="kiki-pill-img" src="${KIKI_IDLE_SPRITE_DATA_URL}" alt="" draggable="false" aria-hidden="true" /></span>
       </button>
 
       <!-- Collapsed Typewriter Label -->
@@ -685,6 +719,17 @@ export class VwsAgentPillElement extends HTMLElement {
         setLocale(event.data.payload.locale)
       } else if (event.data?.type === 'MAGICKMONKEY_PILL_CONFIG_CHANGED' && event.data.payload) {
         this.handleConfigChanged(event.data.payload)
+      } else if (
+        event.data?.source === AGENT_RESPONSE_SOURCE &&
+        event.data?.type === 'AGENT_PERMISSION_PROMPT' &&
+        typeof event.data?.requestId === 'string' &&
+        this.quickCardCtrl
+      ) {
+        const promptMsg = event.data as AgentPermissionPromptMessage
+        ackPermissionPrompt(promptMsg.requestId)
+        void this.quickCardCtrl.showApprovalPrompt(promptMsg.payload.tool, promptMsg.payload.params).then((approved) => {
+          sendPermissionDecision(promptMsg.requestId, approved)
+        })
       }
     }
     window.addEventListener('message', this.windowMessageListener)
@@ -738,6 +783,19 @@ export class VwsAgentPillElement extends HTMLElement {
       }
     }
     window.addEventListener('resize', this.resizeListener)
+
+    // Auto-hide Agent pill & card while document is in fullscreen
+    this.fullscreenListener = () => {
+      this.syncFullscreenVisibility()
+    }
+    document.addEventListener('fullscreenchange', this.fullscreenListener)
+    document.addEventListener('webkitfullscreenchange', this.fullscreenListener)
+  }
+
+  private syncFullscreenVisibility(): void {
+    const doc = document as Document & { webkitFullscreenElement?: Element | null }
+    const isFullscreen = Boolean(doc.fullscreenElement || doc.webkitFullscreenElement)
+    this.classList.toggle('is-fullscreen-hidden', isFullscreen)
   }
 
   /**
@@ -928,6 +986,14 @@ export class VwsAgentPillElement extends HTMLElement {
   }
 
   private updateAssistantState(hasMessage: boolean, isBusy: boolean): void {
+    this.bar?.classList.toggle('is-working', isBusy)
+    const handleImg = this.handleBtn?.querySelector('.kiki-pill-img') as HTMLImageElement | null
+    if (handleImg) {
+      const nextSrc = isBusy ? KIKI_WORKING_SPRITE_DATA_URL : KIKI_IDLE_SPRITE_DATA_URL
+      if (handleImg.getAttribute('src') !== nextSrc) {
+        handleImg.setAttribute('src', nextSrc)
+      }
+    }
     if (this.handleBadge) {
       if (isBusy) {
         this.handleBadge.classList.remove('hidden')
@@ -970,48 +1036,217 @@ export class VwsAgentPillElement extends HTMLElement {
 
   private async handleSubmitPrompt(): Promise<void> {
     const prompt = this.promptInput?.value.trim()
-    if (!prompt || this.isProcessing || !this.store) return
+    if (!prompt || this.isProcessing) return
 
-    const activeProfile = getActiveModelProfile(this.store)
     this.isProcessing = true
+    this.activeAbort?.abort()
+    const abortController = new AbortController()
+    this.activeAbort = abortController
     this.updateAssistantState(true, true)
 
     if (this.promptInput) {
       this.promptInput.value = ''
     }
 
-    // Apply Allow All flag
-    defaultAgentPermissionGate.setAllowAll(this.isAllowAll)
+    const allowAllForRun = this.isAllowAll
+    defaultAgentPermissionGate.setAllowAll(allowAllForRun)
 
     this.quickCardCtrl?.reset()
     this.quickCardCtrl?.show()
+    this.quickCardCtrl?.setStatus('Connecting…')
 
-    const messages: AgentChatMessage[] = [
-      { role: 'system', content: SYSTEM_PROMPT },
+    // Discover current page WebMCP tools (bridge + direct in-page fallback, prioritized)
+    const pageTools = await listPageWebMcpToolsViaBridge().catch(() => [])
+    if (pageTools.some((t) => t.source === 'bridge')) {
+      this.extensionBridgeKnown = true
+    }
+
+    const webMcpMetaMap = new Map<string, ListedPageWebMcpTool>()
+    const webMcpDefs: AgentToolDefinition[] = pageTools.slice(0, 32).map((tool) => {
+      const llmName = tool.name.replace(/\./g, '__')
+      webMcpMetaMap.set(llmName, tool)
+      return {
+        type: 'function',
+        function: {
+          name: llmName,
+          description: tool.description ?? tool.name,
+          parameters: tool.inputSchema ?? { type: 'object', properties: {} },
+        },
+      }
+    })
+
+    if (pageTools.length > 0) {
+      this.quickCardCtrl?.setStatus(`Detected ${pageTools.length} WebMCP tool${pageTools.length === 1 ? '' : 's'}`)
+    }
+
+    const allTools: AgentToolDefinition[] = [...AGENT_EXTENSION_TOOLS, IN_PAGE_SANDBOX_TOOL, ...webMcpDefs]
+    const pageUrl = typeof window !== 'undefined' ? window.location.href : ''
+    const pageContext = `Current page: ${pageUrl}`
+    const webMcpContext =
+      pageTools.length > 0
+        ? `Detected WebMCP tools on this page (${pageTools.length}): ${pageTools
+            .slice(0, 32)
+            .map((t) => `${t.name} [${t.provider === 'native' ? 'site-native' : t.name.startsWith('vws.page.') ? 'page-helper' : 'script'}]`)
+            .join(', ')}. Prefer site-native WebMCP and script tools over generic vws.page.* helpers.`
+        : 'No WebMCP tools were detected on this page right now.'
+
+    // Match Skills from extension cache (zero network); fall back to builtin Skills standalone
+    let skillsContext = ''
+    try {
+      const skillMatchRes = await callAgentTool(
+        'ext_skills_match',
+        {
+          url: pageUrl,
+          userText: prompt,
+          toolNames: pageTools.map((t) => t.name),
+          mode: 'compact',
+          maxMatched: 3,
+        },
+        false,
+        800
+      )
+      if (skillMatchRes.ok && skillMatchRes.result && typeof skillMatchRes.result === 'object') {
+        const maybePrompt = (skillMatchRes.result as { prompt?: unknown }).prompt
+        if (typeof maybePrompt === 'string' && maybePrompt.trim()) {
+          skillsContext = maybePrompt.trim()
+        }
+      }
+    } catch {
+      // Fallback below
+    }
+    if (!skillsContext) {
+      const fallbackMatched = matchSkillsForContext([...BUILTIN_SKILLS], {
+        url: pageUrl,
+        userText: prompt,
+        toolNames: pageTools.map((t) => t.name),
+        maxMatched: 2,
+      })
+      skillsContext = buildSkillsSystemPrompt(fallbackMatched, 'compact')
+    }
+
+    const turnMessages: AgentChatMessage[] = [
+      { role: 'system', content: [SYSTEM_PROMPT, pageContext, webMcpContext, skillsContext].filter(Boolean).join('\n\n') },
+      ...this.conversationHistory.slice(-12),
       { role: 'user', content: prompt },
     ]
 
     let accumulated = ''
+    let useDirectFallback = false
+
     try {
-      await streamOpenApiChat({
-        config: activeProfile.config,
-        messages,
-        onDelta: (delta: string) => {
-          accumulated += delta
-          this.lastAssistantMessage = accumulated
-          this.quickCardCtrl?.updateStream(accumulated)
+      await runUnifiedAgentLoop({
+        messages: turnMessages,
+        tools: allTools,
+        signal: abortController.signal,
+        generateTurn: async ({ messages, tools, onDelta, signal }) => {
+          if (!useDirectFallback) {
+            const bridged = await streamAgentTurnViaBridge({
+              messages,
+              tools,
+              onDelta,
+              signal,
+              connectTimeoutMs: this.extensionBridgeKnown ? 45_000 : 1_200,
+            })
+            if (bridged.available) {
+              this.extensionBridgeKnown = true
+              return bridged.response
+            }
+            useDirectFallback = true
+          }
+
+          // Standalone fallback (no extension bridge present)
+          try {
+            this.store = await loadWebModelProfiles()
+          } catch {
+            // Keep existing store if present
+          }
+          if (!this.store) {
+            throw new Error('Extension bridge unavailable and no standalone model configuration found.')
+          }
+          const activeProfile = getActiveModelProfile(this.store)
+          const needsKey = activeProfile.config.provider !== 'ollama'
+          if (needsKey && !activeProfile.config.apiKey?.trim()) {
+            throw new Error('当前激活的模型渠道未配置 API Key，请点击设置前往扩展管理页配置并保存。')
+          }
+          return streamOpenApiChat({
+            config: activeProfile.config,
+            messages,
+            tools,
+            onDelta,
+            signal,
+          })
+        },
+        executeTool: async (call, args) => {
+          const llmName = call.function.name
+          const webMcpMeta = webMcpMetaMap.get(llmName)
+          if (webMcpMeta) {
+            // Confirm write WebMCP tools via inline Quick Card banner unless Allow All is active
+            if (!allowAllForRun && webMcpMeta.readOnlyHint !== true && this.quickCardCtrl) {
+              const approved = await this.quickCardCtrl.showApprovalPrompt(webMcpMeta.name, args)
+              if (!approved) {
+                return { ok: false, error: `User denied WebMCP tool: ${webMcpMeta.name}` }
+              }
+            }
+            if (webMcpMeta.source === 'direct') {
+              return executeDirectPageWebMcpTool(webMcpMeta.name, args)
+            }
+            const bridged = await executePageWebMcpToolViaBridge(webMcpMeta.name, args)
+            if (bridged.ok) {
+              return bridged
+            }
+            // Fall back to direct in-page call if bridge execution fails due to missing proxy
+            return executeDirectPageWebMcpTool(webMcpMeta.name, args)
+          }
+          if (isBuiltinAgentToolName(llmName)) {
+            return callAgentTool(llmName, args, allowAllForRun)
+          }
+          return { ok: false, error: `Unknown tool: ${llmName}` }
+        },
+        onEvent: (event) => {
+          switch (event.type) {
+            case 'status':
+              this.quickCardCtrl?.setStatus(event.text)
+              break
+            case 'delta':
+              accumulated = event.fullText
+              this.lastAssistantMessage = accumulated
+              this.quickCardCtrl?.updateStream(accumulated)
+              break
+            case 'tool_start':
+              this.quickCardCtrl?.upsertToolBadge(event.id, event.name, 'running')
+              break
+            case 'tool_end':
+              this.quickCardCtrl?.upsertToolBadge(event.id, event.name, event.ok ? 'ok' : 'error')
+              break
+            case 'error':
+              accumulated = accumulated ? `${accumulated}\n\n[${event.message}]` : `[请求出错]: ${event.message}`
+              this.lastAssistantMessage = accumulated
+              this.quickCardCtrl?.updateStream(accumulated)
+              break
+            case 'done':
+              this.conversationHistory = event.messages.filter((m) => m.role !== 'system').slice(-16)
+              this.quickCardCtrl?.setStatus('')
+              break
+          }
         },
       })
     } catch (err) {
-      const errorMsg = err instanceof Error ? err.message : String(err)
-      accumulated = `[请求出错]: ${errorMsg}`
-      this.lastAssistantMessage = accumulated
-      this.quickCardCtrl?.updateStream(accumulated)
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        const errorMsg = err instanceof Error ? err.message : String(err)
+        accumulated = `[请求出错]: ${errorMsg}`
+        this.lastAssistantMessage = accumulated
+        this.quickCardCtrl?.updateStream(accumulated)
+      }
+      this.quickCardCtrl?.setStatus('')
     } finally {
       this.isProcessing = false
+      if (this.activeAbort === abortController) {
+        this.activeAbort = null
+      }
       this.updateAssistantState(Boolean(this.lastAssistantMessage), false)
+      // Always reset single-run Allow All after turn completion/failure
+      this.isAllowAll = false
       defaultAgentPermissionGate.resetRunState()
-      defaultAgentPermissionGate.setAllowAll(this.isAllowAll)
     }
   }
 

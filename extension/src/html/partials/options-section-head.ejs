@@ -1,7 +1,7 @@
                       <div class="mm-options-section-head">
                         <div class="mm-options-section-head-main">
-                          <h2<% if (typeof headingId !== 'undefined' && headingId) { %> id="<%= headingId %>"<% } %> class="mm-options-section-title"><%= title %></h2>
-                          <% if (typeof meta !== 'undefined' && meta) { %><span class="mm-options-section-meta"><%= meta %></span><% } %>
+                          <h2<% if (typeof headingId !== 'undefined' && headingId) { %> id="<%= headingId %>"<% } %> class="mm-options-section-title"<% if (typeof i18nTitleKey !== 'undefined' && i18nTitleKey) { %> data-i18n="<%= i18nTitleKey %>"<% } %>><%= title %></h2>
+                          <% if (typeof meta !== 'undefined' && meta) { %><span class="mm-options-section-meta"<% if (typeof i18nMetaKey !== 'undefined' && i18nMetaKey) { %> data-i18n="<%= i18nMetaKey %>"<% } %>><%= meta %></span><% } %>
                         </div>
                         <% if (typeof trailing !== 'undefined' && trailing) { %><%- trailing %><% } %>
                       </div>

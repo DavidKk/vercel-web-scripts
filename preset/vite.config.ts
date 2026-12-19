@@ -13,7 +13,7 @@ const repoRoot = path.resolve(__dirname, '..')
 const editorTypingsSourcePath = path.join(repoRoot, 'preset/src/editor-typings.d.ts')
 const editorTypingsOutPath = path.join(repoRoot, 'lib/tampermonkey-editor-typings.generated.ts')
 
-const PRESET_DEV_SERVER_URL = process.env.PRESET_DEV_SERVER_URL || 'http://localhost:3000'
+const PRESET_DEV_SERVER_URL = process.env.PRESET_DEV_SERVER_URL || 'http://localhost:7272'
 const IS_WATCH_MODE = process.argv.includes('--watch')
 
 /** 40-char placeholder for preset build hash (SHA-1 hex length); replaced in writeBundle with actual hash. */

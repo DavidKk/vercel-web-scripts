@@ -3,6 +3,9 @@ import { timingSafeEqual } from 'node:crypto'
 import type { NextRequest } from 'next/server'
 
 import { validateCookie } from '@/services/auth/access'
+import { getCurrentSessionUser } from '@/services/auth/session'
+import { type ApiTokenScope, verifyApiToken } from '@/services/turso/apiTokens'
+import { getTursoClient } from '@/services/turso/client'
 
 /**
  * Parse MCP headers from env SCRIPTS_MCP_HEADERS.
@@ -50,26 +53,59 @@ function timingSafeStringEqual(a: string, b: string): boolean {
   return timingSafeEqual(ba, bb)
 }
 
+export interface IntegrationAuthContext {
+  ok: true
+  source: 'cookie' | 'api_token' | 'legacy_header'
+  userId?: string
+  scopes?: ApiTokenScope[]
+}
+
 /**
- * Authorize script integration routes (REST v1, MCP): session cookie or x-api-key.
- * @param req Incoming Next.js request
- * @returns True when the caller may use script CRUD integration APIs
+ * Resolve caller identity and scopes for REST v1 / MCP integration routes.
+ * Supports: session cookie, Turso scoped `Authorization: Bearer mm_...`, and legacy `x-api-key`.
  */
-export async function authorizeScriptIntegration(req: NextRequest): Promise<boolean> {
-  if (await validateCookie()) {
-    return true
+export async function resolveIntegrationContext(req: NextRequest, requiredScope?: ApiTokenScope): Promise<IntegrationAuthContext | null> {
+  // 1. Scoped Bearer token (preferred for Chrome extension & MCP clients)
+  const authHeader = req.headers.get('authorization')?.trim() ?? ''
+  if (authHeader.toLowerCase().startsWith('bearer mm_')) {
+    const rawToken = authHeader.slice(7).trim()
+    const db = getTursoClient()
+    if (db) {
+      const verified = await verifyApiToken(rawToken, requiredScope, db)
+      if (verified) {
+        return { ok: true, source: 'api_token', userId: verified.userId, scopes: verified.scopes }
+      }
+      return null
+    }
   }
 
+  // 2. Web session cookie
+  if (await validateCookie()) {
+    const session = await getCurrentSessionUser()
+    return { ok: true, source: 'cookie', userId: session?.user.id }
+  }
+
+  // 3. Legacy SCRIPTS_MCP_HEADERS x-api-key fallback
   const configuredHeaders = getConfiguredMCPHeaders()
   const configuredApiKey = Object.entries(configuredHeaders).find(([headerName]) => headerName.toLowerCase() === 'x-api-key')?.[1]
   if (!configuredApiKey) {
-    return false
+    return null
   }
 
   const headerKey = req.headers.get('x-api-key')?.trim() ?? ''
-  if (!headerKey) {
-    return false
+  if (!headerKey || !timingSafeStringEqual(headerKey, configuredApiKey)) {
+    return null
   }
 
-  return timingSafeStringEqual(headerKey, configuredApiKey)
+  return { ok: true, source: 'legacy_header' }
+}
+
+/**
+ * Authorize script integration routes (REST v1, MCP): scoped Bearer token, session cookie, or x-api-key.
+ * @param req Incoming Next.js request
+ * @param requiredScope Optional scope checked for Turso API tokens
+ * @returns True when the caller may use script CRUD integration APIs
+ */
+export async function authorizeScriptIntegration(req: NextRequest, requiredScope?: ApiTokenScope): Promise<boolean> {
+  return Boolean(await resolveIntegrationContext(req, requiredScope))
 }

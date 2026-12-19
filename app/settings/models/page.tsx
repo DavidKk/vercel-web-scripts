@@ -1,17 +1,18 @@
-import type { Metadata } from 'next'
-import React from 'react'
+import { redirect } from 'next/navigation'
 
-import { ModelChannelSection } from '@/components/agent/settings/ModelChannelSection'
+import { ModelsPanel } from '@/app/admin/models/ModelsPanel'
+import { listAiChannels } from '@/services/turso/aiChannels'
+import { getTursoClient } from '@/services/turso/client'
+import { getWorkspaceType } from '@/services/turso/workspace'
 
-export const metadata: Metadata = {
-  title: 'Model Channels — MagickMonkey',
-  description: 'Configure LLM OpenAPI channels, gateway, and model rules',
-}
+export const dynamic = 'force-dynamic'
 
-/**
- * Model channels settings page.
- * @returns React page component
- */
-export default function ModelsPage(): React.ReactElement {
-  return <ModelChannelSection />
+export default async function SettingsModelsPage() {
+  const db = getTursoClient()
+  if (db && (await getWorkspaceType(db)) === 'team') {
+    redirect('/admin/models')
+  }
+  const channels = db ? await listAiChannels(db) : []
+
+  return <ModelsPanel initialChannels={channels} basePath="/settings/models" apiBasePath="/api/admin/models" />
 }

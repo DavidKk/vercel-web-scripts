@@ -4,13 +4,15 @@
 
 import { deleteModelProfile, MODEL_PROFILES_STORAGE_KEY, parseModelProfiles, serializeModelProfiles, setActiveModelProfile, upsertModelProfile } from '@shared/agent/model-profiles'
 import { fetchRemoteModels, testAgentConnection } from '@shared/agent/openapi-client'
-import { AGENT_PRESETS } from '@shared/agent/presets'
+import { AGENT_PRESETS, OPENAPI_ENDPOINT_SUGGESTIONS } from '@shared/agent/presets'
 import type { AgentModelProfile, AgentProviderType, ModelChannelStore } from '@shared/agent/types'
 import { autoLocalize, subscribeLocale, t } from '@shared/i18n'
 
 import { subscribeAdminViewActivated } from '../admin/mm-admin-view-lifecycle'
+import type { MmButton } from '../mm-form-components/mm-button'
 import { bindScrollIndicator } from '../mm-form-components/scroll-indicator'
 import { hydrateMmIcons, setIconSlotKey, setIconSlotLoading } from '../mm-icons'
+import { showMmNotification } from '../mm-notification'
 import { initMmTooltipDelegation } from '../shared/mm-tooltip'
 
 export type BaseUrlSuggestion = {
@@ -20,27 +22,26 @@ export type BaseUrlSuggestion = {
   modelsEndpoint?: string
 }
 
+const SHARED_LOCAL_SUGGESTIONS: BaseUrlSuggestion[] = OPENAPI_ENDPOINT_SUGGESTIONS.map((item) => ({
+  id: item.id,
+  url: item.baseUrl,
+  label: item.label,
+  ...(item.modelsEndpoint ? { modelsEndpoint: item.modelsEndpoint } : {}),
+}))
+
 export const BASE_URL_SUGGESTIONS: Record<string, BaseUrlSuggestion[]> = {
-  gpt: [
-    { id: 'openai-official', url: 'https://api.openai.com/v1', label: 'OpenAI 官方 (Official OpenAPI)' },
-    { id: 'cpa', url: 'http://localhost:8317/v1', label: 'CPA (CLIProxyAPI: localhost:8317)' },
-    { id: 'magpie', url: 'http://127.0.0.1:3425/v1', label: 'Magpie (yetone/magpie: 127.0.0.1:3425)', modelsEndpoint: 'http://127.0.0.1:3425/v1/codex/models' },
-  ],
-  openai: [
-    { id: 'openai-official', url: 'https://api.openai.com/v1', label: 'OpenAI 官方 (Official OpenAPI)' },
-    { id: 'cpa', url: 'http://localhost:8317/v1', label: 'CPA (CLIProxyAPI: localhost:8317)' },
-    { id: 'magpie', url: 'http://127.0.0.1:3425/v1', label: 'Magpie (yetone/magpie: 127.0.0.1:3425)', modelsEndpoint: 'http://127.0.0.1:3425/v1/codex/models' },
-  ],
-  deepseek: [{ id: 'deepseek-official', url: 'https://api.deepseek.com/v1', label: 'DeepSeek 官方 (Official API)' }],
-  claude: [{ id: 'claude-official', url: 'https://api.anthropic.com/v1', label: 'Anthropic Claude (Official API)' }],
-  gemini: [{ id: 'gemini-official', url: 'https://generativelanguage.googleapis.com/v1beta', label: 'Google Gemini (Official API)' }],
-  ollama: [{ id: 'ollama-local', url: 'http://localhost:11434/v1', label: 'Ollama 本地服务 (localhost:11434)' }],
-  custom: [
-    { id: 'openai-official', url: 'https://api.openai.com/v1', label: 'OpenAI 官方 (Official OpenAPI)' },
-    { id: 'cpa', url: 'http://localhost:8317/v1', label: 'CPA (CLIProxyAPI: localhost:8317)' },
-    { id: 'magpie', url: 'http://127.0.0.1:3425/v1', label: 'Magpie (yetone/magpie: 127.0.0.1:3425)', modelsEndpoint: 'http://127.0.0.1:3425/v1/codex/models' },
-    { id: 'ollama-local', url: 'http://localhost:11434/v1', label: 'Ollama 本地服务 (localhost:11434)' },
-  ],
+  gpt: [{ id: 'openai-official', url: 'https://api.openai.com/v1', label: 'OpenAI Official' }, ...SHARED_LOCAL_SUGGESTIONS],
+  openai: [{ id: 'openai-official', url: 'https://api.openai.com/v1', label: 'OpenAI Official' }, ...SHARED_LOCAL_SUGGESTIONS],
+  deepseek: [{ id: 'deepseek-official', url: 'https://api.deepseek.com/v1', label: 'DeepSeek Official' }, ...SHARED_LOCAL_SUGGESTIONS],
+  claude: [{ id: 'claude-official', url: 'https://api.anthropic.com/v1', label: 'Anthropic Claude Official' }, ...SHARED_LOCAL_SUGGESTIONS],
+  gemini: [{ id: 'gemini-official', url: 'https://generativelanguage.googleapis.com/v1beta/openai', label: 'Google Gemini (OpenAPI)' }, ...SHARED_LOCAL_SUGGESTIONS],
+  cpa: [...SHARED_LOCAL_SUGGESTIONS],
+  magpie: [...SHARED_LOCAL_SUGGESTIONS],
+  ollama: [...SHARED_LOCAL_SUGGESTIONS],
+  'lm-studio': [...SHARED_LOCAL_SUGGESTIONS],
+  'vercel-free': [{ id: 'vercel-gateway', url: 'https://ai-gateway.vercel.sh/v1', label: 'Vercel AI Gateway' }, ...SHARED_LOCAL_SUGGESTIONS],
+  'kilo-free': [{ id: 'kilo-gateway', url: 'https://ai-gateway.kilo.ai/api/v1', label: 'Kilo AI Gateway' }, ...SHARED_LOCAL_SUGGESTIONS],
+  custom: [{ id: 'openai-official', url: 'https://api.openai.com/v1', label: 'OpenAI Official' }, ...SHARED_LOCAL_SUGGESTIONS],
 }
 
 /**
@@ -56,7 +57,6 @@ export class MmModelsApp extends HTMLElement {
   private unsubscribeAutoLocalize: (() => void) | undefined
   private unsubscribeLocale: (() => void) | undefined
   private isApiKeyVisible = false
-  private statusClearTimer: ReturnType<typeof setTimeout> | undefined
   private availableModels: Array<{ id: string; name: string }> = []
   private isFetchingModels = false
   private onDocClickBound: ((e: MouseEvent) => void) | undefined
@@ -117,10 +117,6 @@ export class MmModelsApp extends HTMLElement {
       chrome.storage.onChanged.removeListener(this.storageListener)
       this.storageListener = undefined
     }
-    if (this.statusClearTimer) {
-      clearTimeout(this.statusClearTimer)
-      this.statusClearTimer = undefined
-    }
     this.unsubscribeAdminView?.()
     this.unsubscribeAdminView = undefined
     this.unsubscribeAutoLocalize?.()
@@ -156,24 +152,9 @@ export class MmModelsApp extends HTMLElement {
   }
 
   private setStatus(message: string, isError = false, timeoutMs = 3500): void {
-    const statusEl = this.querySelector<HTMLElement>('[data-ref="status"]')
-    if (!statusEl) return
-    statusEl.textContent = message
-    statusEl.classList.toggle('text-mm-danger', isError)
-    statusEl.classList.toggle('text-mm-success', !isError && Boolean(message))
-
-    if (this.statusClearTimer) {
-      clearTimeout(this.statusClearTimer)
-      this.statusClearTimer = undefined
-    }
-    if (message && timeoutMs > 0) {
-      this.statusClearTimer = setTimeout(() => {
-        if (statusEl.textContent === message) {
-          statusEl.textContent = ''
-          statusEl.classList.remove('text-mm-danger', 'text-mm-success')
-        }
-      }, timeoutMs)
-    }
+    if (!message) return
+    const type = isError ? 'error' : message === t('models.testing') ? 'info' : 'success'
+    showMmNotification(message, type, timeoutMs)
   }
 
   private bindEvents(): void {
@@ -319,7 +300,7 @@ export class MmModelsApp extends HTMLElement {
       baseUrlInput.value = preset.baseUrl
     }
     if (modelsEndpointInput) {
-      modelsEndpointInput.value = ''
+      modelsEndpointInput.value = preset.modelsEndpoint || ''
     }
     if (modelIdInput && preset.defaultModel) {
       modelIdInput.value = preset.defaultModel
@@ -336,6 +317,7 @@ export class MmModelsApp extends HTMLElement {
   private enterCreateMode(): void {
     this.isCreateMode = true
     this.selectedProfileId = null
+    this.resetTestButtonState()
     this.renderList()
 
     const defaultPreset = AGENT_PRESETS.deepseek
@@ -456,7 +438,13 @@ export class MmModelsApp extends HTMLElement {
     }
   }
 
+  private resetTestButtonState(): void {
+    const mmBtn = this.querySelector<HTMLButtonElement>('[data-action="test-model-connection"]')?.closest('mm-button') as MmButton | null
+    mmBtn?.setState?.('idle')
+  }
+
   private renderDetail(): void {
+    this.resetTestButtonState()
     const emptyPane = this.querySelector('[data-ref="detail-empty"]')
     const formPane = this.querySelector('[data-ref="detail-form"]')
     if (!emptyPane || !formPane || !this.store) return
@@ -540,7 +528,11 @@ export class MmModelsApp extends HTMLElement {
       filter: whitelist.length > 0 || blacklist.length > 0 ? { whitelist, blacklist } : undefined,
     }
 
-    const updatedStore = upsertModelProfile(this.store, nextProfile)
+    let updatedStore = upsertModelProfile(this.store, nextProfile)
+    const prevActive = updatedStore.profiles.find((p) => p.id === updatedStore.activeProfileId)
+    if (this.isCreateMode && (!prevActive || (prevActive.id === 'default' && !prevActive.config.apiKey?.trim()))) {
+      updatedStore = setActiveModelProfile(updatedStore, effectiveId)
+    }
     this.store = updatedStore
     this.selectedProfileId = effectiveId
     this.isCreateMode = false
@@ -580,8 +572,9 @@ export class MmModelsApp extends HTMLElement {
   }
 
   private async testCurrentConnection(): Promise<void> {
-    const testBtnText = this.querySelector<HTMLElement>('[data-ref="test-btn-text"]')
-    if (testBtnText) testBtnText.textContent = t('models.testing')
+    const testBtn = this.querySelector<HTMLButtonElement>('[data-action="test-model-connection"]')
+    const mmBtn = testBtn?.closest('mm-button') as MmButton | null
+    mmBtn?.setState?.('loading')
     this.setStatus(t('models.testing'))
 
     const provider = (this.querySelector<HTMLInputElement>('input[data-ref="provider"]')?.value || 'custom') as AgentProviderType
@@ -601,21 +594,17 @@ export class MmModelsApp extends HTMLElement {
 
       if (res.ok) {
         const msg = `${t('models.connectionSuccessful')} (${res.latencyMs}ms)`
-        if (testBtnText) testBtnText.textContent = `OK (${res.latencyMs}ms)`
+        mmBtn?.setState?.('ok', 3000)
         this.setStatus(msg)
       } else {
         const msg = `${t('models.connectionFailed')}: ${res.error || 'Request failed'}`
-        if (testBtnText) testBtnText.textContent = 'Error'
+        mmBtn?.setState?.('error', 3000)
         this.setStatus(msg, true, 6000)
       }
     } catch (err) {
       const msg = `${t('models.connectionFailed')}: ${err instanceof Error ? err.message : String(err)}`
-      if (testBtnText) testBtnText.textContent = 'Error'
+      mmBtn?.setState?.('error', 3000)
       this.setStatus(msg, true, 6000)
-    } finally {
-      setTimeout(() => {
-        if (testBtnText) testBtnText.textContent = t('models.testConnection')
-      }, 3000)
     }
   }
 

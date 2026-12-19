@@ -3,7 +3,7 @@
  * Adheres strictly to Zero-SDK (pure standard OpenAPI/OpenAI-compatible schemas).
  */
 
-export type AgentProviderType = 'gpt' | 'openai' | 'deepseek' | 'claude' | 'gemini' | 'ollama' | 'custom'
+export type AgentProviderType = 'gpt' | 'openai' | 'deepseek' | 'claude' | 'gemini' | 'cpa' | 'magpie' | 'ollama' | 'lm-studio' | 'vercel-free' | 'kilo-free' | 'custom'
 
 /**
  * Whitelist and blacklist filtering rules for models.
@@ -68,6 +68,8 @@ export interface AgentToolCall {
     name: string
     arguments: string
   }
+  /** Gemini thinking models attach this to functionCall parts; echoed back across turns. */
+  thoughtSignature?: string
 }
 
 /**
@@ -89,6 +91,7 @@ export interface AgentCompletionResponse {
   toolCalls?: AgentToolCall[]
   latencyMs?: number
   finishReason?: string
+  emptyReason?: string
 }
 
 /**

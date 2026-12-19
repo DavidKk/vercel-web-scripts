@@ -26,7 +26,7 @@ export default defineConfig({
     /* Video configuration */
     video: 'retain-on-failure',
     /* Base URL, allows using relative paths in tests */
-    baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000',
+    baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:7272',
   },
 
   /* Only run Chromium by default (you only need `pnpm test:e2e:install`). Use PLAYWRIGHT_TEST_ALL_BROWSERS=true to run firefox + webkit. */
@@ -46,7 +46,7 @@ export default defineConfig({
   /* Run local development server - E2E Demo */
   webServer: {
     command: 'pnpm dev:e2e',
-    url: 'http://localhost:3000',
+    url: 'http://localhost:7272',
     reuseExistingServer: !process.env.CI,
     timeout: 90_000,
     stdout: 'ignore',

@@ -1,3 +1,5 @@
+import { getActiveModelProfile, MODEL_PROFILES_STORAGE_KEY, parseModelProfiles } from '@shared/agent/model-profiles'
+
 import { createExtensionLogger } from '../../shared/logger'
 import { generateAnthropicAgentLlmResponse, listAnthropicAgentModels } from './agent-llm-anthropic'
 import { buildGeminiGenerationConfig, parseGeminiResponse, summarizeGeminiResponseForLog, toGeminiContents, toGeminiToolDeclarations } from './agent-llm-gemini-messages'
@@ -38,8 +40,26 @@ export type AgentLlmListModelsOverrides = {
 }
 
 async function loadAgentLlmConfig(): Promise<AgentLlmConfig> {
+  const profileStored = await chrome.storage.local.get(MODEL_PROFILES_STORAGE_KEY)
+  const profilesRaw = profileStored?.[MODEL_PROFILES_STORAGE_KEY]
+  if (typeof profilesRaw === 'string' && profilesRaw.trim()) {
+    const store = parseModelProfiles(profilesRaw)
+    const active = getActiveModelProfile(store)
+    const provider: AgentLlmConfig['provider'] =
+      active.config.provider === 'claude' ? 'anthropic' : active.config.provider === 'gemini' ? 'gemini' : active.config.provider === 'ollama' ? 'ollama' : 'openai'
+    const baseUrl = active.config.baseUrl?.trim() ?? ''
+    return {
+      ...DEFAULT_AGENT_LLM_CONFIG,
+      provider,
+      apiKey: active.config.apiKey?.trim() ?? '',
+      model: active.config.model?.trim() ?? '',
+      baseUrl,
+      proxyEnabled: Boolean(baseUrl),
+      proxyHeaders: {},
+    }
+  }
   const stored = await chrome.storage.local.get(VWS_AGENT_LLM_CONFIG_KEY)
-  const raw = stored[VWS_AGENT_LLM_CONFIG_KEY] as Partial<AgentLlmConfig> | undefined
+  const raw = stored?.[VWS_AGENT_LLM_CONFIG_KEY] as Partial<AgentLlmConfig> | undefined
   const provider = raw?.provider && isAgentLlmProviderId(raw.provider) ? raw.provider : DEFAULT_AGENT_LLM_CONFIG.provider
   return {
     ...DEFAULT_AGENT_LLM_CONFIG,

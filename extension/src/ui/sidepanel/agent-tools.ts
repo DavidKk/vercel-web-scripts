@@ -1,5 +1,6 @@
 import type { AgentLlmToolDefinition, AgentPrefs } from '@ext/shell/webmcp/agent-types'
 import type { WebMcpListedTool } from '@ext/shell/webmcp/webmcp-types'
+import { AGENT_MAINTENANCE_PRINCIPLE } from '@shared/agent/extension-tools'
 
 const LLM_TOOL_NAME_ESCAPE = '__'
 
@@ -88,31 +89,63 @@ export function toAgentLlmTools(tools: WebMcpListedTool[], limit = 32): AgentLlm
 }
 
 /**
- * Filter page tools for the Agent by preference scope.
- * `magickmonkey_only` prefers MagickMonkey tools, but falls back to native page tools
- * (e.g. editor_*) when none are registered — otherwise Chat would see an empty tool list.
+ * Whether a tool is a builtin generic page tool (`vws.page.*`).
+ */
+function isBuiltinPageTool(tool: WebMcpListedTool): boolean {
+  return tool.name.startsWith('vws.page.')
+}
+
+/**
+ * Priority rank for tool exposure so the LLM tool limit never drops
+ * custom script tools or site-native WebMCP tools behind generic DOM helpers.
+ * 0 = custom script tools (`vws.{scriptKey}.*`), 1 = site-native WebMCP, 2 = generic `vws.page.*`.
+ */
+function toolExposurePriority(tool: WebMcpListedTool): number {
+  if (isBuiltinPageTool(tool)) {
+    return 2
+  }
+  if (tool.provider === 'magickmonkey' || tool.name.startsWith('vws.')) {
+    return 0
+  }
+  return 1
+}
+
+/**
+ * Filter and prioritize page WebMCP tools for the Agent by preference scope.
+ * - Default (`all`): exposes custom script tools (`vws.{scriptKey}.*`), site-native WebMCP tools,
+ *   and builtin `vws.page.*` tools together (prioritizing script & site-native tools first).
+ * - `magickmonkey_only`: prefers custom script tools (`vws.{scriptKey}.*`); builtin `vws.page.*`
+ *   never hides real site-native WebMCP tools when no custom script tools exist.
  *
  * Chrome-listed `vws.*` tools classified as `unknown` (registry probe miss after late
  * registration) are still treated as MagickMonkey-shaped so Agent can use them.
  * @param tools Tools listed from the active tab
  * @param prefs Agent preferences
- * @returns Tools exposed to the LLM
+ * @returns Tools exposed to the LLM, sorted by priority
  */
 export function filterToolsForAgent(tools: WebMcpListedTool[], prefs: AgentPrefs): WebMcpListedTool[] {
   const isMagickMonkeyShaped = (tool: WebMcpListedTool): boolean => tool.provider === 'magickmonkey' || (tool.provider === 'unknown' && tool.name.startsWith('vws.'))
+  const isCustomScriptTool = (tool: WebMcpListedTool): boolean => isMagickMonkeyShaped(tool) && !isBuiltinPageTool(tool)
 
-  const scope = prefs.global?.toolProviderScope ?? 'magickmonkey_only'
+  const sortByPriority = (list: WebMcpListedTool[]): WebMcpListedTool[] => [...list].sort((a, b) => toolExposurePriority(a) - toolExposurePriority(b))
+
+  const scope = prefs.global?.toolProviderScope ?? 'all'
 
   if (scope === 'all') {
-    return tools.filter((tool) => tool.provider !== 'unknown' || tool.name.startsWith('vws.'))
+    return sortByPriority(tools.filter((tool) => tool.provider !== 'unknown' || tool.name.startsWith('vws.')))
   }
 
-  const magickmonkey = tools.filter(isMagickMonkeyShaped)
-  if (magickmonkey.length > 0) {
-    return magickmonkey
+  const customScriptTools = tools.filter(isCustomScriptTool)
+  if (customScriptTools.length > 0) {
+    return sortByPriority(customScriptTools)
   }
 
-  return tools.filter((tool) => tool.provider === 'native')
+  const nativeTools = tools.filter((tool) => tool.provider === 'native')
+  if (nativeTools.length > 0) {
+    return sortByPriority([...nativeTools, ...tools.filter(isBuiltinPageTool)])
+  }
+
+  return sortByPriority(tools.filter(isMagickMonkeyShaped))
 }
 
 /**
@@ -162,7 +195,8 @@ export function buildAgentSystemPrompt(url: string, prefs: Record<string, unknow
         ].join('\n')
 
   return [
-    'You are MagickMonkey Agent — a browser assistant that controls the current web page via WebMCP tools registered by the page or MagickMonkey scripts.',
+    'You are MagickMonkey Agent — an AI browser assistant that operates web pages via WebMCP tools and maintains Web Scripts on the user’s behalf.',
+    AGENT_MAINTENANCE_PRINCIPLE,
     `Current page: ${url}`,
     prefLines,
     toolLines,
@@ -173,8 +207,7 @@ export function buildAgentSystemPrompt(url: string, prefs: Record<string, unknow
     '  • Headings / H1–H6 / section titles / “how many H1” / heading text → vws.page.outline (read headings[] / h1Count).',
     '  • Interactive UI / buttons / inputs / click targets → vws.page.snapshot, then click/fill with fresh indices.',
     '  • Only document.title / URL / tab visibility → vws.page.page_meta (never for heading or body content).',
-    '- Prefer specific MagickMonkey business tools (vws.{scriptKey}.*) over generic vws.page.* when both fit.',
-    '- Prefer MagickMonkey (vws.*) tools when both MagickMonkey and native tools are available.',
+    '- Prefer site-native WebMCP tools and specific MagickMonkey script tools (vws.{scriptKey}.*) over generic vws.page.* DOM tools whenever both fit.',
     '- Never request Cookie, localStorage, or sessionStorage via tools.',
     '- Indexes from snapshot can go stale; on index errors, snapshot again then retry.',
     "- After you receive tool results, ALWAYS reply to the user in natural language with a clear answer (Chinese or the user's language). Tool JSON in the UI is not enough — never end with tools only and no text.",

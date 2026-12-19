@@ -98,7 +98,7 @@ export const DEFAULT_AGENT_PREFS: AgentPrefs = {
   byHost: {},
   global: {
     confirmBeforeWriteTools: true,
-    toolProviderScope: 'magickmonkey_only',
+    toolProviderScope: 'all',
   },
 }
 

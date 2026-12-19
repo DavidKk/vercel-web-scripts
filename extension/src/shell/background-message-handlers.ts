@@ -45,6 +45,16 @@ import {
 import { ensureRuntimeLoad } from '../runtime/module-loader'
 import { extensionLogger, permissionLogger } from '../shared/logger'
 import { refreshIncognitoLogCollectionCache, refreshShellLogOutputModeCache } from '../shared/shell-log-output-cache'
+import { handleAgentConfigUpdate, handleAgentScriptsGet, handleAgentScriptsList, handleAgentScriptsToggle, handleAgentScriptsUpsert } from './agent-extension-tools'
+import {
+  handleAgentSkillsDelete,
+  handleAgentSkillsGet,
+  handleAgentSkillsList,
+  handleAgentSkillsMatch,
+  handleAgentSkillsSync,
+  handleAgentSkillsToggle,
+  handleAgentSkillsUpsert,
+} from './agent-skill-tools'
 import { enrichDebugLogFromSender, handleBridgeXhr, handleCaptureVisibleTab, handleWebConnect } from './background-bridge'
 import { handleDebugClearTabSessionPermissions, handleDebugPermissionPrompt, handleDebugRunGmPermissionTest } from './background-debug-permission'
 import { buildStatus, refreshAllBadges, updateBadgeForTab } from './background-status'
@@ -74,10 +84,46 @@ import { handleWebMcpShellMessage, isWebMcpShellMessage } from './webmcp/webmcp-
 
 export async function handleShellMessage(message: ShellMessage, sender: chrome.runtime.MessageSender): Promise<ShellResponse | void> {
   if (isWebMcpShellMessage(message)) {
-    return handleWebMcpShellMessage(message)
+    return handleWebMcpShellMessage(message, sender)
   }
 
   switch (message.type) {
+    case 'AGENT_SCRIPTS_LIST': {
+      return handleAgentScriptsList()
+    }
+    case 'AGENT_SCRIPTS_GET': {
+      return handleAgentScriptsGet(message.details)
+    }
+    case 'AGENT_SCRIPTS_TOGGLE': {
+      return handleAgentScriptsToggle(message.details)
+    }
+    case 'AGENT_SCRIPTS_UPSERT': {
+      return handleAgentScriptsUpsert(message.details)
+    }
+    case 'AGENT_CONFIG_UPDATE': {
+      return handleAgentConfigUpdate(message.details)
+    }
+    case 'AGENT_SKILLS_LIST': {
+      return handleAgentSkillsList()
+    }
+    case 'AGENT_SKILLS_GET': {
+      return handleAgentSkillsGet(message.details)
+    }
+    case 'AGENT_SKILLS_TOGGLE': {
+      return handleAgentSkillsToggle(message.details)
+    }
+    case 'AGENT_SKILLS_UPSERT': {
+      return handleAgentSkillsUpsert(message.details)
+    }
+    case 'AGENT_SKILLS_DELETE': {
+      return handleAgentSkillsDelete(message.details)
+    }
+    case 'AGENT_SKILLS_SYNC': {
+      return handleAgentSkillsSync()
+    }
+    case 'AGENT_SKILLS_MATCH': {
+      return handleAgentSkillsMatch(message.details)
+    }
     case 'GM_XHR': {
       return handleBridgeXhr(message.details, sender.tab?.id)
     }

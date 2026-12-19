@@ -7,12 +7,13 @@ import {
   isValidScriptKeyFormat,
   resolveOtaEndpoint,
 } from '@ext/shared/extension-services'
-import { DEFAULT_CONFIG, type ScriptKeyMeta, type ServiceProfile } from '@ext/types'
+import { DEFAULT_CONFIG, type ExtensionSyncMeta, type ScriptKeyMeta, type ServiceProfile } from '@ext/types'
+import { t } from '@shared/i18n'
 import type { ScriptPermissionMode } from '@shared/script-permission'
 
 import { setIconSlotKey } from '../mm-icons'
 import { updateMmTooltip } from '../shared/mm-tooltip'
-import { type DetailFieldRef, type DetailFormBaseline, type DetailFormInput, type DetailMode, type ServiceTestState, STATUS_BASE } from './mm-options-types'
+import { type DetailFieldRef, type DetailFormBaseline, type DetailFormInput, type DetailMode, type ServiceTestState } from './mm-options-types'
 
 export interface MmOptionsDetailFormHost {
   createMode: boolean
@@ -29,15 +30,6 @@ export interface MmOptionsDetailFormHost {
   detailFormBaseline: DetailFormBaseline | null
   testAllRunning: boolean
   setDetailTestState(state: ServiceTestState): void
-}
-
-export function setStatus(root: HTMLElement, text: string, variant: 'idle' | 'ok' | 'error' = 'idle'): void {
-  const statusEl = root.querySelector('[data-ref="status"]') as HTMLElement | null
-  if (!statusEl) {
-    return
-  }
-  statusEl.textContent = text
-  statusEl.className = variant === 'error' ? `${STATUS_BASE} text-mm-danger` : variant === 'ok' ? `${STATUS_BASE} text-mm-success` : STATUS_BASE
 }
 
 export function applyDraftDetail(host: MmOptionsDetailFormHost, root: HTMLElement): void {
@@ -58,6 +50,8 @@ export function applyDraftDetail(host: MmOptionsDetailFormHost, root: HTMLElemen
   setPermissionModeValue(root, 'ask')
   syncScriptKeyFieldDisplay(host, root)
   updateScriptKeyHint(host, root)
+  clearOtaHint(root)
+  updateSyncSectionState(root, null, null)
   captureDetailFormBaseline(host, root)
 }
 
@@ -89,7 +83,94 @@ export function applyServiceDetail(
   syncScriptKeyFieldDisplay(host, root)
   updateScriptKeyHint(host, root)
   updateOtaHint(host, root, service)
+  updateSyncSectionState(root, service, null)
   captureDetailFormBaseline(host, root)
+}
+
+/**
+ * Update the Settings Sync section badges, primary toggle availability/tooltip, and last sync status.
+ */
+export function updateSyncSectionState(root: HTMLElement, service: ServiceProfile | null, syncMeta: ExtensionSyncMeta | null): void {
+  const badge = root.querySelector('[data-ref="workspace-type-badge"]') as HTMLElement | null
+  const primaryInput = root.querySelector('[data-ref="sync-primary"]') as HTMLInputElement | null
+  const primaryWrap = root.querySelector('[data-ref="sync-primary-switch-wrap"]') as HTMLElement | null
+  const statusEl = root.querySelector('[data-ref="sync-status"]') as HTMLElement | null
+  const syncBtn = root.querySelector('[data-action="sync-now"]') as HTMLButtonElement | null
+
+  if (!service) {
+    if (badge) badge.textContent = 'Pending save'
+    if (primaryInput) {
+      primaryInput.checked = false
+      primaryInput.disabled = true
+    }
+    if (primaryWrap) primaryWrap.setAttribute('data-mm-tooltip', t('servers.syncSaveFirst'))
+    if (syncBtn) {
+      syncBtn.disabled = true
+      syncBtn.setAttribute('data-mm-tooltip', t('servers.syncSaveFirstTip'))
+    }
+    if (statusEl) statusEl.textContent = t('servers.syncSaveToDetect')
+    return
+  }
+
+  const wsLabel =
+    service.workspaceType === 'team'
+      ? t('servers.syncWorkspaceTeam')
+      : service.workspaceType === 'personal'
+        ? t('servers.syncWorkspacePersonal')
+        : t('servers.syncWorkspaceUnprobed')
+  if (badge) badge.textContent = wsLabel
+
+  const isTeam = service.workspaceType === 'team'
+  const canSetPrimary = service.enabled && !isTeam
+  const disabledReason = isTeam ? t('servers.syncTeamDisabledTip') : !service.enabled ? t('servers.syncEnableFirstTip') : ''
+
+  if (primaryInput) {
+    primaryInput.checked = service.syncRole === 'primary' && !isTeam
+    primaryInput.disabled = !canSetPrimary
+  }
+  if (primaryWrap) {
+    if (disabledReason) {
+      primaryWrap.setAttribute('data-mm-tooltip', disabledReason)
+      updateMmTooltip(primaryWrap, disabledReason)
+    } else {
+      primaryWrap.removeAttribute('data-mm-tooltip')
+      updateMmTooltip(primaryWrap, '')
+    }
+  }
+
+  const isPrimary = service.syncRole === 'primary' && !isTeam && service.enabled
+  if (syncBtn) {
+    syncBtn.disabled = !isPrimary
+    const syncTip = isPrimary ? t('servers.syncNowTip') : isTeam ? t('servers.syncTeamDisabledTip') : t('servers.syncEnablePrimaryFirstTip')
+    syncBtn.setAttribute('data-mm-tooltip', syncTip)
+    updateMmTooltip(syncBtn, syncTip)
+  }
+
+  if (statusEl) {
+    if (isTeam) {
+      statusEl.textContent = t('servers.syncTeamStatus')
+    } else if (!isPrimary) {
+      statusEl.textContent = t('servers.syncTurnOnStatus')
+    } else if (syncMeta?.serviceId === service.id && syncMeta.lastError) {
+      statusEl.textContent = `Last sync error: ${syncMeta.lastError}`
+    } else if (syncMeta?.serviceId === service.id && syncMeta.lastSyncedAt) {
+      const dirtySuffix = syncMeta.dirtyKeys.length > 0 ? ` (${syncMeta.dirtyKeys.length} pending)` : ''
+      statusEl.textContent = `Last synced: ${new Date(syncMeta.lastSyncedAt).toLocaleString()}${dirtySuffix}`
+    } else {
+      statusEl.textContent = t('servers.syncReadyStatus')
+    }
+  }
+}
+
+export function clearOtaHint(root: HTMLElement): void {
+  const hint = root.querySelector('[data-ref="ota-hint"]') as HTMLElement | null
+  if (!hint) {
+    return
+  }
+  hint.hidden = true
+  hint.removeAttribute('data-mm-tooltip')
+  hint.removeAttribute('aria-label')
+  updateMmTooltip(hint, '')
 }
 
 /** Explain when the selected row is not the OTA representative for its script key. */
@@ -101,16 +182,22 @@ export function updateOtaHint(host: MmOptionsDetailFormHost, root: HTMLElement, 
   const ota = resolveOtaEndpoint(service.scriptKey, host.services)
   if (!service.enabled) {
     hint.hidden = false
-    hint.textContent = 'This server is disabled and is not used for OTA. Enable it or pick another row.'
+    const text = 'This server is disabled and is not used for OTA. Enable it or pick another row.'
+    hint.setAttribute('data-mm-tooltip', text)
+    hint.setAttribute('aria-label', text)
+    updateMmTooltip(hint, text)
     return
   }
   if (ota && ota.id !== service.id) {
     hint.hidden = false
     const otaLabel = ota.label.trim() || ota.baseUrl
-    hint.textContent = `OTA for this script key uses “${otaLabel}”. Open shop tabs load that server until you reload them.`
+    const text = `OTA for this script key uses “${otaLabel}”. Open shop tabs load that server until you reload them.`
+    hint.setAttribute('data-mm-tooltip', text)
+    hint.setAttribute('aria-label', text)
+    updateMmTooltip(hint, text)
     return
   }
-  hint.hidden = true
+  clearOtaHint(root)
 }
 
 export function updateSuggestedServiceFields(host: MmOptionsDetailFormHost, root: HTMLElement): void {
@@ -153,7 +240,7 @@ export function setPermissionModeValue(root: HTMLElement, value: ScriptPermissio
   modeInput.value = value
   const valueEl = modeSelect.querySelector('[data-ref="select-value"]') as HTMLElement | null
   if (valueEl) {
-    valueEl.textContent = value === 'trust' ? 'Full trust' : 'Ask each time'
+    valueEl.textContent = value === 'trust' ? t('servers.permissionTrust') : t('servers.permissionAsk')
   }
   const leadingEl = modeSelect.querySelector('[data-ref="select-leading"]') as HTMLElement | null
   if (leadingEl) {
@@ -334,6 +421,12 @@ export function clearFieldError(root: HTMLElement, ref: DetailFieldRef): void {
     errorEl.textContent = ''
     errorEl.hidden = true
   }
+  if (ref === 'script-key') {
+    const hintEl = root.querySelector('[data-ref="script-key-hint"]') as HTMLElement | null
+    if (hintEl) {
+      hintEl.hidden = false
+    }
+  }
   const input = getDetailFieldControl(root, ref)
   input?.removeAttribute('aria-invalid')
 }
@@ -349,6 +442,12 @@ function setFieldError(root: HTMLElement, ref: DetailFieldRef, message: string):
   const errorEl = root.querySelector(`[data-ref="${ref}-error"]`) as HTMLElement | null
   const input = getDetailFieldControl(root, ref)
   fieldRoot?.classList.add('is-invalid')
+  if (ref === 'script-key') {
+    const hintEl = root.querySelector('[data-ref="script-key-hint"]') as HTMLElement | null
+    if (hintEl) {
+      hintEl.hidden = true
+    }
+  }
   if (errorEl) {
     errorEl.textContent = message
     errorEl.hidden = false
@@ -385,7 +484,6 @@ export function validateRequiredDetailFields(host: MmOptionsDetailFormHost, root
     setFieldError(root, error.ref, error.message)
   }
   if (errors.length > 0) {
-    setStatus(root, '', 'idle')
     focusDetailField(host, root, errors[0].ref)
     return false
   }
@@ -452,14 +550,14 @@ export function updateScriptKeyHint(host: MmOptionsDetailFormHost, root: HTMLEle
     return
   }
   if (!host.createMode && host.scriptKeyRefCount > 1) {
-    hint.textContent = 'Shared capability layer with other services using this script key.'
+    hint.textContent = t('servers.scriptKeyHintShared')
     return
   }
   if (!scriptKey) {
     hint.textContent = 'Matches /static/[key]/'
     return
   }
-  hint.textContent = isValidScriptKeyFormat(scriptKey) ? 'Valid script key format.' : 'Expected 64-character hex (SHA-256 of Gist id).'
+  hint.textContent = isValidScriptKeyFormat(scriptKey) ? t('servers.scriptKeyHintValid') : t('servers.scriptKeyHintInvalid')
 }
 
 export function currentDetailModeForHost(host: MmOptionsDetailFormHost, root: HTMLElement): DetailMode {

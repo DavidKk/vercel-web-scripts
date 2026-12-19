@@ -5,7 +5,10 @@ import { NextResponse } from 'next/server'
 import { loadSignetSdk } from '@/lib/load-signet-sdk'
 import { getSignetAuthCenterOrigin, getSignetSdkModuleUrl } from '@/lib/signet-sdk-url'
 import { AUTH_TOKEN_NAME, VF2FA_NEXT_COOKIE, VF2FA_OAUTH_STATE_COOKIE, VF2FA_REMEMBER_ME_COOKIE } from '@/services/auth/constants'
+import { createSessionCookieForUser, touchUserLastLogin } from '@/services/auth/session'
 import { getSessionMaxAge } from '@/services/auth/sessionDuration'
+import { getTursoClient } from '@/services/turso/client'
+import { getUserBySignetSub, isAdminBootstrapped } from '@/services/turso/users'
 import { generateToken } from '@/utils/jwt'
 
 /**
@@ -99,6 +102,36 @@ export async function GET(request: Request) {
     (typeof claimsFromApi?.username === 'string' && claimsFromApi.username.trim()) ||
     undefined
   const displayEmail = (typeof user?.email === 'string' && user.email.trim()) || (typeof claimsFromApi?.email === 'string' && claimsFromApi.email.trim()) || undefined
+
+  const db = getTursoClient()
+  if (db) {
+    const dbUser = await getUserBySignetSub(sub, db)
+    if (dbUser) {
+      if (dbUser.status !== 'active') {
+        const target = new URL('/login', url.origin)
+        target.searchParams.set('vf2fa_error', 'account_disabled')
+        const headers = new Headers()
+        appendClearVF2FACookies(headers)
+        return NextResponse.redirect(target, { headers })
+      }
+      await touchUserLastLogin(dbUser.id)
+      const authCookie = await createSessionCookieForUser(dbUser, rememberMe)
+      const nextPath = safeRelativePath(nextRaw, '/editor')
+      const target = new URL(nextPath, url.origin)
+      const headers = new Headers()
+      appendClearVF2FACookies(headers)
+      headers.append('Set-Cookie', authCookie)
+      return NextResponse.redirect(target, { headers })
+    }
+
+    if (await isAdminBootstrapped(db)) {
+      const target = new URL('/login', url.origin)
+      target.searchParams.set('vf2fa_error', 'account_not_provisioned')
+      const headers = new Headers()
+      appendClearVF2FACookies(headers)
+      return NextResponse.redirect(target, { headers })
+    }
+  }
 
   const sessionPayload: Record<string, unknown> = {
     authenticated: true,

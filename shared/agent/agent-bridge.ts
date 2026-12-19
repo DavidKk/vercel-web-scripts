@@ -1,11 +1,15 @@
 /**
  * Message definitions and content script handler for the Agent Bridge.
+ * Connects the in-page Agent Pill with extension background tools, WebMCP, and streaming LLM proxy
+ * without exposing API keys to the page world.
  */
 
 import { defaultAgentPermissionGate } from './agent-permission'
+import type { AgentChatMessage, AgentCompletionResponse, AgentToolDefinition } from './types'
 
 export const AGENT_BRIDGE_SOURCE = 'MAGICKMONKEY_PAGE_AGENT'
 export const AGENT_RESPONSE_SOURCE = 'MAGICKMONKEY_PAGE_AGENT_RESPONSE'
+export const AGENT_LLM_STREAM_PORT = 'mm-agent-llm-stream'
 
 export interface AgentToolMessage {
   source: typeof AGENT_BRIDGE_SOURCE
@@ -29,6 +33,96 @@ export interface AgentToolResponseMessage {
   }
 }
 
+export interface AgentLlmStreamStartMessage {
+  source: typeof AGENT_BRIDGE_SOURCE
+  type: 'AGENT_LLM_STREAM_START'
+  requestId: string
+  payload: {
+    messages: AgentChatMessage[]
+    tools?: AgentToolDefinition[]
+  }
+}
+
+export interface AgentLlmStreamAbortMessage {
+  source: typeof AGENT_BRIDGE_SOURCE
+  type: 'AGENT_LLM_STREAM_ABORT'
+  requestId: string
+}
+
+export interface AgentLlmStreamEventMessage {
+  source: typeof AGENT_RESPONSE_SOURCE
+  type: 'AGENT_LLM_STREAM_EVENT'
+  requestId: string
+  payload: { kind: 'ack' } | { kind: 'delta'; delta: string } | { kind: 'done'; response: AgentCompletionResponse } | { kind: 'error'; error: string }
+}
+
+export interface AgentWebMcpListRequestMessage {
+  source: typeof AGENT_BRIDGE_SOURCE
+  type: 'AGENT_WEBMCP_LIST'
+  requestId: string
+}
+
+export interface AgentWebMcpExecuteRequestMessage {
+  source: typeof AGENT_BRIDGE_SOURCE
+  type: 'AGENT_WEBMCP_EXECUTE'
+  requestId: string
+  payload: {
+    name: string
+    args: Record<string, unknown>
+  }
+}
+
+export interface AgentWebMcpResponseMessage {
+  source: typeof AGENT_RESPONSE_SOURCE
+  type: 'AGENT_WEBMCP_RESULT'
+  requestId: string
+  payload: {
+    ok: boolean
+    data?: unknown
+    error?: string
+  }
+}
+
+export interface AgentPermissionPromptMessage {
+  source: typeof AGENT_RESPONSE_SOURCE
+  type: 'AGENT_PERMISSION_PROMPT'
+  requestId: string
+  payload: {
+    tool: string
+    params: Record<string, unknown>
+  }
+}
+
+export interface AgentPermissionAckMessage {
+  source: typeof AGENT_BRIDGE_SOURCE
+  type: 'AGENT_PERMISSION_ACK'
+  requestId: string
+}
+
+export interface AgentPermissionDecisionMessage {
+  source: typeof AGENT_BRIDGE_SOURCE
+  type: 'AGENT_PERMISSION_DECISION'
+  requestId: string
+  payload: {
+    approved: boolean
+  }
+}
+
+export type AgentLlmPortRequest =
+  | {
+      type: 'start'
+      requestId: string
+      messages: AgentChatMessage[]
+      tools?: AgentToolDefinition[]
+    }
+  | {
+      type: 'abort'
+      requestId: string
+    }
+
+export type AgentLlmPortEvent =
+  { type: 'delta'; requestId: string; delta: string } | { type: 'done'; requestId: string; response: AgentCompletionResponse } | { type: 'error'; requestId: string; error: string }
+
 /**
  * Type guard for agent tool execution messages from in-page UI.
  * @param data Unknown message payload
@@ -41,19 +135,94 @@ export function isAgentToolMessage(data: unknown): data is AgentToolMessage {
 }
 
 /**
+ * Request approval from the in-page Quick Card banner over postMessage.
+ * Falls back to `window.confirm` only if no in-page UI acknowledges the prompt quickly.
+ */
+function requestInPageApproval(origin: string, tool: string, params: Record<string, unknown>): Promise<boolean> {
+  if (typeof window === 'undefined') {
+    return Promise.resolve(false)
+  }
+
+  const requestId = `perm_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+  const targetOrigin = origin && origin !== 'null' ? origin : '*'
+
+  return new Promise((resolve) => {
+    let settled = false
+    let acked = false
+    let ackTimer: ReturnType<typeof setTimeout> | undefined
+
+    const cleanup = (): void => {
+      if (ackTimer) clearTimeout(ackTimer)
+      window.removeEventListener('message', onMessage)
+    }
+
+    const finish = (approved: boolean): void => {
+      if (settled) return
+      settled = true
+      cleanup()
+      resolve(approved)
+    }
+
+    const onMessage = (event: MessageEvent): void => {
+      if (event.source !== window || !event.data || typeof event.data !== 'object') return
+      const msg = event.data as { source?: unknown; type?: unknown; requestId?: unknown; payload?: { approved?: unknown } }
+      if (msg.source !== AGENT_BRIDGE_SOURCE || msg.requestId !== requestId) return
+
+      if (msg.type === 'AGENT_PERMISSION_ACK') {
+        acked = true
+        if (ackTimer) {
+          clearTimeout(ackTimer)
+          ackTimer = undefined
+        }
+        return
+      }
+
+      if (msg.type === 'AGENT_PERMISSION_DECISION') {
+        finish(msg.payload?.approved === true)
+      }
+    }
+
+    window.addEventListener('message', onMessage)
+    window.postMessage(
+      {
+        source: AGENT_RESPONSE_SOURCE,
+        type: 'AGENT_PERMISSION_PROMPT',
+        requestId,
+        payload: { tool, params },
+      } satisfies AgentPermissionPromptMessage,
+      targetOrigin
+    )
+
+    // If no in-page Agent Pill UI claims the prompt within 150ms, fall back to confirm()
+    ackTimer = setTimeout(() => {
+      if (acked || settled) return
+      cleanup()
+      try {
+        const ok = window.confirm(`[MagickMonkey Agent]\n\nAllow sensitive action: ${tool}\nParams: ${JSON.stringify(params, null, 2)}`)
+        resolve(ok)
+      } catch {
+        resolve(false)
+      }
+    }, 150)
+  })
+}
+
+/**
  * Handle incoming agent tool call messages in the extension content script environment.
+ * Routes to real background AGENT_* handlers with permission gating and audit logging.
  * @param event MessageEvent received on window
  * @param data Validated AgentToolMessage
  */
 export async function handleAgentToolMessage(event: MessageEvent, data: AgentToolMessage): Promise<void> {
   const { tool, params, allowAll } = data.payload
+  const targetOrigin = event.origin && event.origin !== 'null' ? event.origin : '*'
 
   defaultAgentPermissionGate.setAllowAll(allowAll === true)
 
-  const authorized = await defaultAgentPermissionGate.requestAuthorization(tool, JSON.stringify(params), params, async () => {
-    // In-page confirmation modal fallback
-    return window.confirm(`[MagickMonkey Agent 权限请求]\n\nAgent 请求执行敏感操作: ${tool}\n参数: ${JSON.stringify(params, null, 2)}\n\n是否授权执行？`)
-  })
+  const authorized = await defaultAgentPermissionGate.requestAuthorization(tool, JSON.stringify(params), params, () => requestInPageApproval(targetOrigin, tool, params))
+
+  // Always reset run-scoped allowAll flag when a single authorization step finishes from bridge
+  defaultAgentPermissionGate.resetRunState()
 
   if (!authorized) {
     window.postMessage(
@@ -61,58 +230,92 @@ export async function handleAgentToolMessage(event: MessageEvent, data: AgentToo
         source: AGENT_RESPONSE_SOURCE,
         type: 'AGENT_TOOL_RESULT',
         requestId: data.requestId,
-        payload: { ok: false, error: `操作已被拒绝或授权超时 (60s): ${tool}` },
+        payload: { ok: false, error: `Denied or timed out (60s): ${tool}` },
       } satisfies AgentToolResponseMessage,
-      event.origin
+      targetOrigin
     )
     return
   }
 
   try {
-    let result: unknown
+    let response: { ok?: boolean; result?: unknown; data?: unknown; error?: string } | undefined
 
     switch (tool) {
       case 'ext_scripts_list': {
-        const response = await chrome.runtime.sendMessage({ type: 'POPUP_LOAD_SCRIPTS' })
-        result = response?.scripts || []
+        response = (await chrome.runtime.sendMessage({ type: 'AGENT_SCRIPTS_LIST' })) as typeof response
+        break
+      }
+      case 'ext_scripts_get': {
+        response = (await chrome.runtime.sendMessage({
+          type: 'AGENT_SCRIPTS_GET',
+          details: params,
+        })) as typeof response
         break
       }
       case 'ext_scripts_toggle': {
-        const { scriptKey, file, enabled } = params as { scriptKey?: string; file?: string; enabled?: boolean }
-        const response = await chrome.runtime.sendMessage({
-          type: 'SET_SCRIPT_ENABLED',
-          details: { scriptKey, file, enabled },
-        })
-        result = response || { ok: true }
+        response = (await chrome.runtime.sendMessage({
+          type: 'AGENT_SCRIPTS_TOGGLE',
+          details: params,
+        })) as typeof response
         break
       }
       case 'ext_scripts_upsert': {
-        const response = await chrome.runtime.sendMessage({
-          type: 'UPSERT_SCRIPT_CONTENT',
+        response = (await chrome.runtime.sendMessage({
+          type: 'AGENT_SCRIPTS_UPSERT',
           details: params,
-        })
-        result = response || { ok: true }
+        })) as typeof response
         break
       }
       case 'ext_config_update': {
-        const response = await chrome.runtime.sendMessage({
-          type: 'UPDATE_EXTENSION_CONFIG',
+        response = (await chrome.runtime.sendMessage({
+          type: 'AGENT_CONFIG_UPDATE',
           details: params,
-        })
-        result = response || { ok: true }
+        })) as typeof response
+        break
+      }
+      case 'ext_skills_list': {
+        response = (await chrome.runtime.sendMessage({ type: 'AGENT_SKILLS_LIST' })) as typeof response
+        break
+      }
+      case 'ext_skills_get': {
+        response = (await chrome.runtime.sendMessage({ type: 'AGENT_SKILLS_GET', details: params })) as typeof response
+        break
+      }
+      case 'ext_skills_toggle': {
+        response = (await chrome.runtime.sendMessage({ type: 'AGENT_SKILLS_TOGGLE', details: params })) as typeof response
+        break
+      }
+      case 'ext_skills_upsert': {
+        response = (await chrome.runtime.sendMessage({ type: 'AGENT_SKILLS_UPSERT', details: params })) as typeof response
+        break
+      }
+      case 'ext_skills_match': {
+        response = (await chrome.runtime.sendMessage({ type: 'AGENT_SKILLS_MATCH', details: params })) as typeof response
         break
       }
       case 'ext_open_admin': {
         const targetPage = typeof params.page === 'string' && params.page ? params.page : 'admin.html#agents/inpage'
-        const response = await chrome.runtime.sendMessage({
+        response = (await chrome.runtime.sendMessage({
           type: 'OPEN_ADMIN_PAGE',
           page: targetPage,
-        })
-        result = response || { ok: true }
+        })) as typeof response
         break
       }
       default:
         throw new Error(`Unknown extension tool: ${tool}`)
+    }
+
+    if (response && response.ok === false) {
+      window.postMessage(
+        {
+          source: AGENT_RESPONSE_SOURCE,
+          type: 'AGENT_TOOL_RESULT',
+          requestId: data.requestId,
+          payload: { ok: false, error: response.error ?? `Tool ${tool} failed.` },
+        } satisfies AgentToolResponseMessage,
+        targetOrigin
+      )
+      return
     }
 
     window.postMessage(
@@ -120,9 +323,9 @@ export async function handleAgentToolMessage(event: MessageEvent, data: AgentToo
         source: AGENT_RESPONSE_SOURCE,
         type: 'AGENT_TOOL_RESULT',
         requestId: data.requestId,
-        payload: { ok: true, result },
+        payload: { ok: true, result: response?.data ?? response?.result ?? response ?? { ok: true } },
       } satisfies AgentToolResponseMessage,
-      event.origin
+      targetOrigin
     )
   } catch (error) {
     window.postMessage(
@@ -132,7 +335,7 @@ export async function handleAgentToolMessage(event: MessageEvent, data: AgentToo
         requestId: data.requestId,
         payload: { ok: false, error: error instanceof Error ? error.message : String(error) },
       } satisfies AgentToolResponseMessage,
-      event.origin
+      targetOrigin
     )
   }
 }

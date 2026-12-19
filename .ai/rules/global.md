@@ -22,6 +22,8 @@ This file is the rule index for AI tasks in this repository.
   - Read `context/summary.md` (stable) or `context/current.md` (focus)
 - Code structure / CSS hygiene (refactor, file size, Tailwind partials)
   - Read `rules/engineering-standards.md`
+- Web UI controls, form height parity, disabled hover tooltips, `/admin` layout
+  - Read `rules/ui-interaction-standards.md`
 
 ## One-line reminders
 

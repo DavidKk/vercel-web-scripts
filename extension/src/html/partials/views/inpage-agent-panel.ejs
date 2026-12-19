@@ -17,7 +17,7 @@
                     </div>
 
                     <div class="flex flex-col gap-2.5">
-                      <label class="mm-options-toggle-card">
+                      <div class="mm-options-toggle-card">
                         <span class="mm-options-toggle-copy">
                           <span class="mm-options-toggle-title" data-i18n="agents.showPillTitle">Show Floating Pill</span>
                           <span class="mm-options-toggle-text" data-i18n="agents.showPillDesc">Display Agent pill on web pages by default (press ⌘J to summon when hidden).</span>
@@ -27,7 +27,7 @@
                           <span class="mm-switch-track" aria-hidden="true"></span>
                           <span class="mm-switch-thumb" aria-hidden="true"></span>
                         </span>
-                      </label>
+                      </div>
 
                       <div class="mm-options-toggle-card cursor-default hover:bg-mm-muted">
                         <span class="mm-options-toggle-copy">
@@ -126,7 +126,6 @@
               </div>
 
               <div class="mm-servers-form-actions">
-                <span data-ref="inpage-status" class="mm-servers-status"></span>
                 <div class="mm-servers-form-actions-btns">
                   <mm-button variant="primary">
                     <button type="button" data-action="save-inpage-config">

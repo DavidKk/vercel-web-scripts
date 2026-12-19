@@ -7,11 +7,15 @@ import {
   reorderService,
   saveActiveServiceFromOptions,
   setActiveServiceId,
+  setPrimarySyncService,
   setServiceEnabled,
+  setServiceWorkspaceMeta,
 } from '@ext/shared/extension-storage'
+import { loadExtensionSyncMeta, probeWorkspaceMeta, pullAndMergeExtensionSettings } from '@ext/shared/sync/extension-sync-client'
 import { type ScriptKeyMeta, type ServiceProfile, SERVICES_STORAGE_KEY } from '@ext/types'
-import { autoLocalize } from '@shared/i18n'
+import { autoLocalize, subscribeLocale } from '@shared/i18n'
 
+import { buildAdminHash, parseAdminHash } from '../admin/mm-admin-hash'
 import { subscribeAdminViewActivated } from '../admin/mm-admin-view-lifecycle'
 import { bindScrollIndicator } from '../mm-form-components/scroll-indicator'
 import { hydrateMmIcons } from '../mm-icons'
@@ -30,15 +34,17 @@ import {
   applyServiceDetail,
   clearAllFieldErrors,
   clearFieldError,
+  clearOtaHint,
   confirmDiscardDetailChanges as confirmDiscardDetailChangesForm,
   currentDetailModeForHost,
   readFormInput,
   setDetailMode,
-  setStatus,
+  setPermissionModeValue,
   syncScriptKeyFieldOnInput,
   toggleScriptKeyVisibility,
   updateScriptKeyHint,
   updateSuggestedServiceFields,
+  updateSyncSectionState,
   validateFormInput,
 } from './mm-options-detail-form'
 import { bindListDragReorder } from './mm-options-drag-reorder'
@@ -74,6 +80,7 @@ export class MmOptionsApp extends HTMLElement {
   detailFormBaseline: DetailFormBaseline | null = null
   private unsubscribeAdminView: (() => void) | undefined
   private unsubscribeAutoLocalize: (() => void) | undefined
+  private unsubscribeLocale: (() => void) | undefined
 
   connectedCallback(): void {
     if (this.bound) {
@@ -81,6 +88,9 @@ export class MmOptionsApp extends HTMLElement {
     }
     this.bound = true
     this.unsubscribeAutoLocalize = autoLocalize(this)
+    this.unsubscribeLocale = subscribeLocale(() => {
+      this.refreshLocaleSensitiveUi()
+    })
     hydrateMmIcons(this)
     initMmTooltipDelegation(this)
     this.bindEvents()
@@ -88,8 +98,8 @@ export class MmOptionsApp extends HTMLElement {
     if (listScroll) bindScrollIndicator(listScroll)
     const detailScroll = this.querySelector<HTMLElement>('.mm-servers-detail-scroll')
     if (detailScroll) bindScrollIndicator(detailScroll)
-    this.unsubscribeAdminView = subscribeAdminViewActivated('servers', () => {
-      void this.reload({ preserveDraft: this.createMode })
+    this.unsubscribeAdminView = subscribeAdminViewActivated('servers', (route) => {
+      void this.reload({ preserveDraft: this.createMode, routeServiceId: route.serviceId })
     })
 
     this.storageListener = (changes, area) => {
@@ -113,6 +123,8 @@ export class MmOptionsApp extends HTMLElement {
     }
     this.unsubscribeAdminView?.()
     this.unsubscribeAdminView = undefined
+    this.unsubscribeLocale?.()
+    this.unsubscribeLocale = undefined
     this.unsubscribeAutoLocalize?.()
     this.unsubscribeAutoLocalize = undefined
   }
@@ -199,10 +211,52 @@ export class MmOptionsApp extends HTMLElement {
     this.querySelector('[data-ref="develop-mode"]')?.addEventListener('change', () => {
       this.developModeTouched = true
     })
+    this.querySelector('[data-ref="sync-primary"]')?.addEventListener('change', (event) => {
+      const input = event.target as HTMLInputElement
+      void this.handleTogglePrimarySync(input.checked)
+    })
+    this.querySelector('[data-action="sync-now"]')?.addEventListener('click', () => {
+      void this.handleSyncNow()
+    })
   }
 
-  private async reload(options?: { preserveDraft?: boolean }): Promise<void> {
-    const detail = await loadOptionsPanelDetail()
+  private refreshLocaleSensitiveUi(): void {
+    const modeInput = this.querySelector<HTMLInputElement>('[data-ref="permission-mode"]')
+    if (modeInput) {
+      setPermissionModeValue(this, modeInput.value === 'trust' ? 'trust' : 'ask')
+    }
+    updateScriptKeyHint(this, this)
+    const active = this.services.find((s) => s.id === this.activeServiceId) ?? null
+    if (!this.createMode) {
+      void loadExtensionSyncMeta().then((syncMeta) => {
+        updateSyncSectionState(this, active, syncMeta)
+      })
+    }
+  }
+
+  private syncHashRoute(serviceId: string | null): void {
+    if (parseAdminHash(location.hash).tab !== 'servers') {
+      return
+    }
+    const nextHash = buildAdminHash(serviceId ? { tab: 'servers', serviceId } : { tab: 'servers' })
+    if (location.hash === nextHash) {
+      return
+    }
+    history.replaceState(null, '', nextHash)
+  }
+
+  private async reload(options?: { preserveDraft?: boolean; routeServiceId?: string }): Promise<void> {
+    let detail = await loadOptionsPanelDetail()
+    if (options?.routeServiceId) {
+      const target = detail.state.services.find((s) => s.id === options.routeServiceId) ?? detail.state.services.find((s) => s.label === options.routeServiceId)
+      if (target) {
+        if (detail.service?.id !== target.id) {
+          await setActiveServiceId(target.id)
+          detail = await loadOptionsPanelDetail()
+        }
+        this.createMode = false
+      }
+    }
     this.services = detail.state.services
     this.scriptKeyMeta = detail.state.scriptKeyMeta
     if (!options?.preserveDraft) {
@@ -214,19 +268,21 @@ export class MmOptionsApp extends HTMLElement {
     this.renderServiceList()
     if (this.createMode) {
       setDetailMode(this, this, 'create')
+      this.syncHashRoute(null)
       return
     }
     if (this.activeServiceId && detail.service) {
       applyServiceDetail(this, this, detail.service, detail.gmScope, detail.scriptKeyRefCount)
+      const syncMeta = await loadExtensionSyncMeta()
+      updateSyncSectionState(this, detail.service, syncMeta)
       setDetailMode(this, this, 'edit')
+      this.syncHashRoute(this.activeServiceId)
       return
     }
     this.activeServiceId = null
-    const otaHint = this.querySelector('[data-ref="ota-hint"]') as HTMLElement | null
-    if (otaHint) {
-      otaHint.hidden = true
-    }
+    clearOtaHint(this)
     setDetailMode(this, this, 'empty')
+    this.syncHashRoute(null)
   }
 
   private renderServiceList(): void {
@@ -246,7 +302,7 @@ export class MmOptionsApp extends HTMLElement {
     const detail = await loadOptionsPanelDetail()
     this.services = detail.state.services
     this.renderServiceList()
-    setStatus(this, 'Order updated. Top row has highest OTA priority.', 'ok')
+    showMmNotification('Order updated. Top row has highest OTA priority.', 'success')
   }
 
   private async setServiceEnabledFromList(serviceId: string, enabled: boolean): Promise<void> {
@@ -261,7 +317,7 @@ export class MmOptionsApp extends HTMLElement {
       applyServiceDetail(this, this, detail.service, detail.gmScope, detail.scriptKeyRefCount, { preserveTestUi: true })
     }
     this.renderServiceList()
-    setStatus(this, enabled ? 'Service enabled.' : 'Service disabled (skipped for OTA). Reload open shop tabs to apply the next server.', 'ok')
+    showMmNotification(enabled ? 'Service enabled.' : 'Service disabled (skipped for OTA). Reload open shop tabs to apply the next server.', enabled ? 'success' : 'info')
   }
 
   async selectService(serviceId: string): Promise<void> {
@@ -276,8 +332,9 @@ export class MmOptionsApp extends HTMLElement {
     this.activeServiceId = null
     await clearActiveServiceId()
     this.renderServiceList()
+    clearOtaHint(this)
     setDetailMode(this, this, 'empty')
-    setStatus(this, '', 'idle')
+    this.syncHashRoute(null)
   }
 
   private enterCreateMode(): void {
@@ -286,7 +343,7 @@ export class MmOptionsApp extends HTMLElement {
     this.renderServiceList()
     applyDraftDetail(this, this)
     setDetailMode(this, this, 'create')
-    setStatus(this, 'New service — fill in connection details and save.', 'idle')
+    this.syncHashRoute(null)
   }
 
   /** Prompt when leaving Servers detail with unsaved edits (admin tab router). */
@@ -307,7 +364,7 @@ export class MmOptionsApp extends HTMLElement {
     try {
       if (this.createMode) {
         const existingScriptKey = this.services.some((s) => s.scriptKey.trim() === input.scriptKey)
-        await createServiceFromOptions({
+        const created = await createServiceFromOptions({
           label: input.label,
           baseUrl: input.baseUrl,
           scriptKey: input.scriptKey,
@@ -316,6 +373,7 @@ export class MmOptionsApp extends HTMLElement {
           gmScope: input.gmScope,
           permissionMode: input.permissionMode,
         })
+        void this.probeAndPersistWorkspaceMeta(created.id, created.baseUrl)
         showMmNotification(existingScriptKey ? 'Service created (shared script key).' : 'Service created.', 'success')
         if (!isValidScriptKeyFormat(input.scriptKey)) {
           showMmNotification('Script key format looks unusual.', 'warn')
@@ -335,6 +393,7 @@ export class MmOptionsApp extends HTMLElement {
         ...input,
         developMode: this.developModeTouched ? input.developMode : defaultDevelopModeForBaseUrl(input.baseUrl),
       })
+      void this.probeAndPersistWorkspaceMeta(this.activeServiceId, input.baseUrl)
       showMmNotification('Saved.', 'success')
       if (!isValidScriptKeyFormat(input.scriptKey)) {
         showMmNotification('Script key format looks unusual.', 'warn')
@@ -369,7 +428,7 @@ export class MmOptionsApp extends HTMLElement {
     if (this.createMode) {
       applyDraftDetail(this, this)
       setDetailMode(this, this, 'create')
-      setStatus(this, 'Form reset.', 'idle')
+      showMmNotification('Form reset.', 'info')
       return
     }
 
@@ -378,7 +437,7 @@ export class MmOptionsApp extends HTMLElement {
     }
 
     await this.reload()
-    setStatus(this, 'Form reset to last saved values.', 'ok')
+    showMmNotification('Form reset to last saved values.', 'success')
   }
 
   private confirmDeleteService(service: ServiceProfile): boolean {
@@ -402,7 +461,69 @@ export class MmOptionsApp extends HTMLElement {
     }
     await removeService(serviceId)
     await this.reload()
-    setStatus(this, 'Service deleted.', 'ok')
+    showMmNotification('Service deleted.', 'success')
+  }
+
+  private async probeAndPersistWorkspaceMeta(serviceId: string, baseUrl: string): Promise<void> {
+    const probed = await probeWorkspaceMeta(baseUrl)
+    if (probed.ok && probed.workspaceType) {
+      await setServiceWorkspaceMeta(serviceId, probed.workspaceType)
+      await this.reload({ preserveDraft: this.createMode })
+    }
+  }
+
+  private async handleTogglePrimarySync(checked: boolean): Promise<void> {
+    if (!this.activeServiceId) {
+      return
+    }
+    try {
+      const target = this.services.find((s) => s.id === this.activeServiceId)
+      if (checked && target && !target.workspaceType) {
+        const probed = await probeWorkspaceMeta(target.baseUrl)
+        if (probed.ok && probed.workspaceType) {
+          await setServiceWorkspaceMeta(target.id, probed.workspaceType)
+          if (probed.workspaceType === 'team') {
+            showMmNotification('Team instances cannot be used as the personal settings sync target.', 'warn')
+            await this.reload()
+            return
+          }
+        }
+      }
+      await setPrimarySyncService(checked ? this.activeServiceId : null)
+      showMmNotification(checked ? 'Primary sync target enabled.' : 'Primary sync target cleared.', 'success')
+      await this.reload()
+    } catch (error) {
+      showMmNotification(error instanceof Error ? error.message : 'Failed to update sync target.', 'error')
+      await this.reload()
+    }
+  }
+
+  private async handleSyncNow(): Promise<void> {
+    if (!this.activeServiceId) {
+      return
+    }
+    const target = this.services.find((s) => s.id === this.activeServiceId)
+    if (!target) {
+      return
+    }
+    const probed = await probeWorkspaceMeta(target.baseUrl)
+    if (probed.ok && probed.workspaceType) {
+      await setServiceWorkspaceMeta(target.id, probed.workspaceType)
+      if (probed.workspaceType === 'team') {
+        showMmNotification('Team instances disable personal settings sync.', 'warn')
+        await this.reload()
+        return
+      }
+    }
+    const result = await pullAndMergeExtensionSettings({ service: { ...target, workspaceType: probed.workspaceType ?? target.workspaceType } })
+    if (result.status === 'synced') {
+      showMmNotification(`Synced (${result.appliedKeys.length} pulled, ${result.pushedKeys.length} pushed).`, 'success')
+    } else if (result.status === 'conflict') {
+      showMmNotification(`Sync conflict on: ${result.conflicts.map((c) => c.key).join(', ')}.`, 'warn')
+    } else if (result.status === 'error') {
+      showMmNotification(`Sync failed: ${result.error || 'Unknown error'}`, 'error')
+    }
+    await this.reload()
   }
 
   private async deleteActive(): Promise<void> {

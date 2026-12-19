@@ -1,17 +1,15 @@
-import type { Metadata } from 'next'
-import React from 'react'
+import { redirect } from 'next/navigation'
 
-import { ModelChannelEditor } from '@/components/agent/settings/ModelChannelEditor'
+import { ModelChannelEditorForm } from '@/app/admin/models/_components/ModelChannelEditorForm'
+import { getTursoClient } from '@/services/turso/client'
+import { getWorkspaceType } from '@/services/turso/workspace'
 
-export const metadata: Metadata = {
-  title: '新增模型渠道 — MagickMonkey',
-  description: '配置新的大模型 OpenAPI 接入渠道',
-}
+export const dynamic = 'force-dynamic'
 
-/**
- * Page for creating a new model channel.
- * @returns React page component
- */
-export default function NewModelChannelPage(): React.ReactElement {
-  return <ModelChannelEditor isNew />
+export default async function SettingsModelNewPage() {
+  const db = getTursoClient()
+  if (db && (await getWorkspaceType(db)) === 'team') {
+    redirect('/admin/models/new')
+  }
+  return <ModelChannelEditorForm mode="create" basePath="/settings/models" apiBasePath="/api/admin/models" />
 }

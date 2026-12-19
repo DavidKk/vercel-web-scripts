@@ -90,9 +90,29 @@
                                 <span class="mm-select-option-icon mm-icon-slot" data-icon="agent" aria-hidden="true"></span>
                                 <span class="mm-select-option-label">Google Gemini</span>
                               </button>
+                              <button type="button" class="mm-select-option" data-value="cpa" data-label="CPA (CLIProxyAPI)" aria-selected="false">
+                                <span class="mm-select-option-icon mm-icon-slot" data-icon="network" aria-hidden="true"></span>
+                                <span class="mm-select-option-label">CPA (CLIProxyAPI)</span>
+                              </button>
+                              <button type="button" class="mm-select-option" data-value="magpie" data-label="Magpie (Gateway)" aria-selected="false">
+                                <span class="mm-select-option-icon mm-icon-slot" data-icon="network" aria-hidden="true"></span>
+                                <span class="mm-select-option-label">Magpie (Gateway)</span>
+                              </button>
                               <button type="button" class="mm-select-option" data-value="ollama" data-label="Ollama (Local / Cloud)" aria-selected="false">
                                 <span class="mm-select-option-icon mm-icon-slot" data-icon="agent" aria-hidden="true"></span>
                                 <span class="mm-select-option-label">Ollama (Local / Cloud)</span>
+                              </button>
+                              <button type="button" class="mm-select-option" data-value="lm-studio" data-label="LM Studio / vLLM (Local)" aria-selected="false">
+                                <span class="mm-select-option-icon mm-icon-slot" data-icon="network" aria-hidden="true"></span>
+                                <span class="mm-select-option-label">LM Studio / vLLM (Local)</span>
+                              </button>
+                              <button type="button" class="mm-select-option" data-value="vercel-free" data-label="Vercel AI Gateway (Free)" aria-selected="false">
+                                <span class="mm-select-option-icon mm-icon-slot" data-icon="network" aria-hidden="true"></span>
+                                <span class="mm-select-option-label">Vercel AI Gateway (Free)</span>
+                              </button>
+                              <button type="button" class="mm-select-option" data-value="kilo-free" data-label="Kilo AI Gateway (Free)" aria-selected="false">
+                                <span class="mm-select-option-icon mm-icon-slot" data-icon="network" aria-hidden="true"></span>
+                                <span class="mm-select-option-label">Kilo AI Gateway (Free)</span>
                               </button>
                               <button type="button" class="mm-select-option" data-value="custom" data-label="Custom (OpenAI-compatible)" aria-selected="false">
                                 <span class="mm-select-option-icon mm-icon-slot" data-icon="network" aria-hidden="true"></span>
@@ -116,10 +136,10 @@
                       <div class="mm-options-section-head">
                         <h2 class="mm-options-section-title" data-i18n="models.connectionSection">API Connection</h2>
                       </div>
-                      <div class="mm-options-field-grid">
+                      <div class="mm-options-field-grid mm-options-field-grid-single">
                         <mm-field class="mm-options-field">
                           <label for="modelBaseUrlInput" class="mm-label" data-i18n="models.baseUrl">Base URL (OpenAI-compatible)</label>
-                          <p class="mm-field-desc" data-i18n="models.baseUrlHint">Standard OpenAI-compatible REST endpoint base (e.g. https://api.deepseek.com/v1).</p>
+                          <p class="mm-field-desc" data-i18n="models.baseUrlHint">OpenAI-compatible endpoint base (e.g. https://api.openai.com/v1, CPA http://localhost:8317/v1).</p>
                           <div class="mm-base-url-input-suggestion-shell relative">
                             <mm-input>
                               <input id="modelBaseUrlInput" type="text" data-ref="base-url" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false" />
@@ -139,10 +159,10 @@
                         </mm-field>
 
                         <mm-field class="mm-options-field">
-                          <label for="modelModelsEndpointInput" class="mm-label" data-i18n="models.modelsEndpoint">Models List Endpoint</label>
-                          <p class="mm-field-desc" data-i18n="models.modelsEndpointHint">Optional endpoint to query available models (defaults to /models).</p>
+                          <label for="modelModelsEndpointInput" class="mm-label" data-i18n="models.modelsEndpoint">Models List Endpoint URL</label>
+                          <p class="mm-field-desc" data-i18n="models.modelsEndpointHint">Optional separate URL or path for fetching available models (defaults to /models).</p>
                           <mm-input>
-                            <input id="modelModelsEndpointInput" type="text" data-ref="models-endpoint" placeholder="/models" autocomplete="off" spellcheck="false" />
+                            <input id="modelModelsEndpointInput" type="text" data-ref="models-endpoint" placeholder="Default /models, or /v1/codex/models / full URL" autocomplete="off" spellcheck="false" />
                           </mm-input>
                         </mm-field>
                       </div>
@@ -234,7 +254,6 @@
                 </div>
 
                 <div class="mm-servers-form-actions">
-                    <span data-ref="status" class="mm-servers-status"></span>
                     <div class="mm-servers-form-actions-btns">
                       <mm-button variant="secondary">
                         <button type="button" data-action="test-model-connection">

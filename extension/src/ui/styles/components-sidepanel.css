@@ -15,14 +15,8 @@
     @apply flex items-center gap-0.5 py-1 pl-1 pr-1.5;
   }
 
-  .mm-sidepanel-header-settings {
-    @apply flex items-center gap-1 py-1 pl-1 pr-1.5;
-  }
-
   .mm-sidepanel-header-chat[hidden],
-  .mm-sidepanel-header-settings[hidden],
-  .mm-sidepanel-main[hidden],
-  .mm-sidepanel-settings[hidden] {
+  .mm-sidepanel-main[hidden] {
     display: none !important;
   }
 
@@ -589,97 +583,5 @@
   .mm-sidepanel-send-btn:disabled .mm-icon-slot,
   .mm-sidepanel-send-btn:disabled .mm-icon-slot svg {
     color: theme('colors.mm.text-muted');
-  }
-
-  .mm-sidepanel-settings {
-    @apply flex min-h-0 flex-1 flex-col overflow-hidden bg-mm-surface;
-  }
-
-  .mm-sidepanel-settings-scroll-shell {
-    @apply min-h-0 flex-1;
-  }
-
-  .mm-sidepanel-settings-form {
-    @apply min-h-0 flex-1 overflow-y-auto;
-  }
-
-  .mm-sidepanel-settings .mm-options-section {
-    @apply gap-2.5 px-2.5 py-2.5 sm:px-2.5 sm:py-2.5;
-  }
-
-  .mm-sidepanel-settings .mm-options-field-grid {
-    @apply gap-2.5;
-  }
-
-  .mm-sidepanel-proxy-fields {
-    @apply flex min-w-0 flex-col gap-2.5;
-  }
-
-  .mm-sidepanel-proxy-fields[hidden] {
-    display: none !important;
-  }
-
-  .mm-sidepanel-settings mm-field[hidden] {
-    display: none !important;
-  }
-
-  .mm-sidepanel-settings .mm-options-section-title {
-    @apply text-mm-ui;
-  }
-
-  .mm-sidepanel-settings .mm-options-section-meta {
-    @apply px-1.5 py-0.5 text-mm-micro;
-  }
-
-  .mm-sidepanel-settings .mm-label {
-    @apply text-mm-ui;
-  }
-
-  .mm-sidepanel-settings .mm-hint {
-    @apply text-mm-caption leading-snug;
-  }
-
-  .mm-sidepanel-settings .mm-options-field .mm-native-input,
-  .mm-sidepanel-settings .mm-options-field mm-input > input,
-  .mm-sidepanel-settings .mm-options-field mm-input > textarea {
-    @apply h-8 rounded-md bg-mm-surface px-2.5 text-mm-ui;
-    box-shadow: 0 0 0 1px theme('colors.mm.border');
-  }
-
-  .mm-sidepanel-settings .mm-options-field select.mm-native-input {
-    @apply h-8 w-full appearance-none px-2.5 pr-8 text-mm-ui leading-8;
-    background-color: theme('colors.mm.surface');
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='m6 8 4 4 4-4' stroke='%237B8CA3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-    background-position: right 0.5rem center;
-    background-size: 1rem 1rem;
-    background-repeat: no-repeat;
-  }
-
-  .mm-sidepanel-settings .mm-options-field mm-input > textarea.mm-sidepanel-prefs-textarea {
-    @apply h-auto min-h-[8.5rem] resize-y py-2 font-mono text-[11px] leading-relaxed;
-  }
-
-  .mm-sidepanel-settings .mm-options-field .mm-native-input:hover,
-  .mm-sidepanel-settings .mm-options-field mm-input > input:hover,
-  .mm-sidepanel-settings .mm-options-field mm-input > textarea:hover {
-    box-shadow: 0 0 0 1px rgb(37 99 235 / 0.4);
-  }
-
-  .mm-sidepanel-settings .mm-options-field .mm-native-input:focus,
-  .mm-sidepanel-settings .mm-options-field mm-input > input:focus,
-  .mm-sidepanel-settings .mm-options-field mm-input > textarea:focus {
-    box-shadow: 0 0 0 1px theme('colors.mm.accent');
-  }
-
-  .mm-sidepanel-form-actions {
-    @apply flex items-center justify-end gap-2 pt-0.5;
-  }
-
-  .mm-sidepanel-form-actions > mm-button {
-    @apply inline-flex;
-  }
-
-  .mm-sidepanel-form-actions mm-button > button {
-    @apply h-7 px-2.5 text-xs;
   }
 }
