@@ -243,13 +243,13 @@ describe('VwsAgentPillElement', () => {
   it('updates localized text when locale changes dynamically', () => {
     const shadow = element.shadowRoot!
     const promptInput = shadow.querySelector('.agent-prompt-input') as HTMLInputElement
-    expect(promptInput.placeholder).toContain('Ask MagickMonkey')
+    expect(promptInput.placeholder).toContain('Ask Kiki')
 
     setLocale('zh')
-    expect(promptInput.placeholder).toContain('向 MagickMonkey 提问')
+    expect(promptInput.placeholder).toContain('向 Kiki 提问')
 
     setLocale('en')
-    expect(promptInput.placeholder).toContain('Ask MagickMonkey')
+    expect(promptInput.placeholder).toContain('Ask Kiki')
   })
 
   it('sets data-theme attribute according to stored preference, storage events, and MAGICKMONKEY_PILL_CONFIG_CHANGED', () => {
