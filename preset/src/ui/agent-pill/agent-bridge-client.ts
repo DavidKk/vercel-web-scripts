@@ -34,7 +34,7 @@ export interface ListedPageWebMcpTool {
 interface WebMcpModelContextLike {
   listTools?: () => Promise<unknown[]> | unknown[]
   getTools?: () => Promise<unknown[]> | unknown[]
-  executeTool?: (name: string, args: unknown) => Promise<unknown> | unknown
+  executeTool?: (nameOrTool: string | Record<string, unknown>, args: unknown) => Promise<unknown> | unknown
 }
 
 function getDirectWebMcpContexts(): {
@@ -177,28 +177,54 @@ export async function executeDirectPageWebMcpTool(name: string, args: Record<str
       const result = await liveMatch.execute(args ?? {})
       return { ok: true, result: parse(result) }
     }
+    const invokeModelContext = async (ctx: WebMcpModelContextLike | null): Promise<{ hit: true; result: unknown } | null> => {
+      if (!ctx) return null
+      let found: Record<string, unknown> | null = null
+      if (typeof ctx.getTools === 'function') {
+        const listed = await ctx.getTools()
+        if (Array.isArray(listed)) {
+          const match = listed.find((item) => item && typeof item === 'object' && (item as { name?: unknown }).name === name)
+          if (match) {
+            found = match as Record<string, unknown>
+          }
+        }
+      }
+      if (typeof ctx.executeTool === 'function') {
+        if (found) {
+          try {
+            return { hit: true, result: await ctx.executeTool(found, args ?? {}) }
+          } catch (error) {
+            if (!(error instanceof TypeError)) {
+              throw error
+            }
+          }
+        }
+        try {
+          return { hit: true, result: await ctx.executeTool(name, args ?? {}) }
+        } catch (error) {
+          if (!(error instanceof TypeError) || !found || typeof found.execute !== 'function') {
+            throw error
+          }
+        }
+      }
+      if (found && typeof found.execute === 'function') {
+        return { hit: true, result: await (found.execute as (input: unknown) => Promise<unknown> | unknown)(args ?? {}) }
+      }
+      return null
+    }
+
     const { testing, navCtx, docCtx } = getDirectWebMcpContexts()
     if (typeof testing?.executeTool === 'function') {
       const result = await testing.executeTool(name, JSON.stringify(args ?? {}))
       return { ok: true, result: parse(result) }
     }
-    if (typeof navCtx?.executeTool === 'function') {
-      const result = await navCtx.executeTool(name, args ?? {})
-      return { ok: true, result: parse(result) }
+    const navRes = await invokeModelContext(navCtx)
+    if (navRes?.hit) {
+      return { ok: true, result: parse(navRes.result) }
     }
-    if (typeof docCtx?.executeTool === 'function') {
-      const result = await docCtx.executeTool(name, args ?? {})
-      return { ok: true, result: parse(result) }
-    }
-    const listed = typeof navCtx?.getTools === 'function' ? await navCtx.getTools() : typeof docCtx?.getTools === 'function' ? await docCtx.getTools() : null
-    if (Array.isArray(listed)) {
-      const target = listed.find(
-        (item) => item && typeof item === 'object' && (item as { name?: unknown }).name === name && typeof (item as { execute?: unknown }).execute === 'function'
-      ) as { execute: (input: unknown) => Promise<unknown> | unknown } | undefined
-      if (target) {
-        const result = await target.execute(args ?? {})
-        return { ok: true, result: parse(result) }
-      }
+    const docRes = await invokeModelContext(docCtx)
+    if (docRes?.hit) {
+      return { ok: true, result: parse(docRes.result) }
     }
     return { ok: false, error: `WebMCP executeTool unavailable for "${name}".` }
   } catch (error) {

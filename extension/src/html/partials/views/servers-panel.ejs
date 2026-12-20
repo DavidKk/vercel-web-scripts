@@ -202,6 +202,22 @@
                         <span class="mm-options-section-meta" data-ref="workspace-type-badge" data-i18n="servers.syncWorkspaceUnprobed">Unprobed</span>
                       </div>
 
+                      <div class="mm-options-toggle-card" data-ref="auth-session-card">
+                        <div class="mm-options-toggle-copy">
+                          <span class="mm-options-toggle-title" data-i18n="servers.authTitle">Account session</span>
+                          <span class="mm-options-toggle-text" data-i18n="servers.authDesc">Uses PKCE OAuth login to issue a revocable short-lived session for sensitive APIs.</span>
+                          <span class="mm-hint mm-options-toggle-hint" data-ref="auth-status" data-i18n="servers.authNotSignedIn">Not signed in</span>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                          <mm-button variant="primary" data-ref="auth-sign-in-wrap">
+                            <button type="button" data-action="auth-sign-in" data-i18n="servers.authSignIn">Sign in</button>
+                          </mm-button>
+                          <mm-button variant="secondary" class="hidden" data-ref="auth-sign-out-wrap">
+                            <button type="button" data-action="auth-sign-out" data-i18n="servers.authSignOut">Sign out</button>
+                          </mm-button>
+                        </div>
+                      </div>
+
                       <div class="mm-options-toggle-card" data-ref="sync-primary-card">
                         <div class="mm-options-toggle-copy">
                           <span class="mm-options-toggle-title" data-i18n="servers.syncPrimaryTitle">Primary personal sync target</span>

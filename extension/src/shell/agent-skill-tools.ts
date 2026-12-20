@@ -5,6 +5,7 @@
 
 import { ensureExtensionServicesState, loadAllSkillRules } from '@ext/shared/extension-storage'
 import { deleteLocalSkillDraft, loadMergedSkills, saveLocalSkillDraft, setSkillEnabledFlag, syncRemoteSkillsForEnabledServices } from '@ext/shared/extension-storage/skills-cache'
+import { formatSecretFindings, hasBlockingSecrets, maskSensitiveTokens, scanContentForSecrets } from '@shared/security/secret-rules'
 import { isManagedSkillFilename, toManagedSkillFilename } from '@shared/skills/filenames'
 import { buildSkillsSystemPrompt, matchSkillsForContext, resolveSkillInvocationPolicy, type SkillMatchIntent } from '@shared/skills/matcher'
 import type { SkillPromptInjectionMode } from '@shared/skills/types'
@@ -60,7 +61,14 @@ export async function handleAgentSkillsGet(details: { id?: string; filename?: st
   if (!found) {
     return { ok: false, error: `Skill not found: ${id || filename || '(empty)'}` }
   }
-  return { ok: true, data: found }
+  return {
+    ok: true,
+    data: {
+      ...found,
+      ...(typeof found.content === 'string' ? { content: maskSensitiveTokens(found.content) } : {}),
+      ...(typeof found.body === 'string' ? { body: maskSensitiveTokens(found.body) } : {}),
+    },
+  }
 }
 
 export async function handleAgentSkillsToggle(details: { id?: string; enabled?: boolean }): Promise<AgentSkillToolResult> {
@@ -82,6 +90,15 @@ export async function handleAgentSkillsUpsert(details: {
   const content = typeof details.content === 'string' ? details.content : ''
   if (!content.trim()) {
     return { ok: false, error: 'Skill content (SKILL.md) cannot be empty.' }
+  }
+
+  const label = details.filename?.trim() || details.id?.trim() || 'SKILL.md'
+  const secretFindings = scanContentForSecrets(label, content)
+  if (hasBlockingSecrets(secretFindings)) {
+    return {
+      ok: false,
+      error: `Blocked saving skill "${label}": potential plaintext secret detected.\n${formatSecretFindings(secretFindings)}`,
+    }
   }
 
   // Local draft path (offline or explicit local)
@@ -115,13 +132,13 @@ export async function handleAgentSkillsUpsert(details: {
     }
     if (!res.ok) {
       const text = await res.text().catch(() => res.statusText)
-      return { ok: false, error: `Failed to save skill "${filename}" (HTTP ${res.status}): ${text.slice(0, 300)}` }
+      return { ok: false, error: `Failed to save skill "${filename}" (HTTP ${res.status}): ${maskSensitiveTokens(text).slice(0, 300)}` }
     }
 
     await syncRemoteSkillsForEnabledServices().catch(() => undefined)
     return { ok: true, data: { scriptKey: service.scriptKey, filename, saved: true, target: 'remote' } }
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: maskSensitiveTokens(error instanceof Error ? error.message : String(error)) }
   }
 }
 

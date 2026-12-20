@@ -56,7 +56,10 @@ export function filterDebugLogEntries(entries: DebugLogEntry[], criteria: DebugL
       const tabIdPart = entry.meta?.tabId != null ? String(entry.meta.tabId) : ''
       const incognitoPart = isIncognitoDebugLogEntry(entry) ? 'incognito private' : ''
       const tracePart = entry.meta?.traceId?.trim() ?? ''
-      const haystack = `${entry.scope} ${entry.message} ${entry.source} ${entry.meta?.url ?? ''} ${entry.meta?.host ?? ''} ${tabIdPart} ${incognitoPart} ${tracePart}`.toLowerCase()
+      const sessionPart = entry.meta?.sessionId?.trim() ?? ''
+      const runPart = entry.meta?.runId?.trim() ?? ''
+      const haystack =
+        `${entry.scope} ${entry.message} ${entry.source} ${entry.meta?.url ?? ''} ${entry.meta?.host ?? ''} ${tabIdPart} ${incognitoPart} ${tracePart} ${sessionPart} ${runPart}`.toLowerCase()
       if (!haystack.includes(search)) {
         return false
       }
@@ -105,10 +108,18 @@ export function getDebugLogsEmptyMessage(totalEntries: number): string {
 /**
  * @returns Footer status line for the logs panel
  */
-export function formatDebugLogsFooterText(params: { filteredCount: number; totalCount: number; maxEntries: number; logMode: string; incognitoCollection?: boolean }): string {
-  const { filteredCount, totalCount, maxEntries, logMode, incognitoCollection } = params
+export function formatDebugLogsFooterText(params: {
+  filteredCount: number
+  totalCount: number
+  maxEntries: number
+  maxAgeMs?: number
+  logMode: string
+  incognitoCollection?: boolean
+}): string {
+  const { filteredCount, totalCount, maxEntries, maxAgeMs, logMode, incognitoCollection } = params
   const incognitoNote = incognitoCollection ? '' : ' · Incognito logs off'
-  const base = `${totalCount} / ${maxEntries} entries · Session only · Log mode: ${logMode}${incognitoNote}`
+  const ageNote = typeof maxAgeMs === 'number' ? (maxAgeMs > 0 ? ` · Max ${Math.max(1, Math.round(maxAgeMs / (24 * 60 * 60 * 1000)))}d` : ' · No age limit') : ''
+  const base = `${totalCount} / ${maxEntries} entries · Session only${ageNote} · Log mode: ${logMode}${incognitoNote}`
   if (filteredCount === totalCount) {
     return base
   }

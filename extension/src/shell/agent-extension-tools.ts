@@ -15,6 +15,7 @@ import {
 import { invalidateTabMatchCache } from '@ext/shared/tab-match-cache'
 import { AGENT_PILL_ENABLED_STORAGE_KEY } from '@shared/agent/web-storage-client'
 import { isManagedScriptFilename } from '@shared/managed-script-files'
+import { formatSecretFindings, hasBlockingSecrets, maskSensitiveTokens, scanContentForSecrets } from '@shared/security/secret-rules'
 import type { ShellLogOutputMode } from '@shared/shell-log-output'
 
 import { refreshShellLogOutputModeCache } from '../shared/shell-log-output-cache'
@@ -120,12 +121,16 @@ export async function handleAgentScriptsGet(details: { scriptKey?: string; file?
     }
     if (!res.ok) {
       const text = await res.text().catch(() => res.statusText)
-      return { ok: false, error: `Failed to read script "${file}" (HTTP ${res.status}): ${text.slice(0, 300)}` }
+      return { ok: false, error: `Failed to read script "${file}" (HTTP ${res.status}): ${maskSensitiveTokens(text).slice(0, 300)}` }
     }
     const body = (await res.json()) as { data?: unknown }
-    return { ok: true, data: { scriptKey: service.scriptKey, file, ...(typeof body.data === 'object' && body.data ? body.data : { content: body.data }) } }
+    const payload = typeof body.data === 'object' && body.data ? { ...(body.data as Record<string, unknown>) } : { content: body.data }
+    if (typeof payload.content === 'string') {
+      payload.content = maskSensitiveTokens(payload.content)
+    }
+    return { ok: true, data: { scriptKey: service.scriptKey, file, ...payload } }
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: maskSensitiveTokens(error instanceof Error ? error.message : String(error)) }
   }
 }
 
@@ -141,6 +146,14 @@ export async function handleAgentScriptsUpsert(details: { scriptKey?: string; fi
   }
   if (!content.trim()) {
     return { ok: false, error: 'Script content cannot be empty.' }
+  }
+
+  const secretFindings = scanContentForSecrets(file, content)
+  if (hasBlockingSecrets(secretFindings)) {
+    return {
+      ok: false,
+      error: `Blocked saving "${file}": potential plaintext secret detected.\n${formatSecretFindings(secretFindings)}`,
+    }
   }
 
   const service = await resolveTargetService(details.scriptKey)
@@ -160,14 +173,14 @@ export async function handleAgentScriptsUpsert(details: { scriptKey?: string; fi
     }
     if (!res.ok) {
       const text = await res.text().catch(() => res.statusText)
-      return { ok: false, error: `Failed to save script "${file}" (HTTP ${res.status}): ${text.slice(0, 300)}` }
+      return { ok: false, error: `Failed to save script "${file}" (HTTP ${res.status}): ${maskSensitiveTokens(text).slice(0, 300)}` }
     }
 
     await refreshScriptListsForEnabledScriptKeys().catch(() => undefined)
     await invalidateTabMatchCache().catch(() => undefined)
     return { ok: true, data: { scriptKey: service.scriptKey, file, saved: true, baseUrl: service.baseUrl } }
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: maskSensitiveTokens(error instanceof Error ? error.message : String(error)) }
   }
 }
 

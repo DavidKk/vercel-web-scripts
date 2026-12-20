@@ -3,6 +3,9 @@ import { initAdminRouter } from '@ext/ui/admin/mm-admin-router'
 import { defineMmAdminTabs } from '@ext/ui/admin/mm-admin-tabs'
 import { initAdminPageFocusRefresh } from '@ext/ui/admin/mm-admin-view-lifecycle'
 import { defineMmInpageAgentConfig } from '@ext/ui/agent-config/mm-inpage-agent-config'
+import { defineMmGeneralApp } from '@ext/ui/general/mm-general-app'
+import { defineMmLocalModelsApp } from '@ext/ui/local-models/mm-local-models-app'
+import { defineMmAgentLogsApp } from '@ext/ui/logs/mm-agent-logs-app'
 import { MmLogsApp } from '@ext/ui/logs/mm-logs-app'
 import { mountLogsDebugPanel } from '@ext/ui/logs/mm-logs-debug-panel'
 import { defineMmFormComponents } from '@ext/ui/mm-form-components'
@@ -26,8 +29,11 @@ defineMmTooltip()
 initMmTooltipDelegation(document.body)
 hydrateMmIcons(document.body)
 defineMmModelsApp()
+defineMmLocalModelsApp()
 defineMmSkillsApp()
 defineMmInpageAgentConfig()
+defineMmGeneralApp()
+defineMmAgentLogsApp()
 
 if (!customElements.get('mm-options-app')) {
   customElements.define('mm-options-app', MmOptionsApp)

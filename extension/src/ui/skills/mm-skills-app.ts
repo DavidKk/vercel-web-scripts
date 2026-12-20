@@ -118,7 +118,7 @@ export class MmSkillsApp extends HTMLElement {
   async reload(): Promise<void> {
     const res = await sendShellMessage({ type: 'AGENT_SKILLS_LIST' })
     if (!res.ok) {
-      showMmNotification(res.error || 'Failed to load skills', 'error')
+      showMmNotification(res.error || t('agents.skillLoadFailedToast'), 'error')
       return
     }
     const payload = 'data' in res ? (res.data as { skills?: Array<Record<string, unknown>> } | undefined) : undefined
@@ -307,7 +307,7 @@ export class MmSkillsApp extends HTMLElement {
   private async toggleEnabled(id: string, enabled: boolean): Promise<void> {
     const res = await sendShellMessage({ type: 'AGENT_SKILLS_TOGGLE', details: { id, enabled } })
     if (!res.ok) {
-      showMmNotification(res.error || 'Failed to toggle skill', 'error')
+      showMmNotification(res.error || t('agents.skillToggleFailedToast'), 'error')
       return
     }
     const found = this.skills.find((s) => s.id === id)
@@ -318,14 +318,14 @@ export class MmSkillsApp extends HTMLElement {
   private async syncFromServer(): Promise<void> {
     const res = await sendShellMessage({ type: 'AGENT_SKILLS_SYNC' })
     if (!res.ok) {
-      showMmNotification(res.error || 'Skill sync failed', 'error')
+      showMmNotification(res.error || t('agents.skillSyncFailedToast'), 'error')
       return
     }
     const data = 'data' in res ? (res.data as { syncedCount?: number; errors?: string[] } | undefined) : undefined
     if (data?.errors?.length) {
-      showMmNotification(`Synced ${data.syncedCount ?? 0} skill(s) with warnings: ${data.errors[0]}`, 'info', 5000)
+      showMmNotification(t('agents.skillSyncedWithWarningsToast', { count: data.syncedCount ?? 0, error: data.errors[0] }), 'info', 5000)
     } else {
-      showMmNotification(`Synced ${data?.syncedCount ?? 0} skill(s) from server.`, 'success')
+      showMmNotification(t('agents.skillSyncedToast', { count: data?.syncedCount ?? 0 }), 'success')
     }
     await this.reload()
   }
@@ -347,11 +347,11 @@ export class MmSkillsApp extends HTMLElement {
       },
     })
     if (!res.ok) {
-      showMmNotification(res.error || 'Failed to save skill', 'error', 5000)
+      showMmNotification(res.error || t('agents.skillSaveFailedToast'), 'error', 5000)
       return
     }
     this.isCreateMode = false
-    showMmNotification(t('common.save'), 'success')
+    showMmNotification(t('agents.skillSavedToast'), 'success')
     await this.reload()
   }
 
@@ -377,11 +377,11 @@ export class MmSkillsApp extends HTMLElement {
       },
     })
     if (!res.ok) {
-      showMmNotification(res.error || 'Failed to delete skill', 'error')
+      showMmNotification(res.error || t('agents.skillDeleteFailedToast'), 'error')
       return
     }
     this.selectedId = null
-    showMmNotification(t('common.delete'), 'success')
+    showMmNotification(t('agents.skillDeletedToast'), 'success')
     await this.reload()
   }
 }

@@ -15,6 +15,9 @@ import { appendSharedAgentMessage, readSharedAgentSessions, subscribeSharedAgent
 import type { AgentChatMessage, AgentToolDefinition, ModelChannelStore } from '@shared/agent/types'
 import { getStoredAgentPillEnabled, loadWebAgentPillEnabled, loadWebModelProfiles, subscribeWebAgentPillEnabled, subscribeWebModelProfiles } from '@shared/agent/web-storage-client'
 import { currentLocale, setLocale, subscribeLocale, t } from '@shared/i18n'
+import { recordAgentTrace } from '@shared/logging/agentTraceStore'
+import { recordLocalLog } from '@shared/logging/localLogStore'
+import type { AgentTraceToolExecution } from '@shared/logging/types'
 import { buildSkillsSystemPrompt, filterManualSkills, matchSkillsForContext } from '@shared/skills/matcher'
 import { BUILTIN_SKILLS } from '@shared/skills/presets'
 import type { SkillDescriptor } from '@shared/skills/types'
@@ -798,11 +801,9 @@ export class VwsAgentPillElement extends HTMLElement {
           this.closeBar()
         }
       } else {
-        if (this.lastAssistantMessage) {
-          this.openBar()
-          this.quickCardCtrl?.show()
-        } else {
-          this.openBar()
+        this.openBar()
+        if (this.isProcessing && this.quickCardCtrl?.hasContent()) {
+          this.quickCardCtrl.show()
         }
       }
     })
@@ -818,11 +819,9 @@ export class VwsAgentPillElement extends HTMLElement {
     this.bar.addEventListener('click', () => {
       if (this.wasDragging || this.isClosing || this.isSnapping) return
       if (!this.isExpanded) {
-        if (this.lastAssistantMessage) {
-          this.openBar()
-          this.quickCardCtrl?.show()
-        } else {
-          this.openBar()
+        this.openBar()
+        if (this.isProcessing && this.quickCardCtrl?.hasContent()) {
+          this.quickCardCtrl.show()
         }
       }
     })
@@ -832,8 +831,14 @@ export class VwsAgentPillElement extends HTMLElement {
       e.stopPropagation()
       if (this.quickCardCtrl?.isVisible()) {
         this.quickCardCtrl.collapseCard('pill')
-      } else {
-        this.quickCardCtrl?.show()
+        return
+      }
+      if (!this.quickCardCtrl) return
+      if (!this.quickCardCtrl.hasContent() && this.lastAssistantMessage?.trim()) {
+        this.quickCardCtrl.updateStream(this.lastAssistantMessage)
+      }
+      if (this.isProcessing || this.quickCardCtrl.hasContent()) {
+        this.quickCardCtrl.show()
       }
     })
 
@@ -1549,11 +1554,9 @@ export class VwsAgentPillElement extends HTMLElement {
     } else if (this.isExpanded) {
       this.closeBar()
     } else {
-      if (this.lastAssistantMessage) {
-        this.openBar()
-        this.quickCardCtrl?.show()
-      } else {
-        this.openBar()
+      this.openBar()
+      if (this.isProcessing && this.quickCardCtrl?.hasContent()) {
+        this.quickCardCtrl.show()
       }
     }
   }
@@ -1571,10 +1574,9 @@ export class VwsAgentPillElement extends HTMLElement {
       if (isBusy) {
         this.handleBadge.classList.remove('hidden')
         this.handleBadge.classList.add('is-busy')
-      } else if (hasMessage) {
-        this.handleBadge.classList.remove('hidden', 'is-busy')
       } else {
         this.handleBadge.classList.add('hidden')
+        this.handleBadge.classList.remove('is-busy')
       }
     }
 
@@ -1647,6 +1649,21 @@ export class VwsAgentPillElement extends HTMLElement {
         createdAt: turnStartedAt,
       })
     }
+    const logDomain = this.isServerAgentOwned() ? 'service' : 'extension'
+    const traceSource = this.isServerAgentOwned() ? 'service-pill' : 'extension-pill'
+    const traceToolExecutions: AgentTraceToolExecution[] = []
+    const traceToolStarts = new Map<string, number>()
+    let traceError: string | undefined
+    recordLocalLog({
+      domain: logDomain,
+      level: 'info',
+      module: 'agent-pill',
+      message: `Run started: ${prompt.slice(0, 80)}`,
+      sessionId,
+      runId,
+      traceId,
+      meta: { url: typeof window !== 'undefined' ? window.location.pathname : '' },
+    })
     this.quickCardCtrl?.reset()
     this.quickCardCtrl?.show()
     this.quickCardCtrl?.setStatus(isZh ? '正在连接…' : 'Connecting…')
@@ -1831,22 +1848,82 @@ export class VwsAgentPillElement extends HTMLElement {
               break
             case 'tool_start':
               this.quickCardCtrl?.setStatus(describeAgentPhase(event.name, isZh))
-              // eslint-disable-next-line no-console -- structured telemetry for Run/Session/Trace lookup
-              console.debug('[Kiki][tool_start]', { sessionId, runId, traceId, tool: event.name })
+              traceToolStarts.set(event.name, Date.now())
+              recordLocalLog({
+                domain: logDomain,
+                level: 'debug',
+                module: 'agent-pill-tool',
+                message: `Tool start: ${event.name}`,
+                sessionId,
+                runId,
+                traceId,
+                meta: { tool: event.name },
+              })
               break
-            case 'tool_end':
-              // eslint-disable-next-line no-console -- structured telemetry for Run/Session/Trace lookup
-              console.debug('[Kiki][tool_end]', { sessionId, runId, traceId, tool: event.name, ok: event.ok })
+            case 'tool_end': {
+              const toolStart = traceToolStarts.get(event.name) ?? Date.now()
+              traceToolStarts.delete(event.name)
+              traceToolExecutions.push({
+                name: event.name,
+                ok: Boolean(event.ok),
+                durationMs: Math.max(0, Date.now() - toolStart),
+              })
+              recordLocalLog({
+                domain: logDomain,
+                level: event.ok ? 'ok' : 'error',
+                module: 'agent-pill-tool',
+                message: `Tool ${event.ok ? 'ok' : 'failed'}: ${event.name}`,
+                sessionId,
+                runId,
+                traceId,
+                meta: { tool: event.name, ok: event.ok },
+              })
               break
+            }
             case 'error':
-              // eslint-disable-next-line no-console -- structured telemetry for Run/Session/Trace lookup
-              console.warn('[Kiki][error]', { sessionId, runId, traceId, message: event.message })
+              traceError = event.message
+              recordLocalLog({
+                domain: logDomain,
+                level: 'error',
+                module: 'agent-pill',
+                message: event.message,
+                sessionId,
+                runId,
+                traceId,
+              })
               accumulated = accumulated ? `${accumulated}\n\n[${event.message}]` : `[请求出错]: ${event.message}`
               this.lastAssistantMessage = accumulated
               this.quickCardCtrl?.updateStream(accumulated)
               break
-            case 'done':
+            case 'done': {
               this.conversationHistory = event.messages.filter((m) => m.role !== 'system').slice(-16)
+              const runDurationMs = Math.max(0, Date.now() - turnStartedAt)
+              recordLocalLog({
+                domain: logDomain,
+                level: 'ok',
+                module: 'agent-pill',
+                message: 'Run completed',
+                sessionId,
+                runId,
+                traceId,
+                durationMs: runDurationMs,
+              })
+              recordAgentTrace({
+                domain: logDomain,
+                source: traceSource,
+                status: traceError ? 'error' : 'success',
+                durationMs: runDurationMs,
+                sessionId,
+                runId,
+                traceId,
+                pathname: typeof window !== 'undefined' ? window.location.pathname : '',
+                userPrompt: prompt,
+                matchedSkills: [],
+                toolNames: [...new Set(traceToolExecutions.map((t) => t.name))],
+                toolExecutions: traceToolExecutions,
+                visibleContent: accumulated || undefined,
+                ...(traceError ? { error: traceError } : {}),
+              })
               if (this.isServerAgentOwned() && accumulated.trim()) {
                 appendSharedAgentMessage({
                   id: `a-${Date.now()}`,
@@ -1855,12 +1932,13 @@ export class VwsAgentPillElement extends HTMLElement {
                   sessionId,
                   runId,
                   traceId,
-                  durationMs: Math.max(0, Date.now() - turnStartedAt),
+                  durationMs: runDurationMs,
                   createdAt: Date.now(),
                 })
               }
               this.quickCardCtrl?.setStatus('')
               break
+            }
           }
         },
       })

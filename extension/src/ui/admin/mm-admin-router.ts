@@ -12,7 +12,7 @@ function getOptionsApp(): MmOptionsApp | null {
   return document.querySelector('mm-options-app') as MmOptionsApp | null
 }
 
-function syncSubnavPane(tab: 'scripts' | 'agents', subview: string): void {
+function syncSubnavPane(tab: 'scripts' | 'agents' | 'logs', subview: string): void {
   const shell = document.querySelector(`[data-ref="${tab}-subnav-shell"]`)
   if (!shell) return
 
@@ -48,6 +48,8 @@ function setActiveView(route: AdminRoute): void {
     syncSubnavPane('scripts', route.subview || 'scripts')
   } else if (route.tab === 'agents') {
     syncSubnavPane('agents', route.subview || 'models')
+  } else if (route.tab === 'logs') {
+    syncSubnavPane('logs', route.subview || 'logs')
   }
 
   document.querySelector('mm-admin-tabs')?.setAttribute('current', route.tab)
@@ -120,6 +122,9 @@ function onSubnavClick(event: Event): void {
     location.hash = nextHash.slice(1)
   } else if (shell.dataset.ref === 'agents-subnav-shell') {
     const nextHash = target === 'models' ? '#agents/models' : `#agents/${target}`
+    location.hash = nextHash.slice(1)
+  } else if (shell.dataset.ref === 'logs-subnav-shell') {
+    const nextHash = target === 'logs' ? '#logs' : `#logs/${target}`
     location.hash = nextHash.slice(1)
   }
 }

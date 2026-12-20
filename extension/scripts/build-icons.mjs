@@ -23,6 +23,13 @@ const sources = [
   { from: 'logo.png', to: 'icon32.png', size: 32 },
   { from: 'favicon-96x96.png', to: 'icon48.png', size: 48 },
   { from: 'web-app-manifest-512x512.png', to: 'icon128.png', size: 128 },
+  { from: 'images/kiki-idle-static.png', to: 'kiki-idle.png', size: 64 },
+  { from: 'images/kiki-working-static.png', to: 'kiki-working.png', size: 64 },
+]
+
+const copyOnly = [
+  { from: 'images/kiki-idle.webp', to: 'kiki-idle.webp' },
+  { from: 'images/kiki-working.webp', to: 'kiki-working.webp' },
 ]
 
 mkdirSync(iconsDir, { recursive: true })
@@ -45,4 +52,15 @@ for (const { from, to, size } of sources) {
     }
   }
   log.info(`${to} (${size}px)${hasSips ? '' : ' — copy only, install sips to resize'}`)
+}
+
+for (const { from, to } of copyOnly) {
+  const src = path.join(publicDir, from)
+  const dest = path.join(iconsDir, to)
+  if (!existsSync(src)) {
+    log.error(`Missing ${src}`)
+    process.exit(1)
+  }
+  cpSync(src, dest)
+  log.info(`${to} (animated copy)`)
 }

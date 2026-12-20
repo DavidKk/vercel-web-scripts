@@ -22,6 +22,7 @@ import {
 import { THEME_STORAGE_KEY } from '@shared/theme'
 
 import { EXTENSION_SYNC_META_STORAGE_KEY, type ExtensionSyncMeta, type ServiceProfile } from '../../types'
+import { getValidExtensionAccessToken } from '../extension-auth'
 import { scriptKeyRulesStorageKey } from '../extension-multi-service-pure'
 import { normalizeBaseUrl, resolvePrimarySyncService } from '../extension-services'
 import { loadExtensionServicesState, saveExtensionServicesState } from '../extension-storage/services-state'
@@ -282,12 +283,25 @@ export async function pullAndMergeExtensionSettings(
   }
 
   try {
-    const res = await fetchImpl(`${normalizeBaseUrl(service.baseUrl)}/api/settings/extension`, {
+    let bearerToken = options.bearerToken?.trim() || (await getValidExtensionAccessToken(service.id, service.baseUrl, { fetchImpl })) || undefined
+    let res = await fetchImpl(`${normalizeBaseUrl(service.baseUrl)}/api/settings/extension`, {
       method: 'GET',
-      headers: buildHeaders(options.bearerToken),
+      headers: buildHeaders(bearerToken),
       credentials: 'include',
       cache: 'no-store',
     })
+    if (res.status === 401 && !options.bearerToken && bearerToken) {
+      const refreshed = await getValidExtensionAccessToken(service.id, service.baseUrl, { forceRefresh: true, fetchImpl })
+      if (refreshed) {
+        bearerToken = refreshed
+        res = await fetchImpl(`${normalizeBaseUrl(service.baseUrl)}/api/settings/extension`, {
+          method: 'GET',
+          headers: buildHeaders(bearerToken),
+          credentials: 'include',
+          cache: 'no-store',
+        })
+      }
+    }
     const json = (await res.json().catch(() => null)) as {
       message?: string
       data?: { workspaceType?: WorkspaceType; settings?: ExtensionSyncSnapshot }
@@ -339,7 +353,7 @@ export async function pullAndMergeExtensionSettings(
       const pushRes = await pushDirtyExtensionSettings({
         service,
         keys: pushable,
-        bearerToken: options.bearerToken,
+        bearerToken,
         fetchImpl,
       })
       pushedKeys = pushRes.pushedKeys
@@ -396,12 +410,25 @@ export async function pushDirtyExtensionSettings(
   )
 
   try {
-    const res = await fetchImpl(`${normalizeBaseUrl(service.baseUrl)}/api/settings/extension`, {
+    let bearerToken = options.bearerToken?.trim() || (await getValidExtensionAccessToken(service.id, service.baseUrl, { fetchImpl })) || undefined
+    let res = await fetchImpl(`${normalizeBaseUrl(service.baseUrl)}/api/settings/extension`, {
       method: 'PUT',
-      headers: buildHeaders(options.bearerToken),
+      headers: buildHeaders(bearerToken),
       credentials: 'include',
       body: JSON.stringify({ items }),
     })
+    if (res.status === 401 && !options.bearerToken && bearerToken) {
+      const refreshed = await getValidExtensionAccessToken(service.id, service.baseUrl, { forceRefresh: true, fetchImpl })
+      if (refreshed) {
+        bearerToken = refreshed
+        res = await fetchImpl(`${normalizeBaseUrl(service.baseUrl)}/api/settings/extension`, {
+          method: 'PUT',
+          headers: buildHeaders(bearerToken),
+          credentials: 'include',
+          body: JSON.stringify({ items }),
+        })
+      }
+    }
     const json = (await res.json().catch(() => null)) as {
       message?: string
       data?: {

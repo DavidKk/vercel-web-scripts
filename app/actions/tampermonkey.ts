@@ -73,13 +73,13 @@ export async function getRules(): Promise<RuleConfig[]> {
   return Array.isArray(stored) ? stored.filter(isRuleConfig) : []
 }
 
-export async function updateRules(rules: RuleConfig[]) {
+export async function updateRules(rules: RuleConfig[], ownerIdOverride?: string) {
   const db = getTursoClient()
   if (!db) {
     throw new Error('Turso database is not configured; cannot persist URL rules.')
   }
-  const session = await getCurrentSessionUser().catch(() => null)
-  const ownerId = session?.user.id ?? (await resolvePrimaryAdminUserId(db))
+  const session = ownerIdOverride ? null : await getCurrentSessionUser().catch(() => null)
+  const ownerId = ownerIdOverride || session?.user.id || (await resolvePrimaryAdminUserId(db))
   if (!ownerId) {
     throw new Error('No active user found to store URL rules.')
   }

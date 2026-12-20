@@ -3,7 +3,8 @@
  * Adheres strictly to Zero-SDK (pure standard OpenAPI/OpenAI-compatible schemas).
  */
 
-export type AgentProviderType = 'gpt' | 'openai' | 'deepseek' | 'claude' | 'gemini' | 'cpa' | 'magpie' | 'ollama' | 'lm-studio' | 'vercel-free' | 'kilo-free' | 'custom'
+export type AgentProviderType =
+  'gpt' | 'openai' | 'deepseek' | 'claude' | 'gemini' | 'cpa' | 'magpie' | 'ollama' | 'lm-studio' | 'vercel-free' | 'kilo-free' | 'browser-local' | 'custom'
 
 /**
  * Whitelist and blacklist filtering rules for models.

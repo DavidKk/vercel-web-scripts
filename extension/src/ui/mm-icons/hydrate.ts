@@ -25,6 +25,7 @@ import iconDelete from '~icons/mdi/delete-outline?raw'
 import iconDragVertical from '~icons/mdi/drag-vertical?raw'
 import iconEyeOffOutline from '~icons/mdi/eye-off-outline?raw'
 import iconEyeOutline from '~icons/mdi/eye-outline?raw'
+import iconFingerprint from '~icons/mdi/fingerprint?raw'
 import iconHammerScrewdriver from '~icons/mdi/hammer-screwdriver?raw'
 import iconHelpCircleOutline from '~icons/mdi/help-circle-outline?raw'
 import iconInboxOutline from '~icons/mdi/inbox-outline?raw'
@@ -76,6 +77,7 @@ export const mmPopupIcons = {
   rulesManage: iconRulesAsterisk,
   network: iconWeb,
   logs: iconClipboardTextOutline,
+  fingerprint: iconFingerprint,
   quickRules: iconLightningBoltOutline,
   plus: iconPlus,
   minus: iconMinus,

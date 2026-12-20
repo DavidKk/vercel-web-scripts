@@ -6,6 +6,7 @@ import { validateCookie } from '@/services/auth/access'
 import { getCurrentSessionUser } from '@/services/auth/session'
 import { type ApiTokenScope, verifyApiToken } from '@/services/turso/apiTokens'
 import { getTursoClient } from '@/services/turso/client'
+import { verifyExtensionAccessToken } from '@/services/turso/extensionSessions'
 
 /**
  * Parse MCP headers from env SCRIPTS_MCP_HEADERS.
@@ -55,28 +56,50 @@ function timingSafeStringEqual(a: string, b: string): boolean {
 
 export interface IntegrationAuthContext {
   ok: true
-  source: 'cookie' | 'api_token' | 'legacy_header'
+  source: 'cookie' | 'api_token' | 'extension_session' | 'legacy_header'
   userId?: string
   scopes?: ApiTokenScope[]
+  sessionId?: string
 }
 
 /**
- * Resolve caller identity and scopes for REST v1 / MCP integration routes.
- * Supports: session cookie, Turso scoped `Authorization: Bearer mm_...`, and legacy `x-api-key`.
+ * Resolve caller identity and scopes for REST v1 / MCP / extension Tier 1 routes.
+ * Supports: Turso scoped `Authorization: Bearer mm_...`, revocable extension session JWT (`ext_access`),
+ * web session cookie, and legacy `x-api-key`.
  */
 export async function resolveIntegrationContext(req: NextRequest, requiredScope?: ApiTokenScope): Promise<IntegrationAuthContext | null> {
-  // 1. Scoped Bearer token (preferred for Chrome extension & MCP clients)
+  // 1. Bearer credentials (scoped API token or short-lived revocable extension session JWT)
   const authHeader = req.headers.get('authorization')?.trim() ?? ''
-  if (authHeader.toLowerCase().startsWith('bearer mm_')) {
+  if (authHeader.toLowerCase().startsWith('bearer ')) {
     const rawToken = authHeader.slice(7).trim()
     const db = getTursoClient()
-    if (db) {
+    if (rawToken.startsWith('mm_')) {
+      if (!db) {
+        return null
+      }
       const verified = await verifyApiToken(rawToken, requiredScope, db)
       if (verified) {
         return { ok: true, source: 'api_token', userId: verified.userId, scopes: verified.scopes }
       }
       return null
     }
+    if (rawToken.split('.').length === 3) {
+      if (!db) {
+        return null
+      }
+      const verified = await verifyExtensionAccessToken(rawToken, requiredScope, db)
+      if (verified) {
+        return {
+          ok: true,
+          source: 'extension_session',
+          userId: verified.userId,
+          scopes: verified.scopes,
+          sessionId: verified.sessionId,
+        }
+      }
+      return null
+    }
+    return null
   }
 
   // 2. Web session cookie

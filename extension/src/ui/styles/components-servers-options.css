@@ -8,11 +8,11 @@
   }
 
   .mm-options-service-item-badges {
-    @apply mt-1.5 flex flex-wrap gap-1;
+    @apply mt-1.5 flex h-[18px] min-w-0 flex-nowrap items-center gap-1 overflow-hidden;
   }
 
   .mm-options-service-badge {
-    @apply rounded-full border border-mm-border-light bg-mm-muted px-1.5 py-0.5 text-[10px] font-medium leading-none text-mm-secondary;
+    @apply inline-flex h-[18px] shrink-0 items-center whitespace-nowrap rounded-full border border-mm-border-light bg-mm-muted px-1.5 text-[10px] font-medium leading-none text-mm-secondary;
   }
 
   .mm-options-service-badge.is-off {

@@ -3,6 +3,7 @@ import { AGENT_PILL_ENABLED_STORAGE_KEY } from '@shared/agent/web-storage-client
 
 import { ensureExtensionServicesState, getShellGloballyEnabled } from '../shared/extension-storage'
 import type { ShellResponse } from '../shared/messages'
+import { mergeWebModelProfilesPreservingSealedKeys, stripSecretsFromModelProfilesJson } from '../shared/model-profiles-vault'
 import { WEB_MESSAGE_SOURCE, WEB_RESPONSE_SOURCE } from './constants'
 import { getExtensionVersion, getRuntimeId, isExtensionContextInvalidated } from './extension-context'
 
@@ -116,7 +117,7 @@ export async function handleWebInstallMessage(event: MessageEvent, data: WebInst
       postWebResponse(event, 'MAGICKMONKEY_GET_MODEL_PROFILES_PONG', data.requestId, {
         ok: true,
         installed: true,
-        raw: raw ?? null,
+        raw: stripSecretsFromModelProfilesJson(raw),
         extensionVersion,
       })
       return
@@ -125,7 +126,11 @@ export async function handleWebInstallMessage(event: MessageEvent, data: WebInst
     if (data.type === 'MAGICKMONKEY_SAVE_MODEL_PROFILES') {
       const storeJson = typeof data.payload?.storeJson === 'string' ? data.payload.storeJson : ''
       if (storeJson) {
-        await chrome.storage.local.set({ [MODEL_PROFILES_STORAGE_KEY]: storeJson })
+        const current = await chrome.storage.local.get(MODEL_PROFILES_STORAGE_KEY)
+        const merged = mergeWebModelProfilesPreservingSealedKeys(current[MODEL_PROFILES_STORAGE_KEY] as string | undefined, storeJson)
+        if (merged) {
+          await chrome.storage.local.set({ [MODEL_PROFILES_STORAGE_KEY]: merged })
+        }
       }
       postWebResponse(event, 'MAGICKMONKEY_SAVE_MODEL_PROFILES_RESULT', data.requestId, {
         ok: true,

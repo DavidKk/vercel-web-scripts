@@ -3,10 +3,29 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
 import { executeLivePageTool, getLivePageTools } from '@/initializer/webmcp'
+import { generateBrowserLocalTurn } from '@/shared/agent/browser-local-client'
+import { embedTextsInCapabilityWorker } from '@/shared/agent/capability-embedding-client'
+import { rankCapabilitiesHybridAsync } from '@/shared/agent/capability-retrieval'
+import type { CapabilityItem } from '@/shared/agent/capability-retrieval-types'
+import { LOCAL_BROWSER_MODELS } from '@/shared/agent/local-models'
 import { readSharedAgentSessions, type SharedAgentMessage, type SharedAgentSession, subscribeSharedAgentSessions, writeSharedAgentSessions } from '@/shared/agent/shared-sessions'
 import type { AgentChatMessage, AgentToolCall, AgentToolDefinition } from '@/shared/agent/types'
+import { recordAgentTrace } from '@/shared/logging/agentTraceStore'
+import { recordLocalLog } from '@/shared/logging/localLogStore'
+import type { AgentTraceToolExecution } from '@/shared/logging/types'
 
+import { ensureServiceLocalWorkers } from './localWorkers'
 import { createAgentId, deriveSessionTitle } from './telemetry'
+
+const BROWSER_LOCAL_CHANNEL_ID = 'browser-local'
+const BROWSER_LOCAL_OPTIONS: WorkspaceAgentModelOption[] = LOCAL_BROWSER_MODELS.map((m) => ({
+  channelId: BROWSER_LOCAL_CHANNEL_ID,
+  channelName: 'Web Local',
+  provider: 'browser-local',
+  id: m.id,
+  name: m.name,
+  isDefault: false,
+}))
 
 const MAX_PAGE_TOOL_ROUNDS = 6
 const MAX_TOOL_RESULT_CHARS = 8_000
@@ -32,6 +51,15 @@ function parseToolArgs(rawArgs: string | undefined): Record<string, unknown> {
   }
 }
 
+export interface WorkspaceAgentModelOption {
+  channelId: string
+  channelName: string
+  provider: string
+  id: string
+  name: string
+  isDefault: boolean
+}
+
 export type WorkspaceAgentMessage = SharedAgentMessage
 
 export type WorkspaceAgentSession = SharedAgentSession
@@ -51,6 +79,13 @@ interface WorkspaceAgentContextValue {
   messages: WorkspaceAgentMessage[]
   sending: boolean
   activeModel: string | null
+  availableModels: WorkspaceAgentModelOption[]
+  selectedChannelId: string | null
+  selectedModel: string | null
+  modelsLoading: boolean
+  modelsError: string | null
+  refreshModels: (force?: boolean) => Promise<void>
+  selectModel: (channelId: string, modelId: string) => void
   currentRunId: string | null
   currentTraceId: string | null
   lastRunId: string | null
@@ -66,6 +101,7 @@ interface WorkspaceAgentContextValue {
 
 const WIDTH_STORAGE_KEY = 'magickmonkey.agent.drawerWidth'
 const OPEN_STORAGE_KEY = 'magickmonkey.agent.drawerOpen'
+const SELECTED_MODEL_STORAGE_KEY = 'magickmonkey.agent.selectedModel'
 const MAX_SESSIONS = 20
 const MAX_MESSAGES_PER_SESSION = 60
 
@@ -105,11 +141,75 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false)
   const [sending, setSending] = useState(false)
   const [activeModel, setActiveModel] = useState<string | null>(null)
+  const [availableModels, setAvailableModels] = useState<WorkspaceAgentModelOption[]>(BROWSER_LOCAL_OPTIONS)
+  const [selectedChannelId, setSelectedChannelId] = useState<string | null>(null)
+  const [selectedModel, setSelectedModel] = useState<string | null>(null)
+  const selectedChannelIdRef = useRef<string | null>(null)
+  selectedChannelIdRef.current = selectedChannelId
+  const selectedModelRef = useRef<string | null>(null)
+  selectedModelRef.current = selectedModel
+  const [modelsLoading, setModelsLoading] = useState(false)
+  const [modelsError, setModelsError] = useState<string | null>(null)
+  const modelsLoadedRef = useRef(false)
   const [currentRunId, setCurrentRunId] = useState<string | null>(null)
   const [currentTraceId, setCurrentTraceId] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
 
-  // Hydrate persisted drawer state, width, and sessions on client mount.
+  const refreshModels = useCallback(async (force = false) => {
+    if (modelsLoadedRef.current && !force) return
+    setModelsLoading(true)
+    setModelsError(null)
+    try {
+      const res = await fetch('/api/ai/models', { method: 'GET', cache: 'no-store' })
+      const json = (await res.json().catch(() => null)) as {
+        message?: string
+        data?: {
+          models?: WorkspaceAgentModelOption[]
+          defaultChannelId?: string | null
+          defaultModel?: string | null
+        }
+      } | null
+      if (!res.ok) {
+        setAvailableModels(BROWSER_LOCAL_OPTIONS)
+        setModelsError(json?.message || `HTTP ${res.status}`)
+        return
+      }
+      const remoteModels = Array.isArray(json?.data?.models) ? json!.data!.models : []
+      const models = [...remoteModels, ...BROWSER_LOCAL_OPTIONS]
+      setAvailableModels(models)
+      modelsLoadedRef.current = true
+
+      const currentCh = selectedChannelIdRef.current
+      const currentM = selectedModelRef.current
+      const stillValid = currentCh && currentM && models.some((m) => m.channelId === currentCh && m.id === currentM)
+      if (!stillValid) {
+        const def = remoteModels.find((m) => m.isDefault) ?? remoteModels[0] ?? BROWSER_LOCAL_OPTIONS[0]
+        if (def) {
+          setSelectedChannelId(def.channelId)
+          setSelectedModel(def.id)
+          setActiveModel(def.id)
+        }
+      }
+    } catch (err) {
+      setAvailableModels(BROWSER_LOCAL_OPTIONS)
+      setModelsError(err instanceof Error ? err.message : 'Failed to load models')
+    } finally {
+      setModelsLoading(false)
+    }
+  }, [])
+
+  const selectModel = useCallback((channelId: string, modelId: string) => {
+    setSelectedChannelId(channelId)
+    setSelectedModel(modelId)
+    setActiveModel(modelId)
+    try {
+      window.localStorage.setItem(SELECTED_MODEL_STORAGE_KEY, JSON.stringify({ channelId, modelId }))
+    } catch {
+      // Ignore storage errors
+    }
+  }, [])
+
+  // Hydrate persisted drawer state, width, selected model, and sessions on client mount.
   useEffect(() => {
     try {
       const savedWidth = Number(window.localStorage.getItem(WIDTH_STORAGE_KEY))
@@ -119,6 +219,15 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
       const savedOpen = window.localStorage.getItem(OPEN_STORAGE_KEY)
       if (savedOpen === '1') {
         setOpenState(true)
+      }
+      const savedModelRaw = window.localStorage.getItem(SELECTED_MODEL_STORAGE_KEY)
+      if (savedModelRaw) {
+        const parsed = JSON.parse(savedModelRaw) as { channelId?: unknown; modelId?: unknown }
+        if (typeof parsed.channelId === 'string' && typeof parsed.modelId === 'string' && parsed.modelId.trim()) {
+          setSelectedChannelId(parsed.channelId)
+          setSelectedModel(parsed.modelId)
+          setActiveModel(parsed.modelId)
+        }
       }
     } catch {
       // Ignore storage errors
@@ -322,6 +431,16 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
 
       const controller = new AbortController()
       abortRef.current = controller
+      recordLocalLog({
+        domain: 'service',
+        level: 'info',
+        module: 'agent-drawer',
+        message: `Run started: ${content.slice(0, 80)}`,
+        sessionId: targetSessionId,
+        runId,
+        traceId,
+        meta: { pathname: pathname || (typeof window !== 'undefined' ? window.location.pathname : '/') },
+      })
 
       try {
         const turnMessages: AgentChatMessage[] = nextHistory
@@ -331,7 +450,72 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
         let resolvedRunId = runId
         let resolvedTraceId = traceId
         let modelLabel: string | null = null
+        let providerLabel: string | null = null
         let finalReply = ''
+        const toolExecutions: AgentTraceToolExecution[] = []
+
+        if (selectedChannelIdRef.current === BROWSER_LOCAL_CHANNEL_ID) {
+          ensureServiceLocalWorkers()
+          const activePathname = typeof window !== 'undefined' ? window.location.pathname : pathname || '/'
+          const liveTools = buildClientPageToolDefinitions()
+          const retrieved = await rankCapabilitiesHybridAsync({
+            query: content,
+            items: liveTools.map<CapabilityItem>((tool) => ({
+              id: `tool:${tool.function.name}`,
+              kind: 'tool',
+              name: tool.function.name,
+              description: tool.function.description || tool.function.name,
+            })),
+            topK: 10,
+            deps: { embedTexts: embedTextsInCapabilityWorker },
+          })
+          const sysContent = [
+            'You are Kiki, a concise AI assistant running locally in the browser inside Magky.',
+            `Current page: ${activePathname}.`,
+            retrieved.items.length > 0
+              ? `Relevant page capabilities (${retrieved.usedEmbedding ? 'BM25 + Embedding' : 'BM25'}):\n${retrieved.items.map((item) => `- [${item.kind}] ${item.name}: ${item.description}`).join('\n')}`
+              : 'No page capabilities discovered for this page.',
+          ].join('\n\n')
+          const localMessages: AgentChatMessage[] = [{ role: 'system', content: sysContent }, ...turnMessages]
+          const localRes = await generateBrowserLocalTurn({
+            modelId: selectedModelRef.current || LOCAL_BROWSER_MODELS[0].id,
+            messages: localMessages,
+            signal: controller.signal,
+          })
+          modelLabel = selectedModelRef.current || LOCAL_BROWSER_MODELS[0].id
+          providerLabel = 'browser-local'
+          finalReply = localRes.text?.trim() || '(Empty response)'
+          const durationMs = Math.max(0, Date.now() - startedAt)
+          recordAgentTrace({
+            domain: 'service',
+            source: 'service-drawer',
+            status: 'success',
+            durationMs,
+            sessionId: targetSessionId,
+            runId: resolvedRunId,
+            traceId: resolvedTraceId,
+            provider: providerLabel,
+            model: modelLabel,
+            pathname: activePathname,
+            userPrompt: content,
+            matchedSkills: [],
+            toolNames: [],
+            toolExecutions: [],
+            visibleContent: finalReply,
+          })
+          appendMessageToSession(targetSessionId, {
+            id: `a-${Date.now()}`,
+            role: 'assistant',
+            content: finalReply,
+            model: modelLabel,
+            sessionId: targetSessionId,
+            runId: resolvedRunId,
+            traceId: resolvedTraceId,
+            durationMs,
+            createdAt: Date.now(),
+          })
+          return
+        }
 
         for (let round = 0; round < MAX_PAGE_TOOL_ROUNDS; round++) {
           const clientTools = buildClientPageToolDefinitions()
@@ -351,6 +535,8 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
               traceId: resolvedTraceId,
               pathname: activePathname,
               messages: turnMessages,
+              ...(selectedChannelIdRef.current ? { channelId: selectedChannelIdRef.current } : {}),
+              ...(selectedModelRef.current ? { model: selectedModelRef.current } : {}),
               ...(clientTools.length > 0 ? { tools: clientTools } : {}),
             }),
           })
@@ -372,10 +558,39 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
           resolvedTraceId = json?.data?.traceId || res.headers.get('x-trace-id') || resolvedTraceId
 
           if (!res.ok) {
+            const errMsg = json?.message || `HTTP ${res.status}`
+            recordLocalLog({
+              domain: 'service',
+              level: 'error',
+              module: 'agent-drawer',
+              message: errMsg,
+              sessionId: targetSessionId,
+              runId: resolvedRunId,
+              traceId: resolvedTraceId,
+              durationMs: Math.max(0, Date.now() - startedAt),
+              meta: { status: res.status, pathname: activePathname },
+            })
+            recordAgentTrace({
+              domain: 'service',
+              source: 'service-drawer',
+              status: 'error',
+              durationMs: Math.max(0, Date.now() - startedAt),
+              sessionId: targetSessionId,
+              runId: resolvedRunId,
+              traceId: resolvedTraceId,
+              provider: providerLabel ?? undefined,
+              model: modelLabel ?? undefined,
+              pathname: activePathname,
+              userPrompt: content,
+              matchedSkills: [],
+              toolNames: toolExecutions.map((t) => t.name),
+              toolExecutions,
+              error: errMsg,
+            })
             appendMessageToSession(targetSessionId, {
               id: `e-${Date.now()}`,
               role: 'error',
-              content: json?.message || `HTTP ${res.status}`,
+              content: errMsg,
               sessionId: targetSessionId,
               runId: resolvedRunId,
               traceId: resolvedTraceId,
@@ -388,6 +603,9 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
           if (json?.data?.model) {
             modelLabel = json.data.model
             setActiveModel(modelLabel)
+          }
+          if (json?.data?.provider) {
+            providerLabel = json.data.provider
           }
 
           const toolCalls = Array.isArray(json?.data?.toolCalls) ? json.data.toolCalls : []
@@ -406,14 +624,64 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
           for (const call of toolCalls) {
             const toolName = call.function.name
             const toolArgs = parseToolArgs(call.function.arguments)
+            const toolStartedAt = Date.now()
+            recordLocalLog({
+              domain: 'service',
+              level: 'debug',
+              module: 'webmcp',
+              message: `Tool start: ${toolName}`,
+              sessionId: targetSessionId,
+              runId: resolvedRunId,
+              traceId: resolvedTraceId,
+              meta: { tool: toolName, args: toolArgs },
+            })
             let resultPayload: string
             try {
               const output = await executeLivePageTool(toolName, toolArgs)
               resultPayload = JSON.stringify(output ?? { ok: true })
+              const toolDurationMs = Math.max(0, Date.now() - toolStartedAt)
+              toolExecutions.push({
+                name: toolName,
+                args: toolArgs,
+                ok: true,
+                outputPreview: resultPayload.slice(0, 300),
+                durationMs: toolDurationMs,
+              })
+              recordLocalLog({
+                domain: 'service',
+                level: 'ok',
+                module: 'webmcp',
+                message: `Tool ok: ${toolName}`,
+                sessionId: targetSessionId,
+                runId: resolvedRunId,
+                traceId: resolvedTraceId,
+                durationMs: toolDurationMs,
+                meta: { tool: toolName, resultPreview: resultPayload.slice(0, 300) },
+              })
             } catch (toolErr) {
+              const errMsg = toolErr instanceof Error ? toolErr.message : String(toolErr)
               resultPayload = JSON.stringify({
                 ok: false,
-                error: toolErr instanceof Error ? toolErr.message : String(toolErr),
+                error: errMsg,
+              })
+              const toolDurationMs = Math.max(0, Date.now() - toolStartedAt)
+              toolExecutions.push({
+                name: toolName,
+                args: toolArgs,
+                ok: false,
+                outputPreview: errMsg.slice(0, 300),
+                durationMs: toolDurationMs,
+              })
+              recordLocalLog({
+                domain: 'service',
+                level: 'error',
+                module: 'webmcp',
+                message: `Tool failed: ${toolName}`,
+                sessionId: targetSessionId,
+                runId: resolvedRunId,
+                traceId: resolvedTraceId,
+                durationMs: toolDurationMs,
+                meta: { tool: toolName, error: errMsg },
               })
             }
             turnMessages.push({
@@ -428,6 +696,35 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
           await new Promise((resolve) => setTimeout(resolve, 60))
         }
 
+        const runDurationMs = Math.max(0, Date.now() - startedAt)
+        recordLocalLog({
+          domain: 'service',
+          level: 'ok',
+          module: 'agent-drawer',
+          message: `Run completed${modelLabel ? ` (${modelLabel})` : ''}`,
+          sessionId: targetSessionId,
+          runId: resolvedRunId,
+          traceId: resolvedTraceId,
+          durationMs: runDurationMs,
+          meta: { model: modelLabel, replyPreview: finalReply.slice(0, 200) },
+        })
+        recordAgentTrace({
+          domain: 'service',
+          source: 'service-drawer',
+          status: 'success',
+          durationMs: runDurationMs,
+          sessionId: targetSessionId,
+          runId: resolvedRunId,
+          traceId: resolvedTraceId,
+          provider: providerLabel ?? undefined,
+          model: modelLabel ?? undefined,
+          pathname: typeof window !== 'undefined' ? window.location.pathname : pathname || '/',
+          userPrompt: content,
+          matchedSkills: [],
+          toolNames: [...new Set(toolExecutions.map((t) => t.name))],
+          toolExecutions,
+          visibleContent: finalReply || '(Done)',
+        })
         appendMessageToSession(targetSessionId, {
           id: `a-${Date.now()}`,
           role: 'assistant',
@@ -492,6 +789,13 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
         messages,
         sending,
         activeModel,
+        availableModels,
+        selectedChannelId,
+        selectedModel,
+        modelsLoading,
+        modelsError,
+        refreshModels,
+        selectModel,
         currentRunId,
         currentTraceId,
         lastRunId: lastRunMeta.runId,

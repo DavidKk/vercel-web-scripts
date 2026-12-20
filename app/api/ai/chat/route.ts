@@ -1,14 +1,17 @@
 import { randomUUID } from 'node:crypto'
 
+import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 
 import { resolveActiveAiRewriteConfig } from '@/services/ai/artifactRewrite'
-import { getCurrentSessionUser } from '@/services/auth/session'
+import { resolveIntegrationContext } from '@/services/auth/integrationAuth'
 import { createSafeFetch, resolveModelOutboundPolicy, SsrfBlockedError } from '@/services/security/ssrfGuard'
+import { getResolvedAiChannelById } from '@/services/turso/aiChannels'
 import { getTursoClient } from '@/services/turso/client'
 import { getWorkspaceType } from '@/services/turso/workspace'
 import { sendOpenApiChatCompletion } from '@/shared/agent/openapi-client'
-import type { AgentChatMessage, AgentToolCall, AgentToolDefinition } from '@/shared/agent/types'
+import type { AgentChatMessage, AgentToolCall, AgentToolDefinition, EphemeralAgentConfig } from '@/shared/agent/types'
+import { maskSensitiveTokens } from '@/shared/security/secret-rules'
 
 export const dynamic = 'force-dynamic'
 
@@ -52,7 +55,7 @@ function sanitizeClientMessages(raw: unknown[]): AgentChatMessage[] {
       tool_calls?: unknown
     }
     if (row.role === 'user' && typeof row.content === 'string' && row.content.trim().length > 0) {
-      result.push({ role: 'user', content: row.content.slice(0, MAX_CONTENT_CHARS) })
+      result.push({ role: 'user', content: maskSensitiveTokens(row.content.slice(0, MAX_CONTENT_CHARS)) })
     } else if (row.role === 'assistant') {
       const toolCalls = Array.isArray(row.tool_calls)
         ? (row.tool_calls as AgentToolCall[])
@@ -62,11 +65,11 @@ function sanitizeClientMessages(raw: unknown[]): AgentChatMessage[] {
               ...tc,
               function: {
                 name: tc.function.name.trim(),
-                arguments: tc.function.arguments.slice(0, MAX_CONTENT_CHARS),
+                arguments: maskSensitiveTokens(tc.function.arguments.slice(0, MAX_CONTENT_CHARS)),
               },
             }))
         : []
-      const text = typeof row.content === 'string' ? row.content.slice(0, MAX_CONTENT_CHARS) : null
+      const text = typeof row.content === 'string' ? maskSensitiveTokens(row.content.slice(0, MAX_CONTENT_CHARS)) : null
       if ((text && text.trim().length > 0) || toolCalls.length > 0) {
         result.push({
           role: 'assistant',
@@ -79,7 +82,7 @@ function sanitizeClientMessages(raw: unknown[]): AgentChatMessage[] {
         role: 'tool',
         tool_call_id: row.tool_call_id,
         ...(typeof row.name === 'string' && row.name.trim() ? { name: row.name.trim() } : {}),
-        content: row.content.slice(0, MAX_CONTENT_CHARS),
+        content: maskSensitiveTokens(row.content.slice(0, MAX_CONTENT_CHARS)),
       })
     }
   }
@@ -100,10 +103,10 @@ function normalizeTelemetryId(raw: unknown, prefix: 'sess' | 'run' | 'tr'): stri
  * POST /api/ai/chat — send a workspace Agent conversation turn using the active Turso `ai_channels` config.
  * Echoes `sessionId`, `runId`, and `traceId` in both JSON payload and response headers for full traceability.
  */
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   const startedAt = Date.now()
-  const session = await getCurrentSessionUser()
-  if (!session) {
+  const ctx = await resolveIntegrationContext(request)
+  if (!ctx || !ctx.userId || ctx.source === 'legacy_header') {
     return NextResponse.json({ code: 401, message: 'Authentication required.', data: null }, { status: 401 })
   }
 
@@ -114,6 +117,8 @@ export async function POST(request: Request) {
     sessionId?: unknown
     runId?: unknown
     traceId?: unknown
+    channelId?: unknown
+    model?: unknown
   } | null
 
   const sessionId = normalizeTelemetryId(body?.sessionId ?? request.headers.get('x-session-id'), 'sess')
@@ -129,7 +134,32 @@ export async function POST(request: Request) {
     return NextResponse.json({ code: 400, message: 'messages must be a non-empty array.', data: { sessionId, runId, traceId } }, { status: 400, headers: telemetryHeaders })
   }
 
-  const config = await resolveActiveAiRewriteConfig()
+  const requestedChannelId = typeof body?.channelId === 'string' && body.channelId.trim() && body.channelId.trim() !== 'env' ? body.channelId.trim() : null
+  const requestedModel = typeof body?.model === 'string' && body.model.trim() ? body.model.trim().slice(0, 160) : null
+
+  let config: EphemeralAgentConfig | null = null
+  if (requestedChannelId) {
+    const db = getTursoClient()
+    if (db) {
+      const channel = await getResolvedAiChannelById(requestedChannelId, db).catch(() => null)
+      if (channel && channel.enabled) {
+        config = {
+          provider: channel.provider,
+          baseUrl: channel.baseUrl,
+          modelsEndpoint: channel.modelsEndpoint ?? undefined,
+          apiKey: channel.apiKey ?? undefined,
+          model: requestedModel || channel.defaultModel,
+          stream: false,
+        }
+      }
+    }
+  }
+  if (!config) {
+    const active = await resolveActiveAiRewriteConfig()
+    if (active) {
+      config = requestedModel ? { ...active, model: requestedModel } : active
+    }
+  }
   if (!config) {
     return NextResponse.json(
       {
@@ -173,8 +203,14 @@ export async function POST(request: Request) {
       ...(clientTools.length > 0 ? { tools: clientTools } : {}),
       fetchImpl: safeModelFetch,
     })
-    const reply = completion.text?.trim() || ''
-    const toolCalls = completion.toolCalls ?? []
+    const reply = maskSensitiveTokens(completion.text?.trim() || '')
+    const toolCalls = (completion.toolCalls ?? []).map((tc) => ({
+      ...tc,
+      function: {
+        ...tc.function,
+        arguments: maskSensitiveTokens(tc.function.arguments),
+      },
+    }))
     const durationMs = Math.max(0, Date.now() - startedAt)
     return NextResponse.json(
       {
@@ -197,7 +233,7 @@ export async function POST(request: Request) {
     if (err instanceof SsrfBlockedError) {
       return NextResponse.json({ code: err.status, message: err.message, data: { sessionId, runId, traceId, reason: err.code } }, { status: err.status, headers: telemetryHeaders })
     }
-    const message = err instanceof Error ? err.message : 'Failed to call AI model channel.'
+    const message = maskSensitiveTokens(err instanceof Error ? err.message : 'Failed to call AI model channel.')
     const durationMs = Math.max(0, Date.now() - startedAt)
     return NextResponse.json({ code: 502, message, data: { sessionId, runId, traceId, durationMs } }, { status: 502, headers: telemetryHeaders })
   }

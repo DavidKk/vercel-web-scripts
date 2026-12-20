@@ -1,0 +1,115 @@
+        <div class="mm-servers-main">
+          <div class="mm-servers-pane-head">
+            <div class="mm-servers-pane-head-copy">
+              <h2 class="mm-servers-pane-title" data-i18n="agents.localTitle">Local Model & Embedding</h2>
+              <p class="mm-servers-pane-desc" data-i18n="agents.localDesc">Run browser-local ONNX models via WebGPU/WASM and enable multilingual hybrid capability retrieval.</p>
+            </div>
+          </div>
+          <div class="mm-scroll-indicator-shell flex-1 min-h-0 flex flex-col">
+            <div class="mm-servers-detail-scroll mm-scroll-indicator-scroller">
+              <div class="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4">
+                <!-- Card 1: Browser-Local ONNX LLM -->
+                <section class="mm-options-section">
+                  <div class="mm-options-section-head">
+                    <div>
+                      <h3 class="mm-options-section-title" data-i18n="agents.localLlmCardTitle">Browser-Local LLM (WebGPU / WASM)</h3>
+                      <p class="mm-field-desc mt-0.5" data-i18n="agents.localLlmCardDesc">Download lightweight ONNX weights once into CacheStorage. Runs completely locally with zero API key.</p>
+                    </div>
+                    <span class="rounded border border-mm-border bg-mm-surface-2 px-2 py-0.5 text-[11px] font-medium text-mm-ink-muted" data-ref="local-llm-status" data-i18n="agents.localLlmStatusIdle">Not downloaded</span>
+                  </div>
+                  <div class="mm-options-field-grid mm-options-field-grid-single">
+                    <mm-field class="mm-options-field">
+                      <label for="localLlmModelSelect" class="mm-label" data-i18n="agents.localLlmModelLabel">Model Preset</label>
+                      <p class="mm-field-desc" data-i18n="agents.localLlmModelDesc">Choose a quantized ONNX model cached in this browser origin.</p>
+                      <mm-select id="localLlmModelSelect">
+                        <input type="hidden" data-ref="local-llm-model" value="qwen3.5-0.8b-q4" />
+                        <button type="button" class="mm-select-trigger" data-ref="select-trigger" aria-haspopup="listbox" aria-expanded="false">
+                          <span class="mm-select-value" data-ref="select-value">Qwen3.5 0.8B (Q4 · ~635MB)</span>
+                          <%- include('../mm-select-chevron') %>
+                        </button>
+                        <div class="mm-select-menu" role="listbox">
+                          <button type="button" class="mm-select-option" data-value="qwen3.5-0.8b-q4" data-label="Qwen3.5 0.8B (Q4 · ~635MB)" aria-selected="true">
+                            <span class="mm-select-option-label">Qwen3.5 0.8B (Q4 · ~635MB)</span>
+                          </button>
+                          <button type="button" class="mm-select-option" data-value="lfm2.5-350m-q4" data-label="LFM2.5 350M (Q4 · ~283MB)" aria-selected="false">
+                            <span class="mm-select-option-label">LFM2.5 350M (Q4 · ~283MB)</span>
+                          </button>
+                        </div>
+                      </mm-select>
+                    </mm-field>
+
+                    <mm-field class="mm-options-field">
+                      <label for="localLlmMirrorInput" class="mm-label" data-i18n="agents.localLlmMirrorLabel">Hugging Face Mirror (Optional)</label>
+                      <p class="mm-field-desc" data-i18n="agents.localLlmMirrorDesc">Optional mirror host (e.g. https://hf-mirror.com/) for faster downloads.</p>
+                      <input id="localLlmMirrorInput" type="url" class="mm-input" data-ref="local-llm-mirror" placeholder="https://hf-mirror.com/" data-i18n-placeholder="agents.localLlmMirrorPlaceholder" />
+                    </mm-field>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-mm-border pt-3">
+                      <span class="text-xs text-mm-ink-muted" data-ref="local-llm-cache">0 files · 0 B</span>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <mm-button variant="ghost" size="sm" data-action="local-llm-clear">
+                          <span data-i18n="agents.localLlmClearBtn">Clear Cache</span>
+                        </mm-button>
+                        <mm-button variant="secondary" size="sm" data-action="local-llm-activate">
+                          <span data-i18n="agents.localLlmUseActiveBtn">Set as Active Model</span>
+                        </mm-button>
+                        <mm-button variant="primary" size="sm" data-action="local-llm-download">
+                          <span data-i18n="agents.localLlmDownloadBtn">Download & Load</span>
+                        </mm-button>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                <!-- Card 2: Capability Embedding (Granite 97M INT8) -->
+                <section class="mm-options-section">
+                  <div class="mm-options-section-head">
+                    <div>
+                      <h3 class="mm-options-section-title" data-i18n="agents.embeddingCardTitle">Capability Embedding (Granite 97M INT8)</h3>
+                      <p class="mm-field-desc mt-0.5" data-i18n="agents.embeddingCardDesc">Unified multilingual vector model for hybrid BM25 + semantic retrieval across Tools, Skills, and Scripts.</p>
+                    </div>
+                    <span class="rounded border border-mm-border bg-mm-surface-2 px-2 py-0.5 text-[11px] font-medium text-mm-ink-muted" data-ref="embedding-status" data-i18n="agents.localLlmStatusIdle">Not downloaded</span>
+                  </div>
+                  <div class="mm-options-field-grid mm-options-field-grid-single">
+                    <div class="flex items-center justify-between gap-4">
+                      <div>
+                        <p class="mm-label" data-i18n="agents.embeddingEnableTitle">Enable Semantic Embedding</p>
+                        <p class="mm-field-desc" data-i18n="agents.embeddingEnableDesc">Enhances Agent capability discovery with local 384-dim WASM embeddings (~98MB one-time download).</p>
+                      </div>
+                      <mm-switch>
+                        <input type="checkbox" data-ref="embedding-enabled" aria-label="Enable Semantic Embedding" />
+                      </mm-switch>
+                    </div>
+
+                    <div class="rounded-md border border-mm-border bg-mm-surface-2 px-3 py-2 text-xs text-mm-ink-muted">
+                      <div class="font-medium text-mm-ink-strong" data-i18n="agents.embeddingModelLabel">Unified Model</div>
+                      <div class="mt-0.5">Granite Embedding 97M Multilingual R2 (INT8 · 384-dim · WASM 1 thread)</div>
+                      <p class="mt-1 text-[11px]" data-i18n="agents.embeddingFallbackNote">L0 BM25 keyword retrieval stays active automatically even when Embedding is off or unavailable.</p>
+                    </div>
+
+                    <mm-field class="mm-options-field">
+                      <label for="embeddingMirrorInput" class="mm-label" data-i18n="agents.localLlmMirrorLabel">Hugging Face Mirror (Optional)</label>
+                      <p class="mm-field-desc" data-i18n="agents.localLlmMirrorDesc">Optional mirror host (e.g. https://hf-mirror.com/) for faster downloads.</p>
+                      <input id="embeddingMirrorInput" type="url" class="mm-input" data-ref="embedding-mirror" placeholder="https://hf-mirror.com/" data-i18n-placeholder="agents.localLlmMirrorPlaceholder" />
+                    </mm-field>
+
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-mm-border pt-3">
+                      <span class="text-xs text-mm-ink-muted" data-ref="embedding-cache">0 files · 0 B</span>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <mm-button variant="ghost" size="sm" data-action="embedding-clear">
+                          <span data-i18n="agents.embeddingClearBtn">Clear Vectors & Cache</span>
+                        </mm-button>
+                        <mm-button variant="primary" size="sm" data-action="embedding-download">
+                          <span data-i18n="agents.embeddingDownloadBtn">Download & Enable</span>
+                        </mm-button>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              </div>
+            </div>
+            <div class="mm-scroll-indicator-track" aria-hidden="true">
+              <span class="mm-scroll-indicator-thumb"></span>
+            </div>
+          </div>
+        </div>

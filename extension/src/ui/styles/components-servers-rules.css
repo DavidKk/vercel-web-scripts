@@ -28,19 +28,23 @@
   }
 
   .mm-servers-pane-head {
-    @apply flex shrink-0 items-center justify-between gap-3 border-b border-mm-border-light bg-mm-surface px-4 py-3;
+    @apply flex min-h-[54px] shrink-0 items-center justify-between gap-3 border-0 border-b border-solid px-4 py-2.5;
+    border-color: var(--mm-border);
+    background-color: var(--mm-surface);
   }
 
   .mm-servers-pane-head-copy {
-    @apply flex min-w-0 flex-1 flex-col gap-0.5;
+    @apply flex min-w-0 flex-1 flex-col;
   }
 
   .mm-servers-pane-title {
-    @apply m-0 min-w-0 truncate text-mm-title font-semibold leading-tight text-mm-ink;
+    @apply m-0 min-w-0 truncate text-sm font-bold leading-tight;
+    color: var(--mm-ink-strong);
   }
 
   .mm-servers-pane-desc {
-    @apply m-0 min-w-0 text-mm-caption leading-snug text-mm-text-muted;
+    @apply mt-0.5 mb-0 min-w-0 truncate text-[11px] leading-tight;
+    color: var(--mm-ink-muted);
   }
 
   .mm-servers-pane-desc:empty {

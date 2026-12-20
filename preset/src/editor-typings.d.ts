@@ -748,6 +748,36 @@ declare interface GME_RegisterWebMcpToolResult {
  */
 declare function GME_registerWebMcpTool(definition: GME_WebMcpToolDefinition, options?: { signal?: AbortSignal }): Promise<GME_RegisterWebMcpToolResult>
 
+declare interface GME_AgentWakeRequest {
+  skill?: string
+  key?: string
+  reason: string
+  mode?: 'materialize' | 'always_agent'
+  context?: Record<string, unknown>
+  cooldownMs?: number
+}
+
+declare interface GME_AgentWakeResult {
+  ok: boolean
+  decision: 'allowed' | 'cooldown' | 'auto_run_off' | 'invalid' | 'error'
+  key?: string
+  wakeId?: string
+  retryAfterMs?: number
+  message?: string
+}
+
+/**
+ * Ask the Magky extension Agent (Kiki) to wake up for a matching Skill strategy.
+ * Enforces cooldowns, Skill `autoRun` policy (`off`/`ask`/`silent`), and secret redaction.
+ */
+declare function GME_requestAgent(request: GME_AgentWakeRequest): Promise<GME_AgentWakeResult>
+
+/**
+ * Report a lightweight skip/diagnostic reason (e.g. `no_video_element`, `canvas_detected`,
+ * `cross_origin_iframe`) so users asking Kiki "why didn't it trigger?" get evidence-backed answers.
+ */
+declare function GME_reportProbeStatus(reason: string, detail?: Record<string, unknown>, script?: string): void
+
 /**
  * Wait for DOM elements to appear
  * @param query Query function that returns elements

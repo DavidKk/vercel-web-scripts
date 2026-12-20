@@ -5,11 +5,27 @@
   }
 
   .mm-logs-page-head {
-    @apply flex shrink-0 items-center justify-between gap-3 border-0 border-b border-solid border-mm-border-light bg-mm-surface px-4 py-3;
+    @apply flex min-h-[54px] shrink-0 items-center justify-between gap-3 border-0 border-b border-solid px-4 py-2.5;
+    border-color: var(--mm-border);
+    background-color: var(--mm-surface);
   }
 
   .mm-logs-head-copy {
-    @apply flex min-w-0 flex-1 flex-col gap-0.5;
+    @apply flex min-w-0 flex-1 flex-col;
+  }
+
+  .mm-logs-head-title-row {
+    @apply flex items-center gap-2;
+  }
+
+  .mm-logs-domain-badge {
+    @apply inline-flex h-[17px] shrink-0 items-center rounded border border-solid border-amber-300/70 bg-amber-50 px-1.5 text-[10px] font-semibold uppercase leading-none tracking-wide text-amber-800;
+  }
+
+  :root[data-theme='dark'] .mm-logs-domain-badge {
+    border-color: rgb(245 158 11 / 0.38);
+    background-color: rgb(245 158 11 / 0.14);
+    color: rgb(251 191 36);
   }
 
   .mm-logs-session-actions {

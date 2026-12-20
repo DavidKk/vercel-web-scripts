@@ -2,8 +2,11 @@
           <div class="mm-logs-main">
             <div class="mm-logs-page-head">
               <div class="mm-logs-head-copy">
-                <h2 class="mm-servers-pane-title" data-i18n="logs.title">Logs</h2>
-                <p class="mm-servers-pane-desc" data-i18n="logs.desc">Session debug log buffer from background, admin, content scripts, and pages. Incognito tab logs are off by default.</p>
+                <div class="mm-logs-head-title-row">
+                  <h2 class="mm-servers-pane-title" data-i18n="logs.title">Extension Logs</h2>
+                  <span class="mm-logs-domain-badge" data-i18n="logs.domainBadge">Extension</span>
+                </div>
+                <p class="mm-servers-pane-desc" data-i18n="logs.desc">Local extension log buffer from background, admin, content scripts, and pages. Separate from Magky Service logs (IndexedDB).</p>
               </div>
               <div class="mm-logs-session-actions" role="group" aria-label="Log viewer">
                 <button

@@ -25,14 +25,14 @@ describe('admin-hash', () => {
       expect(parseAdminHash('#scripts')).toEqual({ tab: 'scripts', subview: 'scripts', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
       expect(parseAdminHash('#permissions')).toEqual({ tab: 'scripts', subview: 'permissions', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
       expect(parseAdminHash('#rules')).toEqual({ tab: 'scripts', subview: 'rules', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
-      expect(parseAdminHash('#logs')).toEqual({ tab: 'logs', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#logs')).toEqual({ tab: 'logs', subview: 'logs', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
       expect(parseAdminHash('#agents')).toEqual({ tab: 'agents', subview: 'models', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
       expect(parseAdminHash('#models')).toEqual({ tab: 'agents', subview: 'models', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
       expect(parseAdminHash('#agents/inpage')).toEqual({ tab: 'agents', subview: 'inpage', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
     })
 
     it('should map legacy scripts/logs hash to logs tab', () => {
-      expect(parseAdminHash('#scripts/logs')).toEqual({ tab: 'logs', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#scripts/logs')).toEqual({ tab: 'logs', subview: 'logs', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
     })
 
     it('should parse scripts sub-routes under scripts/ prefix', () => {

@@ -141,6 +141,18 @@ export class AgentQuickCardController {
   }
 
   /**
+   * Check whether the quick card currently has any visible text, status, tool chips, approval banner, or code preview.
+   */
+  hasContent(): boolean {
+    if (this.streamContainer.textContent?.trim()) return true
+    if (this.statusEl && !this.statusEl.classList.contains('hidden') && this.statusEl.textContent?.trim()) return true
+    if (this.toolsEl && !this.toolsEl.classList.contains('hidden') && this.toolsEl.childElementCount > 0) return true
+    if (this.approvalEl && !this.approvalEl.classList.contains('hidden') && this.approvalEl.childElementCount > 0) return true
+    if (!this.codeBox.classList.contains('hidden') && this.currentCode.trim()) return true
+    return false
+  }
+
+  /**
    * Check if quick card is currently open and visible.
    * @returns True if visible
    */

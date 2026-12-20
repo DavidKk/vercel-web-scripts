@@ -28,7 +28,8 @@ describe('live-code-runner', () => {
 
     expect(result.ok).toBe(true)
     const payload = result.result as { cookie: string }
-    expect(payload.cookie).toBe('')
+    expect(payload.cookie).not.toContain('super_secret_cookie_token_123')
+    expect(payload.cookie).toBe('[MASKED_CREDENTIAL]')
   })
 
   it('should capture, redact, and return console logs and return value', async () => {
@@ -41,7 +42,7 @@ describe('live-code-runner', () => {
 
     expect(result.ok).toBe(true)
     expect(result.logs[0]).toContain('[PROTECTED_CARD_NUMBER]')
-    expect(result.logs[1]).toContain('[PROTECTED_JWT_TOKEN]')
+    expect(result.logs[1]).toContain('[MASKED_JWT_TOKEN]')
     expect(result.result).toEqual({ status: 'success', count: 42 })
   })
 

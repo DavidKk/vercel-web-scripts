@@ -1,3 +1,4 @@
+import { clearServiceAuth, type PublicExtensionServiceAuthSession } from '@ext/shared/extension-auth'
 import { defaultDevelopModeForBaseUrl, formatScriptKeyShort, isValidScriptKeyFormat } from '@ext/shared/extension-services'
 import {
   clearActiveServiceId,
@@ -11,6 +12,7 @@ import {
   setServiceEnabled,
   setServiceWorkspaceMeta,
 } from '@ext/shared/extension-storage'
+import { sendShellMessage } from '@ext/shared/messages'
 import { loadExtensionSyncMeta, probeWorkspaceMeta, pullAndMergeExtensionSettings } from '@ext/shared/sync/extension-sync-client'
 import { type ScriptKeyMeta, type ServiceProfile, SERVICES_STORAGE_KEY } from '@ext/types'
 import { autoLocalize, subscribeLocale, t } from '@shared/i18n'
@@ -43,6 +45,7 @@ import {
   setPermissionModeValue,
   syncScriptKeyFieldOnInput,
   toggleScriptKeyVisibility,
+  updateAuthSectionState,
   updateScriptKeyHint,
   updateSuggestedServiceFields,
   updateSyncSectionState,
@@ -61,6 +64,8 @@ export class MmOptionsApp extends HTMLElement {
   activeServiceId: string | null = null
   services: ServiceProfile[] = []
   private storageListener: ((changes: Record<string, chrome.storage.StorageChange>, area: string) => void) | undefined
+  private runtimeMessageListener: ((message: unknown) => void) | undefined
+  private activeAuthSession: PublicExtensionServiceAuthSession | null = null
   testAllRunning = false
   serviceTestTimers = new Map<string, ReturnType<typeof setTimeout>>()
   batchTestDismissTimer: ReturnType<typeof setTimeout> | undefined
@@ -109,6 +114,23 @@ export class MmOptionsApp extends HTMLElement {
       }
     }
     chrome.storage.onChanged.addListener(this.storageListener)
+
+    this.runtimeMessageListener = (message: unknown) => {
+      const msg = message as { type?: string; serviceId?: string; authenticated?: boolean; error?: string } | null
+      if (msg?.type !== 'EXT_AUTH_CHANGED') {
+        return
+      }
+      if (msg.error) {
+        showMmNotification(t('servers.authFailedToast', { error: msg.error }), 'error')
+      } else if (msg.authenticated === true) {
+        showMmNotification(t('servers.authSignedInToast'), 'success')
+      }
+      if (msg.serviceId && msg.serviceId === this.activeServiceId) {
+        const active = this.services.find((s) => s.id === this.activeServiceId) ?? null
+        void this.refreshActiveAuthStatus(active)
+      }
+    }
+    chrome.runtime.onMessage.addListener(this.runtimeMessageListener)
   }
 
   disconnectedCallback(): void {
@@ -121,6 +143,10 @@ export class MmOptionsApp extends HTMLElement {
     if (this.storageListener) {
       chrome.storage.onChanged.removeListener(this.storageListener)
       this.storageListener = undefined
+    }
+    if (this.runtimeMessageListener) {
+      chrome.runtime.onMessage.removeListener(this.runtimeMessageListener)
+      this.runtimeMessageListener = undefined
     }
     this.unsubscribeAdminView?.()
     this.unsubscribeAdminView = undefined
@@ -221,6 +247,12 @@ export class MmOptionsApp extends HTMLElement {
     this.querySelector('[data-action="sync-now"]')?.addEventListener('click', () => {
       void this.handleSyncNow()
     })
+    this.querySelector('[data-action="auth-sign-in"]')?.addEventListener('click', () => {
+      void this.handleAuthSignIn()
+    })
+    this.querySelector('[data-action="auth-sign-out"]')?.addEventListener('click', () => {
+      void this.handleAuthSignOut()
+    })
   }
 
   private refreshLocaleSensitiveUi(): void {
@@ -231,6 +263,7 @@ export class MmOptionsApp extends HTMLElement {
     updateScriptKeyHint(this, this)
     const active = this.services.find((s) => s.id === this.activeServiceId) ?? null
     if (!this.createMode) {
+      updateAuthSectionState(this, active, this.activeAuthSession)
       void loadExtensionSyncMeta().then((syncMeta) => {
         updateSyncSectionState(this, active, syncMeta)
       })
@@ -278,10 +311,12 @@ export class MmOptionsApp extends HTMLElement {
       applyServiceDetail(this, this, detail.service, detail.gmScope, detail.scriptKeyRefCount)
       const syncMeta = await loadExtensionSyncMeta()
       updateSyncSectionState(this, detail.service, syncMeta)
+      void this.refreshActiveAuthStatus(detail.service)
       setDetailMode(this, this, 'edit')
       this.syncHashRoute(this.activeServiceId)
       return
     }
+    this.activeAuthSession = null
     this.activeServiceId = null
     clearOtaHint(this)
     setDetailMode(this, this, 'empty')
@@ -305,7 +340,7 @@ export class MmOptionsApp extends HTMLElement {
     const detail = await loadOptionsPanelDetail()
     this.services = detail.state.services
     this.renderServiceList()
-    showMmNotification('Order updated. Top row has highest OTA priority.', 'success')
+    showMmNotification(t('servers.orderUpdatedToast'), 'success')
   }
 
   private async setServiceEnabledFromList(serviceId: string, enabled: boolean): Promise<void> {
@@ -320,7 +355,7 @@ export class MmOptionsApp extends HTMLElement {
       applyServiceDetail(this, this, detail.service, detail.gmScope, detail.scriptKeyRefCount, { preserveTestUi: true })
     }
     this.renderServiceList()
-    showMmNotification(enabled ? 'Service enabled.' : 'Service disabled (skipped for OTA). Reload open shop tabs to apply the next server.', enabled ? 'success' : 'info')
+    showMmNotification(t(enabled ? 'servers.serviceEnabledToast' : 'servers.serviceDisabledToast'), enabled ? 'success' : 'info')
   }
 
   async selectService(serviceId: string): Promise<void> {
@@ -377,9 +412,9 @@ export class MmOptionsApp extends HTMLElement {
           permissionMode: input.permissionMode,
         })
         void this.probeAndPersistWorkspaceMeta(created.id, created.baseUrl)
-        showMmNotification(existingScriptKey ? 'Service created (shared script key).' : 'Service created.', 'success')
+        showMmNotification(t(existingScriptKey ? 'servers.serviceCreatedSharedToast' : 'servers.serviceCreatedToast'), 'success')
         if (!isValidScriptKeyFormat(input.scriptKey)) {
-          showMmNotification('Script key format looks unusual.', 'warn')
+          showMmNotification(t('servers.scriptKeyUnusualToast'), 'warn')
         }
         this.createMode = false
         await this.reload()
@@ -387,7 +422,7 @@ export class MmOptionsApp extends HTMLElement {
       }
 
       if (!this.activeServiceId) {
-        showMmNotification('Select a service to save.', 'error')
+        showMmNotification(t('servers.selectServiceToSaveToast'), 'error')
         return
       }
 
@@ -397,13 +432,13 @@ export class MmOptionsApp extends HTMLElement {
         developMode: this.developModeTouched ? input.developMode : defaultDevelopModeForBaseUrl(input.baseUrl),
       })
       void this.probeAndPersistWorkspaceMeta(this.activeServiceId, input.baseUrl)
-      showMmNotification('Saved.', 'success')
+      showMmNotification(t('servers.savedToast'), 'success')
       if (!isValidScriptKeyFormat(input.scriptKey)) {
-        showMmNotification('Script key format looks unusual.', 'warn')
+        showMmNotification(t('servers.scriptKeyUnusualToast'), 'warn')
       }
       await this.reload()
     } catch (error) {
-      showMmNotification(error instanceof Error ? error.message : 'Save failed.', 'error')
+      showMmNotification(error instanceof Error ? error.message : t('servers.saveFailedToast'), 'error')
     }
   }
 
@@ -474,6 +509,7 @@ export class MmOptionsApp extends HTMLElement {
       this.activeServiceId = null
       this.createMode = false
     }
+    await clearServiceAuth(serviceId)
     await removeService(serviceId)
     await this.reload()
     showMmNotification(t('servers.serviceDeletedToast'), 'success')
@@ -498,17 +534,17 @@ export class MmOptionsApp extends HTMLElement {
         if (probed.ok && probed.workspaceType) {
           await setServiceWorkspaceMeta(target.id, probed.workspaceType)
           if (probed.workspaceType === 'team') {
-            showMmNotification('Team instances cannot be used as the personal settings sync target.', 'warn')
+            showMmNotification(t('servers.syncTeamForbiddenToast'), 'warn')
             await this.reload()
             return
           }
         }
       }
       await setPrimarySyncService(checked ? this.activeServiceId : null)
-      showMmNotification(checked ? 'Primary sync target enabled.' : 'Primary sync target cleared.', 'success')
+      showMmNotification(t(checked ? 'servers.syncPrimaryEnabledToast' : 'servers.syncPrimaryClearedToast'), 'success')
       await this.reload()
     } catch (error) {
-      showMmNotification(error instanceof Error ? error.message : 'Failed to update sync target.', 'error')
+      showMmNotification(error instanceof Error ? error.message : t('servers.syncUpdateFailedToast'), 'error')
       await this.reload()
     }
   }
@@ -525,20 +561,74 @@ export class MmOptionsApp extends HTMLElement {
     if (probed.ok && probed.workspaceType) {
       await setServiceWorkspaceMeta(target.id, probed.workspaceType)
       if (probed.workspaceType === 'team') {
-        showMmNotification('Team instances disable personal settings sync.', 'warn')
+        showMmNotification(t('servers.syncTeamDisabledToast'), 'warn')
         await this.reload()
         return
       }
     }
     const result = await pullAndMergeExtensionSettings({ service: { ...target, workspaceType: probed.workspaceType ?? target.workspaceType } })
     if (result.status === 'synced') {
-      showMmNotification(`Synced (${result.appliedKeys.length} pulled, ${result.pushedKeys.length} pushed).`, 'success')
+      showMmNotification(t('servers.syncDoneToast', { pulled: result.appliedKeys.length, pushed: result.pushedKeys.length }), 'success')
     } else if (result.status === 'conflict') {
-      showMmNotification(`Sync conflict on: ${result.conflicts.map((c) => c.key).join(', ')}.`, 'warn')
+      showMmNotification(t('servers.syncConflictToast', { keys: result.conflicts.map((c) => c.key).join(', ') }), 'warn')
     } else if (result.status === 'error') {
-      showMmNotification(`Sync failed: ${result.error || 'Unknown error'}`, 'error')
+      showMmNotification(t('servers.syncFailedToast', { error: result.error || 'Unknown error' }), 'error')
     }
     await this.reload()
+  }
+
+  private async refreshActiveAuthStatus(service: ServiceProfile | null): Promise<void> {
+    if (!service) {
+      this.activeAuthSession = null
+      updateAuthSectionState(this, null, null)
+      return
+    }
+    const res = await sendShellMessage({ type: 'EXT_AUTH_STATUS', serviceId: service.id }).catch(() => null)
+    const session = res && res.ok && 'extAuthSession' in res ? (res.extAuthSession ?? null) : null
+    if (this.activeServiceId !== service.id) {
+      return
+    }
+    this.activeAuthSession = session
+    updateAuthSectionState(this, service, session)
+  }
+
+  private async handleAuthSignIn(): Promise<void> {
+    if (!this.activeServiceId) {
+      return
+    }
+    const target = this.services.find((s) => s.id === this.activeServiceId)
+    if (!target) {
+      return
+    }
+    const res = await sendShellMessage({
+      type: 'EXT_AUTH_LOGIN',
+      serviceId: target.id,
+      baseUrl: target.baseUrl,
+      label: target.label,
+    }).catch((err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : 'Failed to start sign-in.' }))
+    if (!res.ok) {
+      showMmNotification(t('servers.authFailedToast', { error: res.error }), 'error')
+      return
+    }
+    showMmNotification(t('servers.authOpeningTab'), 'info')
+  }
+
+  private async handleAuthSignOut(): Promise<void> {
+    if (!this.activeServiceId) {
+      return
+    }
+    const target = this.services.find((s) => s.id === this.activeServiceId)
+    if (!target) {
+      return
+    }
+    await sendShellMessage({
+      type: 'EXT_AUTH_LOGOUT',
+      serviceId: target.id,
+      baseUrl: target.baseUrl,
+    }).catch(() => undefined)
+    this.activeAuthSession = null
+    updateAuthSectionState(this, target, null)
+    showMmNotification(t('servers.authSignedOutToast'), 'success')
   }
 
   private async deleteActive(): Promise<void> {

@@ -455,7 +455,7 @@ export class MmPopupApp extends HTMLElement {
       const config = await loadExtensionConfig()
       const baseUrl = config.baseUrl?.trim() ?? ''
       if (!baseUrl) {
-        this.showToast('Configure server in Options first', true)
+        this.showToast(t('popup.configureServerFirstToast'), true)
         return
       }
       const info = await fetchExtensionUpdateInfo(baseUrl, getExtensionVersion(), { skipCache: true })
@@ -463,15 +463,15 @@ export class MmPopupApp extends HTMLElement {
         try {
           await chrome.tabs.create({ url: info.downloadUrl })
         } catch {
-          this.showToast('Failed to open download', true)
+          this.showToast(t('popup.openDownloadFailedToast'), true)
         }
         return
       }
       if (info.latestVersion) {
-        this.showToast('插件已经是最新的')
+        this.showToast(t('popup.extensionUpToDateToast'))
         return
       }
-      this.showToast('Could not check extension version', true)
+      this.showToast(t('popup.checkVersionFailedToast'), true)
     } finally {
       this.versionFooterDownloadPending = false
     }
@@ -647,7 +647,7 @@ export class MmPopupApp extends HTMLElement {
       const res = await action(traceId)
       if (!res.ok) {
         this.logPopupAction(loadingAction, 'error', traceId, res.error ?? 'Failed')
-        this.showToast(res.error ?? 'Failed', true)
+        this.showToast(res.error ?? t('popup.failedToast'), true)
         return
       }
       if (res.message) {
@@ -669,7 +669,7 @@ export class MmPopupApp extends HTMLElement {
       return
     }
     if (!('status' in res) || !res.status) {
-      this.showToast('No status', true)
+      this.showToast(t('popup.noStatusToast'), true)
       return
     }
     const s = res.status
@@ -888,7 +888,7 @@ export class MmPopupApp extends HTMLElement {
     try {
       await chrome.tabs.create({ url })
     } catch {
-      this.showToast('Failed to open download', true)
+      this.showToast(t('popup.openDownloadFailedToast'), true)
     }
   }
 
@@ -1037,7 +1037,7 @@ export class MmPopupApp extends HTMLElement {
     try {
       const res = await sendShellMessage({ type: 'SET_LOG_OUTPUT_MODE', mode })
       if (!res.ok) {
-        this.showToast(res.error ?? 'Failed', true)
+        this.showToast(res.error ?? t('popup.failedToast'), true)
         await this.refresh({ network: false })
         return
       }
@@ -1052,7 +1052,7 @@ export class MmPopupApp extends HTMLElement {
     try {
       const res = await this.addQuickRule()
       if (!res.ok) {
-        this.showToast(res.error ?? 'Failed', true)
+        this.showToast(res.error ?? t('popup.failedToast'), true)
         return
       }
       if (res.message) {

@@ -1,6 +1,7 @@
+import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 
-import { getCurrentSessionUser } from '@/services/auth/session'
+import { resolveIntegrationContext } from '@/services/auth/integrationAuth'
 import {
   createCustomPlatformSkill,
   deleteCustomPlatformSkill,
@@ -16,9 +17,9 @@ export const dynamic = 'force-dynamic'
 /**
  * GET /api/settings/skills — list built-in preset and custom platform skills.
  */
-export async function GET() {
-  const session = await getCurrentSessionUser()
-  if (!session) {
+export async function GET(request: NextRequest) {
+  const ctx = await resolveIntegrationContext(request, 'skills:read')
+  if (!ctx || !ctx.userId || ctx.source === 'legacy_header') {
     return NextResponse.json({ code: 401, message: 'Authentication required.', data: null }, { status: 401 })
   }
   const skills = await listPlatformSkills()
@@ -28,9 +29,9 @@ export async function GET() {
 /**
  * POST /api/settings/skills — create a custom platform skill.
  */
-export async function POST(request: Request) {
-  const session = await getCurrentSessionUser()
-  if (!session) {
+export async function POST(request: NextRequest) {
+  const ctx = await resolveIntegrationContext(request, 'skills:write')
+  if (!ctx || !ctx.userId || ctx.source === 'legacy_header') {
     return NextResponse.json({ code: 401, message: 'Authentication required.', data: null }, { status: 401 })
   }
 
@@ -57,7 +58,7 @@ export async function POST(request: Request) {
         content: body.content,
         enabled: body.enabled !== false,
       },
-      session.user.id
+      ctx.userId
     )
     const skills = await listPlatformSkills()
     return NextResponse.json({ code: 0, message: 'Skill created.', data: { skill, skills } }, { status: 201 })
@@ -70,9 +71,9 @@ export async function POST(request: Request) {
 /**
  * PATCH /api/settings/skills — update a platform skill (supports both custom skills and built-in preset overrides).
  */
-export async function PATCH(request: Request) {
-  const session = await getCurrentSessionUser()
-  if (!session) {
+export async function PATCH(request: NextRequest) {
+  const ctx = await resolveIntegrationContext(request, 'skills:write')
+  if (!ctx || !ctx.userId || ctx.source === 'legacy_header') {
     return NextResponse.json({ code: 401, message: 'Authentication required.', data: null }, { status: 401 })
   }
 
@@ -100,7 +101,7 @@ export async function PATCH(request: Request) {
         ...(typeof body?.content === 'string' ? { content: body.content } : {}),
         ...(typeof body?.enabled === 'boolean' ? { enabled: body.enabled } : {}),
       },
-      session.user.id
+      ctx.userId
     )
     const skills = await listPlatformSkills()
     return NextResponse.json({ code: 0, message: 'Skill updated.', data: { skill, skills } })
@@ -114,9 +115,9 @@ export async function PATCH(request: Request) {
 /**
  * DELETE /api/settings/skills?id=... — delete a custom platform skill (built-in presets cannot be deleted).
  */
-export async function DELETE(request: Request) {
-  const session = await getCurrentSessionUser()
-  if (!session) {
+export async function DELETE(request: NextRequest) {
+  const ctx = await resolveIntegrationContext(request, 'skills:write')
+  if (!ctx || !ctx.userId || ctx.source === 'legacy_header') {
     return NextResponse.json({ code: 401, message: 'Authentication required.', data: null }, { status: 401 })
   }
 
@@ -130,7 +131,7 @@ export async function DELETE(request: Request) {
   }
 
   try {
-    await deleteCustomPlatformSkill(id, session.user.id)
+    await deleteCustomPlatformSkill(id, ctx.userId)
     const skills = await listPlatformSkills()
     return NextResponse.json({ code: 0, message: 'Skill deleted.', data: { skills } })
   } catch (err) {

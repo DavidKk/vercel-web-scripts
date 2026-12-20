@@ -1,4 +1,5 @@
 import { sendShellMessage } from '@ext/shared/messages'
+import { hasStoredExtensionModelProfiles, loadExtensionModelProfilesStore } from '@ext/shared/model-profiles-vault'
 import { isValidApiBaseUrl, normalizeApiBaseUrl } from '@ext/shell/webmcp/agent-llm-api-root'
 import { agentLlmProviderNeedsApiKey, getAgentLlmProviderMeta } from '@ext/shell/webmcp/agent-llm-providers'
 import { type AgentLlmModelInfo } from '@ext/shell/webmcp/agent-types'
@@ -6,7 +7,7 @@ import type { WebMcpListedTool } from '@ext/shell/webmcp/webmcp-types'
 import { hydrateIconSlot, hydrateMmIcons, setIconSlotKey, setIconSlotLoading } from '@ext/ui/mm-icons'
 import { showMmNotification } from '@ext/ui/mm-notification'
 import { updateMmTooltip } from '@ext/ui/shared/mm-tooltip'
-import { MODEL_PROFILES_STORAGE_KEY } from '@shared/agent/model-profiles'
+import { getActiveModelProfile, MODEL_PROFILES_STORAGE_KEY } from '@shared/agent/model-profiles'
 import { formatAbsoluteTime24h, formatRelativeTime } from '@shared/format-relative-time'
 import { autoLocalize, t } from '@shared/i18n'
 import { currentThemePreference, setTheme, subscribeTheme, themeIconSvg, type ThemePreference } from '@shared/theme'
@@ -229,6 +230,10 @@ export class MmSidepanelApp extends HTMLElement {
     this.querySelector('[data-ref="session-menu"]')?.addEventListener('click', (event) => {
       event.stopPropagation()
       const target = event.target as HTMLElement
+      if (target.closest('[data-action="new-session"]')) {
+        void this.newSession()
+        return
+      }
       const deleteBtn = target.closest<HTMLElement>('[data-action="delete-session"]')
       if (deleteBtn) {
         const sessionId = deleteBtn.getAttribute('data-session-id')
@@ -255,6 +260,17 @@ export class MmSidepanelApp extends HTMLElement {
     this.querySelector('[data-ref="chat-input"]')?.addEventListener('input', () => {
       this.syncComposerSendState()
     })
+    this.querySelectorAll<HTMLButtonElement>('[data-action="quick-prompt"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.promptKey as Parameters<typeof t>[0] | undefined
+        if (!key) return
+        const input = this.querySelector<HTMLTextAreaElement>('[data-ref="chat-input"]')
+        if (!input) return
+        input.value = t(key)
+        this.syncComposerSendState()
+        input.focus()
+      })
+    })
   }
 
   private syncComposerSendState(): void {
@@ -268,33 +284,35 @@ export class MmSidepanelApp extends HTMLElement {
     const modelOk = Boolean(this.preferredModelId.trim())
     send.disabled = running || !tabOk || !input?.value.trim() || !modelOk
     if (!tabOk) {
-      send.title = this.describeUnsupportedTab()
+      const reason = this.describeUnsupportedTab()
+      send.removeAttribute('title')
+      updateMmTooltip(send, reason, 'top')
     } else if (!this.preferredModelId.trim()) {
-      send.title = 'Select a model first'
+      send.removeAttribute('title')
+      updateMmTooltip(send, t('sidepanel.selectModelToast'), 'top')
     } else {
-      send.title = 'Send'
+      send.removeAttribute('title')
+      updateMmTooltip(send, t('sidepanel.send'), 'top')
     }
   }
 
   private isAgentCompatibleTab(): boolean {
-    return this.activeTabUrl.startsWith('http://') || this.activeTabUrl.startsWith('https://')
+    const url = this.activeTabUrl
+    return url.startsWith('http://') || url.startsWith('https://') || url.startsWith('chrome-extension://')
   }
 
   private describeUnsupportedTab(): string {
     const url = this.activeTabUrl
     if (!url) {
-      return 'No active page. Open an http(s) tab first.'
-    }
-    if (url.startsWith('chrome-extension://') || url.startsWith('moz-extension://')) {
-      return 'Current tab is an extension page. Switch to an http(s) site to use Agent.'
+      return 'No active page. Open an http(s) or Magky admin tab first.'
     }
     if (url.startsWith('chrome://') || url.startsWith('edge://') || url.startsWith('about:') || url.startsWith('devtools:')) {
-      return 'Current tab is a browser page. Switch to an http(s) site to use Agent.'
+      return 'Current tab is a browser system page. Switch to an http(s) or Magky admin tab.'
     }
     if (url.startsWith('file:')) {
-      return 'Local file tabs are not supported. Open an http(s) site.'
+      return 'Local file tabs are not supported. Open an http(s) or Magky admin tab.'
     }
-    return 'Agent only works on http(s) pages. Switch to a website tab.'
+    return 'Agent only works on http(s) or Magky admin pages.'
   }
 
   private syncComposerTabGate(): void {
@@ -302,11 +320,14 @@ export class MmSidepanelApp extends HTMLElement {
     const input = this.querySelector('[data-ref="chat-input"]') as HTMLTextAreaElement | null
     const modelTrigger = this.querySelector('[data-ref="model-trigger"]') as HTMLButtonElement | null
     if (input && input.getAttribute('aria-busy') !== 'true') {
-      input.placeholder = tabOk ? 'Message Agent…' : 'Switch to an http(s) tab to chat…'
+      input.placeholder = tabOk ? t('sidepanel.messagePlaceholder') : this.describeUnsupportedTab()
     }
     if (modelTrigger) {
       // Do not gate on modelsLoading — a disabled button swallows further Refresh clicks.
       modelTrigger.disabled = !tabOk
+      if (!tabOk) {
+        updateMmTooltip(modelTrigger, this.describeUnsupportedTab(), 'top')
+      }
     }
     if (!tabOk) {
       this.hideModelMenu()
@@ -366,11 +387,11 @@ export class MmSidepanelApp extends HTMLElement {
     const tabId = this.activeTabId
     const tabUrl = this.activeTabUrl
 
-    if (tabId == null || !this.isAgentCompatibleTab()) {
+    if (tabId == null || (!this.activeTabUrl.startsWith('http://') && !this.activeTabUrl.startsWith('https://'))) {
       if (generation !== this.webMcpToolsStatusGeneration) {
         return
       }
-      this.setWebMcpToolsStatus(tabId == null ? 'WebMCP: no active tab' : `WebMCP: ${this.describeUnsupportedTab()}`, false)
+      this.setWebMcpToolsStatus('', false)
       return
     }
 
@@ -537,12 +558,68 @@ export class MmSidepanelApp extends HTMLElement {
     labelEl.textContent = active?.messages.length ? active.title : 'New chat'
 
     menu.replaceChildren()
+
+    // Popover header matching server KikiSessionPopover (active session id copy + new chat button)
+    const menuHead = document.createElement('div')
+    menuHead.className = 'mm-sidepanel-session-menu-head'
+
+    const idBtn = document.createElement('button')
+    idBtn.type = 'button'
+    idBtn.className = 'mm-sidepanel-session-id-btn'
+    const copyTip = t('common.copy') === '复制' ? '点击复制 Session ID' : 'Click to copy Session ID'
+    const copiedTip = t('common.copy') === '复制' ? '已复制 Session ID' : 'Session ID copied'
+    idBtn.setAttribute('data-mm-tooltip', copyTip)
+    idBtn.setAttribute('data-mm-tooltip-placement', 'top')
+    idBtn.setAttribute('aria-label', copyTip)
+    const idIcon = document.createElement('span')
+    idIcon.className = 'mm-icon-slot'
+    idIcon.setAttribute('data-icon', 'copy')
+    const idText = document.createElement('span')
+    idText.className = 'truncate font-mono'
+    idText.textContent = active?.id || '—'
+    idBtn.append(idIcon, idText)
+    hydrateIconSlot(idIcon)
+    idBtn.addEventListener('click', (e) => {
+      e.stopPropagation()
+      if (!active?.id) return
+      void navigator.clipboard
+        ?.writeText(active.id)
+        .then(() => {
+          setIconSlotKey(idIcon, 'check')
+          idIcon.style.color = 'var(--mm-success-text)'
+          idBtn.setAttribute('data-mm-tooltip', copiedTip)
+          showMmNotification(copiedTip, 'success')
+          window.setTimeout(() => {
+            setIconSlotKey(idIcon, 'copy')
+            idIcon.style.color = ''
+            idBtn.setAttribute('data-mm-tooltip', copyTip)
+          }, 1600)
+        })
+        .catch(() => showMmNotification(t('sidepanel.copyFailedToast'), 'error'))
+    })
+
+    const newBtn = document.createElement('button')
+    newBtn.type = 'button'
+    newBtn.className = 'mm-sidepanel-session-new-btn'
+    newBtn.dataset.action = 'new-session'
+    newBtn.setAttribute('data-mm-tooltip', t('sidepanel.newChat'))
+    newBtn.setAttribute('data-mm-tooltip-placement', 'top')
+    newBtn.setAttribute('aria-label', t('sidepanel.newChat'))
+    const newIcon = document.createElement('span')
+    newIcon.className = 'mm-icon-slot'
+    newIcon.setAttribute('data-icon', 'plus')
+    newBtn.append(newIcon)
+    hydrateIconSlot(newIcon)
+
+    menuHead.append(idBtn, newBtn)
+    menu.append(menuHead)
+
     const sessions = this.sessionStore.sessions
     if (!sessions.length) {
       const empty = document.createElement('div')
       empty.className = 'mm-sidepanel-session-empty'
       empty.dataset.ref = 'session-empty'
-      empty.textContent = 'No chats yet'
+      empty.textContent = t('sidepanel.noChats')
       menu.append(empty)
       return
     }
@@ -941,7 +1018,7 @@ export class MmSidepanelApp extends HTMLElement {
       // Keep the saved model across reloads. An empty or partial list must NOT wipe chrome.storage.
       const preferred = this.preferredModelId.trim()
       if (preferred && this.modelsLoaded && !this.modelOptions.some((model) => model.id === preferred)) {
-        showMmNotification(`Saved model "${preferred}" is not in the current list. Pick another model or Refresh again.`, 'warn')
+        showMmNotification(t('sidepanel.modelNotInListToast', { model: preferred }), 'warn')
       }
       if (!this.modelsLoaded) {
         showMmNotification(this.formatUserFacingError(this.modelsError), 'warn')
@@ -1191,15 +1268,15 @@ export class MmSidepanelApp extends HTMLElement {
     }
     try {
       await navigator.clipboard.writeText(text)
-      showMmNotification('Copied.', 'success')
+      showMmNotification(t('sidepanel.copiedToast'), 'success')
     } catch {
-      showMmNotification('Copy failed.', 'error')
+      showMmNotification(t('sidepanel.copyFailedToast'), 'error')
     }
   }
 
   private beginEditMessage(messageId: string): void {
     if (this.chatAbort) {
-      showMmNotification('Stop the current reply before editing.', 'warn')
+      showMmNotification(t('sidepanel.stopReplyBeforeEditToast'), 'warn')
       return
     }
 
@@ -1242,7 +1319,7 @@ export class MmSidepanelApp extends HTMLElement {
         cleanup()
         if (!next) {
           body.textContent = message.text
-          showMmNotification('Message cannot be empty.', 'warn')
+          showMmNotification(t('sidepanel.messageEmptyToast'), 'warn')
           return
         }
         void this.resendEditedMessage(messageId, next)
@@ -1432,7 +1509,7 @@ export class MmSidepanelApp extends HTMLElement {
     // Skip a second WEBMCP_LIST_TOOLS here to avoid duplicate MAIN-world ensure/list.
 
     if (this.activeTabId == null) {
-      showMmNotification('No active tab.', 'warn')
+      showMmNotification(t('sidepanel.noActiveTabToast'), 'warn')
       this.syncComposerTabGate()
       return
     }
@@ -1450,27 +1527,31 @@ export class MmSidepanelApp extends HTMLElement {
     }
 
     const effective = await loadAgentLlmConfig()
-    if (effective.provider === 'ollama') {
+    const activeProfile = (await hasStoredExtensionModelProfiles()) ? getActiveModelProfile(await loadExtensionModelProfilesStore()) : null
+    const isBrowserLocal = activeProfile?.config.provider === 'browser-local'
+    if (isBrowserLocal) {
+      // Browser-local ONNX runs inside sidepanel via Web Worker — no URL/API key needed.
+    } else if (effective.provider === 'ollama') {
       const normalized = normalizeApiBaseUrl(effective.baseUrl) || getAgentLlmProviderMeta('ollama').defaultBaseUrl
       if (!isValidApiBaseUrl(normalized)) {
-        showMmNotification('Configure a valid Ollama Base URL in Admin → Model Channels.', 'warn')
+        showMmNotification(t('sidepanel.configOllamaBaseUrlToast'), 'warn')
         this.openModelChannelsAdmin()
         return
       }
     } else if (effective.proxyEnabled) {
       const normalized = normalizeApiBaseUrl(effective.baseUrl)
       if (!isValidApiBaseUrl(normalized)) {
-        showMmNotification('Configure a valid proxy Base URL in Admin → Model Channels.', 'warn')
+        showMmNotification(t('sidepanel.configProxyBaseUrlToast'), 'warn')
         this.openModelChannelsAdmin()
         return
       }
     } else if (agentLlmProviderNeedsApiKey(effective.provider) && !effective.apiKey.trim()) {
-      showMmNotification('Configure an API key in Admin → Model Channels.', 'warn')
+      showMmNotification(t('sidepanel.configApiKeyToast'), 'warn')
       this.openModelChannelsAdmin()
       return
     }
     if (!this.preferredModelId.trim() && !effective.model.trim()) {
-      showMmNotification('Select a model next to Send.', 'warn')
+      showMmNotification(t('sidepanel.selectModelToast'), 'warn')
       return
     }
 

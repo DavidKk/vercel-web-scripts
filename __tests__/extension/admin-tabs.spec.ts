@@ -53,7 +53,7 @@ describe('MmAdminTabs', () => {
 
     const btn = switcher?.querySelector<HTMLButtonElement>('.mm-admin-nav-locale-btn')
     expect(btn).not.toBeNull()
-    expect(btn?.textContent).toContain('English')
+    expect(btn?.getAttribute('title')).toContain('English')
 
     const menu = switcher?.querySelector<HTMLElement>('.mm-admin-locale-menu')
     expect(menu?.classList.contains('hidden')).toBe(true)
@@ -92,8 +92,8 @@ describe('MmAdminTabs', () => {
     expect(links[2].textContent).toBe('智能体')
     expect(links[3].textContent).toBe('日志')
 
-    // Switcher label should reflect Chinese
-    expect(switcher?.querySelector('[data-ref="locale-label"]')?.textContent).toBe('简体中文')
+    // Icon-only switcher title should reflect Chinese
+    expect(btn?.getAttribute('title')).toContain('简体中文')
   })
 
   it('renders theme switcher and switches theme', () => {

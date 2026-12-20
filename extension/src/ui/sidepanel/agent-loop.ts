@@ -1,12 +1,22 @@
+import { loadScriptKeyScriptsGroupsFromCache } from '@ext/shared/extension-storage'
 import { loadMergedSkills } from '@ext/shared/extension-storage/skills-cache'
+import { ensureExtensionLocalWorkers } from '@ext/shared/local-workers'
 import { sendShellMessage } from '@ext/shared/messages'
+import { hasStoredExtensionModelProfiles, loadExtensionModelProfilesStore } from '@ext/shared/model-profiles-vault'
 import type { AgentLlmMessage, AgentLlmToolDefinition } from '@ext/shell/webmcp/agent-types'
 import type { WebMcpListedTool } from '@ext/shell/webmcp/webmcp-types'
 import { AGENT_LLM_STREAM_PORT, type AgentLlmPortEvent, type AgentLlmPortRequest } from '@shared/agent/agent-bridge'
 import { runUnifiedAgentLoop } from '@shared/agent/agent-loop'
+import { generateBrowserLocalTurn } from '@shared/agent/browser-local-client'
+import { embedTextsInCapabilityWorker } from '@shared/agent/capability-embedding-client'
+import { rankCapabilitiesHybridAsync } from '@shared/agent/capability-retrieval'
+import type { CapabilityItem } from '@shared/agent/capability-retrieval-types'
 import { AGENT_EXTENSION_TOOLS, isExtensionAgentToolName } from '@shared/agent/extension-tools'
+import { getActiveModelProfile } from '@shared/agent/model-profiles'
 import type { AgentChatMessage, AgentCompletionResponse, AgentToolCall, AgentToolDefinition } from '@shared/agent/types'
 import { t } from '@shared/i18n'
+import type { AgentTraceToolExecution } from '@shared/logging/types'
+import { maskSensitiveTokens } from '@shared/security/secret-rules'
 import { buildSkillsSystemPrompt, matchSkillsForContext } from '@shared/skills/matcher'
 import { showCustomConfirm } from '@shared/ui/confirm-dialog'
 
@@ -93,7 +103,12 @@ async function executeWebMcpToolForTab(tabId: number, name: string, args: Record
   return payload?.result
 }
 
-async function executeExtensionAgentTool(name: string, args: Record<string, unknown>): Promise<{ ok: boolean; result?: unknown; error?: string }> {
+async function executeExtensionAgentTool(
+  name: string,
+  args: Record<string, unknown>,
+  activeTabId?: number,
+  activeHost?: string
+): Promise<{ ok: boolean; result?: unknown; error?: string }> {
   let response: { ok?: boolean; data?: unknown; error?: string } | undefined
 
   switch (name) {
@@ -123,6 +138,23 @@ async function executeExtensionAgentTool(name: string, args: Record<string, unkn
       break
     case 'ext_skills_upsert':
       response = (await sendShellMessage({ type: 'AGENT_SKILLS_UPSERT', details: args })) as typeof response
+      break
+    case 'ext_probe_diagnose':
+      response = (await sendShellMessage({
+        type: 'GET_PROBE_DIAGNOSTICS',
+        details: {
+          host: typeof args.host === 'string' && args.host.trim() ? args.host.trim() : activeHost,
+          tabId: activeTabId,
+        },
+      })) as typeof response
+      break
+    case 'ext_wake_reset':
+      response = (await sendShellMessage({
+        type: 'RESET_WAKE_COOLDOWN',
+        details: {
+          key: typeof args.key === 'string' && args.key.trim() ? args.key.trim() : undefined,
+        },
+      })) as typeof response
       break
     case 'ext_open_admin':
       response = (await sendShellMessage({
@@ -337,8 +369,13 @@ export async function runAgentLoop(input: {
     })
   }
 
-  emitStatus(input.onEvent, 'Connecting to page…', 'Checking the active tab and discovering WebMCP tools.')
-  const listed = await listToolsForTab(input.tabId)
+  const isHttpTab = input.tabUrl.startsWith('http://') || input.tabUrl.startsWith('https://')
+  if (isHttpTab) {
+    emitStatus(input.onEvent, 'Connecting to page…', 'Checking the active tab and discovering WebMCP tools.')
+  } else {
+    emitStatus(input.onEvent, 'Using extension tools', 'Active tab is an extension page; WebMCP page tools are skipped.')
+  }
+  const listed = isHttpTab ? await listToolsForTab(input.tabId) : { tools: [] as WebMcpListedTool[] }
   const webMcpTools = filterToolsForAgent(listed.tools, prefs)
   const toolCount = webMcpTools.length
   emitStatus(
@@ -360,7 +397,14 @@ export async function runAgentLoop(input: {
     },
   }))
 
+  const activeProfile = (await hasStoredExtensionModelProfiles()) ? getActiveModelProfile(await loadExtensionModelProfilesStore()) : null
+  const isBrowserLocal = activeProfile?.config.provider === 'browser-local'
+  if (isBrowserLocal) {
+    ensureExtensionLocalWorkers()
+  }
+
   const allSkills = await loadMergedSkills().catch(() => [])
+  const scriptGroups = await loadScriptKeyScriptsGroupsFromCache().catch(() => [])
   const matchedSkills = matchSkillsForContext(allSkills, {
     url: input.tabUrl,
     userText: input.userText,
@@ -377,25 +421,92 @@ export async function runAgentLoop(input: {
   }
 
   const allTools: AgentToolDefinition[] = [...AGENT_EXTENSION_TOOLS, ...webMcpDefs]
+  ensureExtensionLocalWorkers()
+  const capabilityItems: CapabilityItem[] = [
+    ...allTools.map<CapabilityItem>((tool) => ({
+      id: `tool:${tool.function.name}`,
+      kind: 'tool',
+      name: tool.function.name,
+      description: tool.function.description || tool.function.name,
+    })),
+    ...allSkills
+      .filter((s) => s.enabled !== false)
+      .map<CapabilityItem>((s) => ({
+        id: `skill:${s.id}`,
+        kind: 'skill',
+        name: s.name,
+        description: s.description || s.name,
+        detail: s.triggers?.matches?.join(' '),
+      })),
+    ...scriptGroups.flatMap((group) =>
+      group.scripts.map<CapabilityItem>((s) => ({
+        id: `script:${group.scriptKey}/${s.file}`,
+        kind: 'script',
+        name: s.name || s.file,
+        description: s.description || s.file,
+        detail: `${s.file} ${group.primaryServiceLabel}`,
+      }))
+    ),
+  ]
+
+  const retrieved = await rankCapabilitiesHybridAsync({
+    query: input.userText,
+    items: capabilityItems,
+    topK: 12,
+    deps: {
+      embedTexts: embedTextsInCapabilityWorker,
+    },
+  })
+  const capabilityBlock =
+    retrieved.items.length > 0
+      ? [
+          `## Relevant Capabilities (${retrieved.usedEmbedding ? 'BM25 + Embedding' : 'BM25'})`,
+          ...retrieved.items.map((item) => `- [${item.kind}] ${item.name}: ${item.description.slice(0, 140)}`),
+        ].join('\n')
+      : ''
+
   const baseSystemPrompt = buildAgentSystemPrompt(
     input.tabUrl,
     prefs.byHost?.[host],
     webMcpTools.map((tool) => tool.name),
     listed.pageToolsHint
   )
+  const fullSystemPrompt = [baseSystemPrompt, capabilityBlock, skillsPrompt].filter(Boolean).join('\n\n')
   const messages: AgentChatMessage[] = [
     {
       role: 'system',
-      content: skillsPrompt ? `${baseSystemPrompt}\n\n${skillsPrompt}` : baseSystemPrompt,
+      content: fullSystemPrompt,
     },
     { role: 'user', content: input.userText },
   ]
+
+  const traceStartedAt = Date.now()
+  const traceToolExecutions: AgentTraceToolExecution[] = []
+  let traceAssistantText = ''
+  let traceError: string | undefined
+
+  const turnGenerator = isBrowserLocal
+    ? async (turnInput: { messages: AgentChatMessage[]; tools?: AgentToolDefinition[]; onDelta: (delta: string) => void; signal?: AbortSignal }) =>
+        generateBrowserLocalTurn({
+          modelId: activeProfile?.config.model,
+          messages: turnInput.messages,
+          onDelta: turnInput.onDelta,
+          signal: turnInput.signal,
+          onProgress: (p) => {
+            if (p.phase === 'downloading') {
+              emitStatus(input.onEvent, `Downloading local model (${p.percent ?? 0}%)…`, p.detail)
+            } else if (p.phase === 'preparing') {
+              emitStatus(input.onEvent, 'Preparing local model…', 'Initializing WebGPU / WASM runtime.')
+            }
+          },
+        })
+    : generateSidepanelTurn
 
   await runUnifiedAgentLoop({
     messages,
     tools: allTools,
     signal: input.signal,
-    generateTurn: generateSidepanelTurn,
+    generateTurn: turnGenerator,
     executeTool: async (call, args) => {
       const llmName = call.function.name
 
@@ -405,7 +516,7 @@ export async function runAgentLoop(input: {
           emitStatus(input.onEvent, 'Waiting for confirmation…', `Confirm whether to run “${llmName}”.`)
           const ok = await showCustomConfirm({
             title: t('common.confirm'),
-            message: `Execute tool "${llmName}"?\n\n${JSON.stringify(args, null, 2)}`,
+            message: `Execute tool "${llmName}"?\n\n${maskSensitiveTokens(JSON.stringify(args, null, 2))}`,
             confirmLabel: t('common.confirm'),
             cancelLabel: t('common.cancel'),
             danger: true,
@@ -414,7 +525,7 @@ export async function runAgentLoop(input: {
             return { ok: false, error: 'Cancelled by user.' }
           }
         }
-        return executeExtensionAgentTool(llmName, args)
+        return executeExtensionAgentTool(llmName, args, input.tabId, host || undefined)
       }
 
       // 2. WebMCP page tools
@@ -428,7 +539,7 @@ export async function runAgentLoop(input: {
         emitStatus(input.onEvent, 'Waiting for confirmation…', `Confirm whether to run “${canonical}”.`)
         const ok = await showCustomConfirm({
           title: t('common.confirm'),
-          message: `Execute tool "${canonical}"?\n\n${JSON.stringify(args, null, 2)}`,
+          message: `Execute tool "${canonical}"?\n\n${maskSensitiveTokens(JSON.stringify(args, null, 2))}`,
           confirmLabel: t('common.confirm'),
           cancelLabel: t('common.cancel'),
           danger: true,
@@ -451,6 +562,7 @@ export async function runAgentLoop(input: {
           emitStatus(input.onEvent, event.text, event.detail)
           break
         case 'assistant':
+          traceAssistantText = event.text
           input.onEvent({
             type: 'message',
             message: { id: uid(), kind: 'assistant', text: event.text, createdAt: Date.now() },
@@ -458,6 +570,13 @@ export async function runAgentLoop(input: {
           break
         case 'tool_end': {
           const canonical = fromLlmToolName(event.name, webMcpTools) ?? event.name
+          traceToolExecutions.push({
+            name: canonical,
+            args: event.args,
+            ok: event.ok,
+            outputPreview: event.summary,
+            durationMs: 0,
+          })
           input.onEvent({
             type: 'message',
             message: {
@@ -473,9 +592,26 @@ export async function runAgentLoop(input: {
           break
         }
         case 'error':
+          traceError = event.message
           input.onEvent({ type: 'error', message: event.message })
           break
         case 'done':
+          void sendShellMessage({
+            type: 'APPEND_AGENT_TRACE',
+            trace: {
+              domain: 'extension',
+              source: 'extension-sidepanel',
+              status: traceError ? 'error' : 'success',
+              durationMs: Math.max(0, Date.now() - traceStartedAt),
+              pathname: input.tabUrl,
+              userPrompt: input.userText,
+              matchedSkills: matchedSkills.map((m) => m.skill.name),
+              toolNames: [...new Set(traceToolExecutions.map((item) => item.name))],
+              toolExecutions: traceToolExecutions,
+              visibleContent: traceAssistantText || undefined,
+              ...(traceError ? { error: traceError } : {}),
+            },
+          }).catch(() => undefined)
           input.onEvent({ type: 'done' })
           break
       }

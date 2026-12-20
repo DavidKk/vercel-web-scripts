@@ -1,8 +1,8 @@
-# GME_registerWebMcpTool — 脚本作者速查
+# GME_registerWebMcpTool — Script Author Quick Reference
 
-Use when authoring **MagickMonkey Gist userscripts** that expose **page actions** for the Chrome extension WebMCP Agent (side panel). This is **not** HTTP MCP (`/api/mcp`).
+Use when authoring **Magky Gist userscripts** that expose **page actions** for the Chrome extension WebMCP Agent (side panel). This is **not** HTTP MCP (`/api/mcp`).
 
-> **三条路径别混用**：HTTP MCP（`/api/mcp`）= Gist 远程 CRUD；`GME_registerWebMcpTool` = 在当前 Tab 注册页面工具；扩展侧栏 Agent（backlog）= 自然语言调用这些工具。
+> **Keep the three paths distinct**: HTTP MCP (`/api/mcp`) = remote Gist CRUD; `GME_registerWebMcpTool` = register page tools on the active tab; extension side-panel Agent = invoke those tools via natural language.
 
 ## MCP resource
 

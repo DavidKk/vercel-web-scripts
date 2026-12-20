@@ -1,6 +1,8 @@
 @layer components {
   .mm-sidepanel-page {
-    @apply flex h-full min-h-0 flex-col bg-mm-canvas;
+    @apply flex h-full min-h-0 flex-col;
+    background-color: var(--mm-surface);
+    color: var(--mm-ink);
   }
 
   mm-sidepanel-app {
@@ -8,11 +10,13 @@
   }
 
   .mm-sidepanel-header {
-    @apply relative z-50 shrink-0 overflow-visible border-b border-mm-border-light/80 bg-mm-surface/95 backdrop-blur-sm;
+    @apply relative z-50 shrink-0 overflow-visible border-0 border-b border-solid select-none;
+    background-color: var(--mm-header);
+    border-color: var(--mm-border);
   }
 
   .mm-sidepanel-header-chat {
-    @apply flex items-center gap-0.5 py-1 pl-1 pr-1.5;
+    @apply flex h-11 items-center justify-between gap-2 px-3;
   }
 
   .mm-sidepanel-header-chat[hidden],
@@ -20,42 +24,28 @@
     display: none !important;
   }
 
+  .mm-sidepanel-brand-title {
+    @apply min-w-0 truncate text-xs font-semibold;
+    color: var(--mm-ink-strong);
+  }
+
   .mm-sidepanel-session-picker {
-    @apply relative z-10 min-w-0 flex-1;
+    @apply relative z-10 inline-flex shrink-0;
   }
 
   .mm-sidepanel-session-picker[open] {
     @apply z-50;
   }
 
-  .mm-sidepanel-session-trigger {
-    @apply flex h-8 w-full max-w-full items-center gap-1 rounded-lg bg-transparent px-2 text-left text-sm font-medium text-mm-ink transition-colors hover:bg-mm-muted/80;
-  }
-
   .mm-sidepanel-session-picker[open] .mm-sidepanel-session-trigger {
-    @apply bg-mm-muted/80;
-  }
-
-  .mm-sidepanel-session-label {
-    @apply min-w-0 flex-1 truncate text-left text-sm font-medium text-mm-ink;
-  }
-
-  .mm-sidepanel-session-chevron {
-    @apply ml-auto flex shrink-0 text-mm-icon transition-transform;
-  }
-
-  .mm-sidepanel-session-chevron .mm-icon-slot,
-  .mm-sidepanel-session-chevron .mm-icon-slot svg,
-  .mm-sidepanel-session-chevron svg {
-    @apply h-4 w-4;
-  }
-
-  .mm-sidepanel-session-picker[open] .mm-sidepanel-session-chevron {
-    transform: rotate(180deg);
+    background-color: var(--mm-accent-soft);
+    color: var(--mm-accent-text);
   }
 
   .mm-sidepanel-session-menu {
-    @apply absolute left-0 right-0 top-[calc(100%+4px)] z-[60] flex max-h-72 min-w-0 flex-col overflow-hidden rounded-xl border border-mm-border-light bg-mm-surface py-1 shadow-mm-sm;
+    @apply absolute right-0 top-[calc(100%+6px)] z-[60] flex max-h-72 w-72 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-lg border border-solid py-1 shadow-xl;
+    border-color: var(--mm-border);
+    background-color: var(--mm-surface);
   }
 
   .mm-sidepanel-session-menu[hidden] {
@@ -77,6 +67,43 @@
 
   .mm-sidepanel-session-empty {
     @apply px-3 py-2.5 text-xs text-mm-text-muted;
+  }
+
+  .mm-sidepanel-session-menu-head {
+    @apply flex items-center justify-between gap-1.5 border-0 border-b border-solid px-2.5 py-2;
+    border-color: var(--mm-border);
+    background-color: color-mix(in srgb, var(--mm-surface-2) 70%, transparent);
+  }
+
+  .mm-sidepanel-session-id-btn {
+    @apply flex min-w-0 flex-1 items-center gap-1.5 rounded border-0 bg-transparent px-1 py-0.5 text-left text-[11px] font-medium transition-colors;
+    color: var(--mm-ink-strong);
+  }
+
+  .mm-sidepanel-session-id-btn:hover {
+    background-color: var(--mm-hover);
+    color: var(--mm-accent-text);
+  }
+
+  .mm-sidepanel-session-id-btn .mm-icon-slot,
+  .mm-sidepanel-session-id-btn .mm-icon-slot svg {
+    @apply h-3.5 w-3.5 shrink-0;
+    color: var(--mm-ink-muted);
+  }
+
+  .mm-sidepanel-session-new-btn {
+    @apply inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border-0 bg-transparent transition-colors;
+    color: var(--mm-ink-muted);
+  }
+
+  .mm-sidepanel-session-new-btn:hover {
+    background-color: var(--mm-hover);
+    color: var(--mm-accent-text);
+  }
+
+  .mm-sidepanel-session-new-btn .mm-icon-slot,
+  .mm-sidepanel-session-new-btn .mm-icon-slot svg {
+    @apply h-3.5 w-3.5;
   }
 
   .mm-sidepanel-session-item {
@@ -115,12 +142,18 @@
   }
 
   .mm-sidepanel-icon-btn {
-    @apply flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-mm-icon transition-colors hover:bg-mm-muted hover:text-mm-secondary;
+    @apply inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border-0 bg-transparent transition-colors;
+    color: var(--mm-ink-muted);
+  }
+
+  .mm-sidepanel-icon-btn:hover {
+    background-color: var(--mm-hover);
+    color: var(--mm-ink-strong);
   }
 
   .mm-sidepanel-icon-btn .mm-icon-slot,
   .mm-sidepanel-icon-btn .mm-icon-slot svg {
-    @apply h-4 w-4;
+    @apply h-3.5 w-3.5;
   }
 
   .mm-sidepanel-settings-title {
@@ -148,36 +181,84 @@
   }
 
   .mm-sidepanel-empty {
-    @apply absolute inset-0 z-[1] hidden flex-col items-center justify-center gap-2 px-4 text-center;
+    @apply absolute inset-0 z-[1] hidden flex-col justify-center gap-4 overflow-y-auto px-3 py-6;
   }
 
   .mm-sidepanel-chat-stage[data-empty='true'] .mm-sidepanel-empty {
     @apply flex;
   }
 
-  .mm-sidepanel-empty-icon {
-    @apply mb-1 flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-mm-accent-soft via-mm-magic-soft to-mm-cyan-soft text-mm-accent shadow-mm-sm ring-1 ring-mm-border-light/80;
+  .mm-sidepanel-empty-hero {
+    @apply flex flex-col items-center text-center;
   }
 
-  .mm-sidepanel-empty-icon .mm-icon-slot,
-  .mm-sidepanel-empty-icon .mm-icon-slot svg {
-    @apply h-5 w-5;
+  .mm-sidepanel-empty-avatar-wrap {
+    @apply mb-1.5 inline-flex h-[76px] w-[76px] shrink-0 select-none items-center justify-center;
+  }
+
+  .mm-sidepanel-empty-avatar {
+    @apply pointer-events-none block h-full w-full select-none object-contain;
   }
 
   .mm-sidepanel-empty-title {
-    @apply m-0 text-sm font-medium text-mm-secondary;
+    @apply m-0 text-sm font-semibold;
+    color: var(--mm-ink-strong);
   }
 
   .mm-sidepanel-empty-hint {
-    @apply m-0 max-w-[15rem] text-xs leading-relaxed text-mm-text-muted;
+    @apply m-0 mt-1 max-w-[280px] text-[11px] leading-relaxed;
+    color: var(--mm-ink-muted);
   }
 
   .mm-sidepanel-empty-tools {
-    @apply m-0 mt-2 max-w-[18rem] text-[11px] leading-relaxed text-mm-text-muted/90;
+    @apply m-0 mt-2.5 max-w-[18rem] rounded-full border border-solid px-2.5 py-0.5 text-[10px] leading-snug;
+    border-color: var(--mm-border);
+    background-color: color-mix(in srgb, var(--mm-surface-2) 55%, transparent);
+    color: var(--mm-ink-muted);
   }
 
   .mm-sidepanel-empty-tools[data-ready='true'] {
-    @apply text-mm-secondary;
+    border-color: color-mix(in srgb, var(--mm-accent) 30%, transparent);
+    background-color: var(--mm-accent-soft);
+    color: var(--mm-accent-text);
+  }
+
+  .mm-sidepanel-quick-list {
+    @apply flex flex-col gap-2;
+  }
+
+  .mm-sidepanel-quick-card {
+    @apply flex w-full cursor-pointer items-start gap-2.5 rounded-lg border border-solid px-3 py-2.5 text-left transition-colors;
+    border-color: var(--mm-border);
+    background-color: color-mix(in srgb, var(--mm-surface-2) 40%, transparent);
+  }
+
+  .mm-sidepanel-quick-card:hover {
+    border-color: color-mix(in srgb, var(--mm-accent) 50%, transparent);
+    background-color: color-mix(in srgb, var(--mm-accent-soft) 40%, transparent);
+  }
+
+  .mm-sidepanel-quick-icon {
+    @apply mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center;
+    color: var(--mm-accent-text);
+  }
+
+  .mm-sidepanel-quick-icon svg {
+    @apply h-3.5 w-3.5;
+  }
+
+  .mm-sidepanel-quick-copy {
+    @apply flex min-w-0 flex-col;
+  }
+
+  .mm-sidepanel-quick-title {
+    @apply text-xs font-medium;
+    color: var(--mm-ink-strong);
+  }
+
+  .mm-sidepanel-quick-desc {
+    @apply mt-0.5 text-[11px] leading-snug;
+    color: var(--mm-ink-muted);
   }
 
   .mm-sidepanel-message {
@@ -282,11 +363,12 @@
   }
 
   .mm-sidepanel-bubble {
-    @apply max-w-[92%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed;
+    @apply max-w-[85%] whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-xs leading-relaxed select-text;
   }
 
   .mm-sidepanel-bubble--user {
-    @apply rounded-br-md bg-mm-accent text-white shadow-mm-sm;
+    background-color: var(--mm-accent);
+    color: #fff;
   }
 
   .mm-sidepanel-bubble[contenteditable='true'] {
@@ -294,7 +376,10 @@
   }
 
   .mm-sidepanel-markdown {
-    @apply max-w-[92%] min-w-0 text-sm leading-relaxed text-mm-ink;
+    @apply max-w-[92%] min-w-0 rounded-xl border border-solid px-3 py-2.5 text-xs leading-relaxed select-text;
+    border-color: var(--mm-border-subtle);
+    background-color: color-mix(in srgb, var(--mm-surface-2) 50%, transparent);
+    color: var(--mm-ink);
   }
 
   .mm-sidepanel-markdown > :first-child {
@@ -351,15 +436,19 @@
   }
 
   .mm-sidepanel-markdown code {
-    @apply rounded bg-mm-muted px-1 py-0.5 font-mono text-[12px] text-mm-secondary;
+    @apply rounded px-1 py-0.5 font-mono text-[11px];
+    background-color: var(--mm-surface-2);
+    color: var(--mm-ink);
   }
 
   .mm-sidepanel-markdown pre {
-    @apply overflow-x-auto rounded-lg border border-mm-border-light/80 bg-mm-canvas px-3 py-2;
+    @apply overflow-x-auto rounded-md border border-solid p-2.5;
+    border-color: var(--mm-border);
+    background-color: var(--mm-canvas);
   }
 
   .mm-sidepanel-markdown pre code {
-    @apply bg-transparent p-0 text-[12px];
+    @apply bg-transparent p-0 text-[11px];
   }
 
   .mm-sidepanel-markdown blockquote {
@@ -454,19 +543,26 @@
   }
 
   .mm-sidepanel-composer {
-    @apply shrink-0 px-3 pb-3 pt-1;
+    @apply shrink-0 border-0 border-t border-solid p-0;
+    border-color: var(--mm-border);
+    background-color: var(--mm-surface);
   }
 
   .mm-sidepanel-composer-shell {
-    @apply relative overflow-visible rounded-2xl border border-mm-border-light/90 bg-mm-surface px-3 pb-2 pt-2.5 shadow-mm-sm ring-1 ring-mm-border-light/50 focus-within:border-mm-accent/40 focus-within:ring-mm-accent/20;
+    @apply relative overflow-visible border-0 bg-transparent p-0 shadow-none ring-0;
   }
 
   .mm-sidepanel-composer-input {
-    @apply block max-h-32 min-h-[2.75rem] w-full resize-none border-0 bg-transparent py-1 text-mm-body leading-relaxed text-mm-ink placeholder:text-mm-text-muted focus:outline-none focus:ring-0;
+    @apply block max-h-28 min-h-[44px] w-full resize-none border-0 bg-transparent px-3 pb-1 pt-2.5 text-xs leading-relaxed focus:outline-none focus:ring-0;
+    color: var(--mm-ink);
+  }
+
+  .mm-sidepanel-composer-input::placeholder {
+    color: var(--mm-ink-subtle);
   }
 
   .mm-sidepanel-composer-footer {
-    @apply mt-1 flex items-center gap-2;
+    @apply flex items-center justify-between gap-2 px-2.5 pb-2 pt-0.5;
   }
 
   .mm-sidepanel-chat-status {
@@ -560,15 +656,18 @@
 
   .mm-sidepanel-send-btn,
   .mm-sidepanel-stop-btn {
-    @apply flex h-7 w-7 items-center justify-center rounded-full transition-colors;
+    @apply inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border-0 transition-colors;
+    background-color: var(--mm-accent);
+    color: #fff;
   }
 
-  .mm-sidepanel-send-btn {
-    @apply bg-mm-ink text-white hover:bg-black disabled:cursor-not-allowed disabled:bg-mm-muted disabled:text-mm-text-muted disabled:opacity-100;
+  .mm-sidepanel-send-btn:hover:not(:disabled),
+  .mm-sidepanel-stop-btn:hover:not(:disabled) {
+    background-color: var(--mm-accent-hover);
   }
 
-  .mm-sidepanel-stop-btn {
-    @apply bg-mm-danger text-white hover:brightness-95;
+  .mm-sidepanel-send-btn:disabled {
+    @apply cursor-not-allowed opacity-40;
   }
 
   .mm-sidepanel-send-btn .mm-icon-slot,
@@ -578,10 +677,5 @@
     @apply h-3.5 w-3.5;
     color: #fff;
     fill: currentColor;
-  }
-
-  .mm-sidepanel-send-btn:disabled .mm-icon-slot,
-  .mm-sidepanel-send-btn:disabled .mm-icon-slot svg {
-    color: theme('colors.mm.text-muted');
   }
 }

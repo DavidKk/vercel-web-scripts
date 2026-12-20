@@ -206,9 +206,6 @@ export async function listOpenAiAgentModels(config: Pick<AgentLlmConfig, 'apiKey
     if (!id) {
       continue
     }
-    if (!/^(gpt-|o[1-9]|chatgpt-)/i.test(id)) {
-      continue
-    }
     models.push({ id, displayName: id })
   }
 

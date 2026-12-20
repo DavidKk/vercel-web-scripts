@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { LuCode, LuLogOut, LuSettings, LuShieldCheck, LuUser } from 'react-icons/lu'
+import { LuCode, LuLogOut, LuScrollText, LuSettings, LuShieldCheck, LuUser } from 'react-icons/lu'
 
 import { useT } from '@/components/i18n/LocaleProvider'
 import { useNotification } from '@/components/Notification'
@@ -67,6 +67,8 @@ export function UserMenu({ user, extraInfo, extraItems }: UserMenuProps) {
     }
   }
 
+  const badgeLabel = workspaceType === 'personal' ? 'personal' : user.role
+
   return (
     <div ref={rootRef} className="relative inline-flex">
       <button
@@ -75,7 +77,7 @@ export function UserMenu({ user, extraInfo, extraItems }: UserMenuProps) {
         aria-label={user.username}
         aria-haspopup="menu"
         aria-expanded={open}
-        title={`${user.username} (${user.role})`}
+        title={`${user.username} (${badgeLabel})`}
         className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-md border border-transparent text-[var(--mm-ink-muted)] transition-colors hover:bg-[var(--mm-hover)] hover:text-[var(--mm-ink-strong)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--mm-accent)]"
       >
         {user.avatarUrl ? <img src={user.avatarUrl} alt={user.username} className="h-5 w-5 rounded-full object-cover" /> : <LuUser className="h-4 w-4" aria-hidden="true" />}
@@ -93,10 +95,12 @@ export function UserMenu({ user, extraInfo, extraItems }: UserMenuProps) {
               <span className="truncate text-xs font-semibold text-[var(--mm-ink-strong)]">{user.username}</span>
               <span
                 className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium uppercase leading-none ${
-                  user.role === 'admin' ? 'bg-[var(--mm-accent-soft)] text-[var(--mm-accent-text)]' : 'bg-[var(--mm-surface-2)] text-[var(--mm-ink-muted)]'
+                  workspaceType === 'personal' || user.role === 'admin'
+                    ? 'bg-[var(--mm-accent-soft)] text-[var(--mm-accent-text)]'
+                    : 'bg-[var(--mm-surface-2)] text-[var(--mm-ink-muted)]'
                 }`}
               >
-                {user.role}
+                {badgeLabel}
               </span>
             </div>
             {user.email ? <div className="mt-0.5 truncate text-[11px] text-[var(--mm-ink-muted)]">{user.email}</div> : null}
@@ -123,6 +127,16 @@ export function UserMenu({ user, extraInfo, extraItems }: UserMenuProps) {
             >
               <LuSettings className="h-3.5 w-3.5 shrink-0 text-[var(--mm-ink-muted)]" aria-hidden="true" />
               <span>{t('editor.settings')}</span>
+            </Link>
+
+            <Link
+              href="/logs"
+              role="menuitem"
+              onClick={() => setOpen(false)}
+              className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-xs text-[var(--mm-ink)] transition-colors hover:bg-[var(--mm-hover)]"
+            >
+              <LuScrollText className="h-3.5 w-3.5 shrink-0 text-[var(--mm-ink-muted)]" aria-hidden="true" />
+              <span>{t('nav.logs')}</span>
             </Link>
 
             {workspaceType === 'team' && user.role === 'admin' ? (

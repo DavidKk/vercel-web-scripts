@@ -114,6 +114,10 @@
                                 <span class="mm-select-option-icon mm-icon-slot" data-icon="network" aria-hidden="true"></span>
                                 <span class="mm-select-option-label">Kilo AI Gateway (Free)</span>
                               </button>
+                              <button type="button" class="mm-select-option" data-value="browser-local" data-label="Browser Local (WebGPU / WASM)" aria-selected="false">
+                                <span class="mm-select-option-icon mm-icon-slot" data-icon="refresh" aria-hidden="true"></span>
+                                <span class="mm-select-option-label">Browser Local (WebGPU / WASM)</span>
+                              </button>
                               <button type="button" class="mm-select-option" data-value="custom" data-label="Custom (OpenAI-compatible)" aria-selected="false">
                                 <span class="mm-select-option-icon mm-icon-slot" data-icon="network" aria-hidden="true"></span>
                                 <span class="mm-select-option-label">Custom (OpenAI-compatible)</span>
@@ -229,21 +233,25 @@
                       <div class="mm-options-section-head">
                         <h2 class="mm-options-section-title" data-i18n="models.filterSection">Model Filtering & Routing</h2>
                       </div>
-                      <div class="mm-options-field-grid">
+                      <div class="mm-options-field-grid mm-options-field-grid-single">
                         <mm-field class="mm-options-field">
-                          <label for="modelWhitelistInput" class="mm-label" data-i18n="models.whitelist">Whitelist Models (comma separated)</label>
-                          <p class="mm-field-desc" data-i18n="models.whitelistHint">Available models shown in the Agent selection menu.</p>
-                          <mm-input>
-                            <input id="modelWhitelistInput" type="text" data-ref="whitelist" placeholder="deepseek-chat, deepseek-reasoner" autocomplete="off" />
-                          </mm-input>
+                          <label for="modelWhitelistInput" class="mm-label" data-i18n="models.whitelist">Whitelist Models</label>
+                          <p class="mm-field-desc" data-i18n="models.whitelistHint">Press Enter or comma to add allowed models shown in the Agent menu.</p>
+                          <div class="mm-tag-input" data-tag-input="whitelist">
+                            <div class="mm-tag-input-list" data-ref="tag-list"></div>
+                            <input id="modelWhitelistInput" type="text" class="mm-tag-input-field" data-ref="tag-entry" placeholder="deepseek-chat" autocomplete="off" spellcheck="false" />
+                            <input type="hidden" data-ref="whitelist" />
+                          </div>
                         </mm-field>
 
                         <mm-field class="mm-options-field">
-                          <label for="modelBlacklistInput" class="mm-label" data-i18n="models.blacklist">Blacklist Models (comma separated)</label>
-                          <p class="mm-field-desc" data-i18n="models.blacklistHint">Excluded models hidden from the Agent selection menu.</p>
-                          <mm-input>
-                            <input id="modelBlacklistInput" type="text" data-ref="blacklist" placeholder="gpt-3.5-turbo" autocomplete="off" />
-                          </mm-input>
+                          <label for="modelBlacklistInput" class="mm-label" data-i18n="models.blacklist">Blacklist Models</label>
+                          <p class="mm-field-desc" data-i18n="models.blacklistHint">Press Enter or comma to add excluded models hidden from the Agent menu.</p>
+                          <div class="mm-tag-input" data-tag-input="blacklist">
+                            <div class="mm-tag-input-list" data-ref="tag-list"></div>
+                            <input id="modelBlacklistInput" type="text" class="mm-tag-input-field" data-ref="tag-entry" placeholder="gpt-3.5-turbo" autocomplete="off" spellcheck="false" />
+                            <input type="hidden" data-ref="blacklist" />
+                          </div>
                         </mm-field>
                       </div>
                     </section>

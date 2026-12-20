@@ -27,6 +27,10 @@ export type DebugLogMeta = {
   file?: string
   /** Correlation id (script run / UI / API action). */
   traceId?: string
+  /** Agent session id when emitted during a Kiki run. */
+  sessionId?: string
+  /** Agent run id when emitted during a Kiki run. */
+  runId?: string
 }
 
 /** Input before background assigns `id` and `t`. */

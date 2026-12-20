@@ -6,30 +6,27 @@
       <mm-sidepanel-app>
         <div class="mm-sidepanel-header">
           <div class="mm-sidepanel-header-chat" data-ref="header-chat">
-            <div class="mm-sidepanel-session-picker" data-ref="session-picker">
-              <button
-                type="button"
-                class="mm-sidepanel-session-trigger"
-                data-ref="session-trigger"
-                aria-haspopup="menu"
-                aria-expanded="false"
-                title="Chats"
-                aria-label="Chat sessions"
-              >
-                <span class="mm-sidepanel-session-label" data-ref="session-label" data-i18n="sidepanel.newChat">New chat</span>
-                <span class="mm-sidepanel-session-chevron" data-icon="chevronDown" aria-hidden="true"></span>
-              </button>
-              <div class="mm-sidepanel-session-menu" data-ref="session-menu" hidden role="menu" aria-label="Chat sessions">
-                <div class="mm-sidepanel-session-empty" data-ref="session-empty" data-i18n="sidepanel.noChats">No chats yet</div>
-              </div>
-            </div>
+            <span class="mm-sidepanel-brand-title">Kiki</span>
             <div class="mm-sidepanel-session-actions">
-              <button type="button" data-action="new-session" class="mm-sidepanel-icon-btn" title="New chat" data-i18n-title="sidepanel.newChat" aria-label="New chat">
-                <span data-icon="chatNew" class="mm-icon-slot"></span>
-              </button>
-              <button type="button" data-action="toggle-theme" class="mm-sidepanel-icon-btn" title="Switch theme" data-i18n-title="theme.switch" aria-label="Switch theme">
-                <span data-ref="theme-icon" class="mm-icon-slot"></span>
-              </button>
+              <div class="mm-sidepanel-session-picker" data-ref="session-picker">
+                <button
+                  type="button"
+                  class="mm-sidepanel-icon-btn mm-sidepanel-session-trigger"
+                  data-ref="session-trigger"
+                  aria-haspopup="menu"
+                  aria-expanded="false"
+                  data-mm-tooltip="Chats"
+                  data-i18n-tooltip="sidepanel.chats"
+                  data-mm-tooltip-placement="bottom"
+                  aria-label="Chat sessions"
+                >
+                  <span data-icon="fingerprint" class="mm-icon-slot" aria-hidden="true"></span>
+                  <span class="sr-only" data-ref="session-label" data-i18n="sidepanel.newChat">New chat</span>
+                </button>
+                <div class="mm-sidepanel-session-menu" data-ref="session-menu" hidden role="menu" aria-label="Chat sessions">
+                  <div class="mm-sidepanel-session-empty" data-ref="session-empty" data-i18n="sidepanel.noChats">No chats yet</div>
+                </div>
+              </div>
               <button type="button" data-action="open-settings" class="mm-sidepanel-icon-btn" title="Model Channels" data-i18n-title="agents.channels" aria-label="Model Channels">
                 <span data-icon="settings" class="mm-icon-slot"></span>
               </button>
@@ -40,10 +37,37 @@
         <div class="mm-sidepanel-main" data-ref="chat-main">
           <div class="mm-sidepanel-chat-stage" data-ref="chat-stage" data-empty="true">
             <div class="mm-sidepanel-empty" data-ref="chat-empty">
-              <span class="mm-sidepanel-empty-icon" data-icon="chatSparkle" aria-hidden="true"></span>
-              <p class="mm-sidepanel-empty-title" data-i18n="sidepanel.startConversation">Start a conversation</p>
-              <p class="mm-sidepanel-empty-hint" data-i18n="sidepanel.startHint">Ask what this page can do, or describe the change you want.</p>
-              <p class="mm-sidepanel-empty-tools" data-ref="webmcp-tools-status" role="status" data-i18n="sidepanel.checkingTools">Checking WebMCP tools…</p>
+              <div class="mm-sidepanel-empty-hero">
+                <picture class="mm-sidepanel-empty-avatar-wrap">
+                  <source srcset="./icons/kiki-idle.png" media="(prefers-reduced-motion: reduce)" />
+                  <img src="./icons/kiki-idle.webp" width="76" height="76" alt="Kiki" draggable="false" class="mm-sidepanel-empty-avatar" />
+                </picture>
+                <p class="mm-sidepanel-empty-title">Kiki</p>
+                <p class="mm-sidepanel-empty-hint" data-i18n="sidepanel.startHint">Ask what this page can do, or describe the change you want.</p>
+              </div>
+              <div class="mm-sidepanel-quick-list">
+                <button type="button" class="mm-sidepanel-quick-card" data-action="quick-prompt" data-prompt-key="sidepanel.quickAnalyzePrompt">
+                  <span class="mm-sidepanel-quick-icon" data-icon="scripts" aria-hidden="true"></span>
+                  <span class="mm-sidepanel-quick-copy">
+                    <span class="mm-sidepanel-quick-title" data-i18n="sidepanel.quickAnalyzeTitle">Inspect this page</span>
+                    <span class="mm-sidepanel-quick-desc" data-i18n="sidepanel.quickAnalyzeDesc">Summarize page structure, key actions, and available data</span>
+                  </span>
+                </button>
+                <button type="button" class="mm-sidepanel-quick-card" data-action="quick-prompt" data-prompt-key="sidepanel.quickToolsPrompt">
+                  <span class="mm-sidepanel-quick-icon" data-icon="chatSparkle" aria-hidden="true"></span>
+                  <span class="mm-sidepanel-quick-copy">
+                    <span class="mm-sidepanel-quick-title" data-i18n="sidepanel.quickToolsTitle">List available tools</span>
+                    <span class="mm-sidepanel-quick-desc" data-i18n="sidepanel.quickToolsDesc">Show WebMCP, scripts, and Skills available on this site</span>
+                  </span>
+                </button>
+                <button type="button" class="mm-sidepanel-quick-card" data-action="quick-prompt" data-prompt-key="sidepanel.quickRulesPrompt">
+                  <span class="mm-sidepanel-quick-icon" data-icon="settings" aria-hidden="true"></span>
+                  <span class="mm-sidepanel-quick-copy">
+                    <span class="mm-sidepanel-quick-title" data-i18n="sidepanel.quickRulesTitle">Configure URL rules</span>
+                    <span class="mm-sidepanel-quick-desc" data-i18n="sidepanel.quickRulesDesc">Scope scripts and Skills to specific websites</span>
+                  </span>
+                </button>
+              </div>
             </div>
             <div class="mm-scroll-indicator-shell mm-sidepanel-chat-scroll-shell">
               <div class="mm-scroll-indicator-scroller mm-sidepanel-chat-log" data-ref="chat-log" aria-live="polite"></div>
@@ -57,7 +81,7 @@
             <div class="mm-sidepanel-composer-shell">
               <textarea
                 data-ref="chat-input"
-                rows="1"
+                rows="2"
                 class="mm-sidepanel-composer-input"
                 placeholder="Message Agent…"
                 data-i18n-placeholder="sidepanel.messagePlaceholder"

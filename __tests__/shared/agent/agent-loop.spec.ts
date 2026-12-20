@@ -52,7 +52,7 @@ describe('agent-loop', () => {
     if (toolEnd && toolEnd.type === 'tool_end') {
       expect(toolEnd.ok).toBe(true)
       expect(toolEnd.summary).not.toContain('secret-value')
-      expect(toolEnd.summary).toContain('[REDACTED_CREDENTIAL]')
+      expect(toolEnd.summary).toContain('[MASKED_CREDENTIAL]')
     }
 
     const done = events.find((e) => e.type === 'done')

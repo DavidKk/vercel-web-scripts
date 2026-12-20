@@ -10,6 +10,7 @@ import {
 import { permissionLogger } from '../shared/logger'
 import { handleAgentToolMessage, isAgentToolMessage } from './agent-bridge'
 import { handleAgentRelayMessage, isAgentRelayMessage } from './agent-llm-relay'
+import { handleAgentWakeMessage, isAgentWakeMessage } from './agent-wake-bridge'
 import { isValidBridgeToken } from './bridge-token'
 import { BRIDGE_MESSAGE_SOURCE, REQUEST_EVENT } from './constants'
 import { handleCspExtensionExecuteRequest } from './csp-scripting-bridge'
@@ -31,7 +32,11 @@ function handlePageBridgeMessage(event: MessageEvent): void {
     return
   }
 
-  // 2. Agent tool invocations & LLM/WebMCP relays
+  // 2. Agent tool invocations, wake signals & LLM/WebMCP relays
+  if (isAgentWakeMessage(data)) {
+    void handleAgentWakeMessage(event, data).catch(() => undefined)
+    return
+  }
   if (isAgentRelayMessage(data)) {
     void handleAgentRelayMessage(event, data).catch(() => undefined)
     return

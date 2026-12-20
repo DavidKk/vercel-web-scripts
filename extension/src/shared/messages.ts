@@ -1,3 +1,5 @@
+import type { AgentWakeRequest } from '@shared/agent/agent-wake'
+import type { AgentRunTrace, LogPruneResult, LogRetentionConfig } from '@shared/logging/types'
 import type {
   ScriptPermissionAdminPolicy,
   ScriptPermissionCapability,
@@ -14,6 +16,7 @@ import type { PermissionModalResultPayload } from '../shell/permission-manager'
 import type { AgentLlmGenerateResult, AgentLlmMessage, AgentLlmModelInfo, AgentLlmToolDefinition } from '../shell/webmcp/agent-types'
 import type { WebMcpProxyResult } from '../shell/webmcp/webmcp-types'
 import type { DebugLogAppendInput, DebugLogEntry } from './debug-log-types'
+import type { PublicExtensionServiceAuthSession } from './extension-auth'
 
 /** Background ↔ popup/content message types (MVP). */
 export interface BridgeXhrDetails {
@@ -140,6 +143,9 @@ export type ShellMessage =
       permission?: ScriptPermissionRequest
     }
   | { type: 'WEB_CONNECT_EXTENSION'; details: WebConnectDetails }
+  | { type: 'EXT_AUTH_STATUS'; serviceId: string }
+  | { type: 'EXT_AUTH_LOGIN'; serviceId: string; baseUrl: string; label?: string }
+  | { type: 'EXT_AUTH_LOGOUT'; serviceId: string; baseUrl: string }
   | { type: 'TAB_PAGE_LOAD'; details: { url: string } }
   | { type: 'PAGE_BOOTSTRAP_READY'; details: { url: string } }
   | { type: 'PAGE_BOOTSTRAP_SKIPPED'; details: { url: string; reason: 'no-config' | 'non-html' } }
@@ -147,6 +153,13 @@ export type ShellMessage =
   | { type: 'SCRIPT_FAILED'; details: ScriptTriggeredDetails }
   | { type: 'APPEND_DEBUG_LOG'; details: DebugLogAppendInput | { entries: DebugLogAppendInput[] } }
   | { type: 'GET_DEBUG_LOGS' }
+  | { type: 'GET_DEBUG_LOG_RETENTION' }
+  | { type: 'SET_DEBUG_LOG_RETENTION'; retention: Partial<LogRetentionConfig> }
+  | { type: 'APPEND_AGENT_TRACE'; trace: Omit<AgentRunTrace, 'id' | 'timestamp'> }
+  | { type: 'GET_AGENT_TRACES' }
+  | { type: 'CLEAR_AGENT_TRACES' }
+  | { type: 'GET_AGENT_TRACE_RETENTION' }
+  | { type: 'SET_AGENT_TRACE_RETENTION'; retention: Partial<LogRetentionConfig> }
   | { type: 'GET_INCOGNITO_LOG_COLLECTION' }
   | { type: 'SET_INCOGNITO_LOG_COLLECTION'; enabled: boolean }
   | { type: 'CLEAR_DEBUG_LOGS' }
@@ -191,6 +204,10 @@ export type ShellMessage =
       type: 'AGENT_SKILLS_MATCH'
       details: { url?: string; userText?: string; toolNames?: string[]; mode?: 'full' | 'compact'; maxMatched?: number; intent?: 'agent' | 'manual' | 'auto' }
     }
+  | { type: 'REQUEST_AGENT_WAKE'; details: AgentWakeRequest }
+  | { type: 'RECORD_PROBE_NOTE'; details: { reason: string; script?: string; detail?: Record<string, unknown> } }
+  | { type: 'GET_PROBE_DIAGNOSTICS'; details?: { host?: string; tabId?: number } }
+  | { type: 'RESET_WAKE_COOLDOWN'; details?: { key?: string } }
   | {
       type: 'AGENT_LLM_GENERATE'
       requestId: string
@@ -265,6 +282,8 @@ export type ShellResponse =
   | { ok: true; quickAddRuleContext?: { activeTabUrl: string; items: QuickAddRuleContextItem[] } }
   | { ok: true; shellEnabled?: boolean; incognito?: boolean }
   | { ok: true; debugLogs?: DebugLogEntry[] }
+  | { ok: true; debugLogRetention?: LogRetentionConfig; debugLogPruneResult?: LogPruneResult }
+  | { ok: true; agentTraces?: AgentRunTrace[]; agentTraceRetention?: LogRetentionConfig; agentTracePruneResult?: LogPruneResult }
   | { ok: true; incognitoLogCollection?: boolean }
   | { ok: true; allowed?: boolean }
   | { ok: true; permissionAllowKeys?: string[] }
@@ -298,6 +317,7 @@ export type ShellResponse =
   | { ok: true; webmcp?: WebMcpProxyResult<unknown> }
   | { ok: true; agentLlm?: AgentLlmGenerateResult }
   | { ok: true; agentLlmModels?: AgentLlmModelInfo[] }
+  | { ok: true; extAuthSession?: PublicExtensionServiceAuthSession | null }
   | { ok: true; data?: unknown }
   | { ok: false; error: string }
 

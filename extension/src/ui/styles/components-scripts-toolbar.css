@@ -1,10 +1,12 @@
 @layer components {
   .mm-scripts-head {
-    @apply flex shrink-0 items-center justify-between gap-3 border-0 border-b border-solid border-mm-border-light bg-mm-surface px-4 py-3;
+    @apply flex min-h-[54px] shrink-0 items-center justify-between gap-3 border-0 border-b border-solid px-4 py-2.5;
+    border-color: var(--mm-border);
+    background-color: var(--mm-surface);
   }
 
   .mm-scripts-head-copy {
-    @apply flex min-w-0 flex-1 flex-col gap-0.5;
+    @apply flex min-w-0 flex-1 flex-col;
   }
 
   .mm-scripts-body {
@@ -152,11 +154,8 @@
   }
 
   .mm-admin-title {
-    @apply m-0 p-0 shrink-0 whitespace-nowrap text-sm font-semibold leading-none tracking-normal text-mm-ink;
-  }
-
-  .mm-admin-kicker {
-    @apply m-0 max-w-[min(100vw-12rem,28rem)] truncate p-0 text-[11px] leading-tight text-mm-text-muted;
+    @apply m-0 shrink-0 whitespace-nowrap p-0 text-sm font-medium leading-none tracking-normal;
+    color: var(--mm-ink-strong);
   }
 
   .mm-admin-toolbar {
@@ -164,9 +163,9 @@
   }
 
   .mm-admin-nav {
-    @apply relative ml-auto flex h-9 max-h-9 shrink-0 items-center gap-0.5 rounded-lg border border-mm-border-light/90 bg-mm-muted/60 p-1 box-border;
-    --mm-nav-outer-r: 0.5rem;
-    --mm-nav-pad: 0.25rem;
+    @apply relative flex h-8 max-h-8 shrink-0 items-center gap-0.5 rounded-md border border-mm-border-light/80 bg-mm-muted/60 p-0.5 box-border;
+    --mm-nav-outer-r: 0.375rem;
+    --mm-nav-pad: 0.125rem;
     --mm-nav-inner-r: calc(var(--mm-nav-outer-r) - var(--mm-nav-pad));
     --mm-nav-indicator-x: 0px;
     --mm-nav-indicator-w: 0px;
@@ -174,7 +173,7 @@
   }
 
   .mm-admin-nav-link {
-    @apply relative z-[1] cursor-pointer px-3 py-1.5 text-xs font-medium leading-none text-mm-text-muted no-underline transition hover:text-mm-ink;
+    @apply relative z-[1] cursor-pointer px-2.5 py-1.5 text-xs font-medium leading-none text-mm-text-muted no-underline transition hover:text-mm-ink;
     border-radius: var(--mm-nav-inner-r);
   }
 
@@ -190,7 +189,7 @@
     @apply pointer-events-none absolute z-0 bg-mm-surface shadow-mm-sm;
     top: var(--mm-nav-pad);
     height: calc(100% - var(--mm-nav-pad) * 2);
-    max-height: calc(2.25rem - var(--mm-nav-pad) * 2);
+    max-height: calc(2rem - var(--mm-nav-pad) * 2);
     left: var(--mm-nav-indicator-x);
     width: var(--mm-nav-indicator-w);
     border-radius: var(--mm-nav-inner-r);
@@ -213,19 +212,25 @@
   }
 
   .mm-admin-nav-locale {
-    @apply relative ml-1 flex shrink-0 items-center;
+    @apply relative flex shrink-0 items-center;
   }
 
   .mm-admin-nav-locale-btn {
-    @apply relative z-[1] inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium text-mm-text-muted transition hover:bg-mm-surface/60 hover:text-mm-ink focus:outline-none;
+    @apply box-border inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 transition-colors focus:outline-none;
+    color: var(--mm-ink-muted);
+  }
+
+  .mm-admin-nav-locale-btn:hover {
+    background-color: var(--mm-hover);
+    color: var(--mm-ink-strong);
   }
 
   .mm-admin-nav-locale-btn:focus-visible {
-    @apply ring-2 ring-mm-accent/50;
+    @apply ring-1 ring-mm-accent;
   }
 
   .mm-admin-nav-locale-icon {
-    @apply h-3.5 w-3.5 shrink-0;
+    @apply h-4 w-4 shrink-0;
   }
 
   .mm-admin-nav-locale-label {
@@ -282,19 +287,42 @@
   }
 
   .mm-admin-nav-theme {
-    @apply relative ml-1 flex shrink-0 items-center;
+    @apply relative flex shrink-0 items-center;
   }
 
   .mm-admin-nav-theme-btn {
-    @apply relative z-[1] inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-xs font-medium text-mm-text-muted transition hover:bg-mm-surface/60 hover:text-mm-ink focus:outline-none;
+    @apply box-border inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 transition-colors focus:outline-none;
+    color: var(--mm-ink-muted);
+  }
+
+  .mm-admin-nav-theme-btn:hover {
+    background-color: var(--mm-hover);
+    color: var(--mm-ink-strong);
   }
 
   .mm-admin-nav-theme-btn:focus-visible {
-    @apply ring-2 ring-mm-accent/50;
+    @apply ring-1 ring-mm-accent;
   }
 
+  .mm-admin-nav-theme-btn svg,
   .mm-admin-nav-theme-icon {
-    @apply h-3.5 w-3.5 shrink-0;
+    @apply h-4 w-4 shrink-0;
+  }
+
+  .mm-admin-nav-agent-btn {
+    @apply relative box-border inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-transparent bg-transparent p-0 transition-colors focus:outline-none;
+  }
+
+  .mm-admin-nav-agent-btn:hover {
+    background-color: var(--mm-hover);
+  }
+
+  .mm-admin-nav-agent-btn:focus-visible {
+    @apply ring-1 ring-mm-accent;
+  }
+
+  .mm-admin-nav-agent-btn img {
+    @apply pointer-events-none block h-6 w-6 select-none object-contain;
   }
 
   .mm-admin-theme-menu {

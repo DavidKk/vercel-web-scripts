@@ -157,3 +157,37 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 
 CREATE INDEX IF NOT EXISTS idx_audit_logs_user_time
   ON audit_logs(user_id, created_at DESC);
+
+-- Short-lived, single-use OAuth PKCE authorization codes for Chrome extension login.
+CREATE TABLE IF NOT EXISTS extension_auth_codes (
+  code_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  redirect_uri TEXT NOT NULL,
+  code_challenge TEXT NOT NULL,
+  code_challenge_method TEXT NOT NULL DEFAULT 'S256' CHECK (code_challenge_method = 'S256'),
+  device_name TEXT NOT NULL DEFAULT 'Chrome Extension',
+  device_id TEXT,
+  scopes_json TEXT NOT NULL DEFAULT '["settings:read","settings:write","scripts:read","skills:read"]',
+  expires_at INTEGER NOT NULL,
+  consumed_at INTEGER,
+  created_at INTEGER NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- Per-device revocable extension sessions (rotating refresh tokens).
+CREATE TABLE IF NOT EXISTS extension_sessions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  device_name TEXT NOT NULL DEFAULT 'Chrome Extension',
+  device_id TEXT,
+  refresh_token_hash TEXT NOT NULL UNIQUE,
+  scopes_json TEXT NOT NULL DEFAULT '["settings:read","settings:write","scripts:read","skills:read"]',
+  refresh_expires_at INTEGER NOT NULL,
+  last_used_at INTEGER,
+  revoked_at INTEGER,
+  created_at INTEGER NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_extension_sessions_user
+  ON extension_sessions(user_id, revoked_at);

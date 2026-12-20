@@ -63,6 +63,13 @@ export interface PopupMessages {
   quickRuleTitle: string
   addLocalRule: string
   patternPlaceholder: string
+  configureServerFirstToast: string
+  openDownloadFailedToast: string
+  extensionUpToDateToast: string
+  checkVersionFailedToast: string
+  failedToast: string
+  noStatusToast: string
+  openAgentFailedToast: string
 }
 
 export interface NavMessages {
@@ -71,6 +78,7 @@ export interface NavMessages {
   permissions: string
   rules: string
   logs: string
+  general: string
   models: string
   agents: string
   kicker: string
@@ -126,6 +134,17 @@ export interface ServersMessages {
   syncTurnOnStatus: string
   syncReadyStatus: string
   syncNowTip: string
+  authTitle: string
+  authNotSignedIn: string
+  authSignedInAs: string
+  authDesc: string
+  authSignIn: string
+  authSignOut: string
+  authSaveFirst: string
+  authOpeningTab: string
+  authSignedInToast: string
+  authSignedOutToast: string
+  authFailedToast: string
   devAutoReloadTitle: string
   devAutoReloadHint: string
   devAutoReloadDesc: string
@@ -144,6 +163,28 @@ export interface ServersMessages {
   formResetToast: string
   formResetSavedToast: string
   serviceDeletedToast: string
+  savedToast: string
+  saveFailedToast: string
+  selectServiceToSaveToast: string
+  serviceCreatedToast: string
+  serviceCreatedSharedToast: string
+  scriptKeyUnusualToast: string
+  orderUpdatedToast: string
+  serviceEnabledToast: string
+  serviceDisabledToast: string
+  syncTeamForbiddenToast: string
+  syncTeamDisabledToast: string
+  syncPrimaryEnabledToast: string
+  syncPrimaryClearedToast: string
+  syncUpdateFailedToast: string
+  syncDoneToast: string
+  syncConflictToast: string
+  syncFailedToast: string
+  testingConnectionToast: string
+  connectionOkToast: string
+  connectionFailedToast: string
+  allConnectionsOkToast: string
+  someConnectionsOkToast: string
 }
 
 export interface ScriptsMessages {
@@ -363,6 +404,38 @@ export interface LogsMessages {
   emptyNoLogs: string
   emptyNoMatch: string
   noLogs: string
+  domainBadge: string
+  serviceLogs: string
+  serviceLogsTip: string
+  retention: string
+  retentionTip: string
+  retentionMaxAge: string
+  retentionMaxEntries: string
+  retentionMaxTotal: string
+  retentionMaxEntry: string
+  retentionAgeDesc: string
+  retentionTotalDesc: string
+  retentionEntryDesc: string
+  retentionCardTitle: string
+  retentionCardDesc: string
+  retentionSave: string
+  retentionSaved: string
+  clearConfirmTitle: string
+  clearConfirmMessage: string
+  age1d: string
+  age3d: string
+  age7d: string
+  age14d: string
+  age30d: string
+  ageUnlimited: string
+  tabOperations: string
+  tabAgent: string
+  tabSettings: string
+  agentTitle: string
+  agentDesc: string
+  agentEmpty: string
+  resetDefault: string
+  resetDone: string
 }
 
 export interface ModelsMessages {
@@ -471,6 +544,25 @@ export interface SidepanelMessages {
   saveLlm: string
   toolScope: string
   savePrefs: string
+  copiedToast: string
+  copyFailedToast: string
+  stopReplyBeforeEditToast: string
+  messageEmptyToast: string
+  noActiveTabToast: string
+  modelNotInListToast: string
+  configOllamaBaseUrlToast: string
+  configProxyBaseUrlToast: string
+  configApiKeyToast: string
+  selectModelToast: string
+  quickAnalyzeTitle: string
+  quickAnalyzeDesc: string
+  quickAnalyzePrompt: string
+  quickToolsTitle: string
+  quickToolsDesc: string
+  quickToolsPrompt: string
+  quickRulesTitle: string
+  quickRulesDesc: string
+  quickRulesPrompt: string
 }
 
 export interface LocaleMessages {
@@ -518,6 +610,50 @@ export interface AgentsMessages {
   blacklistTitle: string
   blacklistDesc: string
   saved: string
+  skillLoadFailedToast: string
+  skillToggleFailedToast: string
+  skillSyncFailedToast: string
+  skillSyncedWithWarningsToast: string
+  skillSyncedToast: string
+  skillSaveFailedToast: string
+  skillSavedToast: string
+  skillDeleteFailedToast: string
+  skillDeletedToast: string
+  localNav: string
+  localTitle: string
+  localDesc: string
+  localLlmCardTitle: string
+  localLlmCardDesc: string
+  localLlmModelLabel: string
+  localLlmModelDesc: string
+  localLlmMirrorLabel: string
+  localLlmMirrorDesc: string
+  localLlmMirrorPlaceholder: string
+  localLlmStatusIdle: string
+  localLlmStatusDownloading: string
+  localLlmStatusPreparing: string
+  localLlmStatusReady: string
+  localLlmStatusFailed: string
+  localLlmDownloadBtn: string
+  localLlmUseActiveBtn: string
+  localLlmClearBtn: string
+  localLlmCacheLabel: string
+  localLlmActivatedToast: string
+  localLlmDownloadSuccessToast: string
+  localLlmDownloadFailedToast: string
+  localLlmClearedToast: string
+  embeddingCardTitle: string
+  embeddingCardDesc: string
+  embeddingEnableTitle: string
+  embeddingEnableDesc: string
+  embeddingModelLabel: string
+  embeddingModelDesc: string
+  embeddingDownloadBtn: string
+  embeddingClearBtn: string
+  embeddingFallbackNote: string
+  embeddingReadyToast: string
+  embeddingFailedToast: string
+  embeddingClearedToast: string
 }
 
 export interface AdminMessages {
@@ -799,6 +935,15 @@ export interface SettingsMessages {
   ruleDeleteConfirmTitle: string
   ruleDeleteConfirmDesc: string
   navSkills: string
+  navLogs: string
+  logsTitle: string
+  logsSubtitle: string
+  navAgentLogs: string
+  agentLogsTitle: string
+  agentLogsSubtitle: string
+  navGeneral: string
+  generalTitle: string
+  generalSubtitle: string
   skillsTitle: string
   skillsSubtitle: string
   skillsNoticeTitle: string

@@ -15,6 +15,7 @@ import type { PublicAiChannel } from '@/services/turso/aiChannels'
 import { AGENT_PRESETS } from '@/shared/agent/presets'
 
 import { AdminPageFrame } from '../_components/AdminPageFrame'
+import { LocalWebModelCard } from './LocalWebModelCard'
 
 interface ModelsPanelProps {
   initialChannels: PublicAiChannel[]
@@ -285,6 +286,8 @@ export function ModelsPanel({ initialChannels, basePath = '/admin/models', apiBa
           )
         })}
       </CardList>
+
+      <LocalWebModelCard />
 
       {pendingDelete ? (
         <ConfirmDialog

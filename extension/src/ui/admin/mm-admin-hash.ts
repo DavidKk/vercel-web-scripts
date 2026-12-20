@@ -8,7 +8,8 @@ export { ADMIN_PAGE }
 
 export type AdminTab = 'servers' | 'scripts' | 'agents' | 'logs' | 'permissions' | 'rules' | 'models'
 export type ScriptsSubview = 'scripts' | 'permissions' | 'rules'
-export type AgentsSubview = 'models' | 'skills' | 'inpage'
+export type AgentsSubview = 'models' | 'local' | 'skills' | 'inpage'
+export type LogsSubview = 'logs' | 'agent' | 'settings'
 
 const EMPTY_SCRIPTS_ROUTE: ScriptsHashRoute = { kind: 'empty' }
 const EMPTY_RULES_ROUTE: RulesHashRoute = { kind: 'empty' }
@@ -33,8 +34,14 @@ export function parseAdminHash(hash: string): AdminRoute {
       ? { tab: 'servers', serviceId, rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
       : { tab: 'servers', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
   }
-  if (raw === 'logs' || raw === 'scripts/logs') {
-    return { tab: 'logs', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
+  if (raw === 'logs' || raw === 'logs/operations' || raw === 'scripts/logs') {
+    return { tab: 'logs', subview: 'logs', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
+  }
+  if (raw === 'logs/agent') {
+    return { tab: 'logs', subview: 'agent', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
+  }
+  if (raw === 'logs/settings' || raw === 'general') {
+    return { tab: 'logs', subview: 'settings', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
   }
 
   // Agents module & subviews
@@ -42,6 +49,8 @@ export function parseAdminHash(hash: string): AdminRoute {
     let subview = 'models'
     if (raw === 'agents/inpage' || raw === 'agents/ui') {
       subview = 'inpage'
+    } else if (raw === 'agents/local' || raw === 'agents/embedding') {
+      subview = 'local'
     } else if (raw === 'skills' || raw.startsWith('agents/skills')) {
       subview = 'skills'
     } else if (raw.startsWith('agents/models')) {
@@ -94,11 +103,16 @@ export function buildAdminHash(route: { tab: AdminTab; subview?: string; service
     return route.serviceId ? `#servers/${encodeURIComponent(route.serviceId)}` : '#servers'
   }
   if (route.tab === 'logs') {
+    if (route.subview === 'agent') return '#logs/agent'
+    if (route.subview === 'settings') return '#logs/settings'
     return '#logs'
   }
   if (route.tab === 'agents' || route.tab === 'models') {
     if (route.subview === 'inpage') {
       return '#agents/inpage'
+    }
+    if (route.subview === 'local') {
+      return '#agents/local'
     }
     if (route.subview === 'skills') {
       return '#agents/skills'

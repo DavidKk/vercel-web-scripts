@@ -1,4 +1,8 @@
-import { getActiveModelProfile, MODEL_PROFILES_STORAGE_KEY, parseModelProfiles } from '@shared/agent/model-profiles'
+import { hasStoredExtensionModelProfiles, loadExtensionModelProfilesStore } from '@ext/shared/model-profiles-vault'
+import { LOCAL_BROWSER_MODELS } from '@shared/agent/local-models'
+import { getActiveModelProfile } from '@shared/agent/model-profiles'
+import { fetchRemoteModels } from '@shared/agent/openapi-client'
+import type { AgentModelProfile } from '@shared/agent/types'
 
 import { createExtensionLogger } from '../../shared/logger'
 import { generateAnthropicAgentLlmResponse, listAnthropicAgentModels } from './agent-llm-anthropic'
@@ -40,10 +44,8 @@ export type AgentLlmListModelsOverrides = {
 }
 
 async function loadAgentLlmConfig(): Promise<AgentLlmConfig> {
-  const profileStored = await chrome.storage.local.get(MODEL_PROFILES_STORAGE_KEY)
-  const profilesRaw = profileStored?.[MODEL_PROFILES_STORAGE_KEY]
-  if (typeof profilesRaw === 'string' && profilesRaw.trim()) {
-    const store = parseModelProfiles(profilesRaw)
+  if (await hasStoredExtensionModelProfiles()) {
+    const store = await loadExtensionModelProfilesStore()
     const active = getActiveModelProfile(store)
     const provider: AgentLlmConfig['provider'] =
       active.config.provider === 'claude' ? 'anthropic' : active.config.provider === 'gemini' ? 'gemini' : active.config.provider === 'ollama' ? 'ollama' : 'openai'
@@ -256,12 +258,58 @@ export async function generateAgentLlmResponse(input: { requestId: string; messa
   }
 }
 
+function applyModelFilter(models: AgentLlmModelInfo[], filter?: AgentModelProfile['filter']): AgentLlmModelInfo[] {
+  const allow = (filter?.whitelist ?? []).map((item) => item.trim().toLowerCase()).filter(Boolean)
+  const block = new Set((filter?.blacklist ?? []).map((item) => item.trim().toLowerCase()).filter(Boolean))
+  const allowSet = allow.length > 0 ? new Set(allow) : null
+  return models.filter((model) => {
+    const key = model.id.trim().toLowerCase()
+    if (block.has(key)) return false
+    if (allowSet && !allowSet.has(key)) return false
+    return true
+  })
+}
+
+async function loadActiveModelProfile(): Promise<AgentModelProfile | null> {
+  if (!(await hasStoredExtensionModelProfiles())) {
+    return null
+  }
+  return getActiveModelProfile(await loadExtensionModelProfilesStore())
+}
+
 /**
  * List models for the active (or overridden) provider.
+ * Prefers the shared `fetchRemoteModels` client when an Admin Model Channel is active
+ * so custom `modelsEndpoint` and whitelist/blacklist rules are respected.
  * @param overrides Optional unsaved settings from the side-panel form
  * @returns Model options for the side-panel picker
  */
 export async function listAgentLlmModels(overrides?: AgentLlmListModelsOverrides): Promise<AgentLlmModelInfo[]> {
+  const activeProfile = await loadActiveModelProfile()
+  if (activeProfile) {
+    if (activeProfile.config.provider === 'browser-local') {
+      return LOCAL_BROWSER_MODELS.map((m) => ({
+        id: m.id,
+        displayName: m.name,
+      }))
+    }
+    const apiKey = overrides?.apiKey !== undefined ? overrides.apiKey.trim() || undefined : activeProfile.config.apiKey
+    const baseUrl = overrides?.baseUrl !== undefined ? overrides.baseUrl.trim() || undefined : activeProfile.config.baseUrl
+    const res = await fetchRemoteModels({
+      ...activeProfile.config,
+      apiKey,
+      baseUrl,
+    })
+    if (!res.ok) {
+      throw new Error(res.error || 'Failed to fetch models.')
+    }
+    const items: AgentLlmModelInfo[] = res.models.map((model) => ({
+      id: model.id,
+      displayName: model.name || model.id,
+    }))
+    return applyModelFilter(items, activeProfile.filter).sort((a, b) => a.displayName.localeCompare(b.displayName) || a.id.localeCompare(b.id))
+  }
+
   const config = resolveConfigWithOverrides(await loadAgentLlmConfig(), overrides)
   switch (config.provider) {
     case 'openai':

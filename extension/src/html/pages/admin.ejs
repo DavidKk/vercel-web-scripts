@@ -82,12 +82,24 @@
                   data-subnav-target="models"
                   aria-current="page"
                   data-mm-tooltip="Model Channels"
-                  data-i18n-tooltip="agents.channels"
+                  data-i18n-tooltip="agents.modelsNav"
                   data-mm-tooltip-placement="right"
-                  data-i18n-title="agents.channels"
+                  data-i18n-title="agents.modelsNav"
                   aria-label="Model Channels"
                 >
                   <span class="mm-icon-slot" data-icon="chatSparkle"></span>
+                </button>
+                <button
+                  type="button"
+                  class="mm-admin-subnav-item"
+                  data-subnav-target="local"
+                  data-mm-tooltip="Local & Embedding"
+                  data-i18n-tooltip="agents.localNav"
+                  data-mm-tooltip-placement="right"
+                  data-i18n-title="agents.localNav"
+                  aria-label="Local & Embedding"
+                >
+                  <span class="mm-icon-slot" data-icon="refresh"></span>
                 </button>
                 <button
                   type="button"
@@ -121,6 +133,11 @@
 <%- include('../partials/views/models-panel') %>
                 </mm-models-app>
               </div>
+              <div class="mm-admin-subnav-pane" data-subview="local" hidden>
+                <mm-local-models-app class="mm-admin-view-host">
+<%- include('../partials/views/local-models-panel') %>
+                </mm-local-models-app>
+              </div>
               <div class="mm-admin-subnav-pane" data-subview="skills" hidden>
                 <mm-skills-app class="mm-admin-view-host">
 <%- include('../partials/views/skills-panel') %>
@@ -135,7 +152,64 @@
           </div>
         </div>
         <div class="mm-admin-view" data-admin-view="logs" hidden>
+          <div class="mm-admin-subnav-shell" data-ref="logs-subnav-shell">
+            <aside class="mm-admin-subnav-sidebar" aria-label="Logs navigation">
+              <nav class="mm-admin-subnav-nav">
+                <button
+                  type="button"
+                  class="mm-admin-subnav-item"
+                  data-subnav-target="logs"
+                  aria-current="page"
+                  data-mm-tooltip="Operation Logs"
+                  data-i18n-tooltip="logs.tabOperations"
+                  data-mm-tooltip-placement="right"
+                  data-i18n-title="logs.tabOperations"
+                  aria-label="Operation Logs"
+                >
+                  <span class="mm-icon-slot" data-icon="logs"></span>
+                </button>
+                <button
+                  type="button"
+                  class="mm-admin-subnav-item"
+                  data-subnav-target="agent"
+                  data-mm-tooltip="Agent Logs"
+                  data-i18n-tooltip="logs.tabAgent"
+                  data-mm-tooltip-placement="right"
+                  data-i18n-title="logs.tabAgent"
+                  aria-label="Agent Logs"
+                >
+                  <span class="mm-icon-slot" data-icon="agentAvatar"></span>
+                </button>
+                <button
+                  type="button"
+                  class="mm-admin-subnav-item"
+                  data-subnav-target="settings"
+                  data-mm-tooltip="Settings"
+                  data-i18n-tooltip="logs.tabSettings"
+                  data-mm-tooltip-placement="right"
+                  data-i18n-title="logs.tabSettings"
+                  aria-label="Settings"
+                >
+                  <span class="mm-icon-slot" data-icon="settings"></span>
+                </button>
+              </nav>
+            </aside>
+            <div class="mm-admin-subnav-content">
+              <div class="mm-admin-subnav-pane" data-subview="logs">
 <%- include('../partials/views/logs-panel') %>
+              </div>
+              <div class="mm-admin-subnav-pane" data-subview="agent" hidden>
+                <mm-agent-logs-app class="mm-admin-view-host">
+<%- include('../partials/views/agent-logs-panel') %>
+                </mm-agent-logs-app>
+              </div>
+              <div class="mm-admin-subnav-pane" data-subview="settings" hidden>
+                <mm-general-app class="mm-admin-view-host">
+<%- include('../partials/views/general-panel') %>
+                </mm-general-app>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>

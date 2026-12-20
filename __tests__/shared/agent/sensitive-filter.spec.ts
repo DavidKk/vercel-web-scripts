@@ -12,10 +12,10 @@ describe('sensitive-filter', () => {
       expect(sanitized).toBe('Payment card: [PROTECTED_CARD_NUMBER] for user')
     })
 
-    it('should redact JWT tokens with [PROTECTED_JWT_TOKEN]', () => {
+    it('should redact JWT tokens with [MASKED_JWT_TOKEN]', () => {
       const text = 'Bearer token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4ifQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c'
       const sanitized = sanitizeString(text)
-      expect(sanitized).toContain('[PROTECTED_JWT_TOKEN]')
+      expect(sanitized).toContain('[MASKED_JWT_TOKEN]')
     })
 
     it('should strip document.cookie occurrences to empty quotes', () => {
@@ -44,9 +44,9 @@ describe('sensitive-filter', () => {
 
       const sanitized = sanitizePageObservation(observation)
 
-      expect(sanitized.authToken).toBe('[REDACTED_CREDENTIAL]')
-      expect(sanitized.user.apiKey).toBe('[REDACTED_CREDENTIAL]')
-      expect(sanitized.user.nested.password).toBe('[REDACTED_CREDENTIAL]')
+      expect(sanitized.authToken).toBe('[MASKED_CREDENTIAL]')
+      expect(sanitized.user.apiKey).toBe('[MASKED_CREDENTIAL]')
+      expect(sanitized.user.nested.password).toBe('[MASKED_CREDENTIAL]')
       expect(sanitized.user.nested.cardNumber).toBe('[PROTECTED_CARD_NUMBER]')
       expect(sanitized.user.name).toBe('Alice')
       expect(sanitized.title).toBe('Dashboard')

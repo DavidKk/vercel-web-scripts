@@ -166,7 +166,7 @@ describe('mm-logs-filter', () => {
     expect(escapeTsvField('say "hi"')).toBe('"say ""hi"""')
   })
 
-  it('should match search against TraceId', () => {
+  it('should match search against TraceId, sessionId, and runId', () => {
     const rows = [
       entry({
         id: 6,
@@ -174,20 +174,35 @@ describe('mm-logs-filter', () => {
         source: 'page',
         scope: 'Preset',
         message: 'hello',
-        meta: { traceId: '550e8400e29b41d4' },
+        meta: { traceId: '550e8400e29b41d4', sessionId: 'sess_kiki_1', runId: 'run_kiki_9' },
       }),
     ]
+    for (const term of ['550e8400', 'sess_kiki_1', 'run_kiki_9']) {
+      expect(
+        filterDebugLogEntries(rows, {
+          levelFilter: new Set(DEFAULT_DEBUG_LOG_LEVEL_FILTER),
+          sourceFilter: '',
+          scopeFilter: '',
+          hostFilter: '',
+          tabFilter: '',
+          incognitoFilter: '' as const,
+          search: term,
+        })
+      ).toEqual(rows)
+    }
+  })
+
+  it('should include maxAgeMs in footer text when provided', () => {
     expect(
-      filterDebugLogEntries(rows, {
-        levelFilter: new Set(DEFAULT_DEBUG_LOG_LEVEL_FILTER),
-        sourceFilter: '',
-        scopeFilter: '',
-        hostFilter: '',
-        tabFilter: '',
-        incognitoFilter: '' as const,
-        search: '550e8400',
+      formatDebugLogsFooterText({
+        filteredCount: 5,
+        totalCount: 5,
+        maxEntries: 1000,
+        maxAgeMs: 3 * 24 * 60 * 60 * 1000,
+        logMode: 'console',
+        incognitoCollection: true,
       })
-    ).toEqual(rows)
+    ).toBe('5 / 1000 entries · Session only · Max 3d · Log mode: console')
   })
 
   it('should format clipboard rows with escaped message content', () => {

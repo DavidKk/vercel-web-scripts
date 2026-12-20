@@ -5,6 +5,9 @@
   "description": "Native Chrome shell for Magky: Kiki in-page AI Agent, OTA preset, and script management.",
   "permissions": ["storage", "tabs", "webNavigation", "scripting", "declarativeNetRequest", "declarativeNetRequestWithHostAccess", "userScripts", "sidePanel", "contextMenus"],
   "host_permissions": ["<all_urls>"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
+  },
   "background": {
     "service_worker": "background.js"
   },

@@ -1,9 +1,12 @@
 /**
  * Machine-level sensitive data detection and redaction engine.
- * Strips tokens, cookies, passwords, and credentials from Observations before sending to LLM.
+ * Delegates secret/token rules to `@shared/security/secret-rules` (YGGIT-aligned),
+ * and strips credit cards, cookies, and password inputs before sending to LLM.
  */
 
-export const SENSITIVE_KEY_REGEX = /token|auth|jwt|secret|bearer|passwd|password|api[_-]?key|session|credential/i
+import { isSensitiveObjectKey, maskSensitiveTokens, SENSITIVE_OBJECT_KEY_RE } from '../security/secret-rules'
+
+export const SENSITIVE_KEY_REGEX = SENSITIVE_OBJECT_KEY_RE
 export const CREDIT_CARD_REGEX = /\b(?:\d{4}[ -]?){3}\d{4}\b/g
 export const JWT_REGEX = /eyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}/g
 export const BEARER_AUTH_REGEX = /Bearer\s+[a-zA-Z0-9_\-.:_+=/]+/gi
@@ -11,7 +14,8 @@ export const COOKIE_IN_TEXT_REGEX = /(?:document\.cookie\s*=\s*[^;,\n]+|document
 export const PASSWORD_VALUE_ATTR_REGEX = /(<input[^>]*type=["']password["'][^>]*\bvalue=)(["'][^"']*["'])/gi
 
 /**
- * Sanitize a raw string by masking credit cards, JWTs, Bearer tokens, and cookie strings.
+ * Sanitize a raw string by masking API keys, Magky tokens, PATs, credit cards, JWTs,
+ * Bearer/Basic tokens, DB URIs, private keys, inline assignments, and cookie strings.
  * @param text Source text
  * @returns Sanitized string with sensitive patterns redacted
  */
@@ -20,10 +24,8 @@ export function sanitizeString(text: string): string {
     return ''
   }
 
-  return text
+  return maskSensitiveTokens(text)
     .replace(CREDIT_CARD_REGEX, '[PROTECTED_CARD_NUMBER]')
-    .replace(JWT_REGEX, '[PROTECTED_JWT_TOKEN]')
-    .replace(BEARER_AUTH_REGEX, 'Bearer [REDACTED_TOKEN]')
     .replace(COOKIE_IN_TEXT_REGEX, '""')
     .replace(PASSWORD_VALUE_ATTR_REGEX, '$1"[PROTECTED_PASSWORD_INPUT]"')
 }
@@ -52,8 +54,8 @@ export function sanitizePageObservation<T>(data: T): T {
     const result: Record<string, unknown> = {}
 
     for (const [key, value] of Object.entries(record)) {
-      if (SENSITIVE_KEY_REGEX.test(key)) {
-        result[key] = '[REDACTED_CREDENTIAL]'
+      if (isSensitiveObjectKey(key)) {
+        result[key] = '[MASKED_CREDENTIAL]'
       } else {
         result[key] = sanitizePageObservation(value)
       }

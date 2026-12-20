@@ -296,8 +296,13 @@ describe('VwsAgentPillElement', () => {
     const cardEl = shadow.querySelector('.agent-quick-card') as HTMLElement
     expect(cardEl).not.toBeNull()
 
-    // Clicking restore answer sparkles button when message exists
+    // Clicking restore answer sparkles button without content keeps quick card closed
     const restoreBtn = shadow.querySelector('.btn-restore-answer') as HTMLButtonElement
+    restoreBtn.click()
+    expect(bar.classList.contains('is-card-open')).toBe(false)
+
+    // Populate assistant response so quick card has content, then restore it
+    ;(element as unknown as { lastAssistantMessage: string }).lastAssistantMessage = 'Hello from Kiki'
     restoreBtn.click()
     expect(bar.classList.contains('is-card-open')).toBe(true)
 

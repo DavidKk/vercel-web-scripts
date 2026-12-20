@@ -1,8 +1,10 @@
+import { openExtensionSecret, type SealedExtensionSecret, sealExtensionSecret } from '@ext/shared/credential-vault'
+import { hasStoredExtensionModelProfiles, loadExtensionModelProfilesStore, saveExtensionModelProfilesStore } from '@ext/shared/model-profiles-vault'
 import { isAgentLlmProviderId } from '@ext/shell/webmcp/agent-llm-providers'
 import { normalizeProxyHeaders } from '@ext/shell/webmcp/agent-llm-proxy-headers'
 import type { AgentLlmConfig, AgentPrefs } from '@ext/shell/webmcp/agent-types'
 import { DEFAULT_AGENT_LLM_CONFIG, DEFAULT_AGENT_PREFS, syncActiveProviderIntoByProvider, VWS_AGENT_LLM_CONFIG_KEY, VWS_AGENT_PREFS_KEY } from '@ext/shell/webmcp/agent-types'
-import { getActiveModelProfile, MODEL_PROFILES_STORAGE_KEY, parseModelProfiles, serializeModelProfiles, upsertModelProfile } from '@shared/agent/model-profiles'
+import { getActiveModelProfile, upsertModelProfile } from '@shared/agent/model-profiles'
 
 /** Serialize all LLM config writes to avoid load→mutate→save races. */
 let agentLlmConfigWriteChain: Promise<unknown> = Promise.resolve()
@@ -31,10 +33,8 @@ function normalizeAgentLlmConfig(raw: Partial<AgentLlmConfig> | undefined): Agen
  * Load agent LLM config from extension storage (preferring Admin Model Channels).
  */
 export async function loadAgentLlmConfig(): Promise<AgentLlmConfig> {
-  const profileStored = await chrome.storage.local.get(MODEL_PROFILES_STORAGE_KEY)
-  const profilesRaw = profileStored?.[MODEL_PROFILES_STORAGE_KEY]
-  if (typeof profilesRaw === 'string' && profilesRaw.trim()) {
-    const store = parseModelProfiles(profilesRaw)
+  if (await hasStoredExtensionModelProfiles()) {
+    const store = await loadExtensionModelProfilesStore()
     const active = getActiveModelProfile(store)
     const provider: AgentLlmConfig['provider'] =
       active.config.provider === 'claude' ? 'anthropic' : active.config.provider === 'gemini' ? 'gemini' : active.config.provider === 'ollama' ? 'ollama' : 'openai'
@@ -49,18 +49,17 @@ export async function loadAgentLlmConfig(): Promise<AgentLlmConfig> {
     })
   }
   const stored = await chrome.storage.local.get(VWS_AGENT_LLM_CONFIG_KEY)
-  const raw = stored?.[VWS_AGENT_LLM_CONFIG_KEY] as Partial<AgentLlmConfig> | undefined
-  return normalizeAgentLlmConfig(raw)
+  const raw = stored?.[VWS_AGENT_LLM_CONFIG_KEY] as (Omit<Partial<AgentLlmConfig>, 'apiKey'> & { apiKey?: string | SealedExtensionSecret }) | undefined
+  const apiKey = raw?.apiKey ? ((await openExtensionSecret(raw.apiKey, `legacy-llm:${raw.provider ?? 'default'}`)) ?? '') : ''
+  return normalizeAgentLlmConfig({ ...raw, apiKey })
 }
 
 /**
  * Update the selected model ID in the active Admin Model Channel profile (or legacy storage).
  */
 export async function updateActiveModelId(modelId: string): Promise<void> {
-  const stored = await chrome.storage.local.get(MODEL_PROFILES_STORAGE_KEY)
-  const profilesRaw = stored[MODEL_PROFILES_STORAGE_KEY]
-  if (typeof profilesRaw === 'string' && profilesRaw.trim()) {
-    const store = parseModelProfiles(profilesRaw)
+  if (await hasStoredExtensionModelProfiles()) {
+    const store = await loadExtensionModelProfilesStore()
     const active = getActiveModelProfile(store)
     const nextStore = upsertModelProfile(store, {
       ...active,
@@ -69,7 +68,7 @@ export async function updateActiveModelId(modelId: string): Promise<void> {
         model: modelId,
       },
     })
-    await chrome.storage.local.set({ [MODEL_PROFILES_STORAGE_KEY]: serializeModelProfiles(nextStore) })
+    await saveExtensionModelProfilesStore(nextStore)
     return
   }
   await updateAgentLlmConfig((current) => ({ ...current, model: modelId }))
@@ -81,8 +80,15 @@ export async function updateActiveModelId(modelId: string): Promise<void> {
  */
 export async function saveAgentLlmConfig(config: AgentLlmConfig): Promise<void> {
   const normalized = normalizeAgentLlmConfig(config)
+  const sealedApiKey = normalized.apiKey ? await sealExtensionSecret(normalized.apiKey, `legacy-llm:${normalized.provider}`) : ''
   await chrome.storage.local.set({
-    [VWS_AGENT_LLM_CONFIG_KEY]: normalized,
+    [VWS_AGENT_LLM_CONFIG_KEY]: {
+      ...normalized,
+      apiKey: sealedApiKey,
+      byProvider: Object.fromEntries(
+        Object.entries(normalized.byProvider ?? {}).map(([key, val]) => [key, val ? { ...val, apiKey: key === normalized.provider ? '' : val.apiKey ? '' : '' } : val])
+      ),
+    },
   })
 }
 

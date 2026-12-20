@@ -12,6 +12,7 @@ import { PanelSplitter, ScrollArea } from '@/components/ui'
 import { useWorkspaceType } from '@/components/workspace/WorkspaceProvider'
 
 import { KikiAvatar } from './KikiAvatar'
+import { KikiModelSwitcher } from './KikiModelSwitcher'
 import { KikiRunInfoPopover } from './KikiRunInfoPopover'
 import { KikiSessionPopover } from './KikiSessionPopover'
 import { copyAgentText } from './telemetry'
@@ -60,13 +61,20 @@ export function WorkspaceAgentDrawer() {
   const [quote, setQuote] = useState<QuoteDraft | null>(null)
   const [isResizing, setIsResizing] = useState(false)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const asideRef = useRef<HTMLElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
 
   const modelsHref = workspaceType === 'team' ? '/admin/models' : '/settings/models'
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      const active = document.activeElement
+      if (active instanceof HTMLElement && asideRef.current?.contains(active)) {
+        active.blur()
+      }
+      return
+    }
     const timer = window.setTimeout(() => textareaRef.current?.focus({ preventScroll: true }), 120)
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -160,6 +168,7 @@ export function WorkspaceAgentDrawer() {
       ) : null}
 
       <aside
+        ref={asideRef}
         data-agent-sidebar=""
         role="region"
         aria-label="Kiki"
@@ -188,7 +197,10 @@ export function WorkspaceAgentDrawer() {
               <Tooltip content={isZh ? '模型设置' : 'Model Settings'} placement="bottom">
                 <Link
                   href={modelsHref}
-                  onClick={close}
+                  onClick={(e) => {
+                    e.currentTarget.blur()
+                    close()
+                  }}
                   aria-label={isZh ? '模型设置' : 'Model Settings'}
                   className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--mm-ink-muted)] transition-colors hover:bg-[var(--mm-hover)] hover:text-[var(--mm-ink-strong)]"
                 >
@@ -198,7 +210,10 @@ export function WorkspaceAgentDrawer() {
               <Tooltip content={isZh ? '收起 (Esc)' : 'Close (Esc)'} placement="bottom">
                 <button
                   type="button"
-                  onClick={close}
+                  onClick={(e) => {
+                    e.currentTarget.blur()
+                    close()
+                  }}
                   aria-label={isZh ? '收起 (Esc)' : 'Close (Esc)'}
                   className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--mm-ink-muted)] transition-colors hover:bg-[var(--mm-hover)] hover:text-[var(--mm-ink-strong)]"
                 >
@@ -385,8 +400,9 @@ export function WorkspaceAgentDrawer() {
                 ) : null}
               </div>
 
-              {/* Right action: Stop/Send */}
-              <div className="flex shrink-0 items-center gap-1">
+              {/* Right action: Model switcher + Stop/Send */}
+              <div className="flex min-w-0 shrink-0 items-center gap-1.5">
+                <KikiModelSwitcher modelsHref={modelsHref} isZh={isZh} onNavigate={close} />
                 <Tooltip content={canStop ? (isZh ? '停止' : 'Stop') : isZh ? '发送' : 'Send'} placement="top">
                   <button
                     type="button"

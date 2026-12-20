@@ -12,7 +12,9 @@ import {
 } from '@shared/i18n'
 import { currentThemePreference, setTheme, subscribeTheme, THEME_ICONS_SVG, themeIconSvg, type ThemePreference } from '@shared/theme'
 
+import { openAgentSidePanelFromUserGesture } from '../../shell/webmcp/webmcp-side-panel'
 import { bindScrollIndicator, refreshScrollIndicator } from '../mm-form-components/scroll-indicator'
+import { showMmNotification } from '../mm-notification'
 import { type AdminTab, parseAdminHash } from './mm-admin-hash'
 import { bindAdminNavIndicator, syncAdminNavIndicator } from './mm-admin-nav'
 
@@ -26,7 +28,7 @@ const TAB_CONFIG: Array<{ key: AdminTabKey; hash: string }> = [
 ]
 
 const GLOBE_SVG =
-  '<svg class="mm-admin-nav-locale-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>'
+  '<svg class="mm-admin-nav-locale-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>'
 const CHECK_SVG =
   '<svg class="mm-admin-locale-check" viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"/></svg>'
 
@@ -176,7 +178,16 @@ export class MmAdminTabs extends HTMLElement {
       nav.appendChild(link)
     }
 
-    // Theme switcher
+    // Divider separating navigation tabs from compact utility actions (matching service header)
+    const divider = document.createElement('span')
+    divider.className = 'mm-admin-header-divider'
+    divider.setAttribute('aria-hidden', 'true')
+
+    // Compact utility actions wrapper
+    const actions = document.createElement('div')
+    actions.className = 'mm-admin-header-actions'
+
+    // Theme switcher (compact icon button matching service ThemeSwitcher)
     const themeWrapper = document.createElement('div')
     themeWrapper.className = 'mm-admin-nav-theme'
     themeWrapper.dataset.ref = 'theme-switcher'
@@ -204,9 +215,9 @@ export class MmAdminTabs extends HTMLElement {
 
     themeWrapper.appendChild(themeBtn)
     themeWrapper.appendChild(themeMenu)
-    nav.appendChild(themeWrapper)
+    actions.appendChild(themeWrapper)
 
-    // Locale switcher
+    // Locale switcher (compact icon button matching service LocaleSwitcher)
     const localeWrapper = document.createElement('div')
     localeWrapper.className = 'mm-admin-nav-locale'
     localeWrapper.dataset.ref = 'locale-switcher'
@@ -217,8 +228,8 @@ export class MmAdminTabs extends HTMLElement {
     btn.setAttribute('aria-haspopup', 'listbox')
     btn.setAttribute('aria-expanded', 'false')
     btn.setAttribute('aria-label', t('locale.switch'))
-    btn.title = t('locale.switch')
-    btn.innerHTML = `${GLOBE_SVG}<span class="mm-admin-nav-locale-label" data-ref="locale-label">${LOCALE_NATIVE_LABEL[currentLocale()]}</span>`
+    btn.title = LOCALE_NATIVE_LABEL[currentLocale()] || t('locale.switch')
+    btn.innerHTML = GLOBE_SVG
 
     btn.addEventListener('click', (e) => {
       e.stopPropagation()
@@ -251,11 +262,38 @@ export class MmAdminTabs extends HTMLElement {
 
     localeWrapper.appendChild(btn)
     localeWrapper.appendChild(menu)
-    nav.appendChild(localeWrapper)
+    actions.appendChild(localeWrapper)
+
+    // Kiki Agent Side Panel button (rightmost item matching service WorkspaceAgentToggle)
+    const agentBtn = document.createElement('button')
+    agentBtn.type = 'button'
+    agentBtn.className = 'mm-admin-nav-agent-btn'
+    agentBtn.dataset.ref = 'open-agent-sidepanel'
+    agentBtn.setAttribute('aria-label', t('popup.agentSidePanel'))
+    agentBtn.title = t('popup.agentSidePanel')
+    agentBtn.innerHTML =
+      '<picture class="inline-flex h-6 w-6 shrink-0 items-center justify-center">' +
+      '<source srcset="./icons/kiki-idle.png" media="(prefers-reduced-motion: reduce)" />' +
+      '<img src="./icons/kiki-idle.webp" width="24" height="24" alt="Kiki" draggable="false" />' +
+      '</picture>'
+    agentBtn.addEventListener('click', (e) => {
+      e.stopPropagation()
+      this.closeLocaleMenu()
+      this.closeThemeMenu()
+      void openAgentSidePanelFromUserGesture().catch((error: unknown) => {
+        void chrome.runtime.sendMessage({ type: 'OPEN_SIDE_PANEL' }).catch(() => {
+          const message = error instanceof Error ? error.message : t('popup.openAgentFailedToast')
+          showMmNotification(message, 'error')
+        })
+      })
+    })
+    actions.appendChild(agentBtn)
 
     bindScrollIndicator(list)
 
     this.appendChild(nav)
+    this.appendChild(divider)
+    this.appendChild(actions)
     bindAdminNavIndicator(nav)
   }
 
@@ -350,26 +388,15 @@ export class MmAdminTabs extends HTMLElement {
       }
     }
 
-    // 2. Kicker
-    const kicker = document.querySelector('.mm-admin-kicker')
-    if (kicker) {
-      kicker.textContent = t('nav.kicker')
-    }
-
-    // 3. Document Title
+    // 2. Document Title
     const current = this.getCurrentTab()
     document.title = `Magky — ${t(('nav.' + current) as MessageKey)}`
 
-    // 4. Locale Button & Menu
-    const labelSpan = this.querySelector<HTMLElement>('[data-ref="locale-label"]')
-    if (labelSpan) {
-      labelSpan.textContent = LOCALE_NATIVE_LABEL[currentLocale()]
-    }
-
+    // 3. Locale Button & Menu
     const btn = this.querySelector<HTMLButtonElement>('.mm-admin-nav-locale-btn')
     if (btn) {
       btn.setAttribute('aria-label', t('locale.switch'))
-      btn.title = t('locale.switch')
+      btn.title = LOCALE_NATIVE_LABEL[currentLocale()] || t('locale.switch')
     }
 
     const menu = this.querySelector<HTMLElement>('.mm-admin-locale-menu')
@@ -384,7 +411,14 @@ export class MmAdminTabs extends HTMLElement {
       this.renderThemeMenuItems(themeMenu)
     }
 
-    // 6. Re-align indicator for newly sized tab labels
+    // 6. Kiki Agent Side Panel Button
+    const agentBtn = this.querySelector<HTMLButtonElement>('.mm-admin-nav-agent-btn')
+    if (agentBtn) {
+      agentBtn.setAttribute('aria-label', t('popup.agentSidePanel'))
+      agentBtn.title = t('popup.agentSidePanel')
+    }
+
+    // 7. Re-align indicator for newly sized tab labels
     syncAdminNavIndicator(this)
   }
 

@@ -43,9 +43,18 @@ import {
 } from '@ext/shared/tab-trigger-badge'
 
 import { ensureRuntimeLoad } from '../runtime/module-loader'
+import { loadServiceAuth, toPublicAuthSession } from '../shared/extension-auth'
 import { extensionLogger, permissionLogger } from '../shared/logger'
 import { refreshIncognitoLogCollectionCache, refreshShellLogOutputModeCache } from '../shared/shell-log-output-cache'
 import { handleAgentConfigUpdate, handleAgentScriptsGet, handleAgentScriptsList, handleAgentScriptsToggle, handleAgentScriptsUpsert } from './agent-extension-tools'
+import {
+  appendExtensionAgentTrace,
+  clearExtensionAgentTraces,
+  getExtensionAgentTraceRetention,
+  getExtensionAgentTraces,
+  initExtensionAgentLogStore,
+  setExtensionAgentTraceRetention,
+} from './agent-log-store'
 import {
   handleAgentSkillsDelete,
   handleAgentSkillsGet,
@@ -55,6 +64,7 @@ import {
   handleAgentSkillsToggle,
   handleAgentSkillsUpsert,
 } from './agent-skill-tools'
+import { getProbeDiagnostics, handleAgentWakeRequest, recordAgentProbeNote, resetWakeCooldown } from './agent-wake-store'
 import { enrichDebugLogFromSender, handleBridgeXhr, handleCaptureVisibleTab, handleWebConnect } from './background-bridge'
 import { handleDebugClearTabSessionPermissions, handleDebugPermissionPrompt, handleDebugRunGmPermissionTest } from './background-debug-permission'
 import { buildStatus, refreshAllBadges, updateBadgeForTab } from './background-status'
@@ -63,7 +73,16 @@ import { applyBootstrapRuntimeHint, scheduleInitializingIdleFallback } from './b
 import { disableCspStripForPageUrl } from './csp-dnr-rules'
 import { reloadTabOnceForCsp } from './csp-tab-reload'
 import { CSP_RELOAD_SCHEDULED_MESSAGE, executeInMainWorldScriptForTab } from './csp-user-script-executor'
-import { appendDebugLog, clearDebugLogs, getDebugLogSnapshot, initDebugLogStore, normalizeDebugLogAppendDetails } from './debug-log-store'
+import {
+  appendDebugLog,
+  clearDebugLogs,
+  getDebugLogRetention,
+  getDebugLogSnapshot,
+  initDebugLogStore,
+  normalizeDebugLogAppendDetails,
+  setDebugLogRetention,
+} from './debug-log-store'
+import { logoutExtensionAuth, startExtensionAuthLogin } from './extension-auth-flow'
 import {
   applyPermissionModalResult,
   clearAllScriptPermissions,
@@ -258,6 +277,17 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
     }
     case 'WEB_CONNECT_EXTENSION': {
       return handleWebConnect(message.details)
+    }
+    case 'EXT_AUTH_STATUS': {
+      const session = await loadServiceAuth(message.serviceId)
+      return { ok: true, extAuthSession: toPublicAuthSession(session) }
+    }
+    case 'EXT_AUTH_LOGIN': {
+      return startExtensionAuthLogin(message.serviceId, message.baseUrl, message.label)
+    }
+    case 'EXT_AUTH_LOGOUT': {
+      await logoutExtensionAuth(message.serviceId, message.baseUrl)
+      return { ok: true, extAuthSession: null }
     }
     case 'GET_STATUS': {
       return { ok: true, status: await buildStatus({ network: message.network }) }
@@ -530,6 +560,74 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
     case 'GET_DEBUG_LOGS': {
       await initDebugLogStore()
       return { ok: true, debugLogs: getDebugLogSnapshot() }
+    }
+    case 'GET_DEBUG_LOG_RETENTION': {
+      await initDebugLogStore()
+      return { ok: true, debugLogRetention: getDebugLogRetention() }
+    }
+    case 'SET_DEBUG_LOG_RETENTION': {
+      await initDebugLogStore()
+      const result = await setDebugLogRetention(message.retention)
+      return {
+        ok: true,
+        debugLogRetention: result.retention,
+        debugLogPruneResult: { deletedCount: result.deletedCount, remainingCount: result.remainingCount },
+      }
+    }
+    case 'APPEND_AGENT_TRACE': {
+      await initExtensionAgentLogStore()
+      appendExtensionAgentTrace(message.trace)
+      return { ok: true }
+    }
+    case 'REQUEST_AGENT_WAKE': {
+      const result = await handleAgentWakeRequest(message.details, {
+        tabId: sender?.tab?.id,
+        url: sender?.tab?.url,
+      })
+      return { ok: true, data: result }
+    }
+    case 'RECORD_PROBE_NOTE': {
+      const note = await recordAgentProbeNote({
+        reason: message.details.reason,
+        script: message.details.script,
+        detail: message.details.detail,
+        tabId: sender?.tab?.id,
+        url: sender?.tab?.url,
+      })
+      return { ok: true, data: note }
+    }
+    case 'GET_PROBE_DIAGNOSTICS': {
+      const diagnostics = await getProbeDiagnostics({
+        host: message.details?.host,
+        tabId: message.details?.tabId ?? sender?.tab?.id,
+      })
+      return { ok: true, data: diagnostics }
+    }
+    case 'RESET_WAKE_COOLDOWN': {
+      const cleared = await resetWakeCooldown(message.details?.key)
+      return { ok: true, data: cleared }
+    }
+    case 'GET_AGENT_TRACES': {
+      await initExtensionAgentLogStore()
+      return { ok: true, agentTraces: getExtensionAgentTraces() }
+    }
+    case 'CLEAR_AGENT_TRACES': {
+      await initExtensionAgentLogStore()
+      clearExtensionAgentTraces()
+      return { ok: true }
+    }
+    case 'GET_AGENT_TRACE_RETENTION': {
+      await initExtensionAgentLogStore()
+      return { ok: true, agentTraceRetention: getExtensionAgentTraceRetention() }
+    }
+    case 'SET_AGENT_TRACE_RETENTION': {
+      await initExtensionAgentLogStore()
+      const result = await setExtensionAgentTraceRetention(message.retention)
+      return {
+        ok: true,
+        agentTraceRetention: result.retention,
+        agentTracePruneResult: { deletedCount: result.deletedCount, remainingCount: result.remainingCount },
+      }
     }
     case 'GET_INCOGNITO_LOG_COLLECTION': {
       return { ok: true, incognitoLogCollection: await getIncognitoLogCollectionEnabled() }

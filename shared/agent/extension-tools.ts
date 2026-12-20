@@ -146,6 +146,33 @@ export const AGENT_EXTENSION_TOOLS: readonly AgentToolDefinition[] = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'ext_probe_diagnose',
+      description:
+        'Inspect why an auto-trigger or probe script did not wake Kiki on the active page. Returns recent probe skip reasons (e.g. no_video_element, canvas_detected, cross_origin_iframe), cooldown state, pending wake payload, and live tabAudible flag.',
+      parameters: {
+        type: 'object',
+        properties: {
+          host: { type: 'string', description: 'Optional hostname filter (defaults to active tab host).' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'ext_wake_reset',
+      description: 'Reset Agent wake cooldown for a specific key or all keys so an updated probe script can re-trigger immediately.',
+      parameters: {
+        type: 'object',
+        properties: {
+          key: { type: 'string', description: 'Optional cooldown key to clear (omit to clear all).' },
+        },
+      },
+    },
+  },
 ] as const
 
 /**

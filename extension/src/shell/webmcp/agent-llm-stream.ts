@@ -4,8 +4,9 @@
  * to both the In-Page Agent Pill (via content-bridge relay) and the Sidepanel Agent.
  */
 
+import { hasStoredExtensionModelProfiles, loadExtensionModelProfilesStore } from '@ext/shared/model-profiles-vault'
 import type { AgentLlmPortEvent, AgentLlmPortRequest } from '@shared/agent/agent-bridge'
-import { getActiveModelProfile, MODEL_PROFILES_STORAGE_KEY, parseModelProfiles } from '@shared/agent/model-profiles'
+import { getActiveModelProfile } from '@shared/agent/model-profiles'
 import { streamOpenApiChat } from '@shared/agent/openapi-client'
 import { getModelPreset } from '@shared/agent/presets'
 import type { AgentChatMessage, AgentCompletionResponse, AgentToolCall, AgentToolDefinition, EphemeralAgentConfig } from '@shared/agent/types'
@@ -85,10 +86,8 @@ function toLegacyTools(tools: AgentToolDefinition[] | undefined): AgentLlmToolDe
 }
 
 async function loadActiveProfileConfig(): Promise<EphemeralAgentConfig | null> {
-  const stored = await chrome.storage.local.get(MODEL_PROFILES_STORAGE_KEY)
-  const raw = stored?.[MODEL_PROFILES_STORAGE_KEY]
-  if (typeof raw === 'string' && raw.trim()) {
-    const store = parseModelProfiles(raw)
+  if (await hasStoredExtensionModelProfiles()) {
+    const store = await loadExtensionModelProfilesStore()
     const active = getActiveModelProfile(store)
     return active?.config ?? null
   }

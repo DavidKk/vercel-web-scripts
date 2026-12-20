@@ -1,11 +1,13 @@
 import type { DebugLogEntry, DebugLogLevel, DebugLogPortMessage, DebugLogSource } from '@ext/shared/debug-log-types'
-import { DEBUG_LOG_PORT_APPEND, DEBUG_LOG_PORT_NAME, DEBUG_LOG_PORT_SNAPSHOT, MAX_DEBUG_LOG_ENTRIES } from '@ext/shared/debug-log-types'
+import { DEBUG_LOG_PORT_APPEND, DEBUG_LOG_PORT_NAME, DEBUG_LOG_PORT_SNAPSHOT } from '@ext/shared/debug-log-types'
 import { getIncognitoLogCollectionEnabled, setIncognitoLogCollectionEnabled } from '@ext/shared/extension-storage'
 import { focusTabById } from '@ext/shared/focus-or-open-tab'
 import { sendShellMessage } from '@ext/shared/messages'
 import { getCachedShellLogOutputMode, setCachedIncognitoLogCollection } from '@ext/shared/shell-log-output-cache'
 import { autoLocalize, subscribeLocale, t } from '@shared/i18n'
+import { DEFAULT_EXTENSION_LOG_RETENTION, type LogRetentionConfig } from '@shared/logging/types'
 import { normalizeTraceId } from '@shared/trace-id'
+import { showCustomConfirm } from '@shared/ui/confirm-dialog'
 
 import { subscribeAdminViewActivated } from '../admin/mm-admin-view-lifecycle'
 import type { MmSearchSelect } from '../mm-form-components/mm-search-select'
@@ -47,6 +49,7 @@ export class MmLogsApp extends HTMLElement {
   private lastHostOptionsKey = ''
   private lastTabOptionsKey = ''
   private incognitoCollectionEnabled = false
+  private retention: LogRetentionConfig = { ...DEFAULT_EXTENSION_LOG_RETENTION }
   private unsubscribeDebug: (() => void) | undefined
   private unsubscribeAutoLocalize: (() => void) | undefined
   private unsubscribeLocale: (() => void) | undefined
@@ -77,9 +80,11 @@ export class MmLogsApp extends HTMLElement {
     this.bindScrollIndicator()
     this.unsubscribeDebug = subscribeLogsDebug(() => this.flushViewUpdate())
     void this.syncIncognitoCollectionFromBackground()
+    void this.syncRetentionFromBackground()
     void this.refreshFromBackground()
     this.connectPort()
     this.unsubscribeAdminView = subscribeAdminViewActivated('logs', () => {
+      void this.syncRetentionFromBackground()
       void this.refreshFromBackground()
       if (!this.port) {
         this.connectPort()
@@ -272,6 +277,18 @@ export class MmLogsApp extends HTMLElement {
     }
   }
 
+  private async syncRetentionFromBackground(): Promise<void> {
+    try {
+      const response = await sendShellMessage({ type: 'GET_DEBUG_LOG_RETENTION' })
+      if (response.ok && 'debugLogRetention' in response && response.debugLogRetention) {
+        this.retention = response.debugLogRetention
+        this.renderFooter()
+      }
+    } catch {
+      // ignore retention read errors
+    }
+  }
+
   private async syncIncognitoCollectionFromBackground(): Promise<void> {
     try {
       this.incognitoCollectionEnabled = await getIncognitoLogCollectionEnabled()
@@ -358,7 +375,7 @@ export class MmLogsApp extends HTMLElement {
       }
       if (message.type === DEBUG_LOG_PORT_APPEND) {
         this.entries.push(...message.entries)
-        while (this.entries.length > MAX_DEBUG_LOG_ENTRIES) {
+        while (this.entries.length > this.retention.maxEntries) {
           this.entries.shift()
         }
         this.flushViewUpdate()
@@ -665,7 +682,8 @@ export class MmLogsApp extends HTMLElement {
     footer.textContent = formatDebugLogsFooterText({
       filteredCount,
       totalCount,
-      maxEntries: MAX_DEBUG_LOG_ENTRIES,
+      maxEntries: this.retention.maxEntries,
+      maxAgeMs: this.retention.maxAgeMs,
       logMode: mode,
       incognitoCollection: this.incognitoCollectionEnabled,
     })
@@ -729,6 +747,16 @@ export class MmLogsApp extends HTMLElement {
   }
 
   private async clearAllLogs(): Promise<void> {
+    const confirmed = await showCustomConfirm({
+      title: t('logs.clearConfirmTitle'),
+      message: t('logs.clearConfirmMessage'),
+      confirmLabel: t('logs.clearAll'),
+      cancelLabel: t('common.cancel'),
+      danger: true,
+    })
+    if (!confirmed) {
+      return
+    }
     const response = await sendShellMessage({ type: 'CLEAR_DEBUG_LOGS' })
     if (!response.ok) {
       this.toast.show('error' in response ? response.error : 'Failed to clear logs.', 'warn')

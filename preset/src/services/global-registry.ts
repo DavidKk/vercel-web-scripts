@@ -8,6 +8,7 @@
  * Must be loaded after all helpers, services, and UI modules and before main.
  */
 
+import { GME_reportProbeStatus, GME_requestAgent } from '@/helpers/agent-wake'
 import * as captureScreenshot from '@/helpers/capture-screenshot'
 import * as dom from '@/helpers/dom'
 import * as http from '@/helpers/http'
@@ -123,6 +124,8 @@ export function registerGlobals(): void {
     // Queue registrations if command-palette UI hasn't loaded yet.
     GME_registerCommandPaletteCommand: registerCommandPaletteCommand,
     GME_registerWebMcpTool,
+    GME_requestAgent,
+    GME_reportProbeStatus,
     GME_registerMenuCommand,
     GME_updateMenuCommand,
     GME_registerNodeToolbar: createUiUnavailable('node toolbar'),

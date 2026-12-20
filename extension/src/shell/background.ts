@@ -19,6 +19,7 @@ import { initBadgeNavigationListeners } from './badge-navigation'
 import { attachDebugLogPort, initDebugLogStore, setDebugLogCollectionGate, setIncognitoLogCollectionGate } from './debug-log-store'
 import { restoreAdminPageAfterDevReload } from './dev-admin-restore'
 import { initDevExtensionReload } from './dev-extension-reload'
+import { initExtensionAuthTabListener } from './extension-auth-flow'
 import { clearSessionPermissionsForTab } from './permission-manager'
 import { ensureOllamaOriginBypassRules } from './webmcp/agent-llm-ollama-origin-bypass'
 import { attachAgentLlmStreamPort } from './webmcp/agent-llm-stream'
@@ -176,6 +177,7 @@ chrome.runtime.onMessage.addListener((message: ShellMessage, sender, sendRespons
 })
 
 initDevExtensionReload()
+initExtensionAuthTabListener()
 registerWebMcpSidePanelCommandListener()
 void restoreAdminPageAfterDevReload()
 installPassiveOtaListener()

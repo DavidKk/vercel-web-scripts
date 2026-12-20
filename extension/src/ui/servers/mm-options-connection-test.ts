@@ -1,4 +1,5 @@
 import type { ServiceProfile } from '@ext/types'
+import { t } from '@shared/i18n'
 
 import { setIconSlotKey, setIconSlotLoading } from '../mm-icons'
 import { showMmNotification } from '../mm-notification'
@@ -349,17 +350,17 @@ export async function runDetailConnectionTest(host: MmOptionsConnectionTestHost,
   }
 
   setDetailTestState(host, root, 'loading')
-  showMmNotification('Testing connection…', 'info')
+  showMmNotification(t('servers.testingConnectionToast'), 'info')
   try {
     const ok = await pingEndpoint(input.baseUrl, input.scriptKey)
     setDetailTestState(host, root, ok ? 'ok' : 'error')
-    showMmNotification(ok ? 'Connection OK.' : 'Could not reach server. Check URL and script key.', ok ? 'success' : 'error')
+    showMmNotification(t(ok ? 'servers.connectionOkToast' : 'servers.connectionFailedToast'), ok ? 'success' : 'error')
     if (host.activeServiceId) {
       setServiceTestState(host, root, host.activeServiceId, ok ? 'ok' : 'error')
     }
   } catch {
     setDetailTestState(host, root, 'error')
-    showMmNotification('Could not reach server. Check URL and script key.', 'error')
+    showMmNotification(t('servers.connectionFailedToast'), 'error')
     if (host.activeServiceId) {
       setServiceTestState(host, root, host.activeServiceId, 'error')
     }
@@ -431,10 +432,10 @@ export async function runAllServiceTests(host: MmOptionsConnectionTestHost, root
   const passed = results.filter(Boolean).length
   const total = serviceIds.length
   if (passed === total) {
-    showMmNotification(`All ${total} connection(s) OK.`, 'success')
+    showMmNotification(t('servers.allConnectionsOkToast', { total }), 'success')
     return
   }
-  showMmNotification(`${passed}/${total} connection(s) OK.`, passed > 0 ? 'warn' : 'error')
+  showMmNotification(t('servers.someConnectionsOkToast', { passed, total }), passed > 0 ? 'warn' : 'error')
 }
 
 export async function runServiceTestById(host: MmOptionsConnectionTestHost, root: HTMLElement, serviceId: string): Promise<void> {

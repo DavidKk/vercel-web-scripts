@@ -1,3 +1,4 @@
+import type { PublicExtensionServiceAuthSession } from '@ext/shared/extension-auth'
 import {
   defaultDevelopModeForBaseUrl,
   defaultLabelFromBaseUrl,
@@ -52,6 +53,7 @@ export function applyDraftDetail(host: MmOptionsDetailFormHost, root: HTMLElemen
   syncScriptKeyFieldDisplay(host, root)
   updateScriptKeyHint(host, root)
   clearOtaHint(root)
+  updateAuthSectionState(root, null, null)
   updateSyncSectionState(root, null, null)
   captureDetailFormBaseline(host, root)
 }
@@ -84,8 +86,38 @@ export function applyServiceDetail(
   syncScriptKeyFieldDisplay(host, root)
   updateScriptKeyHint(host, root)
   updateOtaHint(host, root, service)
+  updateAuthSectionState(root, service, null)
   updateSyncSectionState(root, service, null)
   captureDetailFormBaseline(host, root)
+}
+
+/**
+ * Update the per-service Account session status and Sign in / Sign out buttons.
+ */
+export function updateAuthSectionState(root: HTMLElement, service: ServiceProfile | null, authSession: PublicExtensionServiceAuthSession | null): void {
+  const statusEl = root.querySelector('[data-ref="auth-status"]') as HTMLElement | null
+  const signInWrap = root.querySelector('[data-ref="auth-sign-in-wrap"]') as HTMLElement | null
+  const signInBtn = root.querySelector('[data-action="auth-sign-in"]') as HTMLButtonElement | null
+  const signOutWrap = root.querySelector('[data-ref="auth-sign-out-wrap"]') as HTMLElement | null
+  const signOutBtn = root.querySelector('[data-action="auth-sign-out"]') as HTMLButtonElement | null
+
+  if (!service) {
+    if (statusEl) statusEl.textContent = t('servers.authSaveFirst')
+    signInWrap?.classList.remove('hidden')
+    if (signInBtn) signInBtn.disabled = true
+    signOutWrap?.classList.add('hidden')
+    if (signOutBtn) signOutBtn.disabled = true
+    return
+  }
+
+  const isSignedIn = Boolean(authSession?.user?.username)
+  if (statusEl) {
+    statusEl.textContent = isSignedIn ? t('servers.authSignedInAs', { username: authSession!.user.username }) : t('servers.authNotSignedIn')
+  }
+  signInWrap?.classList.toggle('hidden', isSignedIn)
+  if (signInBtn) signInBtn.disabled = isSignedIn
+  signOutWrap?.classList.toggle('hidden', !isSignedIn)
+  if (signOutBtn) signOutBtn.disabled = !isSignedIn
 }
 
 /**

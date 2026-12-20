@@ -1,22 +1,22 @@
-# editor-lib (Gist 脚本代码编辑器)
+# editor-lib (Gist Script Code Editor)
 
-可选 OTA 模块，提供 CodeMirror 6 富文本/代码编辑能力。与 `preset-ui` 同级、互不依赖。
+Optional OTA module providing CodeMirror 6 rich text / code editing capabilities. Sibling to `preset-ui` with zero coupling.
 
-## 何时使用
+## When to Use
 
-| 场景                          | 推荐                                |
-| ----------------------------- | ----------------------------------- |
-| 多行代码/JSON 编辑 + 语法高亮 | `GME_ensureEditorLib()` + `profile` |
-| 简单单行输入                  | `textarea` / `input`                |
-| WEB 主 IDE (`/editor`)        | Monaco（与本模块无关）              |
-| Shopline 等第三方后台         | `isolated: true`（iframe 隔离）     |
+| Scenario                                | Recommendation                      |
+| --------------------------------------- | ----------------------------------- |
+| Multiline code/JSON + syntax highlight  | `GME_ensureEditorLib()` + `profile` |
+| Simple single-line input                | `textarea` / `input`                |
+| Web IDE (`/editor`)                     | Monaco (unrelated to this module)   |
+| Third-party admin sites (e.g. Shopline) | `isolated: true` (iframe isolation) |
 
-## 禁止
+## Do Not
 
-- 在 Gist 脚本内嵌 cdnjs CodeMirror srcdoc（除非明确 legacy/offline 例外）
-- 将 CM6 extension 自行拼装进脚本（v1 仅支持 `profile`）
+- Embed cdnjs CodeMirror srcdoc inside Gist scripts (unless explicitly needed for legacy/offline exceptions).
+- Assemble custom CM6 extensions inside scripts (v1 supports `profile` only).
 
-## 用法
+## Usage
 
 ```ts
 async function mountEditor(host: HTMLElement, initial: string) {
@@ -39,60 +39,60 @@ async function mountEditor(host: HTMLElement, initial: string) {
 
 `plain`, `json`, `javascript`, `html`, `css`, `markdown`
 
-## 快捷键（内置，对齐 VS Code）
+## Keyboard Shortcuts (Built-in, VS Code-aligned)
 
-### 查找 / 替换
+### Find / Replace
 
-| 快捷键                          | 功能                                       |
-| ------------------------------- | ------------------------------------------ |
-| Cmd/Ctrl+F                      | 打开内容搜索                               |
-| Cmd/Ctrl+H                      | 打开搜索并展开替换（Windows/Linux）        |
-| Cmd/Ctrl+Alt+F / Cmd/Ctrl+Alt+H | 打开搜索并展开替换（macOS）                |
-| Cmd/Ctrl+G / F3                 | 下一个匹配（搜索面板打开时）               |
-| Cmd/Ctrl+Shift+G / Shift+F3     | 上一个匹配                                 |
-| Enter（查找框）                 | 下一个匹配；Shift+Enter 上一个             |
-| Enter（替换框）                 | 替换当前匹配                               |
-| Cmd/Ctrl+D                      | 将下一个相同词加入选区（多光标）           |
-| Cmd/Ctrl+Shift+L                | 选中所有相同词                             |
-| Escape                          | 关闭搜索面板                               |
-| Cmd/Ctrl+Alt+R/C/W              | 切换正则 / 区分大小写 / 全词（搜索面板内） |
+| Shortcut                        | Action                                             |
+| ------------------------------- | -------------------------------------------------- |
+| Cmd/Ctrl+F                      | Open find panel                                    |
+| Cmd/Ctrl+H                      | Open find and expand replace (Windows/Linux)       |
+| Cmd/Ctrl+Alt+F / Cmd/Ctrl+Alt+H | Open find and expand replace (macOS)               |
+| Cmd/Ctrl+G / F3                 | Next match (when find panel is open)               |
+| Cmd/Ctrl+Shift+G / Shift+F3     | Previous match                                     |
+| Enter (in find input)           | Next match; Shift+Enter for previous match         |
+| Enter (in replace input)        | Replace current match                              |
+| Cmd/Ctrl+D                      | Add next occurrence to selection (multi-cursor)    |
+| Cmd/Ctrl+Shift+L                | Select all occurrences                             |
+| Escape                          | Close find panel                                   |
+| Cmd/Ctrl+Alt+R/C/W              | Toggle RegExp / Match Case / Whole Word (in panel) |
 
-搜索面板为紧凑两行布局，**浮动叠在编辑器右上角**（约 420px 宽，不占文档流高度）：查找框内嵌 Aa / 全词 / 正则 **MDI 图标**切换（`editor-lib/src/search-icons.ts`，与 preset `~icons/mdi/*?raw` 同源）；替换与全部替换为图标按钮。上一个、下一个、全部匹配无面板按钮，请用上述快捷键。Gist 脚本图标规范见 `scripts-ui-skill.md`。
+The search panel uses a compact two-row layout **floating over the top-right corner of the editor** (~420px wide, zero document flow height): the find box embeds Aa / Whole Word / RegExp **MDI icon** toggles (`editor-lib/src/search-icons.ts`, same source as preset `~icons/mdi/*?raw`); Replace and Replace All are icon buttons. Next, Previous, and Select All have no panel buttons — use the shortcuts above. See `scripts-ui-skill.md` for Gist script icon guidelines.
 
-### 编辑
+### Editing
 
-| 快捷键                    | 功能            |
-| ------------------------- | --------------- |
-| Cmd/Ctrl+L                | 选中当前行      |
-| Alt+↑ / Alt+↓             | 上/下移行       |
-| Shift+Alt+↑ / Shift+Alt+↓ | 上/下复制行     |
-| Shift+Cmd/Ctrl+K          | 删除行          |
-| Cmd/Ctrl+[ / ]            | 减少 / 增加缩进 |
-| Cmd/Ctrl+/                | 切换行注释      |
-| Cmd/Ctrl+Z / Shift+Z      | 撤销 / 重做     |
+| Shortcut                  | Action              |
+| ------------------------- | ------------------- |
+| Cmd/Ctrl+L                | Select current line |
+| Alt+↑ / Alt+↓             | Move line up / down |
+| Shift+Alt+↑ / Shift+Alt+↓ | Copy line up / down |
+| Shift+Cmd/Ctrl+K          | Delete line         |
+| Cmd/Ctrl+[ / ]            | Outdent / indent    |
+| Cmd/Ctrl+/                | Toggle line comment |
+| Cmd/Ctrl+Z / Shift+Z      | Undo / redo         |
 
-搜索面板勾选 **「正则」** 后，查询按 JavaScript `RegExp` 解析（支持捕获组 `$1` 等用于替换）。语法非法时不会跳转匹配。
+When **RegExp** is enabled in the search panel, the query is parsed as a JavaScript `RegExp` (capture groups like `$1` are supported in replacements). Invalid syntax safely skips jumping to matches.
 
-搜索面板与滚动条样式与 VWS 暗色 shell（`vws-ui-tokens`）对齐。
+The search panel and scrollbars align with the VWS dark shell tokens (`vws-ui-tokens`).
 
-## 本地调试（维护者）
+## Local Debugging (Maintainers)
 
-`pnpm dev` 提供 OTA 构建产物。在**当前已注入页面**测试，无需打开额外 dev 页面：
+`pnpm dev` serves the OTA build artifacts. Test on the **currently injected page** without opening an extra dev page:
 
 **Cmd/Ctrl+Shift+P** → `ota` → **DEBUG OTA: Test editor-lib**
 
-在当前页挂载浮动面板（profile / direct·iframe / readOnly / Remount），走真实 `GME_ensureEditorLib()` 链路。
+This mounts a floating panel on the current page (`profile` / `direct·iframe` / `readOnly` / `Remount`) using the real `GME_ensureEditorLib()` pipeline.
 
-注册：`preset/src/ui/command-palette/debug-ota.ts`（仅 develop 模式）。
+Registered in: `preset/src/ui/command-palette/debug-ota.ts` (develop mode only).
 
-## 加载机制
+## Loading Mechanism
 
-1. 读 `module-manifest.json` 中 `editor-lib` 的 URL + hash
-2. GM 缓存 + ETag 比对
-3. CSP-safe execute，注册到 `__VWS_CORE__` 的 `editor-lib`
-4. 加载失败**不阻断** preset-core / script-bundle
+1. Read the `editor-lib` URL + hash from `module-manifest.json`.
+2. GM cache + ETag verification.
+3. CSP-safe execute, registering `editor-lib` onto `__VWS_CORE__`.
+4. Load failures **do not block** `preset-core` or `script-bundle`.
 
-## 相关文档
+## Related Docs
 
-- 技术方案：`.ai/tasks/done/editor-lib.md`
-- Typings：`preset/src/editor-typings.d.ts`（`GME_ensureEditorLib`, `EditorLibApi`）
+- Technical spec: `.ai/tasks/done/editor-lib.md`
+- Typings: `preset/src/editor-typings.d.ts` (`GME_ensureEditorLib`, `EditorLibApi`)

@@ -197,6 +197,19 @@ export const AGENT_PRESETS: Record<AgentProviderType, ModelPresetDefinition> = {
     requiresKey: false,
     description: 'Kilo AI Gateway free tier (OpenAI-compatible).',
   },
+  'browser-local': {
+    name: 'Browser Local (WebGPU / WASM)',
+    provider: 'browser-local',
+    baseUrl: 'browser://local-onnx',
+    defaultModel: 'qwen3.5-0.8b-q4',
+    models: [
+      { id: 'qwen3.5-0.8b-q4', name: 'Qwen3.5 0.8B (Q4 · ~635MB)' },
+      { id: 'lfm2.5-350m-q4', name: 'LFM2.5 350M (Q4 · ~283MB)' },
+    ],
+    requiresKey: false,
+    isLocal: true,
+    description: 'Runs ONNX models directly in your browser via WebGPU / WASM (Transformers.js). Zero API key or server required.',
+  },
   custom: {
     name: 'Custom OpenAPI / AI Gateway',
     provider: 'custom',

@@ -2,7 +2,8 @@
  * Model channels management controller for extension admin dashboard.
  */
 
-import { deleteModelProfile, MODEL_PROFILES_STORAGE_KEY, parseModelProfiles, serializeModelProfiles, setActiveModelProfile, upsertModelProfile } from '@shared/agent/model-profiles'
+import { hasStoredExtensionModelProfiles, loadExtensionModelProfilesStore, saveExtensionModelProfilesStore } from '@ext/shared/model-profiles-vault'
+import { deleteModelProfile, MODEL_PROFILES_STORAGE_KEY, parseModelProfiles, setActiveModelProfile, upsertModelProfile } from '@shared/agent/model-profiles'
 import { fetchRemoteModels, testAgentConnection } from '@shared/agent/openapi-client'
 import { AGENT_PRESETS, OPENAPI_ENDPOINT_SUGGESTIONS } from '@shared/agent/presets'
 import type { AgentModelProfile, AgentProviderType, ModelChannelStore } from '@shared/agent/types'
@@ -14,6 +15,7 @@ import type { MmButton } from '../mm-form-components/mm-button'
 import { bindScrollIndicator } from '../mm-form-components/scroll-indicator'
 import { hydrateMmIcons, setIconSlotKey, setIconSlotLoading } from '../mm-icons'
 import { showMmNotification } from '../mm-notification'
+import { bindTagInput, commitTagEntry, parseTagValues, syncTagInputFromHidden } from '../shared/mm-tag-input'
 import { initMmTooltipDelegation } from '../shared/mm-tooltip'
 
 export type BaseUrlSuggestion = {
@@ -69,6 +71,8 @@ export class MmModelsApp extends HTMLElement {
     hydrateMmIcons(this)
     initMmTooltipDelegation(this)
     this.bindEvents()
+    bindTagInput(this, 'whitelist')
+    bindTagInput(this, 'blacklist')
 
     const listScroll = this.querySelector<HTMLElement>('[data-ref="list-scroll"]')
     if (listScroll) bindScrollIndicator(listScroll)
@@ -131,15 +135,13 @@ export class MmModelsApp extends HTMLElement {
    */
   async reload(): Promise<void> {
     try {
-      let raw: string | null = null
-      if (typeof chrome !== 'undefined' && chrome?.storage?.local) {
-        const data = await chrome.storage.local.get(MODEL_PROFILES_STORAGE_KEY)
-        raw = (data[MODEL_PROFILES_STORAGE_KEY] as string | undefined) ?? null
+      if (typeof chrome !== 'undefined' && chrome?.storage?.local && (await hasStoredExtensionModelProfiles())) {
+        this.store = await loadExtensionModelProfilesStore()
+      } else if (typeof window !== 'undefined' && window.localStorage) {
+        this.store = parseModelProfiles(window.localStorage.getItem(MODEL_PROFILES_STORAGE_KEY))
+      } else {
+        this.store = parseModelProfiles(null)
       }
-      if (!raw && typeof window !== 'undefined' && window.localStorage) {
-        raw = window.localStorage.getItem(MODEL_PROFILES_STORAGE_KEY)
-      }
-      this.store = parseModelProfiles(raw)
     } catch {
       this.store = parseModelProfiles(null)
     }
@@ -335,8 +337,14 @@ export class MmModelsApp extends HTMLElement {
     if (modelsEndpointInput) modelsEndpointInput.value = ''
     if (apiKeyInput) apiKeyInput.value = ''
     if (modelIdInput) modelIdInput.value = defaultPreset.defaultModel
-    if (whitelistInput) whitelistInput.value = ''
-    if (blacklistInput) blacklistInput.value = ''
+    if (whitelistInput) {
+      whitelistInput.value = ''
+      syncTagInputFromHidden(this, 'whitelist')
+    }
+    if (blacklistInput) {
+      blacklistInput.value = ''
+      syncTagInputFromHidden(this, 'blacklist')
+    }
 
     this.availableModels = [...defaultPreset.models]
     this.renderModelSuggestions()
@@ -479,8 +487,14 @@ export class MmModelsApp extends HTMLElement {
     if (modelsEndpointInput) modelsEndpointInput.value = profile.config.modelsEndpoint || ''
     if (apiKeyInput) apiKeyInput.value = profile.config.apiKey || ''
     if (modelIdInput) modelIdInput.value = profile.config.model
-    if (whitelistInput) whitelistInput.value = (profile.filter?.whitelist || []).join(', ')
-    if (blacklistInput) blacklistInput.value = (profile.filter?.blacklist || []).join(', ')
+    if (whitelistInput) {
+      whitelistInput.value = (profile.filter?.whitelist || []).join(', ')
+      syncTagInputFromHidden(this, 'whitelist')
+    }
+    if (blacklistInput) {
+      blacklistInput.value = (profile.filter?.blacklist || []).join(', ')
+      syncTagInputFromHidden(this, 'blacklist')
+    }
 
     const preset = AGENT_PRESETS[profile.config.provider] || AGENT_PRESETS.custom
     const modelItems = [...(preset.models || [])]
@@ -504,14 +518,10 @@ export class MmModelsApp extends HTMLElement {
     const apiKey = this.querySelector<HTMLInputElement>('[data-ref="api-key"]')?.value.trim() || undefined
     const model = this.querySelector<HTMLInputElement>('[data-ref="model-id"]')?.value.trim() || 'default'
 
-    const whitelist = (this.querySelector<HTMLInputElement>('[data-ref="whitelist"]')?.value || '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
-    const blacklist = (this.querySelector<HTMLInputElement>('[data-ref="blacklist"]')?.value || '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
+    commitTagEntry(this, 'whitelist')
+    commitTagEntry(this, 'blacklist')
+    const whitelist = parseTagValues(this.querySelector<HTMLInputElement>('[data-ref="whitelist"]')?.value || '')
+    const blacklist = parseTagValues(this.querySelector<HTMLInputElement>('[data-ref="blacklist"]')?.value || '')
 
     const effectiveId = this.isCreateMode || !this.selectedProfileId ? `channel_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` : this.selectedProfileId
 
@@ -538,8 +548,7 @@ export class MmModelsApp extends HTMLElement {
     this.selectedProfileId = effectiveId
     this.isCreateMode = false
 
-    const serialized = serializeModelProfiles(updatedStore)
-    await chrome.storage.local.set({ [MODEL_PROFILES_STORAGE_KEY]: serialized })
+    await saveExtensionModelProfilesStore(updatedStore)
     this.renderList()
     this.renderDetail()
     this.setStatus(t('models.saved'))
@@ -561,8 +570,7 @@ export class MmModelsApp extends HTMLElement {
     this.selectedProfileId = updatedStore.profiles[0].id
     this.isCreateMode = false
 
-    const serialized = serializeModelProfiles(updatedStore)
-    await chrome.storage.local.set({ [MODEL_PROFILES_STORAGE_KEY]: serialized })
+    await saveExtensionModelProfilesStore(updatedStore)
     this.renderList()
     this.renderDetail()
     this.setStatus(t('models.delete'))
@@ -573,8 +581,7 @@ export class MmModelsApp extends HTMLElement {
     const updatedStore = setActiveModelProfile(this.store, this.selectedProfileId)
     this.store = updatedStore
 
-    const serialized = serializeModelProfiles(updatedStore)
-    await chrome.storage.local.set({ [MODEL_PROFILES_STORAGE_KEY]: serialized })
+    await saveExtensionModelProfilesStore(updatedStore)
     this.renderList()
     this.setStatus(t('models.active'))
   }

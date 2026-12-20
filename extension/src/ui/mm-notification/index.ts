@@ -29,7 +29,7 @@ class MmNotificationHost extends HTMLElement {
     this.className = 'mm-notification-host'
     this.style.position = 'fixed'
     this.style.zIndex = '99999'
-    this.style.top = '4.5rem'
+    this.style.top = '6.75rem'
     this.style.right = '0.75rem'
     this.setAttribute('aria-live', 'polite')
     this.setAttribute('aria-relevant', 'additions')

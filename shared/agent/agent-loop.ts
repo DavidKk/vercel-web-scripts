@@ -3,6 +3,7 @@
  * Decoupled from transport (background streaming port, RPC, or standalone fetch) and tool execution.
  */
 
+import { maskSensitiveTokens } from '../security/secret-rules'
 import { fingerprintToolRound, hasRepeatingToolCycle, MAX_AGENT_SAFETY_ROUNDS } from './agent-loop-guard'
 import { sanitizePageObservation } from './sensitive-filter'
 import type { AgentChatMessage, AgentCompletionResponse, AgentToolCall, AgentToolDefinition } from './types'
@@ -79,6 +80,41 @@ function truncateToolSummary(summary: string, maxChars = 4_000): string {
   return `${summary.slice(0, maxChars)}…`
 }
 
+function sanitizeMessagesForLlm(messages: AgentChatMessage[]): AgentChatMessage[] {
+  return messages.map((msg) => {
+    if (typeof msg.content === 'string') {
+      const cleaned = maskSensitiveTokens(msg.content)
+      if (!msg.tool_calls) {
+        return cleaned === msg.content ? msg : { ...msg, content: cleaned }
+      }
+      return {
+        ...msg,
+        content: cleaned,
+        tool_calls: msg.tool_calls.map((tc) => ({
+          ...tc,
+          function: {
+            ...tc.function,
+            arguments: maskSensitiveTokens(tc.function.arguments),
+          },
+        })),
+      }
+    }
+    if (msg.tool_calls) {
+      return {
+        ...msg,
+        tool_calls: msg.tool_calls.map((tc) => ({
+          ...tc,
+          function: {
+            ...tc.function,
+            arguments: maskSensitiveTokens(tc.function.arguments),
+          },
+        })),
+      }
+    }
+    return msg
+  })
+}
+
 /**
  * Run a unified multi-turn LLM ↔ Tool loop with streaming deltas, cycle detection,
  * empty post-tool answer nudging, and automatic sensitive output redaction.
@@ -109,17 +145,18 @@ export async function runUnifiedAgentLoop(options: RunUnifiedAgentLoopOptions): 
     preferTextOnly = false
 
     const response = await generateTurn({
-      messages: history,
+      messages: sanitizeResults ? sanitizeMessagesForLlm(history) : history,
       tools: turnTools,
       signal,
       onDelta: (delta: string) => {
         if (!delta) return
         streamedText += delta
-        onEvent({ type: 'delta', text: delta, fullText: streamedText })
+        onEvent({ type: 'delta', text: delta, fullText: sanitizeResults ? maskSensitiveTokens(streamedText) : streamedText })
       },
     })
 
-    const contentText = (response.text || streamedText).trim()
+    const rawContentText = (response.text || streamedText).trim()
+    const contentText = sanitizeResults ? maskSensitiveTokens(rawContentText) : rawContentText
     const toolCalls = response.toolCalls ?? []
 
     if (contentText && !streamedText) {
@@ -222,6 +259,8 @@ export async function runUnifiedAgentLoop(options: RunUnifiedAgentLoopOptions): 
 
       const rawPayload = execResult.ok ? execResult.result : { ok: false, error: execResult.error ?? `Tool ${name} failed.` }
       const finalPayload = sanitizeResults ? sanitizePageObservation(rawPayload) : rawPayload
+      const safeArgs = sanitizeResults ? sanitizePageObservation(args) : args
+      const safeError = sanitizeResults && execResult.error ? maskSensitiveTokens(execResult.error) : execResult.error
       const summary = typeof finalPayload === 'string' ? finalPayload : JSON.stringify(finalPayload ?? null)
 
       lastToolSummaries.push(`${name}: ${summary}`)
@@ -229,7 +268,7 @@ export async function runUnifiedAgentLoop(options: RunUnifiedAgentLoopOptions): 
         type: 'tool_end',
         id: call.id,
         name,
-        args,
+        args: safeArgs,
         ok: execResult.ok,
         summary,
         result: finalPayload,
@@ -237,7 +276,7 @@ export async function runUnifiedAgentLoop(options: RunUnifiedAgentLoopOptions): 
       onEvent({
         type: 'status',
         text: execResult.ok ? `${name} done` : `${name} failed`,
-        detail: execResult.ok ? `Tool “${name}” returned a result.` : `Tool “${name}” failed: ${execResult.error ?? 'Unknown error'}`,
+        detail: execResult.ok ? `Tool “${name}” returned a result.` : `Tool “${name}” failed: ${safeError ?? 'Unknown error'}`,
       })
 
       history.push({

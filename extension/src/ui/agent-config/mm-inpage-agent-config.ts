@@ -293,7 +293,7 @@ export class MmInpageAgentConfig extends HTMLElement {
           .catch(() => undefined)
       }
 
-      showMmNotification(t('common.save'), 'success')
+      showMmNotification(t('agents.saved'), 'success')
     } catch (err) {
       showMmNotification(err instanceof Error ? err.message : String(err), 'error')
     }
