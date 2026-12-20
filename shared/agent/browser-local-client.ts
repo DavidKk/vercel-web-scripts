@@ -5,7 +5,8 @@
 
 import { maskSensitiveTokens } from '../security/secret-rules'
 import { clearLocalModelCache, getLocalModelMirrorUrl, getLocalModelSpec, markLocalModelReady } from './local-models'
-import type { AgentChatMessage, AgentCompletionResponse } from './types'
+import { parseToolCodeCalls, TOOL_CODE_SYSTEM_INSTRUCTION } from './tool-code-parser'
+import type { AgentChatMessage, AgentCompletionResponse, AgentToolDefinition } from './types'
 
 export type BrowserLocalPhase = 'idle' | 'downloading' | 'preparing' | 'ready' | 'failed'
 
@@ -185,6 +186,7 @@ export async function generateBrowserLocalTurn(input: {
   modelId?: string
   mirrorUrl?: string
   messages: AgentChatMessage[]
+  tools?: AgentToolDefinition[]
   maxNewTokens?: number
   createWorker?: LocalLlmWorkerFactory
   onDelta?: (delta: string) => void
@@ -197,12 +199,31 @@ export async function generateBrowserLocalTurn(input: {
   const tracker = createProgressTracker(spec.id, input.onProgress)
   const requestId = makeRequestId()
 
-  const safeMessages = input.messages
-    .filter((m) => (m.role === 'system' || m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim().length > 0)
-    .map((m) => ({
-      role: m.role,
-      content: maskSensitiveTokens(m.content || ''),
-    }))
+  const safeMessages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = []
+  if (input.tools && input.tools.length > 0) {
+    safeMessages.push({ role: 'system', content: TOOL_CODE_SYSTEM_INSTRUCTION })
+  }
+  for (const m of input.messages) {
+    if (m.role === 'system' || m.role === 'user') {
+      const content = maskSensitiveTokens((m.content || '').trim())
+      if (content) safeMessages.push({ role: m.role, content })
+      continue
+    }
+    if (m.role === 'assistant') {
+      let content = maskSensitiveTokens((m.content || '').trim())
+      if (!content && Array.isArray(m.tool_calls) && m.tool_calls.length > 0) {
+        content = `[calling ${m.tool_calls.map((tc) => tc.function.name).join(', ')}]`
+      }
+      if (content) safeMessages.push({ role: 'assistant', content })
+      continue
+    }
+    if (m.role === 'tool') {
+      const content = maskSensitiveTokens((m.content || '').trim())
+      if (content) {
+        safeMessages.push({ role: 'user', content: `[tool ${m.name || 'tool'}] ${content.slice(0, 1_500)}` })
+      }
+    }
+  }
 
   return new Promise<AgentCompletionResponse>((resolve, reject) => {
     let accumulated = ''
@@ -245,7 +266,13 @@ export async function generateBrowserLocalTurn(input: {
         cleanup()
         markLocalModelReady(spec.id)
         tracker.finish()
-        resolve({ text: maskSensitiveTokens(accumulated.trim()) })
+        const masked = maskSensitiveTokens(accumulated.trim())
+        const allowedNames = input.tools && input.tools.length > 0 ? new Set(input.tools.map((t) => t.function.name)) : undefined
+        const parsed = parseToolCodeCalls(masked, allowedNames)
+        resolve({
+          text: parsed.text,
+          ...(parsed.toolCalls.length > 0 ? { toolCalls: parsed.toolCalls } : {}),
+        })
         return
       }
       if (msg.type === 'error') {

@@ -28,12 +28,12 @@ export interface SensitiveFinding {
  * Built-in credential rules shared by logging, Agent I/O filtering, and content scanning.
  */
 export const SECRET_PATTERN_RULES: ReadonlyArray<SecretPatternRule> = [
-  // Magky platform tokens
+  // Magky platform tokens (`mm_${randomBytes(24).toString('base64url')}` => 32 base64url chars)
   {
     id: 'magky-api-token',
     name: 'Magky API Token',
     placeholderPrefix: 'MAGKY_TOKEN',
-    pattern: /\bmm_[A-Za-z0-9_-]{16,}\b/g,
+    pattern: /\bmm_[A-Za-z0-9_-]{24,}\b/g,
     severity: 'blocking',
   },
   {
@@ -220,6 +220,8 @@ const PLACEHOLDER_LITERAL_RE = new RegExp(
 
 const ALREADY_MASKED_RE = /^\[(?:MASKED|REDACTED|PROTECTED)[A-Z0-9_]*\]$/i
 const TRACE_ID_RE = /^(?:tr|run|sess)_[a-z0-9_-]+$/i
+/** Pure lowercase snake_case `mm_*` names (WebMCP tools, cookie keys) are identifiers, not random base64url tokens. */
+const MAGKY_SNAKE_IDENTIFIER_RE = /^mm_[a-z]+(?:_[a-z]+)+$/
 
 /**
  * Exact sensitive object key matcher — intentionally preserves telemetry IDs
@@ -264,7 +266,7 @@ export function maskSensitiveTokens(text: string): string {
   for (const rule of SECRET_PATTERN_RULES) {
     rule.pattern.lastIndex = 0
     out = out.replace(rule.pattern, (match) => {
-      if (isLikelyGitCommitHash(match)) return match
+      if (isLikelyGitCommitHash(match) || MAGKY_SNAKE_IDENTIFIER_RE.test(match)) return match
       return `[MASKED_${rule.placeholderPrefix}]`
     })
   }
@@ -348,7 +350,7 @@ function detectSecretInLine(line: string): { reason: string; severity: 'blocking
     const re = new RegExp(rule.pattern.source, rule.pattern.flags.replace('g', ''))
     const match = re.exec(line)
     if (!match) continue
-    if (isLikelyGitCommitHash(match[0])) continue
+    if (isLikelyGitCommitHash(match[0]) || MAGKY_SNAKE_IDENTIFIER_RE.test(match[0])) continue
     return { reason: `Detected potential ${rule.name}`, severity: rule.severity }
   }
 

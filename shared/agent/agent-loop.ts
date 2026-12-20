@@ -45,6 +45,8 @@ export interface AgentToolExecutionResult {
 export interface RunUnifiedAgentLoopOptions {
   messages: AgentChatMessage[]
   tools?: AgentToolDefinition[]
+  /** Optional dynamic tool list reader invoked every round (e.g. after client-side navigation mounts new WebMCP tools). */
+  getTools?: () => AgentToolDefinition[]
   generateTurn: (input: AgentTurnGeneratorInput) => Promise<AgentCompletionResponse>
   executeTool: (call: AgentToolCall, args: Record<string, unknown>, signal?: AbortSignal) => Promise<AgentToolExecutionResult>
   onEvent: (event: UnifiedAgentLoopEvent) => void
@@ -121,7 +123,7 @@ function sanitizeMessagesForLlm(messages: AgentChatMessage[]): AgentChatMessage[
  * @param options Loop dependencies and callbacks
  */
 export async function runUnifiedAgentLoop(options: RunUnifiedAgentLoopOptions): Promise<void> {
-  const { tools = [], generateTurn, executeTool, onEvent, signal, maxRounds = MAX_AGENT_SAFETY_ROUNDS, sanitizeResults = true } = options
+  const { tools = [], getTools, generateTurn, executeTool, onEvent, signal, maxRounds = MAX_AGENT_SAFETY_ROUNDS, sanitizeResults = true } = options
   const history: AgentChatMessage[] = options.messages.map((msg) => ({ ...msg }))
 
   let emptyAnswerNudgeUsed = false
@@ -141,7 +143,8 @@ export async function runUnifiedAgentLoop(options: RunUnifiedAgentLoopOptions): 
     })
 
     let streamedText = ''
-    const turnTools = preferTextOnly || tools.length === 0 ? undefined : tools
+    const activeTools = getTools ? getTools() : tools
+    const turnTools = preferTextOnly || activeTools.length === 0 ? undefined : activeTools
     preferTextOnly = false
 
     const response = await generateTurn({

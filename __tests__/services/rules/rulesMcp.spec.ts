@@ -83,10 +83,27 @@ describe('URL rules WebMCP tools', () => {
     }))
     const byName = new Map(listTools.map((t) => [t.name, t]))
 
-    expect(byName.get('mm_rules_list')!.execute({})).toEqual({ ok: true, total: 1, rules: uiRules })
-    expect(byName.get('mm_rules_open_create')!.execute({})).toEqual({ ok: true, href: '/settings/rules/new' })
+    expect(byName.get('mm_rules_list')!.execute({})).toEqual({
+      ok: true,
+      total: 1,
+      summary: '1 rule. Add button: "添加规则" (top-right, tool: mm_rules_open_create).',
+      rules: uiRules,
+    })
+    expect(byName.get('mm_rules_open_create')!.execute({})).toEqual({
+      ok: true,
+      href: '/settings/rules/new',
+      nextStep: 'Page opened; NO fields are filled yet. Call mm_rule_editor_set_fields to fill them.',
+    })
+    expect(byName.get('mm_rules_open_create')!.execute({ wildcard: '*://example.com/*' })).toEqual({
+      ok: true,
+      href: '/settings/rules/new?wildcard=*%3A%2F%2Fexample.com%2F*',
+      prefilledFields: ['wildcard'],
+      wildcard: '*://example.com/*',
+      script: undefined,
+      targetType: undefined,
+    })
     expect(byName.get('mm_rules_open_edit')!.execute({ id: 'r1' })).toEqual({ ok: true, href: '/settings/rules/r1' })
-    expect(navigated).toEqual(['/settings/rules/new', '/settings/rules/r1'])
+    expect(navigated).toEqual(['/settings/rules/new', '/settings/rules/new?wildcard=*%3A%2F%2Fexample.com%2F*', '/settings/rules/r1'])
 
     global.fetch = jest.fn().mockResolvedValueOnce({
       ok: true,

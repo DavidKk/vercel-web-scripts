@@ -20,22 +20,27 @@ interface RuleEditorFormProps {
   availableScripts: string[]
   availableSkills: string[]
   initialRule?: RuleConfig | null
+  initialValues?: {
+    wildcard?: string
+    script?: string
+    targetType?: RuleTargetType
+  }
 }
 
 /**
  * Shared create/edit detail form for `/settings/rules/new` and `/settings/rules/[id]`.
  * Supports both `script` and `skill` (`*.skill.md`) targets so sites load only scoped Skills.
  */
-export function RuleEditorForm({ mode, availableScripts, availableSkills, initialRule }: RuleEditorFormProps) {
+export function RuleEditorForm({ mode, availableScripts, availableSkills, initialRule, initialValues }: RuleEditorFormProps) {
   const t = useT()
   const router = useRouter()
   const { error: notifyError, success: notifySuccess, warning: notifyWarning } = useNotification()
   const isCreate = mode === 'create'
 
-  const initialTargetType: RuleTargetType = initialRule ? inferRuleTargetType(initialRule) : 'script'
+  const initialTargetType: RuleTargetType = initialRule ? inferRuleTargetType(initialRule) : (initialValues?.targetType ?? 'script')
   const [targetType, setTargetType] = useState<RuleTargetType>(initialTargetType)
-  const [wildcard, setWildcard] = useState(initialRule?.wildcard ?? '')
-  const [script, setScript] = useState(initialRule?.script ?? availableScripts[0] ?? '')
+  const [wildcard, setWildcard] = useState(initialRule?.wildcard ?? initialValues?.wildcard ?? '')
+  const [script, setScript] = useState(initialRule?.script ?? initialValues?.script ?? availableScripts[0] ?? '')
   const [saving, setSaving] = useState(false)
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
 

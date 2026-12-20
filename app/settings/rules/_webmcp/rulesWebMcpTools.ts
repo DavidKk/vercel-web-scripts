@@ -47,7 +47,13 @@ export function buildRulesListWebMcpTools(getContext: () => RulesListWebMcpConte
       execute() {
         const ctx = getContext()
         if (!ctx) return webMcpError('context_stale', 'The URL Rules page is not active.')
-        return { ok: true, total: ctx.rules.length, rules: ctx.rules }
+        const count = ctx.rules.length
+        return {
+          ok: true,
+          total: count,
+          summary: `${count} ${count === 1 ? 'rule' : 'rules'}. Add button: "添加规则" (top-right, tool: mm_rules_open_create).`,
+          rules: ctx.rules,
+        }
       },
     },
     {
@@ -177,14 +183,43 @@ export function buildRulesListWebMcpTools(getContext: () => RulesListWebMcpConte
     },
     {
       name: 'mm_rules_open_create',
-      description: 'Navigate to /settings/rules/new to create a rule in the editor form.',
+      description: 'Navigate to /settings/rules/new to open the rule creation form, optionally pre-filling wildcard, script, or targetType.',
       annotations: { readOnlyHint: false },
-      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
-      execute() {
+      inputSchema: {
+        type: 'object',
+        properties: {
+          wildcard: { type: 'string', description: 'Optional URL wildcard pattern to pre-fill (e.g. *://example.com/*).' },
+          script: { type: 'string', description: 'Optional script or skill filename to pre-fill.' },
+          targetType: { type: 'string', enum: ['script', 'skill'], description: 'Optional target type to pre-fill.' },
+        },
+        additionalProperties: false,
+      },
+      execute(input) {
         const ctx = getContext()
         if (!ctx) return webMcpError('context_stale', 'The URL Rules page is not active.')
-        ctx.navigate('/settings/rules/new')
-        return { ok: true, href: '/settings/rules/new' }
+        const params = new URLSearchParams()
+        const prefilledFields: string[] = []
+        const wildcard = typeof input?.wildcard === 'string' ? input.wildcard.trim() : ''
+        const script = typeof input?.script === 'string' ? input.script.trim() : ''
+        const targetType = input?.targetType === 'script' || input?.targetType === 'skill' ? input.targetType : ''
+        if (wildcard) {
+          params.set('wildcard', wildcard)
+          prefilledFields.push('wildcard')
+        }
+        if (script) {
+          params.set('script', script)
+          prefilledFields.push('script')
+        }
+        if (targetType) {
+          params.set('targetType', targetType)
+          prefilledFields.push('targetType')
+        }
+        const qs = params.toString()
+        const href = qs ? `/settings/rules/new?${qs}` : '/settings/rules/new'
+        ctx.navigate(href)
+        return prefilledFields.length > 0
+          ? { ok: true, href, prefilledFields, wildcard: wildcard || undefined, script: script || undefined, targetType: targetType || undefined }
+          : { ok: true, href, nextStep: 'Page opened; NO fields are filled yet. Call mm_rule_editor_set_fields to fill them.' }
       },
     },
     {

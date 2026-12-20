@@ -16,6 +16,7 @@ import { AGENT_EXTENSION_TOOLS, isExtensionAgentToolName } from '@shared/agent/e
 import { getActiveModelProfile } from '@shared/agent/model-profiles'
 import { COMPACT_SYSTEM_PROMPT_BODY, resolveEffectivePromptMode } from '@shared/agent/system-prompt'
 import { lookupToolCatalogEntry } from '@shared/agent/tool-catalog'
+import { formatCompactToolSignature } from '@shared/agent/tool-code-parser'
 import type { AgentChatMessage, AgentCompletionResponse, AgentToolCall, AgentToolDefinition } from '@shared/agent/types'
 import { t } from '@shared/i18n'
 import type { AgentTraceToolExecution } from '@shared/logging/types'
@@ -440,24 +441,25 @@ export async function runAgentLoop(input: {
   }
 
   const allTools: AgentToolDefinition[] = [...AGENT_EXTENSION_TOOLS, ...webMcpDefs]
-  ensureExtensionLocalWorkers()
-  const capabilityItems: CapabilityItem[] = [
-    ...allTools
-      .filter((tool) => {
-        if (!isCompactPrompt) return true
+  const effectiveTools: AgentToolDefinition[] = isCompactPrompt
+    ? allTools.filter((tool) => {
         const meta = lookupToolCatalogEntry(tool.function.name)
         return !meta || meta.tier === 'L1'
       })
-      .map<CapabilityItem>((tool) => {
-        const meta = lookupToolCatalogEntry(tool.function.name)
-        return {
-          id: `tool:${tool.function.name}`,
-          kind: 'tool',
-          name: tool.function.name,
-          description: tool.function.description || tool.function.name,
-          ...(meta ? { aliases: meta.aliases, detail: `${meta.priority} ${meta.tier}` } : {}),
-        }
-      }),
+    : allTools
+  const toolByName = new Map<string, AgentToolDefinition>(effectiveTools.map((tool) => [tool.function.name, tool]))
+  ensureExtensionLocalWorkers()
+  const capabilityItems: CapabilityItem[] = [
+    ...effectiveTools.map<CapabilityItem>((tool) => {
+      const meta = lookupToolCatalogEntry(tool.function.name)
+      return {
+        id: `tool:${tool.function.name}`,
+        kind: 'tool',
+        name: tool.function.name,
+        description: tool.function.description || tool.function.name,
+        ...(meta ? { aliases: meta.aliases, detail: `${meta.priority} ${meta.tier}` } : {}),
+      }
+    }),
     ...allSkills
       .filter((s) => s.enabled !== false)
       .map<CapabilityItem>((s) => ({
@@ -490,7 +492,11 @@ export async function runAgentLoop(input: {
     retrieved.items.length > 0
       ? [
           `## Relevant Capabilities (${retrieved.usedEmbedding ? 'BM25 + Embedding' : 'BM25'})`,
-          ...retrieved.items.map((item) => `- [${item.kind}] ${item.name}: ${item.description.slice(0, isCompactPrompt ? 90 : 140)}`),
+          ...retrieved.items.map((item) => {
+            const toolDef = item.kind === 'tool' ? toolByName.get(item.name) : undefined
+            const label = toolDef && isCompactPrompt ? formatCompactToolSignature(toolDef) : item.name
+            return `- [${item.kind}] ${label}: ${item.description.slice(0, isCompactPrompt ? 90 : 140)}`
+          }),
         ].join('\n')
       : ''
 
@@ -520,6 +526,7 @@ export async function runAgentLoop(input: {
     ? async (turnInput: { messages: AgentChatMessage[]; tools?: AgentToolDefinition[]; onDelta: (delta: string) => void; signal?: AbortSignal }) =>
         generateBrowserAiTurn({
           messages: turnInput.messages,
+          tools: turnInput.tools,
           onDelta: turnInput.onDelta,
           signal: turnInput.signal,
           onStatusChange: (status, percent) => {
@@ -535,6 +542,7 @@ export async function runAgentLoop(input: {
           generateBrowserLocalTurn({
             modelId: activeProfile?.config.model,
             messages: turnInput.messages,
+            tools: turnInput.tools,
             onDelta: turnInput.onDelta,
             signal: turnInput.signal,
             onProgress: (p) => {
@@ -549,7 +557,7 @@ export async function runAgentLoop(input: {
 
   await runUnifiedAgentLoop({
     messages,
-    tools: allTools,
+    tools: effectiveTools,
     signal: input.signal,
     generateTurn: turnGenerator,
     executeTool: async (call, args) => {

@@ -3,6 +3,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
 import { executeLivePageTool, getLivePageTools } from '@/initializer/webmcp'
+import { runUnifiedAgentLoop } from '@/shared/agent/agent-loop'
 import { BROWSER_AI_MODEL_ID, BROWSER_AI_MODEL_NAME, generateBrowserAiTurn } from '@/shared/agent/browser-ai-client'
 import { generateBrowserLocalTurn } from '@/shared/agent/browser-local-client'
 import { embedTextsInCapabilityWorker } from '@/shared/agent/capability-embedding-client'
@@ -10,6 +11,8 @@ import { rankCapabilitiesHybridAsync } from '@/shared/agent/capability-retrieval
 import type { CapabilityItem } from '@/shared/agent/capability-retrieval-types'
 import { LOCAL_BROWSER_MODELS } from '@/shared/agent/local-models'
 import { readSharedAgentSessions, type SharedAgentMessage, type SharedAgentSession, subscribeSharedAgentSessions, writeSharedAgentSessions } from '@/shared/agent/shared-sessions'
+import { lookupToolCatalogEntry } from '@/shared/agent/tool-catalog'
+import { formatCompactToolSignature } from '@/shared/agent/tool-code-parser'
 import type { AgentChatMessage, AgentToolCall, AgentToolDefinition } from '@/shared/agent/types'
 import { recordAgentTrace } from '@/shared/logging/agentTraceStore'
 import { recordLocalLog } from '@/shared/logging/localLogStore'
@@ -41,6 +44,40 @@ const BROWSER_LOCAL_OPTIONS: WorkspaceAgentModelOption[] = [
 
 const MAX_PAGE_TOOL_ROUNDS = 6
 const MAX_TOOL_RESULT_CHARS = 8_000
+
+function getL1ClientPageTools(): AgentToolDefinition[] {
+  return buildClientPageToolDefinitions().filter((tool) => {
+    const meta = lookupToolCatalogEntry(tool.function.name)
+    return !meta || meta.tier === 'L1'
+  })
+}
+
+async function waitForRouteAndTools(targetPath: string, prevToolNames: ReadonlySet<string>, timeoutMs = 15_000): Promise<{ tools: AgentToolDefinition[]; arrived: boolean }> {
+  if (typeof window === 'undefined') return { tools: getL1ClientPageTools(), arrived: false }
+  const cleanTarget = targetPath.split('?')[0].split('#')[0]
+  const deadline = Date.now() + timeoutMs
+  let arrived = false
+  while (Date.now() < deadline) {
+    if (window.location.pathname === cleanTarget) {
+      arrived = true
+      break
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  if (!arrived) {
+    return { tools: getL1ClientPageTools(), arrived: false }
+  }
+  // Wait briefly for newly mounted route components to register `usePageWebMcp` tools.
+  const mountDeadline = Math.min(deadline, Date.now() + 2_500)
+  while (Date.now() < mountDeadline) {
+    const fresh = getL1ClientPageTools()
+    if (fresh.some((t) => !prevToolNames.has(t.function.name))) {
+      return { tools: fresh, arrived: true }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  return { tools: getL1ClientPageTools(), arrived: true }
+}
 
 function buildClientPageToolDefinitions(): AgentToolDefinition[] {
   return getLivePageTools().map((tool) => ({
@@ -470,16 +507,21 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
           const isBrowserAi = selectedChannelIdRef.current === BROWSER_AI_CHANNEL_ID
           ensureServiceLocalWorkers()
           const activePathname = typeof window !== 'undefined' ? window.location.pathname : pathname || '/'
-          const liveTools = buildClientPageToolDefinitions()
+          const effectiveTools = getL1ClientPageTools()
+          const toolByName = new Map<string, AgentToolDefinition>(effectiveTools.map((tool) => [tool.function.name, tool]))
           const retrieved = await rankCapabilitiesHybridAsync({
             query: content,
-            items: liveTools.map<CapabilityItem>((tool) => ({
-              id: `tool:${tool.function.name}`,
-              kind: 'tool',
-              name: tool.function.name,
-              description: tool.function.description || tool.function.name,
-            })),
-            topK: 10,
+            items: effectiveTools.map<CapabilityItem>((tool) => {
+              const meta = lookupToolCatalogEntry(tool.function.name)
+              return {
+                id: `tool:${tool.function.name}`,
+                kind: 'tool',
+                name: tool.function.name,
+                description: tool.function.description || tool.function.name,
+                ...(meta ? { aliases: meta.aliases, detail: `${meta.priority} ${meta.tier}` } : {}),
+              }
+            }),
+            topK: 6,
             deps: { embedTexts: embedTextsInCapabilityWorker },
           })
           const sysContent = [
@@ -488,23 +530,106 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
               : 'You are Kiki, a concise AI assistant running locally in the browser inside Magky.',
             `Current page: ${activePathname}.`,
             retrieved.items.length > 0
-              ? `Relevant page capabilities (${retrieved.usedEmbedding ? 'BM25 + Embedding' : 'BM25'}):\n${retrieved.items.map((item) => `- [${item.kind}] ${item.name}: ${item.description}`).join('\n')}`
+              ? `Relevant page capabilities (${retrieved.usedEmbedding ? 'BM25 + Embedding' : 'BM25'}):\n${retrieved.items
+                  .map((item) => {
+                    const toolDef = toolByName.get(item.name)
+                    const label = toolDef ? formatCompactToolSignature(toolDef) : item.name
+                    return `- [${item.kind}] ${label}: ${item.description.slice(0, 100)}`
+                  })
+                  .join('\n')}`
               : 'No page capabilities discovered for this page.',
           ].join('\n\n')
           const localMessages: AgentChatMessage[] = [{ role: 'system', content: sysContent }, ...turnMessages]
-          const localRes = isBrowserAi
-            ? await generateBrowserAiTurn({
-                messages: localMessages,
-                signal: controller.signal,
-              })
-            : await generateBrowserLocalTurn({
-                modelId: selectedModelRef.current || LOCAL_BROWSER_MODELS[0].id,
-                messages: localMessages,
-                signal: controller.signal,
-              })
-          modelLabel = isBrowserAi ? BROWSER_AI_MODEL_ID : selectedModelRef.current || LOCAL_BROWSER_MODELS[0].id
+          const localModelId = isBrowserAi ? BROWSER_AI_MODEL_ID : selectedModelRef.current || LOCAL_BROWSER_MODELS[0].id
+          modelLabel = localModelId
           providerLabel = isBrowserAi ? 'browser-ai' : 'browser-local'
-          finalReply = localRes.text?.trim() || '(Empty response)'
+          let lastAssistantText = ''
+
+          await runUnifiedAgentLoop({
+            messages: localMessages,
+            tools: effectiveTools,
+            getTools: () => getL1ClientPageTools(),
+            maxRounds: MAX_PAGE_TOOL_ROUNDS,
+            signal: controller.signal,
+            generateTurn: async (turnInput) =>
+              isBrowserAi
+                ? generateBrowserAiTurn({
+                    messages: turnInput.messages,
+                    tools: turnInput.tools,
+                    onDelta: turnInput.onDelta,
+                    signal: turnInput.signal,
+                  })
+                : generateBrowserLocalTurn({
+                    modelId: localModelId,
+                    messages: turnInput.messages,
+                    tools: turnInput.tools,
+                    onDelta: turnInput.onDelta,
+                    signal: turnInput.signal,
+                  }),
+            executeTool: async (call, args) => {
+              const toolName = call.function.name
+              const toolStartedAt = Date.now()
+              try {
+                const output = await executeLivePageTool(toolName, args)
+                const isExplicitFailure = Boolean(output && typeof output === 'object' && 'ok' in output && (output as { ok?: unknown }).ok === false)
+                const navTarget =
+                  !isExplicitFailure && output && typeof output === 'object'
+                    ? typeof (output as { navigatedTo?: unknown }).navigatedTo === 'string'
+                      ? (output as { navigatedTo: string }).navigatedTo
+                      : typeof (output as { href?: unknown }).href === 'string'
+                        ? (output as { href: string }).href
+                        : null
+                    : null
+                let enrichedOutput: unknown = output ?? { ok: true }
+                if (navTarget && navTarget.startsWith('/')) {
+                  const prevNames = new Set(effectiveTools.map((t) => t.function.name))
+                  const { tools: freshTools, arrived } = await waitForRouteAndTools(navTarget, prevNames)
+                  const newlyMounted = freshTools.filter((t) => !prevNames.has(t.function.name)).map((t) => formatCompactToolSignature(t))
+                  enrichedOutput = {
+                    ...(output && typeof output === 'object' ? (output as Record<string, unknown>) : { ok: true }),
+                    currentPathname: typeof window !== 'undefined' ? window.location.pathname : navTarget,
+                    ...(newlyMounted.length > 0 ? { newlyMountedTools: newlyMounted } : {}),
+                    ...(!arrived ? { navigationTimedOut: true, note: 'Target page is still loading; do NOT claim any form fields were filled.' } : {}),
+                  }
+                }
+                const preview = JSON.stringify(enrichedOutput).slice(0, 300)
+                toolExecutions.push({
+                  name: toolName,
+                  args,
+                  ok: !isExplicitFailure,
+                  outputPreview: preview,
+                  durationMs: Math.max(0, Date.now() - toolStartedAt),
+                })
+                if (isExplicitFailure) {
+                  const errMsg =
+                    output && typeof output === 'object' && 'message' in output && typeof (output as { message?: unknown }).message === 'string'
+                      ? (output as { message: string }).message
+                      : preview
+                  return { ok: false, error: errMsg, result: enrichedOutput }
+                }
+                return { ok: true, result: enrichedOutput }
+              } catch (toolErr) {
+                const errMsg = toolErr instanceof Error ? toolErr.message : String(toolErr)
+                toolExecutions.push({
+                  name: toolName,
+                  args,
+                  ok: false,
+                  outputPreview: errMsg.slice(0, 300),
+                  durationMs: Math.max(0, Date.now() - toolStartedAt),
+                })
+                return { ok: false, error: errMsg }
+              }
+            },
+            onEvent: (event) => {
+              if (event.type === 'assistant' && event.text.trim()) {
+                lastAssistantText = event.text.trim()
+              } else if (event.type === 'error' && !lastAssistantText) {
+                lastAssistantText = event.message
+              }
+            },
+          })
+
+          finalReply = lastAssistantText || '(Empty response)'
           const durationMs = Math.max(0, Date.now() - startedAt)
           recordAgentTrace({
             domain: 'service',
@@ -519,8 +644,8 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
             pathname: activePathname,
             userPrompt: content,
             matchedSkills: [],
-            toolNames: [],
-            toolExecutions: [],
+            toolNames: toolExecutions.map((t) => t.name),
+            toolExecutions,
             visibleContent: finalReply,
           })
           appendMessageToSession(targetSessionId, {

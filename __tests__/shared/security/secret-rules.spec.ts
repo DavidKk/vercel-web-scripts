@@ -30,6 +30,14 @@ describe('shared/security/secret-rules', () => {
     }
   })
 
+  it('does not mask lowercase snake_case mm_* WebMCP tool names or identifiers', () => {
+    const names = ['mm_rules_open_create', 'mm_rule_editor_set_fields', 'mm_git_open_create_repo', 'mm_some_future_very_long_tool_name']
+    for (const name of names) {
+      expect(maskSensitiveTokens(`Call ${name} now`)).toBe(`Call ${name} now`)
+    }
+    expect(maskSensitiveTokens('mm_abcdefghijklmnopqrstuvwxyz1234')).toBe('[MASKED_MAGKY_TOKEN]')
+  })
+
   it('is idempotent and preserves Git commit hashes and telemetry IDs', () => {
     const hash = 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0'
     expect(isLikelyGitCommitHash(hash)).toBe(true)

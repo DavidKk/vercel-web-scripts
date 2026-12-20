@@ -7,6 +7,7 @@ import { useWorkspaceAgent } from '@/components/agent/workspace-agent'
 import { useLocale } from '@/components/i18n/LocaleProvider'
 import { useTheme } from '@/components/theme/ThemeProvider'
 import { useWorkspaceType } from '@/components/workspace/WorkspaceProvider'
+import { popupDetect, popupDismiss } from '@/extension/src/shell/webmcp/page-tools/page-tools-dom'
 import { getLivePageTools, usePageWebMcp, type WebMcpToolDefinition } from '@/initializer/webmcp'
 
 interface GlobalShellContext {
@@ -161,6 +162,36 @@ function buildGlobalShellTools(getContext: () => GlobalShellContext | null): Web
           readOnly: tool.annotations?.readOnlyHint === true,
         }))
         return { ok: true, count: tools.length, tools }
+      },
+    },
+    {
+      name: 'popup_detect',
+      description: 'Detect visible modals, dialogs, cookie banners, or overlays and their safe close/dismiss buttons.',
+      annotations: { readOnlyHint: true },
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      execute() {
+        if (typeof document === 'undefined') return { ok: false, error: { code: 'no_document', message: 'Document unavailable.' } }
+        return popupDetect(document)
+      },
+    },
+    {
+      name: 'popup_dismiss',
+      description: 'Safely click the close or dismiss button on a visible modal, dialog, or overlay (refuses destructive/payment buttons).',
+      annotations: { readOnlyHint: false },
+      inputSchema: {
+        type: 'object',
+        properties: {
+          popupIndex: { type: 'integer', description: 'Optional popup index from popup_detect.' },
+          label: { type: 'string', description: 'Optional close button label filter.' },
+        },
+        additionalProperties: false,
+      },
+      execute(raw) {
+        if (typeof document === 'undefined') return { ok: false, error: { code: 'no_document', message: 'Document unavailable.' } }
+        return popupDismiss(document, {
+          popupIndex: typeof raw?.popupIndex === 'number' ? raw.popupIndex : undefined,
+          label: typeof raw?.label === 'string' ? raw.label : undefined,
+        })
       },
     },
   ]

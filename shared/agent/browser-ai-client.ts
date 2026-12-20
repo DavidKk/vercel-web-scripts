@@ -7,7 +7,8 @@
  */
 
 import { maskSensitiveTokens } from '../security/secret-rules'
-import type { AgentChatMessage, AgentCompletionResponse } from './types'
+import { parseToolCodeCalls, TOOL_CODE_SYSTEM_INSTRUCTION } from './tool-code-parser'
+import type { AgentChatMessage, AgentCompletionResponse, AgentToolDefinition } from './types'
 
 export const BROWSER_AI_MODEL_ID = 'gemini-nano'
 export const BROWSER_AI_MODEL_NAME = 'Gemini Nano (Browser Built-in)'
@@ -58,20 +59,14 @@ export interface EnsureBrowserAiOptions {
 
 export interface GenerateBrowserAiTurnInput {
   messages: Array<Pick<AgentChatMessage, 'role' | 'content' | 'name' | 'tool_calls'>>
+  tools?: AgentToolDefinition[]
   temperature?: number
   onDelta?: (delta: string) => void
   onStatusChange?: (status: BrowserAiStatus, percent?: number) => void
   signal?: AbortSignal
 }
 
-const COMPACT_BROWSER_AI_SYSTEM_PROMPT = [
-  'You are Kiki, a concise AI assistant running on-device via Chrome Built-in AI inside Magky.',
-  'When a tool call is needed from the available tools listed in context, output ONLY a fenced ```tool_code JSON block:',
-  '```tool_code',
-  '{"name": "<tool_name>", "arguments": {}}',
-  '```',
-  'NEVER invent tool names. Reply concisely in the same language as the user.',
-].join('\n')
+const COMPACT_BROWSER_AI_SYSTEM_PROMPT = ['You are Kiki, a concise AI assistant running on-device via Chrome Built-in AI inside Magky.', TOOL_CODE_SYSTEM_INSTRUCTION].join('\n')
 
 let activeSessionPromise: Promise<LanguageModelSession> | null = null
 let activePhase: 'downloading' | 'preparing' | null = null
@@ -288,8 +283,13 @@ export async function generateBrowserAiTurn(input: GenerateBrowserAiTurnInput): 
       }
 
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+      const masked = maskSensitiveTokens(rawFull.trim())
+      const allowedNames = input.tools && input.tools.length > 0 ? new Set(input.tools.map((t) => t.function.name)) : undefined
+      const parsed = parseToolCodeCalls(masked, allowedNames)
+      const cleanText = parsed.text.replace(/^(?:Assistant|Kiki)\s*[:：]\s*/i, '').trim()
       return {
-        text: maskSensitiveTokens(rawFull.trim()),
+        text: cleanText,
+        ...(parsed.toolCalls.length > 0 ? { toolCalls: parsed.toolCalls } : {}),
         latencyMs: Math.round(now - start),
       }
     } finally {

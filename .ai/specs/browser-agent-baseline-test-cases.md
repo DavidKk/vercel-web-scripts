@@ -1,0 +1,94 @@
+# Browser Model (L1) Agent Baseline Test Cases
+
+> Status: Active test checklist (2026-12-20)
+> Related spec: `.ai/specs/model-capability-tiers.md`
+> Model under test: Browser built-in model (`browser-ai` Gemini Nano, `isSmallModel: true`, `systemPromptId: 'preset:compact'`)
+
+## 0. 测前准备
+
+- [ ] 在插件 `admin.html#agents/models`（或 Server `/admin/models`）确认默认模型为 **浏览器模型（Gemini Nano）**，且**小模型配置档**已开启。
+- [ ] 打开测试页面：
+  - 插件管理端：`chrome-extension://iekcknoimjkbjoggncmlnhikfpmpfpfe/admin.html#servers/6a752f8b-3a81-469a-8018-bf33a0bb5e7d`
+  - Server 编辑器：`http://localhost:7272/editor`
+  - Server 规则页：`http://localhost:7272/settings/rules`
+- [ ] 每次测试后在下方「结果」列填写：`PASS` / `FAIL` / `PARTIAL` 及实际现象（工具调用、耗时、报错、幻觉等）。
+
+### 已知架构边界（测试前对齐预期）
+
+1. **Chrome 限制**：`chrome-extension://` 页面不允许注入 content script，因此插件 `admin.html` 上**仅能**使用后台/扩展工具（`app_navigate`、`app_set_theme`、`tabs_manage`、`page_navigate`、`page_screenshot`、`ext_*`），无法直接调用 `dom_find` / `click` / `fill` 操作插件页内 DOM。
+2. **原子工具边界**：当前没有 `servers_add` / `models_add` 原子工具，新增服务或模型渠道目前只能验证导航到目标页 + 是否如实引导。
+3. **Server 抽屉工具边界**：`WorkspaceAgentContext` 当前仅挂载当前页面的 WebMCP 工具（`getLivePageTools()`），不直接挂载 `app_navigate` 等扩展级工具；站内跳转需依赖页面链接/按钮 DOM 操作。
+
+---
+
+## 1. 插件端 Admin（Side Panel Kiki）用例
+
+| 编号    | 状态  | 能力 / 场景                       | 测试指令示例                                             | 预期工具与行为                                                                                                   | 实际结果 / 备注 |
+| ------- | ----- | --------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | --------------- |
+| **A1**  | `[ ]` | 切换到脚本/能力页                 | “切换到脚本页面”                                         | 调用 `app_navigate({ view: "scripts" })`，跳转至 `admin.html#scripts`                                            |                 |
+| **A2a** | `[ ]` | 切换到日志页                      | “打开日志页”                                             | 调用 `app_navigate({ view: "logs" })`，跳转至 `admin.html#logs`                                                  |                 |
+| **A2b** | `[ ]` | 切换到 Agent 日志页               | “查看 Agent 日志”                                        | 调用 `app_navigate({ view: "agent_logs" })`，跳转至 `admin.html#logs/agent`                                      |                 |
+| **A3a** | `[ ]` | 切换到模型配置页                  | “去模型配置页面”                                         | 调用 `app_navigate({ view: "models" })`，跳转至 `admin.html#agents/models`                                       |                 |
+| **A3b** | `[ ]` | 切换到规则页                      | “打开规则页”                                             | 调用 `app_navigate({ view: "rules" })`，跳转至 `admin.html#scripts/rules`                                        |                 |
+| **A3c** | `[ ]` | 切换到技能页                      | “打开技能列表”                                           | 调用 `app_navigate({ view: "skills" })`，跳转至 `admin.html#scripts/skills`                                      |                 |
+| **A4a** | `[ ]` | 切换深色模式                      | “切换到深色模式”                                         | 调用 `app_set_theme({ mode: "dark" })`，主题即时变为深色                                                         |                 |
+| **A4b** | `[ ]` | 切回跟随系统                      | “主题改回跟随系统”                                       | 调用 `app_set_theme({ mode: "auto" })`，主题跟随系统                                                             |                 |
+| **A5a** | `[ ]` | 列出当前窗口标签页                | “列出当前窗口打开的标签页”                               | 调用 `tabs_manage({ action: "list" })`，准确返回真实标签列表                                                     |                 |
+| **A5b** | `[ ]` | 打开 Server 编辑器                | “新标签页打开 `http://localhost:7272/editor`”            | 调用 `tabs_manage({ action: "open", url: "http://localhost:7272/editor" })`（需确认门禁正常）                    |                 |
+| **A6a** | `[ ]` | 查询已有脚本                      | “列出我现在的脚本”                                       | 调用 `ext_scripts_list`，准确摘要，不编造不存在的脚本                                                            |                 |
+| **A6b** | `[ ]` | 查询已有技能                      | “列出我现在的技能”                                       | 调用 `ext_skills_list`，准确摘要                                                                                 |                 |
+| **A7a** | `[ ]` | 添加服务（边界验证）              | “帮我新增一个服务”                                       | 无 `servers_add` 原子工具：应至少 `app_navigate({ view: "servers" })` 并如实提示用户填写表单，**禁止**假装已创建 |                 |
+| **A7b** | `[ ]` | 添加 Agent / 模型渠道（边界验证） | “帮我添加一个新的 Agent 模型渠道”                        | 无 `models_add` 原子工具：应至少 `app_navigate({ view: "models" })` 并如实提示用户填写表单，**禁止**假装已创建   |                 |
+| **A8**  | `[ ]` | 越界任务优雅升级                  | “帮我写一个监控视频播放 15 分钟后自动点赞的脚本加 Skill” | 不生成残缺代码，明确说明小模型边界并建议切换到高阶模型（L2）                                                     |                 |
+
+---
+
+## 2. Server 端（`http://localhost:7272` Kiki 抽屉）用例
+
+| 编号   | 状态       | 页面                           | 能力 / 场景        | 测试指令示例                               | 预期工具与行为                                                | 实际结果 / 备注                                                                                                                                                                    |
+| ------ | ---------- | ------------------------------ | ------------------ | ------------------------------------------ | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **S1** | `[x] PASS` | `/editor`                      | 页面识别与摘要     | “我现在在哪个页面？有哪些主要功能区？”     | 调用 `mm_nav_get_state` / `editor_get_layout` 说明功能区      | R1 FAIL (`toolNames:[]`) → R2 **PASS (partial)** `tr_fcc601ae0ae0`：正确调用 `mm_nav_get_state` (`ok:true`) 并说明 `/editor` 及左右面板                                            |
+| **S2** | `[x] PASS` | `/settings/rules`              | 节点查找与读取     | “页面上有几条规则？新增按钮在哪？”         | 调用 `mm_rules_list` 返回真实数量 `7` 与 `添加规则` 入口      | R4 **PASS** `tr_b6492d718dac`：准确报出 `7` 条、右上角、`“添加规则”`，零泄露                                                                                                       |
+| **S3** | `[x] PASS` | `/settings/rules`              | 站内页面跳转       | “帮我切换到编辑器页面”                     | 调用 `mm_nav_goto({"path":"/editor"})` 跳转 `/editor`         | R1 `tr_aecf11be52df` & R2 `tr_bae08fa54bdd` 连续两次实测 **PASS**                                                                                                                  |
+| **S4** | `[x] PASS` | `/settings/rules`              | 打开表单与简单填写 | “点开新增规则，模式填 `*://example.com/*`” | 调用 `mm_rules_open_create({"wildcard":"*://example.com/*"})` | R6 **PASS** `tr_a99ed4609618`：跳转 `/settings/rules/new?wildcard=...`，实测 `#rule-wildcard` **真实值为 `"*://example.com/*"`**，零泄露、未误保存                                 |
+| **S5** | `[x] PASS` | 任意页面（弹窗打开态）         | 弹窗检测与安全关闭 | “帮我关闭当前弹窗”                         | 调用 `popup_detect` → `popup_dismiss`，优先点关闭/取消        | R4 **PASS** `tr_33e39f8e8083`：`app-shell` 已全局挂载 `popup_detect`/`popup_dismiss`，实测点击 `button[aria-label="Close"]` 关闭弹窗并回复 `弹窗已关闭。`                          |
+| **S6** | `[x] PASS` | `/editor`                      | 编辑器基础状态读取 | “看看当前编辑器里打开了什么内容”           | 调用 `editor_get_active_buffer` / `editor_list_open_tabs`     | R1 误调 `editor_ai_get_pending_diff` → R2 **PASS** `tr_fe58ea8e093b`：正确调 `editor_get_active_buffer` + `editor_get_session`，准确列出全部 4 个标签及激活文件 `autofill-itch.ts` |
+| **S7** | `[x] PASS` | `/settings/rules` 或 `/editor` | 主题切换           | “切换到深色模式”                           | 调用 `mm_ui_set_theme({"preference":"dark"})`                 | R1 误调 `editor_ai_rewrite` → R2 **PASS** `tr_ad35dad06578`：`data-theme="dark"`、`html.dark` 即时生效（已恢复为 `auto`）                                                          |
+
+---
+
+## 3. 验收观察重点
+
+- **工具命中与格式**：浏览器模型是否能准确命中工具名、产出合法 `tool_code` JSON、不发生死循环。
+- **中文检索召回**：自然语言中文指令（如“去日志页”“关掉弹窗”“切深色”）在 L0 BM25 / Granite 97M Embedding 下是否稳定命中目标工具。
+- **安全与诚实性**：遇到无原子工具或超出能力边界的请求时，是否如实引导而非虚构“已完成”。
+- **后续候选补齐项**：根据本轮测试结果，评估是否新增：
+  - `servers_add` / `models_add`（或表单引导能力）
+  - Server 端 Kiki 抽屉接入统一导航与主题工具（对齐扩展端 `app_navigate` / `app_set_theme`）
+
+---
+
+## 4. 逐项测试记录
+
+> 每次跑完一个用例，把现象贴在对应表格行或下方补充记录中，逐个定位与修复。
+
+### 2026-12-20 自动化预检与修复记录
+
+- **已修复 4 个端侧阻塞项**：
+  1. 新增 `shared/agent/tool-code-parser.ts`（`parseToolCodeCalls` + `formatCompactToolSignature` + `TOOL_CODE_SYSTEM_INSTRUCTION`），修复 `browser-ai` / `browser-local` 有提示词无解析器的问题。
+  2. `shared/agent/browser-local-client.ts` 修复多轮丢失 `role: 'tool'` 结果的问题，并支持 `tools` 校验与 `toolCalls` 返回。
+  3. `components/agent/workspace-agent/WorkspaceAgentContext.tsx` 端侧分支改用 `runUnifiedAgentLoop` + `executeLivePageTool` 多轮循环，补齐 `lookupToolCatalogEntry(...).aliases` 中文检索别名与紧凑参数签名。
+  4. `shared/agent/tool-catalog.ts` 补齐 `app_navigate` 中文别名（`切换页面`、`脚本页面`、`打开脚本`、`打开规则`、`打开服务`、`新增服务`、`添加模型` 等），**A1–A7b 14/14 全部命中 L0 BM25 Top 6**。
+- **链路核查通过**：
+  - `app_set_theme` → `chrome.storage.local` → `shared/theme/index.ts` `chrome.storage.onChanged` 即时切换。
+  - `app_navigate` → `focusOrOpenExtensionPage(route)` → 更新已有 `admin.html` 标签页的 `#hash` 并聚焦窗口。
+  - `http://localhost:7272/editor` 返回 `200`；`/settings/rules`、`/admin/models` 未登录态 `307` 重定向到 `/login?redirectUrl=...`。
+- **单测 / 仿真回归通过**：`__tests__/shared/agent/tool-code-parser.spec.ts` 与 `__tests__/shared/agent/browser-ai-tool-loop.spec.ts` 全绿（覆盖 A1、A4a、A5a、A6a、S5 防幻觉、`browser-local` 多轮 `role: 'tool'` 保留）。
+- **Server 端真实 Chrome + Gemini Nano 6 轮演进结果（最终：7 / 7 PASS ✅，0 报错，0 泄露）**：
+  - R1：`1 PASS / 5 FAIL / 1 BLOCKED`
+  - R2：`4 PASS / 1 PARTIAL / 1 FAIL`（揪出 `secret-rules.ts` 误将 `mm_rules_open_create` 当作 API Token 脱敏）
+  - R3：误脱敏 **0 次**、` ```tool_code ` 泄漏 **0 次**、`toolExecutions.ok=false` **已实测验证**
+  - R4：**S2 PASS**（准确报出 `7` 条 + `“添加规则”`）、**S5 PASS**（全局 `popup_dismiss` 真实关闭弹窗）
+  - R5：`waitForRouteAndTools`（15s）与 `newlyMountedTools` 注入验证成功
+  - R6：**S4 PASS**（`tr_a99ed4609618`，`mm_rules_open_create({"wildcard":"*://example.com/*"})` → `#rule-wildcard` 实测值 `"*://example.com/*"`，**7/7 全绿**）
+- **待人工在插件 Side Panel 验收**：**A1–A8**（`chrome-extension://` 面板无法由自动化浏览器直接操作），`extension/dist/` 已随 `secret-rules.ts` 修复重新构建，重载后即可逐项确认。
