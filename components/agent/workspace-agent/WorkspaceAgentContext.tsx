@@ -2,32 +2,39 @@
 
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
+import { executeLivePageTool, getLivePageTools } from '@/initializer/webmcp'
+import { readSharedAgentSessions, type SharedAgentMessage, type SharedAgentSession, subscribeSharedAgentSessions, writeSharedAgentSessions } from '@/shared/agent/shared-sessions'
+import type { AgentChatMessage, AgentToolCall, AgentToolDefinition } from '@/shared/agent/types'
+
 import { createAgentId, deriveSessionTitle } from './telemetry'
 
-export interface WorkspaceAgentMessage {
-  id: string
-  role: 'user' | 'assistant' | 'error'
-  content: string
-  model?: string
-  sessionId: string
-  runId?: string
-  traceId?: string
-  durationMs?: number
-  createdAt: number
+const MAX_PAGE_TOOL_ROUNDS = 6
+const MAX_TOOL_RESULT_CHARS = 8_000
+
+function buildClientPageToolDefinitions(): AgentToolDefinition[] {
+  return getLivePageTools().map((tool) => ({
+    type: 'function',
+    function: {
+      name: tool.name,
+      description: tool.description || '',
+      parameters: tool.inputSchema && typeof tool.inputSchema === 'object' ? (tool.inputSchema as Record<string, unknown>) : { type: 'object', properties: {} },
+    },
+  }))
 }
 
-export interface WorkspaceAgentSession {
-  sessionId: string
-  title: string
-  customTitle?: string
-  updatedAt: number
-  messages: WorkspaceAgentMessage[]
+function parseToolArgs(rawArgs: string | undefined): Record<string, unknown> {
+  if (!rawArgs || !rawArgs.trim()) return {}
+  try {
+    const parsed = JSON.parse(rawArgs) as unknown
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {}
+  } catch {
+    return {}
+  }
 }
 
-interface PersistedAgentSessions {
-  activeSessionId: string
-  sessions: WorkspaceAgentSession[]
-}
+export type WorkspaceAgentMessage = SharedAgentMessage
+
+export type WorkspaceAgentSession = SharedAgentSession
 
 interface WorkspaceAgentContextValue {
   open: boolean
@@ -59,7 +66,6 @@ interface WorkspaceAgentContextValue {
 
 const WIDTH_STORAGE_KEY = 'magickmonkey.agent.drawerWidth'
 const OPEN_STORAGE_KEY = 'magickmonkey.agent.drawerOpen'
-const SESSIONS_STORAGE_KEY = 'magickmonkey.agent.sessions.v1'
 const MAX_SESSIONS = 20
 const MAX_MESSAGES_PER_SESSION = 60
 
@@ -80,44 +86,6 @@ function createEmptySession(sessionId?: string): WorkspaceAgentSession {
     title: '',
     updatedAt: Date.now(),
     messages: [],
-  }
-}
-
-function readPersistedSessions(): PersistedAgentSessions | null {
-  try {
-    const raw = window.localStorage.getItem(SESSIONS_STORAGE_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as Partial<PersistedAgentSessions> | null
-    if (!parsed || !Array.isArray(parsed.sessions) || parsed.sessions.length === 0) return null
-    const sessions = parsed.sessions
-      .filter((s): s is WorkspaceAgentSession => Boolean(s && typeof s.sessionId === 'string' && Array.isArray(s.messages)))
-      .slice(0, MAX_SESSIONS)
-      .map((s) => ({
-        sessionId: s.sessionId,
-        title: typeof s.title === 'string' ? s.title : '',
-        ...(typeof s.customTitle === 'string' && s.customTitle.trim() ? { customTitle: s.customTitle.trim() } : {}),
-        updatedAt: typeof s.updatedAt === 'number' ? s.updatedAt : Date.now(),
-        messages: s.messages.slice(-MAX_MESSAGES_PER_SESSION),
-      }))
-    if (sessions.length === 0) return null
-    const activeSessionId =
-      typeof parsed.activeSessionId === 'string' && sessions.some((s) => s.sessionId === parsed.activeSessionId) ? parsed.activeSessionId : sessions[0].sessionId
-    return { activeSessionId, sessions }
-  } catch {
-    return null
-  }
-}
-
-function writePersistedSessions(activeSessionId: string, sessions: WorkspaceAgentSession[]): void {
-  try {
-    const trimmed = sessions.slice(0, MAX_SESSIONS).map((s) => ({
-      ...s,
-      messages: s.messages.slice(-MAX_MESSAGES_PER_SESSION),
-    }))
-    const payload: PersistedAgentSessions = { activeSessionId, sessions: trimmed }
-    window.localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(payload))
-  } catch {
-    // Ignore storage quota errors
   }
 }
 
@@ -156,7 +124,7 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
       // Ignore storage errors
     }
 
-    const restored = readPersistedSessions()
+    const restored = readSharedAgentSessions()
     if (restored) {
       setSessions(restored.sessions)
       setActiveSessionId(restored.activeSessionId)
@@ -166,12 +134,20 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
       setActiveSessionId(initial.sessionId)
     }
     setHydrated(true)
+
+    // Keep drawer in real-time sync with the Kiki pill (mini sidebar) and other tabs.
+    const unsubscribe = subscribeSharedAgentSessions((snapshot, source) => {
+      if (source === 'drawer' || !snapshot) return
+      setSessions(snapshot.sessions)
+      setActiveSessionId(snapshot.activeSessionId)
+    })
+    return unsubscribe
   }, [])
 
-  // Persist sessions whenever they change after hydration.
+  // Persist sessions whenever they change after hydration (tagged `source: 'drawer'` so self-echo is ignored while pill updates live).
   useEffect(() => {
     if (!hydrated || !activeSessionId) return
-    writePersistedSessions(activeSessionId, sessions)
+    writeSharedAgentSessions(activeSessionId, sessions, { source: 'drawer' })
   }, [hydrated, activeSessionId, sessions])
 
   const setOpen = useCallback((next: boolean) => {
@@ -348,60 +324,119 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
       abortRef.current = controller
 
       try {
-        const res = await fetch('/api/ai/chat', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-session-id': targetSessionId,
-            'x-run-id': runId,
-            'x-trace-id': traceId,
-          },
-          signal: controller.signal,
-          body: JSON.stringify({
-            sessionId: targetSessionId,
-            runId,
-            traceId,
-            pathname: pathname || (typeof window !== 'undefined' ? window.location.pathname : '/'),
-            messages: nextHistory
-              .filter((m): m is WorkspaceAgentMessage & { role: 'user' | 'assistant' } => m.role === 'user' || m.role === 'assistant')
-              .map((m) => ({ role: m.role, content: m.content })),
-          }),
-        })
-        const json = (await res.json().catch(() => null)) as {
-          message?: string
-          data?: { reply?: string; model?: string; provider?: string; sessionId?: string; runId?: string; traceId?: string; durationMs?: number }
-        } | null
+        const turnMessages: AgentChatMessage[] = nextHistory
+          .filter((m): m is WorkspaceAgentMessage & { role: 'user' | 'assistant' } => m.role === 'user' || m.role === 'assistant')
+          .map((m) => ({ role: m.role, content: m.content }))
 
-        const resolvedRunId = json?.data?.runId || res.headers.get('x-run-id') || runId
-        const resolvedTraceId = json?.data?.traceId || res.headers.get('x-trace-id') || traceId
-        const durationMs = typeof json?.data?.durationMs === 'number' ? json.data.durationMs : Math.max(0, Date.now() - startedAt)
+        let resolvedRunId = runId
+        let resolvedTraceId = traceId
+        let modelLabel: string | null = null
+        let finalReply = ''
 
-        if (!res.ok) {
-          appendMessageToSession(targetSessionId, {
-            id: `e-${Date.now()}`,
-            role: 'error',
-            content: json?.message || `HTTP ${res.status}`,
-            sessionId: targetSessionId,
-            runId: resolvedRunId,
-            traceId: resolvedTraceId,
-            durationMs,
-            createdAt: Date.now(),
+        for (let round = 0; round < MAX_PAGE_TOOL_ROUNDS; round++) {
+          const clientTools = buildClientPageToolDefinitions()
+          const activePathname = typeof window !== 'undefined' ? window.location.pathname : pathname || '/'
+          const res = await fetch('/api/ai/chat', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-session-id': targetSessionId,
+              'x-run-id': resolvedRunId,
+              'x-trace-id': resolvedTraceId,
+            },
+            signal: controller.signal,
+            body: JSON.stringify({
+              sessionId: targetSessionId,
+              runId: resolvedRunId,
+              traceId: resolvedTraceId,
+              pathname: activePathname,
+              messages: turnMessages,
+              ...(clientTools.length > 0 ? { tools: clientTools } : {}),
+            }),
           })
-          return
-        }
+          const json = (await res.json().catch(() => null)) as {
+            message?: string
+            data?: {
+              reply?: string
+              toolCalls?: AgentToolCall[]
+              model?: string
+              provider?: string
+              sessionId?: string
+              runId?: string
+              traceId?: string
+              durationMs?: number
+            }
+          } | null
 
-        const modelLabel = json?.data?.model || null
-        if (modelLabel) setActiveModel(modelLabel)
+          resolvedRunId = json?.data?.runId || res.headers.get('x-run-id') || resolvedRunId
+          resolvedTraceId = json?.data?.traceId || res.headers.get('x-trace-id') || resolvedTraceId
+
+          if (!res.ok) {
+            appendMessageToSession(targetSessionId, {
+              id: `e-${Date.now()}`,
+              role: 'error',
+              content: json?.message || `HTTP ${res.status}`,
+              sessionId: targetSessionId,
+              runId: resolvedRunId,
+              traceId: resolvedTraceId,
+              durationMs: Math.max(0, Date.now() - startedAt),
+              createdAt: Date.now(),
+            })
+            return
+          }
+
+          if (json?.data?.model) {
+            modelLabel = json.data.model
+            setActiveModel(modelLabel)
+          }
+
+          const toolCalls = Array.isArray(json?.data?.toolCalls) ? json.data.toolCalls : []
+          finalReply = json?.data?.reply || ''
+
+          if (toolCalls.length === 0) {
+            break
+          }
+
+          turnMessages.push({
+            role: 'assistant',
+            content: finalReply || null,
+            tool_calls: toolCalls,
+          })
+
+          for (const call of toolCalls) {
+            const toolName = call.function.name
+            const toolArgs = parseToolArgs(call.function.arguments)
+            let resultPayload: string
+            try {
+              const output = await executeLivePageTool(toolName, toolArgs)
+              resultPayload = JSON.stringify(output ?? { ok: true })
+            } catch (toolErr) {
+              resultPayload = JSON.stringify({
+                ok: false,
+                error: toolErr instanceof Error ? toolErr.message : String(toolErr),
+              })
+            }
+            turnMessages.push({
+              role: 'tool',
+              tool_call_id: call.id,
+              name: toolName,
+              content: resultPayload.slice(0, MAX_TOOL_RESULT_CHARS),
+            })
+          }
+
+          // Allow Next.js client navigation (`mm_nav_goto`) a tick to mount new page WebMCP scopes.
+          await new Promise((resolve) => setTimeout(resolve, 60))
+        }
 
         appendMessageToSession(targetSessionId, {
           id: `a-${Date.now()}`,
           role: 'assistant',
-          content: json?.data?.reply || '',
+          content: finalReply || '(Done)',
           model: modelLabel ?? undefined,
           sessionId: targetSessionId,
           runId: resolvedRunId,
           traceId: resolvedTraceId,
-          durationMs,
+          durationMs: Math.max(0, Date.now() - startedAt),
           createdAt: Date.now(),
         })
       } catch (err) {

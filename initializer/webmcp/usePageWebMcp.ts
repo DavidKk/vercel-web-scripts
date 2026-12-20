@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 
+import { publishLivePageTools } from './livePageTools'
 import type { WebMcpToolDefinition } from './modelContext'
 import { getDocumentModelContext, getWebMcpSupportReport, isWebMcpSupported } from './modelContext'
 import { assertPageLevelWebMcpRegistration, registerPageTools, releasePageLevelWebMcpRegistration } from './registerPageTool'
@@ -19,6 +20,10 @@ export function usePageWebMcp(pageId: string, buildTools: () => WebMcpToolDefini
 
   useEffect(() => {
     const controller = new AbortController()
+    // Publish immediately to the live in-memory registry so Magky's own Agents can call tools
+    // on every page regardless of Chrome's WebMCP flag.
+    const liveTools = buildToolsRef.current()
+    const unpublishLive = publishLivePageTools(pageId, liveTools)
     let hasRegistered = false
     let isRegistering = false
     let hasLoggedUnsupported = false
@@ -50,13 +55,12 @@ export function usePageWebMcp(pageId: string, buildTools: () => WebMcpToolDefini
       isRegistering = true
       try {
         assertPageLevelWebMcpRegistration(pageId)
-        const tools = buildToolsRef.current()
-        await registerPageTools(pageId, tools, controller.signal)
+        await registerPageTools(pageId, liveTools, controller.signal)
         hasRegistered = true
 
         if (process.env.NODE_ENV === 'development') {
           const modelContext = getDocumentModelContext()
-          const registeredNames = tools.map((tool) => tool.name)
+          const registeredNames = liveTools.map((tool) => tool.name)
           let discoveredNames: string[] | null = null
           if (modelContext?.getTools) {
             try {
@@ -93,6 +97,7 @@ export function usePageWebMcp(pageId: string, buildTools: () => WebMcpToolDefini
     }, 1000)
 
     return () => {
+      unpublishLive()
       window.clearInterval(timer)
       if (!controller.signal.aborted) {
         try {

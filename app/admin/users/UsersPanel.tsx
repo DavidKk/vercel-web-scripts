@@ -1,13 +1,15 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { useRef, useState } from 'react'
 import { LuPencil, LuShieldCheck, LuShieldOff, LuUser, LuUserCheck, LuUserX } from 'react-icons/lu'
 
 import { useT } from '@/components/i18n/LocaleProvider'
 import { useNotification } from '@/components/Notification'
 import { Tooltip } from '@/components/Tooltip'
 import { Button, CardList } from '@/components/ui'
+import { usePageWebMcp } from '@/initializer/webmcp'
 import type { DbUser } from '@/services/turso/users'
 
 import { AdminPageFrame } from '../_components/AdminPageFrame'
@@ -24,6 +26,7 @@ interface UsersPanelProps {
  */
 export function UsersPanel({ currentUserId, initialUsers }: UsersPanelProps) {
   const t = useT()
+  const router = useRouter()
   const { error: notifyError, success: notifySuccess } = useNotification()
   const [users, setUsers] = useState<DbUser[]>(initialUsers)
   const [query, setQuery] = useState('')
@@ -31,6 +34,73 @@ export function UsersPanel({ currentUserId, initialUsers }: UsersPanelProps) {
 
   const trimmedQuery = query.trim().toLowerCase()
   const filteredUsers = trimmedQuery ? users.filter((u) => `${u.username} ${u.email ?? ''} ${u.role}`.toLowerCase().includes(trimmedQuery)) : users
+
+  const webMcpRef = useRef<{
+    users: DbUser[]
+    setQuery: (q: string) => void
+    refresh: () => Promise<void>
+    navigate: (href: string) => void
+  } | null>(null)
+  webMcpRef.current = {
+    users,
+    setQuery,
+    refresh: refreshUsers,
+    navigate: (href) => router.push(href),
+  }
+  usePageWebMcp('users-list', () => [
+    {
+      name: 'mm_users_list',
+      description: 'List admin/workspace user accounts.',
+      annotations: { readOnlyHint: true },
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      execute() {
+        const ctx = webMcpRef.current
+        if (!ctx) return { ok: false, error: 'Users page inactive.' }
+        return {
+          ok: true,
+          count: ctx.users.length,
+          users: ctx.users.map((u) => ({ id: u.id, username: u.username, email: u.email, role: u.role, status: u.status })),
+        }
+      },
+    },
+    {
+      name: 'mm_users_search',
+      description: 'Filter the user accounts list by query text.',
+      inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false },
+      execute(raw) {
+        const ctx = webMcpRef.current
+        if (!ctx) return { ok: false, error: 'Users page inactive.' }
+        const next = typeof raw?.query === 'string' ? raw.query : ''
+        ctx.setQuery(next)
+        return { ok: true, query: next }
+      },
+    },
+    {
+      name: 'mm_users_refresh',
+      description: 'Reload user accounts from server.',
+      annotations: { readOnlyHint: true },
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      async execute() {
+        const ctx = webMcpRef.current
+        if (!ctx) return { ok: false, error: 'Users page inactive.' }
+        await ctx.refresh()
+        return { ok: true }
+      },
+    },
+    {
+      name: 'mm_users_navigate',
+      description: 'Navigate to create a new user or edit an existing user by id.',
+      inputSchema: { type: 'object', properties: { id: { type: 'string' } }, additionalProperties: false },
+      execute(raw) {
+        const ctx = webMcpRef.current
+        if (!ctx) return { ok: false, error: 'Users page inactive.' }
+        const id = typeof raw?.id === 'string' && raw.id.trim() ? raw.id.trim() : ''
+        const href = id ? `/admin/users/${encodeURIComponent(id)}` : '/admin/users/new'
+        ctx.navigate(href)
+        return { ok: true, href }
+      },
+    },
+  ])
 
   async function refreshUsers() {
     const res = await fetch('/api/admin/users', { cache: 'no-store' })

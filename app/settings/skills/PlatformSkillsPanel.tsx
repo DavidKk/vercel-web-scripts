@@ -1,7 +1,8 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { useRef, useState } from 'react'
 import { LuBookOpen, LuPencil, LuPower, LuTrash } from 'react-icons/lu'
 
 import { AdminPageFrame } from '@/app/admin/_components/AdminPageFrame'
@@ -10,6 +11,7 @@ import { useT } from '@/components/i18n/LocaleProvider'
 import { useNotification } from '@/components/Notification'
 import { Tooltip } from '@/components/Tooltip'
 import { Button, CardList } from '@/components/ui'
+import { usePageWebMcp } from '@/initializer/webmcp'
 import type { PlatformSkill } from '@/services/skills/platformSkills'
 
 /**
@@ -18,6 +20,7 @@ import type { PlatformSkill } from '@/services/skills/platformSkills'
  */
 export function PlatformSkillsPanel({ initialSkills }: { initialSkills: PlatformSkill[] }) {
   const t = useT()
+  const router = useRouter()
   const { error: notifyError, success: notifySuccess } = useNotification()
   const [skills, setSkills] = useState<PlatformSkill[]>(initialSkills)
   const [query, setQuery] = useState('')
@@ -26,6 +29,77 @@ export function PlatformSkillsPanel({ initialSkills }: { initialSkills: Platform
 
   const trimmedQuery = query.trim().toLowerCase()
   const filteredSkills = trimmedQuery ? skills.filter((s) => `${s.name} ${s.description} ${s.category}`.toLowerCase().includes(trimmedQuery)) : skills
+
+  const webMcpRef = useRef<{
+    skills: PlatformSkill[]
+    setQuery: (q: string) => void
+    toggle: (skill: PlatformSkill) => Promise<void>
+    remove: (skill: PlatformSkill) => Promise<void>
+    navigate: (href: string) => void
+  } | null>(null)
+  webMcpRef.current = {
+    skills,
+    setQuery,
+    toggle: handleToggleEnabled,
+    remove: handleDeleteConfirmed,
+    navigate: (href) => router.push(href),
+  }
+  usePageWebMcp('settings-skills-list', () => [
+    {
+      name: 'mm_skills_list',
+      description: 'List platform skills shown on /settings/skills.',
+      annotations: { readOnlyHint: true },
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      execute() {
+        const ctx = webMcpRef.current
+        if (!ctx) return { ok: false, error: 'Skills page inactive.' }
+        return {
+          ok: true,
+          count: ctx.skills.length,
+          skills: ctx.skills.map((s) => ({ id: s.id, name: s.name, description: s.description, category: s.category, enabled: s.enabled, builtIn: s.builtIn })),
+        }
+      },
+    },
+    {
+      name: 'mm_skills_search',
+      description: 'Filter the platform skills list by search text.',
+      inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false },
+      execute(raw) {
+        const ctx = webMcpRef.current
+        if (!ctx) return { ok: false, error: 'Skills page inactive.' }
+        const next = typeof raw?.query === 'string' ? raw.query : ''
+        ctx.setQuery(next)
+        return { ok: true, query: next }
+      },
+    },
+    {
+      name: 'mm_skills_toggle',
+      description: 'Toggle enabled state of a platform skill by id or name.',
+      inputSchema: { type: 'object', properties: { idOrName: { type: 'string' } }, required: ['idOrName'], additionalProperties: false },
+      async execute(raw) {
+        const ctx = webMcpRef.current
+        if (!ctx) return { ok: false, error: 'Skills page inactive.' }
+        const key = typeof raw?.idOrName === 'string' ? raw.idOrName.trim() : ''
+        const found = ctx.skills.find((s) => s.id === key || s.name === key)
+        if (!found) return { ok: false, error: `Skill not found: ${key}` }
+        await ctx.toggle(found)
+        return { ok: true, id: found.id, enabled: !found.enabled }
+      },
+    },
+    {
+      name: 'mm_skills_navigate',
+      description: 'Navigate to create a new skill or edit an existing skill by id.',
+      inputSchema: { type: 'object', properties: { id: { type: 'string' } }, additionalProperties: false },
+      execute(raw) {
+        const ctx = webMcpRef.current
+        if (!ctx) return { ok: false, error: 'Skills page inactive.' }
+        const id = typeof raw?.id === 'string' && raw.id.trim() ? raw.id.trim() : ''
+        const href = id ? `/settings/skills/${encodeURIComponent(id)}` : '/settings/skills/new'
+        ctx.navigate(href)
+        return { ok: true, href }
+      },
+    },
+  ])
 
   async function handleToggleEnabled(skill: PlatformSkill) {
     setBusyId(skill.id)

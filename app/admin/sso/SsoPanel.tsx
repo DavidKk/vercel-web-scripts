@@ -1,6 +1,7 @@
 'use client'
 
 import { useT } from '@/components/i18n/LocaleProvider'
+import { usePageWebMcp } from '@/initializer/webmcp'
 
 import { AdminPageFrame } from '../_components/AdminPageFrame'
 
@@ -9,6 +10,15 @@ import { AdminPageFrame } from '../_components/AdminPageFrame'
  */
 export function SsoPanel({ signetConfigured }: { signetConfigured: boolean }) {
   const t = useT()
+  usePageWebMcp('sso-settings', () => [
+    {
+      name: 'mm_sso_get_status',
+      description: 'Read Signet SSO configuration status and callback path.',
+      annotations: { readOnlyHint: true },
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      execute: () => ({ ok: true, signetConfigured, callbackPath: '/auth/vercel-2fa/callback' }),
+    },
+  ])
   return (
     <AdminPageFrame titleKey="admin.ssoTitle" subtitleKey="admin.ssoSubtitle">
       <section className="rounded-lg border border-[var(--mm-border)] bg-[var(--mm-surface)] p-5 space-y-4">

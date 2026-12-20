@@ -11,6 +11,7 @@ import { WorkspaceAgentDrawer, WorkspaceAgentProvider } from '@/components/agent
 import { DebugMenu, DebugMenuProvider } from '@/components/debug'
 import { LocaleProvider } from '@/components/i18n/LocaleProvider'
 import { ThemeProvider } from '@/components/theme/ThemeProvider'
+import { GlobalShellWebMcpHost } from '@/components/webmcp/GlobalShellWebMcpHost'
 import { WorkspaceProvider } from '@/components/workspace/WorkspaceProvider'
 import { getTursoClient } from '@/services/turso/client'
 import { getWorkspaceType } from '@/services/turso/workspace'
@@ -104,6 +105,7 @@ export default async function RootLayout(props: Readonly<RootLayoutProps>) {
                     <WorkspaceAgentDrawer />
                   </div>
                   <InPageAgentPillHost />
+                  <GlobalShellWebMcpHost />
                   <DebugMenu />
                 </WorkspaceAgentProvider>
               </DebugMenuProvider>

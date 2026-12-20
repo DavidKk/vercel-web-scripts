@@ -11,6 +11,7 @@ import { defaultAgentPermissionGate } from '@shared/agent/agent-permission'
 import { AGENT_EXTENSION_TOOLS, AGENT_MAINTENANCE_PRINCIPLE, IN_PAGE_SANDBOX_TOOL, isBuiltinAgentToolName } from '@shared/agent/extension-tools'
 import { getActiveModelProfile } from '@shared/agent/model-profiles'
 import { streamOpenApiChat } from '@shared/agent/openapi-client'
+import { appendSharedAgentMessage, readSharedAgentSessions, subscribeSharedAgentSessions } from '@shared/agent/shared-sessions'
 import type { AgentChatMessage, AgentToolDefinition, ModelChannelStore } from '@shared/agent/types'
 import { getStoredAgentPillEnabled, loadWebAgentPillEnabled, loadWebModelProfiles, subscribeWebAgentPillEnabled, subscribeWebModelProfiles } from '@shared/agent/web-storage-client'
 import { currentLocale, setLocale, subscribeLocale, t } from '@shared/i18n'
@@ -69,6 +70,33 @@ interface CachedSkillItem {
 
 type UnifiedMenuEntry = { kind: 'skill'; skill: CachedSkillItem } | { kind: 'command'; cmd: CommandPaletteCommand }
 
+function describeAgentPhase(toolName: string, isZh: boolean): string {
+  const n = toolName.toLowerCase()
+  if (/(goto|navigate|open_admin|open_tab)/.test(n)) {
+    return isZh ? '正在跳转…' : 'Navigating…'
+  }
+  if (/(list|get|read|search|find|match|status|info|snippet|tools)/.test(n)) {
+    return isZh ? '正在查看…' : 'Viewing…'
+  }
+  if (/(upsert|write|edit|patch|replace|save|create|delete|revoke|execute|run|toggle|set_|update)/.test(n)) {
+    return isZh ? '正在编写…' : 'Writing…'
+  }
+  return isZh ? '正在处理…' : 'Working…'
+}
+
+function makeShortTelemetryId(prefix: string): string {
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID().replace(/-/g, '').slice(0, 10) : Math.random().toString(16).slice(2, 12)
+  return `${prefix}_${rand}`
+}
+
+function describeThinkingStatus(rawStatus: string, isZh: boolean): string {
+  const lower = rawStatus.toLowerCase()
+  if (lower.includes('connect')) return isZh ? '正在连接…' : 'Connecting…'
+  if (lower.includes('think') || lower.includes('round')) return isZh ? '正在思考…' : 'Thinking…'
+  return rawStatus
+}
+
 function parseCommandModeInput(value: string): { active: boolean; mode: MenuMode; query: string } {
   const trimmedStart = value.replace(/^\s+/, '')
   if (trimmedStart.startsWith('>')) {
@@ -83,6 +111,7 @@ function parseCommandModeInput(value: string): { active: boolean; mode: MenuMode
 const SVG_CLOSE = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`
 const SVG_SPARKLES = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/><path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/></svg>`
 const SVG_SETTINGS = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`
+const SVG_SIDEBAR = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>`
 const SVG_SEND = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>`
 const SVG_MINUS = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>`
 const SVG_SPINNER = `<svg class="agent-spinner" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-opacity="0.25" fill="none"/><path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" stroke-linecap="round" fill="none"/></svg>`
@@ -98,6 +127,7 @@ export class VwsAgentPillElement extends HTMLElement {
   private promptInput: HTMLInputElement | null = null
   private restoreBtn: HTMLButtonElement | null = null
   private modelSettingsBtn: HTMLButtonElement | null = null
+  private quickCardSidebarBtn: HTMLButtonElement | null = null
   private sendBtn: HTMLButtonElement | null = null
   private sendIcon: HTMLElement | null = null
   private sendSpinner: HTMLElement | null = null
@@ -124,6 +154,7 @@ export class VwsAgentPillElement extends HTMLElement {
   private checkedAutoRunUrl = ''
   private lastBacktickTime = 0
   private unsubscribeCommands: (() => void) | undefined
+  private unsubscribeSharedSessions: (() => void) | undefined
 
   private store: ModelChannelStore | null = null
   private position: PillPosition | null = null
@@ -139,6 +170,7 @@ export class VwsAgentPillElement extends HTMLElement {
   private conversationHistory: AgentChatMessage[] = []
   private activeAbort: AbortController | null = null
   private extensionBridgeKnown = false
+  private pillSessionId = ''
 
   private dragStartInfo: {
     pointerId: number
@@ -257,6 +289,30 @@ export class VwsAgentPillElement extends HTMLElement {
         this.renderCommandMenu()
       }
     })
+
+    if (this.isServerAgentOwned()) {
+      this.syncFromSharedSession()
+      this.unsubscribeSharedSessions = subscribeSharedAgentSessions(() => {
+        this.syncFromSharedSession()
+      })
+    }
+  }
+
+  private syncFromSharedSession(): void {
+    const snapshot = readSharedAgentSessions()
+    if (!snapshot) return
+    const active = snapshot.sessions.find((s) => s.sessionId === snapshot.activeSessionId) ?? snapshot.sessions[0]
+    if (!active) return
+    this.pillSessionId = active.sessionId
+    this.conversationHistory = active.messages
+      .filter((m) => m.role === 'user' || m.role === 'assistant')
+      .slice(-16)
+      .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }))
+    const lastAssistant = [...active.messages].reverse().find((m) => m.role === 'assistant' && m.content.trim())
+    if (lastAssistant) {
+      this.lastAssistantMessage = lastAssistant.content
+      this.updateAssistantState(true, this.isProcessing)
+    }
   }
 
   disconnectedCallback(): void {
@@ -267,6 +323,7 @@ export class VwsAgentPillElement extends HTMLElement {
     this.unsubscribePillEnabled?.()
     this.unsubscribeLocale?.()
     this.unsubscribeCommands?.()
+    this.unsubscribeSharedSessions?.()
     if (this.mediaQueryList && this.mediaQueryListener) {
       this.mediaQueryList.removeEventListener?.('change', this.mediaQueryListener)
     }
@@ -424,6 +481,7 @@ export class VwsAgentPillElement extends HTMLElement {
           <span class="quick-card-spinner hidden">${SVG_SPINNER}</span>
         </div>
         <div class="quick-card-controls">
+          <button type="button" class="quick-card-ctrl-btn" data-action="open-sidebar" title="${currentLocale() === 'zh' ? '打开侧栏' : 'Open sidebar'}" aria-label="${currentLocale() === 'zh' ? '打开侧栏' : 'Open sidebar'}">${SVG_SIDEBAR}</button>
           <button type="button" class="quick-card-ctrl-btn" data-action="minimize-card" title="${t('agent.quickCardMinimize')}">${SVG_MINUS}</button>
           <button type="button" class="quick-card-ctrl-btn" data-action="close-card" title="${t('agent.quickCardClose')}">${SVG_CLOSE}</button>
         </div>
@@ -556,6 +614,7 @@ export class VwsAgentPillElement extends HTMLElement {
     this.promptInput = bar.querySelector('.agent-prompt-input')
     this.restoreBtn = bar.querySelector('.btn-restore-answer')
     this.modelSettingsBtn = bar.querySelector('.btn-model-settings')
+    this.quickCardSidebarBtn = cardEl.querySelector('[data-action="open-sidebar"]')
     this.sendBtn = bar.querySelector('.btn-send-prompt')
     this.sendIcon = bar.querySelector('.send-icon')
     this.sendSpinner = bar.querySelector('.send-spinner')
@@ -779,6 +838,11 @@ export class VwsAgentPillElement extends HTMLElement {
     })
 
     // Settings Button: Server pages navigate to Server settings; third-party pages open extension admin
+    this.quickCardSidebarBtn?.addEventListener('click', (e) => {
+      e.stopPropagation()
+      this.openSidebar()
+    })
+
     this.modelSettingsBtn?.addEventListener('click', (e) => {
       e.preventDefault()
       e.stopPropagation()
@@ -1438,6 +1502,9 @@ export class VwsAgentPillElement extends HTMLElement {
     this.restoreBtn?.setAttribute('aria-label', t('agent.restoreQuickAnswer'))
     this.modelSettingsBtn?.setAttribute('title', t('agent.openAgentSettings'))
     this.modelSettingsBtn?.setAttribute('aria-label', t('agent.openAgentSettings'))
+    const sidebarLabel = currentLocale() === 'zh' ? '打开侧栏' : 'Open sidebar'
+    this.quickCardSidebarBtn?.setAttribute('title', sidebarLabel)
+    this.quickCardSidebarBtn?.setAttribute('aria-label', sidebarLabel)
 
     this.sendBtn?.setAttribute('aria-label', t('agent.send'))
 
@@ -1562,9 +1629,27 @@ export class VwsAgentPillElement extends HTMLElement {
     const allowAllForRun = this.isAllowAll
     defaultAgentPermissionGate.setAllowAll(allowAllForRun)
 
+    const runId = makeShortTelemetryId('run')
+    const traceId = makeShortTelemetryId('tr')
+    const turnStartedAt = Date.now()
+    if (this.isServerAgentOwned()) {
+      this.syncFromSharedSession()
+    }
+    const sessionId = this.pillSessionId || (this.pillSessionId = makeShortTelemetryId('sess'))
+    if (this.isServerAgentOwned()) {
+      appendSharedAgentMessage({
+        id: `u-${turnStartedAt}`,
+        role: 'user',
+        content: prompt,
+        sessionId,
+        runId,
+        traceId,
+        createdAt: turnStartedAt,
+      })
+    }
     this.quickCardCtrl?.reset()
     this.quickCardCtrl?.show()
-    this.quickCardCtrl?.setStatus('Connecting…')
+    this.quickCardCtrl?.setStatus(isZh ? '正在连接…' : 'Connecting…')
 
     // Discover current page WebMCP tools (bridge + direct in-page fallback, prioritized)
     const pageTools = await listPageWebMcpToolsViaBridge().catch(() => [])
@@ -1587,7 +1672,7 @@ export class VwsAgentPillElement extends HTMLElement {
     })
 
     if (pageTools.length > 0) {
-      this.quickCardCtrl?.setStatus(`Detected ${pageTools.length} WebMCP tool${pageTools.length === 1 ? '' : 's'}`)
+      this.quickCardCtrl?.setStatus(isZh ? '正在查看…' : 'Viewing…')
     }
 
     const allTools: AgentToolDefinition[] = [...AGENT_EXTENSION_TOOLS, IN_PAGE_SANDBOX_TOOL, ...webMcpDefs]
@@ -1737,7 +1822,7 @@ export class VwsAgentPillElement extends HTMLElement {
         onEvent: (event) => {
           switch (event.type) {
             case 'status':
-              this.quickCardCtrl?.setStatus(event.text)
+              this.quickCardCtrl?.setStatus(describeThinkingStatus(event.text, isZh))
               break
             case 'delta':
               accumulated = event.fullText
@@ -1745,18 +1830,35 @@ export class VwsAgentPillElement extends HTMLElement {
               this.quickCardCtrl?.updateStream(accumulated)
               break
             case 'tool_start':
-              this.quickCardCtrl?.upsertToolBadge(event.id, event.name, 'running')
+              this.quickCardCtrl?.setStatus(describeAgentPhase(event.name, isZh))
+              // eslint-disable-next-line no-console -- structured telemetry for Run/Session/Trace lookup
+              console.debug('[Kiki][tool_start]', { sessionId, runId, traceId, tool: event.name })
               break
             case 'tool_end':
-              this.quickCardCtrl?.upsertToolBadge(event.id, event.name, event.ok ? 'ok' : 'error')
+              // eslint-disable-next-line no-console -- structured telemetry for Run/Session/Trace lookup
+              console.debug('[Kiki][tool_end]', { sessionId, runId, traceId, tool: event.name, ok: event.ok })
               break
             case 'error':
+              // eslint-disable-next-line no-console -- structured telemetry for Run/Session/Trace lookup
+              console.warn('[Kiki][error]', { sessionId, runId, traceId, message: event.message })
               accumulated = accumulated ? `${accumulated}\n\n[${event.message}]` : `[请求出错]: ${event.message}`
               this.lastAssistantMessage = accumulated
               this.quickCardCtrl?.updateStream(accumulated)
               break
             case 'done':
               this.conversationHistory = event.messages.filter((m) => m.role !== 'system').slice(-16)
+              if (this.isServerAgentOwned() && accumulated.trim()) {
+                appendSharedAgentMessage({
+                  id: `a-${Date.now()}`,
+                  role: 'assistant',
+                  content: accumulated,
+                  sessionId,
+                  runId,
+                  traceId,
+                  durationMs: Math.max(0, Date.now() - turnStartedAt),
+                  createdAt: Date.now(),
+                })
+              }
               this.quickCardCtrl?.setStatus('')
               break
           }
@@ -1768,6 +1870,18 @@ export class VwsAgentPillElement extends HTMLElement {
         accumulated = `[请求出错]: ${errorMsg}`
         this.lastAssistantMessage = accumulated
         this.quickCardCtrl?.updateStream(accumulated)
+        if (this.isServerAgentOwned()) {
+          appendSharedAgentMessage({
+            id: `e-${Date.now()}`,
+            role: 'error',
+            content: errorMsg,
+            sessionId,
+            runId,
+            traceId,
+            durationMs: Math.max(0, Date.now() - turnStartedAt),
+            createdAt: Date.now(),
+          })
+        }
       }
       this.quickCardCtrl?.setStatus('')
     } finally {
@@ -1785,6 +1899,38 @@ export class VwsAgentPillElement extends HTMLElement {
   private isServerAgentOwned(): boolean {
     if (typeof document === 'undefined') return false
     return document.documentElement?.dataset?.magkyServerAgent === '1' || Boolean(document.querySelector('meta[name="magky-server-agent"]'))
+  }
+
+  /**
+   * Open the Kiki sidebar:
+   * - On Magky Server pages, opens the right-hand workspace drawer via `mm_agent_drawer`.
+   * - On third-party pages, opens the Chrome extension side panel via `GME_openAgentSidePanel`.
+   */
+  openSidebar(): void {
+    if (this.isServerAgentOwned()) {
+      this.quickCardCtrl?.hide()
+      this.closeBar()
+      void executeDirectPageWebMcpTool('mm_agent_drawer', { action: 'open' })
+      return
+    }
+    const hosts: Array<Record<string, unknown> | undefined> = []
+    try {
+      const g = globalThis as { __GLOBAL__?: Record<string, unknown> }
+      if (g.__GLOBAL__ && typeof g.__GLOBAL__ === 'object') hosts.push(g.__GLOBAL__)
+    } catch {
+      // ignore
+    }
+    hosts.push(globalThis as unknown as Record<string, unknown>)
+    if (typeof window !== 'undefined') hosts.push(window as unknown as Record<string, unknown>)
+    for (const host of hosts) {
+      const openFn = host?.GME_openAgentSidePanel
+      if (typeof openFn === 'function') {
+        this.quickCardCtrl?.hide()
+        this.closeBar()
+        void (openFn as () => Promise<void>)().catch(() => undefined)
+        return
+      }
+    }
   }
 
   /**

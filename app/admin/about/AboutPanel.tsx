@@ -1,6 +1,7 @@
 'use client'
 
 import { useT } from '@/components/i18n/LocaleProvider'
+import { usePageWebMcp } from '@/initializer/webmcp'
 import type { WorkspaceType } from '@/shared/sync/extension-settings'
 
 import { AdminPageFrame } from '../_components/AdminPageFrame'
@@ -11,6 +12,16 @@ import { AdminPageFrame } from '../_components/AdminPageFrame'
 export function AboutPanel({ workspaceType }: { workspaceType: WorkspaceType }) {
   const t = useT()
   const isTeam = workspaceType === 'team'
+
+  usePageWebMcp('about-info', () => [
+    {
+      name: 'mm_about_get_info',
+      description: 'Read Magky workspace architecture and type summary.',
+      annotations: { readOnlyHint: true },
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      execute: () => ({ ok: true, product: 'Magky', workspaceType, storage: 'GitHub + Turso', auth: 'Signet SSO / local users' }),
+    },
+  ])
 
   return (
     <AdminPageFrame titleKey="admin.aboutTitle" subtitleKey="admin.aboutSubtitle">

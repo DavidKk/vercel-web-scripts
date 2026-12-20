@@ -1,7 +1,8 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { useRef, useState } from 'react'
 import { LuCpu, LuKeyRound, LuPencil, LuPower, LuTrash } from 'react-icons/lu'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -9,6 +10,7 @@ import { useT } from '@/components/i18n/LocaleProvider'
 import { useNotification } from '@/components/Notification'
 import { Tooltip } from '@/components/Tooltip'
 import { Button, CardList } from '@/components/ui'
+import { usePageWebMcp } from '@/initializer/webmcp'
 import type { PublicAiChannel } from '@/services/turso/aiChannels'
 import { AGENT_PRESETS } from '@/shared/agent/presets'
 
@@ -26,6 +28,7 @@ interface ModelsPanelProps {
  */
 export function ModelsPanel({ initialChannels, basePath = '/admin/models', apiBasePath = '/api/admin/models' }: ModelsPanelProps) {
   const t = useT()
+  const router = useRouter()
   const { error: notifyError, success: notifySuccess } = useNotification()
   const [channels, setChannels] = useState<PublicAiChannel[]>(initialChannels)
   const [query, setQuery] = useState('')
@@ -34,6 +37,91 @@ export function ModelsPanel({ initialChannels, basePath = '/admin/models', apiBa
 
   const trimmedQuery = query.trim().toLowerCase()
   const filteredChannels = trimmedQuery ? channels.filter((ch) => `${ch.name} ${ch.provider} ${ch.defaultModel}`.toLowerCase().includes(trimmedQuery)) : channels
+
+  const webMcpRef = useRef<{
+    channels: PublicAiChannel[]
+    basePath: string
+    setQuery: (q: string) => void
+    refresh: () => Promise<void>
+    toggle: (channel: PublicAiChannel) => Promise<void>
+    navigate: (href: string) => void
+  } | null>(null)
+  webMcpRef.current = {
+    channels,
+    basePath,
+    setQuery,
+    refresh: refreshChannels,
+    toggle: handleToggleEnabled,
+    navigate: (href) => router.push(href),
+  }
+  usePageWebMcp('models-list', () => [
+    {
+      name: 'mm_models_list',
+      description: 'List configured AI model channels (never exposes API keys).',
+      annotations: { readOnlyHint: true },
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      execute() {
+        const ctx = webMcpRef.current
+        if (!ctx) return { ok: false, error: 'Models page inactive.' }
+        return {
+          ok: true,
+          count: ctx.channels.length,
+          channels: ctx.channels.map((c) => ({ id: c.id, name: c.name, provider: c.provider, defaultModel: c.defaultModel, enabled: c.enabled })),
+        }
+      },
+    },
+    {
+      name: 'mm_models_search',
+      description: 'Filter the AI model channels list by query text.',
+      inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false },
+      execute(raw) {
+        const ctx = webMcpRef.current
+        if (!ctx) return { ok: false, error: 'Models page inactive.' }
+        const next = typeof raw?.query === 'string' ? raw.query : ''
+        ctx.setQuery(next)
+        return { ok: true, query: next }
+      },
+    },
+    {
+      name: 'mm_models_refresh',
+      description: 'Reload AI model channels from server.',
+      annotations: { readOnlyHint: true },
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      async execute() {
+        const ctx = webMcpRef.current
+        if (!ctx) return { ok: false, error: 'Models page inactive.' }
+        await ctx.refresh()
+        return { ok: true }
+      },
+    },
+    {
+      name: 'mm_models_toggle',
+      description: 'Toggle enabled state of an AI model channel by id or name.',
+      inputSchema: { type: 'object', properties: { idOrName: { type: 'string' } }, required: ['idOrName'], additionalProperties: false },
+      async execute(raw) {
+        const ctx = webMcpRef.current
+        if (!ctx) return { ok: false, error: 'Models page inactive.' }
+        const key = typeof raw?.idOrName === 'string' ? raw.idOrName.trim() : ''
+        const found = ctx.channels.find((c) => c.id === key || c.name === key)
+        if (!found) return { ok: false, error: `Model channel not found: ${key}` }
+        await ctx.toggle(found)
+        return { ok: true, id: found.id, enabled: !found.enabled }
+      },
+    },
+    {
+      name: 'mm_models_navigate',
+      description: 'Navigate to create a new model channel or edit an existing one by id.',
+      inputSchema: { type: 'object', properties: { id: { type: 'string' } }, additionalProperties: false },
+      execute(raw) {
+        const ctx = webMcpRef.current
+        if (!ctx) return { ok: false, error: 'Models page inactive.' }
+        const id = typeof raw?.id === 'string' && raw.id.trim() ? raw.id.trim() : ''
+        const href = id ? `${ctx.basePath}/${encodeURIComponent(id)}` : `${ctx.basePath}/new`
+        ctx.navigate(href)
+        return { ok: true, href }
+      },
+    },
+  ])
 
   async function refreshChannels() {
     const res = await fetch(apiBasePath, { cache: 'no-store' })

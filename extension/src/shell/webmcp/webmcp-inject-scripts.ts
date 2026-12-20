@@ -47,7 +47,17 @@ export function buildListToolsProbeCode(): string {
     if(hasListTools){tools=await testing.listTools();}
     else if(hasNavGetTools){tools=await navCtx.getTools();}
     else if(hasDocGetTools){tools=await docCtx.getTools();}
-    else{out.reason="api_missing";return out;}
+    const liveScopes=globalThis.__VWS_LIVE_PAGE_SCOPES__;
+    const liveTools=[];
+    if(liveScopes&&typeof liveScopes.values==="function"){
+      for(const list of liveScopes.values()){if(Array.isArray(list)){for(const t of list){if(t&&typeof t.name==="string"){liveTools.push(t);}}}}
+    }
+    if(!Array.isArray(tools)){tools=[];}
+    const mergedByName=new Map();
+    for(const t of tools){if(t&&t.name){mergedByName.set(t.name,t);}}
+    for(const t of liveTools){if(t&&t.name&&!mergedByName.has(t.name)){mergedByName.set(t.name,t);}}
+    if(!hasListTools&&!hasGetTools&&mergedByName.size===0){out.reason=isSecure?"api_missing":"no_secure_context";return out;}
+    tools=Array.from(mergedByName.values());
     const normalizeReadOnly=(tool)=>{
       if(!tool||typeof tool!=="object"){return false;}
       if(tool.annotations&&tool.annotations.readOnlyHint===true){return true;}
@@ -96,5 +106,5 @@ export function buildListToolsProbeCode(): string {
 export function buildExecuteToolCode(name: string, args: Record<string, unknown>): string {
   const nameLiteral = JSON.stringify(name)
   const argsLiteral = JSON.stringify(args ?? {})
-  return `(async()=>{const name=${nameLiteral};const args=${argsLiteral};const testing=typeof navigator!=="undefined"?navigator.modelContextTesting:null;const navCtx=typeof navigator!=="undefined"?navigator.modelContext:null;const docCtx=typeof document!=="undefined"?document.modelContext:null;const parse=(r)=>{if(typeof r==="string"){try{return JSON.parse(r);}catch(_){}}return r;};try{if(typeof testing?.executeTool==="function"){const result=await testing.executeTool(name,JSON.stringify(args));return{ok:true,result:parse(result)};}if(typeof navCtx?.executeTool==="function"){const result=await navCtx.executeTool(name,args);return{ok:true,result:parse(result)};}if(typeof docCtx?.executeTool==="function"){const result=await docCtx.executeTool(name,args);return{ok:true,result:parse(result)};}const list=typeof navCtx?.getTools==="function"?await navCtx.getTools():typeof docCtx?.getTools==="function"?await docCtx.getTools():null;if(Array.isArray(list)){const found=list.find((t)=>t&&t.name===name&&typeof t.execute==="function");if(found){const result=await found.execute(args);return{ok:true,result:parse(result)};}}return{ok:false,reason:"api_missing",message:"executeTool unavailable"};}catch(e){return{ok:false,reason:"tool_execute_failed",message:e instanceof Error?e.message:String(e)};}})();`
+  return `(async()=>{const name=${nameLiteral};const args=${argsLiteral};const testing=typeof navigator!=="undefined"?navigator.modelContextTesting:null;const navCtx=typeof navigator!=="undefined"?navigator.modelContext:null;const docCtx=typeof document!=="undefined"?document.modelContext:null;const parse=(r)=>{if(typeof r==="string"){try{return JSON.parse(r);}catch(_){}}return r;};try{const liveScopes=globalThis.__VWS_LIVE_PAGE_SCOPES__;if(liveScopes&&typeof liveScopes.values==="function"){for(const list of liveScopes.values()){if(Array.isArray(list)){const live=list.find((t)=>t&&t.name===name&&typeof t.execute==="function");if(live){const result=await live.execute(args);return{ok:true,result:parse(result)};}}}}if(typeof testing?.executeTool==="function"){const result=await testing.executeTool(name,JSON.stringify(args));return{ok:true,result:parse(result)};}if(typeof navCtx?.executeTool==="function"){const result=await navCtx.executeTool(name,args);return{ok:true,result:parse(result)};}if(typeof docCtx?.executeTool==="function"){const result=await docCtx.executeTool(name,args);return{ok:true,result:parse(result)};}const list=typeof navCtx?.getTools==="function"?await navCtx.getTools():typeof docCtx?.getTools==="function"?await docCtx.getTools():null;if(Array.isArray(list)){const found=list.find((t)=>t&&t.name===name&&typeof t.execute==="function");if(found){const result=await found.execute(args);return{ok:true,result:parse(result)};}}return{ok:false,reason:"api_missing",message:"executeTool unavailable"};}catch(e){return{ok:false,reason:"tool_execute_failed",message:e instanceof Error?e.message:String(e)};}})();`
 }

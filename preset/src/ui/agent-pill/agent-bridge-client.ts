@@ -79,11 +79,51 @@ function normalizeDirectTool(raw: unknown): ListedPageWebMcpTool | null {
   }
 }
 
+function getLivePageScopeTools(): Array<{
+  name: string
+  description?: string
+  inputSchema?: Record<string, unknown>
+  annotations?: { readOnlyHint?: boolean }
+  execute?: (args: Record<string, unknown>) => unknown
+}> {
+  const scopes = (globalThis as Record<string, unknown>).__VWS_LIVE_PAGE_SCOPES__
+  if (!(scopes instanceof Map)) return []
+  const byName = new Map<
+    string,
+    {
+      name: string
+      description?: string
+      inputSchema?: Record<string, unknown>
+      annotations?: { readOnlyHint?: boolean }
+      execute?: (args: Record<string, unknown>) => unknown
+    }
+  >()
+  for (const tools of scopes.values()) {
+    if (!Array.isArray(tools)) continue
+    for (const tool of tools) {
+      if (tool && typeof tool === 'object' && typeof (tool as { name?: unknown }).name === 'string') {
+        byName.set(
+          (tool as { name: string }).name,
+          tool as {
+            name: string
+            description?: string
+            inputSchema?: Record<string, unknown>
+            annotations?: { readOnlyHint?: boolean }
+            execute?: (args: Record<string, unknown>) => unknown
+          }
+        )
+      }
+    }
+  }
+  return Array.from(byName.values())
+}
+
 /**
  * Probe WebMCP tools directly inside the current page context
- * (works even when extension userScripts or the content bridge is unavailable).
+ * (works even when extension userScripts, content bridge, or Chrome WebMCP flag is unavailable).
  */
 export async function listDirectPageWebMcpTools(): Promise<ListedPageWebMcpTool[]> {
+  const byName = new Map<string, ListedPageWebMcpTool>()
   try {
     const { testing, navCtx, docCtx } = getDirectWebMcpContexts()
     let rawTools: unknown[] | null = null
@@ -94,11 +134,26 @@ export async function listDirectPageWebMcpTools(): Promise<ListedPageWebMcpTool[
     } else if (typeof docCtx?.getTools === 'function') {
       rawTools = await docCtx.getTools()
     }
-    if (!Array.isArray(rawTools)) return []
-    return rawTools.map(normalizeDirectTool).filter((t): t is ListedPageWebMcpTool => t != null)
+    if (Array.isArray(rawTools)) {
+      for (const t of rawTools.map(normalizeDirectTool)) {
+        if (t) byName.set(t.name, t)
+      }
+    }
   } catch {
-    return []
+    // Fall through to live in-memory page tools
   }
+  for (const live of getLivePageScopeTools()) {
+    if (byName.has(live.name)) continue
+    byName.set(live.name, {
+      name: live.name,
+      description: live.description,
+      inputSchema: live.inputSchema,
+      provider: live.name.startsWith('vws.') || live.name.startsWith('mm_') ? 'magickmonkey' : 'native',
+      readOnlyHint: live.annotations?.readOnlyHint === true,
+      source: 'direct',
+    })
+  }
+  return Array.from(byName.values())
 }
 
 /**
@@ -117,6 +172,11 @@ export async function executeDirectPageWebMcpTool(name: string, args: Record<str
   }
 
   try {
+    const liveMatch = getLivePageScopeTools().find((t) => t.name === name && typeof t.execute === 'function')
+    if (liveMatch?.execute) {
+      const result = await liveMatch.execute(args ?? {})
+      return { ok: true, result: parse(result) }
+    }
     const { testing, navCtx, docCtx } = getDirectWebMcpContexts()
     if (typeof testing?.executeTool === 'function') {
       const result = await testing.executeTool(name, JSON.stringify(args ?? {}))

@@ -8,13 +8,83 @@ import { createSafeFetch, resolveModelOutboundPolicy, SsrfBlockedError } from '@
 import { getTursoClient } from '@/services/turso/client'
 import { getWorkspaceType } from '@/services/turso/workspace'
 import { sendOpenApiChatCompletion } from '@/shared/agent/openapi-client'
-import type { AgentChatMessage } from '@/shared/agent/types'
+import type { AgentChatMessage, AgentToolCall, AgentToolDefinition } from '@/shared/agent/types'
 
 export const dynamic = 'force-dynamic'
 
-const MAX_MESSAGES = 24
+const MAX_MESSAGES = 36
 const MAX_CONTENT_CHARS = 16_000
+const MAX_TOOLS = 48
 const MAX_ID_LEN = 80
+
+function sanitizeClientTools(raw: unknown): AgentToolDefinition[] {
+  if (!Array.isArray(raw)) return []
+  const result: AgentToolDefinition[] = []
+  for (const item of raw.slice(0, MAX_TOOLS)) {
+    if (!item || typeof item !== 'object') continue
+    const rec = item as { type?: unknown; function?: { name?: unknown; description?: unknown; parameters?: unknown } }
+    const name = typeof rec.function?.name === 'string' ? rec.function.name.trim() : ''
+    if (rec.type !== 'function' || !name || !/^[a-zA-Z0-9._-]{1,64}$/.test(name)) continue
+    result.push({
+      type: 'function',
+      function: {
+        name,
+        description: typeof rec.function?.description === 'string' ? rec.function.description.slice(0, 600) : '',
+        parameters:
+          rec.function?.parameters && typeof rec.function.parameters === 'object' && !Array.isArray(rec.function.parameters)
+            ? (rec.function.parameters as Record<string, unknown>)
+            : { type: 'object', properties: {} },
+      },
+    })
+  }
+  return result
+}
+
+function sanitizeClientMessages(raw: unknown[]): AgentChatMessage[] {
+  const result: AgentChatMessage[] = []
+  for (const item of raw.slice(-MAX_MESSAGES)) {
+    if (!item || typeof item !== 'object') continue
+    const row = item as {
+      role?: unknown
+      content?: unknown
+      name?: unknown
+      tool_call_id?: unknown
+      tool_calls?: unknown
+    }
+    if (row.role === 'user' && typeof row.content === 'string' && row.content.trim().length > 0) {
+      result.push({ role: 'user', content: row.content.slice(0, MAX_CONTENT_CHARS) })
+    } else if (row.role === 'assistant') {
+      const toolCalls = Array.isArray(row.tool_calls)
+        ? (row.tool_calls as AgentToolCall[])
+            .slice(0, 16)
+            .filter((tc) => tc && typeof tc.id === 'string' && typeof tc.function?.name === 'string' && typeof tc.function?.arguments === 'string')
+            .map((tc) => ({
+              ...tc,
+              function: {
+                name: tc.function.name.trim(),
+                arguments: tc.function.arguments.slice(0, MAX_CONTENT_CHARS),
+              },
+            }))
+        : []
+      const text = typeof row.content === 'string' ? row.content.slice(0, MAX_CONTENT_CHARS) : null
+      if ((text && text.trim().length > 0) || toolCalls.length > 0) {
+        result.push({
+          role: 'assistant',
+          content: text,
+          ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
+        })
+      }
+    } else if (row.role === 'tool' && typeof row.tool_call_id === 'string' && typeof row.content === 'string') {
+      result.push({
+        role: 'tool',
+        tool_call_id: row.tool_call_id,
+        ...(typeof row.name === 'string' && row.name.trim() ? { name: row.name.trim() } : {}),
+        content: row.content.slice(0, MAX_CONTENT_CHARS),
+      })
+    }
+  }
+  return result
+}
 
 function normalizeTelemetryId(raw: unknown, prefix: 'sess' | 'run' | 'tr'): string {
   if (typeof raw === 'string') {
@@ -39,6 +109,7 @@ export async function POST(request: Request) {
 
   const body = (await request.json().catch(() => null)) as {
     messages?: unknown
+    tools?: unknown
     pathname?: unknown
     sessionId?: unknown
     runId?: unknown
@@ -71,17 +142,8 @@ export async function POST(request: Request) {
   }
 
   const pathname = typeof body.pathname === 'string' ? body.pathname.slice(0, 120) : '/'
-  const sanitized: AgentChatMessage[] = body.messages
-    .slice(-MAX_MESSAGES)
-    .filter((item): item is { role: 'user' | 'assistant'; content: string } => {
-      if (!item || typeof item !== 'object') return false
-      const row = item as { role?: unknown; content?: unknown }
-      return (row.role === 'user' || row.role === 'assistant') && typeof row.content === 'string' && row.content.trim().length > 0
-    })
-    .map((item) => ({
-      role: item.role,
-      content: item.content.slice(0, MAX_CONTENT_CHARS),
-    }))
+  const sanitized = sanitizeClientMessages(body.messages)
+  const clientTools = sanitizeClientTools(body.tools)
 
   if (sanitized.length === 0) {
     return NextResponse.json({ code: 400, message: 'Provide at least one non-empty message.', data: { sessionId, runId, traceId } }, { status: 400, headers: telemetryHeaders })
@@ -93,7 +155,10 @@ export async function POST(request: Request) {
       'You are Kiki, a concise and practical AI assistant inside the Magky workspace.',
       `Current page: ${pathname}.`,
       'Help the user with userscripts (.ts/.js), Page/Script Skills (*.skill.md), Platform Skills (/settings/skills), URL matching rules (/settings/rules), model channels, Git workspace binding, and extension workflows.',
-      'Be accurate and concise. Never claim you performed a server mutation unless the user runs it or an attached tool confirms it.',
+      clientTools.length > 0
+        ? `Live page WebMCP tools attached (${clientTools.length}): ${clientTools.map((t) => t.function.name).join(', ')}. Call them directly when asked to inspect state, navigate, switch theme/locale, search, toggle, or open dialogs on the active Magky page.`
+        : 'No live page WebMCP tools were attached for this turn.',
+      'Be accurate and concise. Never claim you performed a mutation unless an attached tool confirmed it.',
     ].join('\n'),
   }
 
@@ -105,16 +170,19 @@ export async function POST(request: Request) {
     const completion = await sendOpenApiChatCompletion({
       config: { ...config, stream: false },
       messages: [systemPrompt, ...sanitized],
+      ...(clientTools.length > 0 ? { tools: clientTools } : {}),
       fetchImpl: safeModelFetch,
     })
     const reply = completion.text?.trim() || ''
+    const toolCalls = completion.toolCalls ?? []
     const durationMs = Math.max(0, Date.now() - startedAt)
     return NextResponse.json(
       {
         code: 0,
         message: 'ok',
         data: {
-          reply: reply || '(Empty response)',
+          reply: toolCalls.length > 0 ? reply : reply || '(Empty response)',
+          ...(toolCalls.length > 0 ? { toolCalls } : {}),
           model: config.model,
           provider: config.provider,
           sessionId,

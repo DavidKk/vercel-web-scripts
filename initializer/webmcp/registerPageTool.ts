@@ -4,32 +4,23 @@ import type { WebMcpToolDefinition } from './modelContext'
 import { getDocumentModelContext } from './modelContext'
 
 const registeredToolNames = new Set<string>()
-let activePageRegistrationId: string | null = null
+const activePageRegistrations = new Set<string>()
 
 /**
- * Assert that only one page WebMCP registrar is active (dev guard).
+ * Track active WebMCP registrar scopes (multi-scope enabled, matching YGGIT so global shell
+ * tools and page-specific tools can coexist cleanly).
  * @param pageId Page registration id
  */
 export function assertPageLevelWebMcpRegistration(pageId: string): void {
-  if (process.env.NODE_ENV !== 'development') {
-    return
-  }
-
-  if (activePageRegistrationId && activePageRegistrationId !== pageId) {
-    throw new Error(`[WebMCP] Only one page registrar allowed; active="${activePageRegistrationId}", attempted="${pageId}"`)
-  }
-
-  activePageRegistrationId = pageId
+  activePageRegistrations.add(pageId)
 }
 
 /**
- * Release the page-level WebMCP registration lock.
+ * Release a WebMCP registrar scope.
  * @param pageId Page registration id
  */
 export function releasePageLevelWebMcpRegistration(pageId: string): void {
-  if (activePageRegistrationId === pageId) {
-    activePageRegistrationId = null
-  }
+  activePageRegistrations.delete(pageId)
 }
 
 function isAbortError(error: unknown): boolean {

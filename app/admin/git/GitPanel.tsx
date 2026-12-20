@@ -8,6 +8,7 @@ import { type DebugRegistration, useDebugMenuRegistration } from '@/components/d
 import { useT } from '@/components/i18n/LocaleProvider'
 import { useNotification } from '@/components/Notification'
 import { Button, Combobox, Select } from '@/components/ui'
+import { usePageWebMcp } from '@/initializer/webmcp'
 import type { GitHubBranchItem, GitHubRepoOwnerOption, GitHubUserRepoItem } from '@/services/git/githubRepo'
 import type { PublicGitConnection } from '@/services/turso/gitConnections'
 import { sortByWorkspaceType, type WorkspaceType } from '@/shared/sync/extension-settings'
@@ -53,6 +54,41 @@ export function GitPanel({ initialGitConnection, defaultWorkspaceBranch, githubO
   const isAuthorized = !debugUnauthorized && Boolean(gitConn?.hasAccessToken)
   const boundRepoFullName = gitConn?.repoOwner && gitConn?.repoName ? `${gitConn.repoOwner}/${gitConn.repoName}` : ''
   const isBound = isAuthorized && Boolean(boundRepoFullName)
+
+  const gitWebMcpRef = useRef<{ isAuthorized: boolean; isBound: boolean; repo: string; branch: string; workspaceType: WorkspaceType; openCreateDialog: () => void } | null>(null)
+  gitWebMcpRef.current = {
+    isAuthorized,
+    isBound,
+    repo: boundRepoFullName,
+    branch: gitConn?.defaultBranch || repoBranch,
+    workspaceType,
+    openCreateDialog: () => setCreateDialogOpen(true),
+  }
+  usePageWebMcp('git-settings', () => [
+    {
+      name: 'mm_git_get_status',
+      description: 'Read current GitHub repository connection status, bound repo, branch, and workspace type.',
+      annotations: { readOnlyHint: true },
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      execute() {
+        const ctx = gitWebMcpRef.current
+        if (!ctx) return { ok: false, error: 'Git settings page inactive.' }
+        return { ok: true, isAuthorized: ctx.isAuthorized, isBound: ctx.isBound, repo: ctx.repo || null, branch: ctx.branch, workspaceType: ctx.workspaceType }
+      },
+    },
+    {
+      name: 'mm_git_open_create_repo',
+      description: 'Open the create private workspace repository dialog.',
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      execute() {
+        const ctx = gitWebMcpRef.current
+        if (!ctx) return { ok: false, error: 'Git settings page inactive.' }
+        if (!ctx.isAuthorized) return { ok: false, error: 'GitHub is not authorized yet.' }
+        ctx.openCreateDialog()
+        return { ok: true }
+      },
+    },
+  ])
 
   const debugEntry = useMemo<DebugRegistration | null>(() => {
     if (process.env.NODE_ENV !== 'development') return null
