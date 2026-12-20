@@ -238,8 +238,8 @@
     width: 100%;
     align-items: center;
     column-gap: 0.625rem;
-    @apply px-3;
-    grid-template-columns: var(--mm-script-grid-cols, 1.5rem minmax(15rem, 26rem) minmax(14rem, 24rem) 13.5rem 9.5rem minmax(6.5rem, 1fr) 3.25rem 3.25rem);
+    @apply px-3.5;
+    grid-template-columns: var(--mm-script-grid-cols, 1.5rem minmax(12rem, 18rem) minmax(10rem, 13.5rem) minmax(7rem, 1fr) 4.5rem 4.75rem 3.75rem 3.25rem);
   }
 
   .mm-scripts-table-head {
@@ -266,7 +266,7 @@
     grid-column: 5;
   }
 
-  .mm-script-cell--service {
+  .mm-script-cell--auto {
     grid-column: 6;
   }
 
@@ -283,13 +283,24 @@
     @apply min-w-0;
   }
 
-  .mm-script-cell--index,
+  .mm-script-cell--index {
+    @apply flex items-center justify-center;
+  }
+
   .mm-script-cell--name,
   .mm-script-cell--release,
-  .mm-script-cell--ota,
-  .mm-script-cell--file,
-  .mm-script-cell--service {
+  .mm-script-cell--file {
     @apply flex items-center justify-start;
+  }
+
+  .mm-script-cell--ota,
+  .mm-script-cell--auto {
+    @apply flex items-center justify-center;
+  }
+
+  .mm-script-cell--ota .mm-script-col-label,
+  .mm-script-cell--auto .mm-script-col-label {
+    @apply text-center;
   }
 
   .mm-script-cell--file .mm-script-col-label,
@@ -297,8 +308,16 @@
     @apply text-left;
   }
 
+  .mm-script-file-service-inner {
+    @apply inline-flex max-w-full flex-col items-start gap-0.5;
+  }
+
   .mm-script-cell--actions {
-    @apply flex items-center justify-end gap-0.5;
+    @apply flex items-center justify-end gap-1;
+  }
+
+  .mm-script-cell--actions .mm-script-col-label {
+    @apply text-right;
   }
 
   .mm-script-cell--switch {
@@ -397,17 +416,24 @@
     background-color: rgb(236 240 245);
   }
 
-  .mm-scripts-switch--onoff .mm-scripts-switch-input:not(:checked) + .mm-scripts-switch-track,
+  .mm-scripts-switch--onoff .mm-scripts-switch-input:not(:checked):not(:indeterminate) + .mm-scripts-switch-track,
   .mm-scripts-switch--ota .mm-scripts-switch-input:checked + .mm-scripts-switch-track {
     @apply border-mm-border-light/90;
     background-color: rgb(236 240 245);
   }
 
-  .mm-scripts-switch--onoff .mm-scripts-switch-input:checked + .mm-scripts-switch-track,
+  .mm-scripts-switch--onoff .mm-scripts-switch-input:checked:not(:indeterminate) + .mm-scripts-switch-track,
   .mm-scripts-switch--ota .mm-scripts-switch-input:not(:checked) + .mm-scripts-switch-track {
     @apply border-[#2563eb]/55;
     background-color: #2563eb;
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12);
+  }
+
+  /* Half-open / indeterminate master switch state */
+  .mm-scripts-switch--onoff .mm-scripts-switch-input:indeterminate + .mm-scripts-switch-track {
+    @apply border-[#2563eb]/50;
+    background-color: rgb(37 99 235 / 0.28);
+    box-shadow: inset 0 1px 2px rgb(37 99 235 / 0.12);
   }
 
   .mm-scripts-switch--onoff .mm-scripts-switch-track {
@@ -427,21 +453,43 @@
     aspect-ratio: 1 / 1;
     transition:
       left 200ms cubic-bezier(0.4, 0, 0.2, 1),
-      right 200ms cubic-bezier(0.4, 0, 0.2, 1);
+      right 200ms cubic-bezier(0.4, 0, 0.2, 1),
+      transform 200ms cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   /* ON / STABLE: square thumb on the left */
-  .mm-scripts-switch--onoff .mm-scripts-switch-input:checked + .mm-scripts-switch-track .mm-scripts-switch-indicator,
+  .mm-scripts-switch--onoff .mm-scripts-switch-input:checked:not(:indeterminate) + .mm-scripts-switch-track .mm-scripts-switch-indicator,
   .mm-scripts-switch--ota .mm-scripts-switch-input:not(:checked) + .mm-scripts-switch-track .mm-scripts-switch-indicator {
     left: var(--mm-scripts-switch-pad);
     right: auto;
+    transform: none;
   }
 
   /* OFF / ALPHA: square thumb on the right */
-  .mm-scripts-switch--onoff .mm-scripts-switch-input:not(:checked) + .mm-scripts-switch-track .mm-scripts-switch-indicator,
+  .mm-scripts-switch--onoff .mm-scripts-switch-input:not(:checked):not(:indeterminate) + .mm-scripts-switch-track .mm-scripts-switch-indicator,
   .mm-scripts-switch--ota .mm-scripts-switch-input:checked + .mm-scripts-switch-track .mm-scripts-switch-indicator {
     left: auto;
     right: var(--mm-scripts-switch-pad);
+    transform: none;
+  }
+
+  /* Indeterminate (half-open): centered thumb with crisp blue dash */
+  .mm-scripts-switch--onoff .mm-scripts-switch-input:indeterminate + .mm-scripts-switch-track .mm-scripts-switch-indicator {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+  }
+
+  .mm-scripts-switch--onoff .mm-scripts-switch-input:indeterminate + .mm-scripts-switch-track .mm-scripts-switch-indicator::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 55%;
+    height: 2px;
+    border-radius: 9999px;
+    background-color: #2563eb;
+    transform: translate(-50%, -50%);
   }
 
   .mm-scripts-switch-seg {
@@ -449,11 +497,11 @@
   }
 
   /* ON: label on the right; OFF: label on the left */
-  .mm-scripts-switch--onoff .mm-scripts-switch-input:checked + .mm-scripts-switch-track .mm-scripts-switch-seg--right {
+  .mm-scripts-switch--onoff .mm-scripts-switch-input:checked:not(:indeterminate) + .mm-scripts-switch-track .mm-scripts-switch-seg--right {
     @apply visible justify-start pl-0.5 text-white;
   }
 
-  .mm-scripts-switch--onoff .mm-scripts-switch-input:not(:checked) + .mm-scripts-switch-track .mm-scripts-switch-seg--left {
+  .mm-scripts-switch--onoff .mm-scripts-switch-input:not(:checked):not(:indeterminate) + .mm-scripts-switch-track .mm-scripts-switch-seg--left {
     @apply visible justify-end pr-0.5 text-mm-ink;
   }
 
@@ -464,6 +512,18 @@
 
   .mm-scripts-switch--ota .mm-scripts-switch-input:checked + .mm-scripts-switch-track .mm-scripts-switch-seg--left {
     @apply visible justify-end pr-0.5 text-mm-ink;
+  }
+
+  /* Dark-mode contrast for unchecked tracks */
+  :root[data-theme='dark'] .mm-scripts-switch--onoff .mm-scripts-switch-input:not(:checked):not(:indeterminate) + .mm-scripts-switch-track,
+  :root[data-theme='dark'] .mm-scripts-switch--ota .mm-scripts-switch-input:checked + .mm-scripts-switch-track {
+    background-color: rgb(51 65 85);
+    border-color: rgb(71 85 105 / 0.8);
+  }
+
+  :root[data-theme='dark'] .mm-scripts-switch--onoff .mm-scripts-switch-input:not(:checked):not(:indeterminate) + .mm-scripts-switch-track .mm-scripts-switch-seg--left,
+  :root[data-theme='dark'] .mm-scripts-switch--ota .mm-scripts-switch-input:checked + .mm-scripts-switch-track .mm-scripts-switch-seg--left {
+    color: rgb(226 232 240);
   }
 
   .mm-scripts-master-switch {
@@ -525,8 +585,8 @@
     min-height: 2.75rem;
     align-items: center;
     column-gap: 0.625rem;
-    @apply px-3 py-2;
-    grid-template-columns: var(--mm-script-grid-cols, 1.5rem minmax(15rem, 26rem) minmax(14rem, 24rem) 13.5rem 9.5rem minmax(6.5rem, 1fr) 3.25rem 3.25rem);
+    @apply px-3.5 py-2;
+    grid-template-columns: var(--mm-script-grid-cols, 1.5rem minmax(12rem, 18rem) minmax(10rem, 13.5rem) minmax(7rem, 1fr) 4.5rem 4.75rem 3.75rem 3.25rem);
   }
 
   .mm-skeleton {
@@ -599,6 +659,35 @@
 
   .mm-skeleton-action {
     @apply h-7 w-20;
+  }
+
+  .mm-tag-input {
+    @apply flex min-h-[4.25rem] w-full flex-wrap content-start items-center gap-1.5 rounded-md border border-solid border-mm-border-light bg-mm-surface px-2.5 py-2 transition;
+  }
+
+  .mm-tag-input:focus-within {
+    border-color: theme('colors.mm.accent');
+    box-shadow: 0 0 0 1px theme('colors.mm.accent');
+  }
+
+  .mm-tag-input-list {
+    @apply contents;
+  }
+
+  .mm-tag-pill {
+    @apply inline-flex max-w-full items-center gap-1 rounded border border-solid border-mm-border-light bg-mm-muted/60 px-2 py-0.5 font-mono text-[11px] font-medium leading-snug text-mm-secondary;
+  }
+
+  .mm-tag-pill-text {
+    @apply truncate;
+  }
+
+  .mm-tag-pill-remove {
+    @apply inline-flex h-3.5 w-3.5 shrink-0 cursor-pointer items-center justify-center rounded-sm border-0 bg-transparent p-0 text-[12px] leading-none text-mm-text-muted transition hover:bg-mm-accent-soft hover:text-mm-danger;
+  }
+
+  .mm-tag-input-field {
+    @apply min-w-[7rem] flex-1 border-0 bg-transparent p-0 font-mono text-xs leading-6 text-mm-ink outline-none placeholder:text-mm-text-muted;
   }
 
   @keyframes mm-skeleton-shimmer {

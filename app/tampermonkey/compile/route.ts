@@ -25,7 +25,7 @@ export const POST = plainText(async (req) => {
   }
 })
 
-export const GET = plainText(async (req) => {
+export const GET = plainText(async () => {
   if (process.env.NODE_ENV !== 'development') {
     throw new Error('Only available in development mode')
   }
@@ -38,17 +38,6 @@ export const GET = plainText(async (req) => {
       .map(([file, info]) => [file, info.content])
   )
 
-  const response = await fetch(req.url, {
-    method: 'POST',
-    body: JSON.stringify({ files }),
-    headers: {
-      'Content-Type': 'application/json',
-    },
-  })
-
-  if (!response.ok) {
-    throw new Error('Failed to compile script')
-  }
-
-  return response.text()
+  const content = await getRemoteScriptContent(files)
+  return content.replace(/\r\n/g, '\n')
 })

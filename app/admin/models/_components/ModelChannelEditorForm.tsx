@@ -3,12 +3,12 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
-import { LuArrowLeft, LuTrash2 } from 'react-icons/lu'
+import { LuArrowLeft, LuLoaderCircle, LuSave, LuTrash } from 'react-icons/lu'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { useT } from '@/components/i18n/LocaleProvider'
 import { useNotification } from '@/components/Notification'
-import { Button, Combobox, Input, SecretInput, Select, Switch } from '@/components/ui'
+import { Button, Combobox, ConnectionTestButton, type ConnectionTestState, Input, SecretInput, Select, Switch } from '@/components/ui'
 import type { PublicAiChannel } from '@/services/turso/aiChannels'
 import { AGENT_PRESETS, OPENAPI_ENDPOINT_SUGGESTIONS } from '@/shared/agent/presets'
 import type { AgentProviderType } from '@/shared/agent/types'
@@ -36,14 +36,16 @@ export function ModelChannelEditorForm({ mode, initialChannel, basePath = '/admi
   const [name, setName] = useState(initialChannel?.name ?? '')
   const [baseUrl, setBaseUrl] = useState(initialChannel?.baseUrl ?? AGENT_PRESETS.cpa.baseUrl)
   const [modelsEndpoint, setModelsEndpoint] = useState(initialChannel?.modelsEndpoint ?? '')
-  const [defaultModel, setDefaultModel] = useState(initialChannel?.defaultModel ?? AGENT_PRESETS.cpa.defaultModel)
+  const [defaultModel, setDefaultModel] = useState(initialChannel?.defaultModel ?? '')
   const [apiKey, setApiKey] = useState('')
   const [clearApiKey, setClearApiKey] = useState(false)
   const [enabled, setEnabled] = useState(initialChannel?.enabled ?? true)
   const [syncKey, setSyncKey] = useState(initialChannel?.syncKey ?? false)
   const [remoteModels, setRemoteModels] = useState<Array<{ id: string; name: string }>>([])
   const [fetchingModels, setFetchingModels] = useState(false)
+  const [testState, setTestState] = useState<ConnectionTestState>('idle')
   const [saving, setSaving] = useState(false)
+  const testing = testState === 'loading'
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
 
   const providerOptions = useMemo(
@@ -74,15 +76,10 @@ export function ModelChannelEditorForm({ mode, initialChannel, basePath = '/admi
     for (const m of remoteModels) {
       if (!m.id || seen.has(m.id)) continue
       seen.add(m.id)
-      merged.push({ value: m.id, label: m.id, badge: 'remote', badgeTone: 'success' })
-    }
-    for (const m of AGENT_PRESETS[provider]?.models ?? []) {
-      if (!m.id || seen.has(m.id)) continue
-      seen.add(m.id)
-      merged.push({ value: m.id, label: m.id, badge: 'preset', badgeTone: 'neutral' })
+      merged.push({ value: m.id, label: m.id })
     }
     return merged
-  }, [provider, remoteModels])
+  }, [remoteModels])
 
   if (!isCreate && !initialChannel) {
     return (
@@ -107,10 +104,9 @@ export function ModelChannelEditorForm({ mode, initialChannel, basePath = '/admi
     if (preset) {
       setBaseUrl(preset.baseUrl)
       setModelsEndpoint(preset.modelsEndpoint ?? '')
-      if (preset.defaultModel) {
-        setDefaultModel(preset.defaultModel)
-      }
+      setDefaultModel('')
       setRemoteModels([])
+      setTestState('idle')
     }
   }
 
@@ -211,6 +207,48 @@ export function ModelChannelEditorForm({ mode, initialChannel, basePath = '/admi
       notifyError(err instanceof Error ? err.message : 'Network error')
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function handleTestConnection() {
+    if (testing || saving) return
+    if (!baseUrl.trim()) {
+      notifyWarning(t('admin.modelBaseUrlRequired'))
+      return
+    }
+    if (!defaultModel.trim()) {
+      notifyWarning(t('admin.modelDefaultRequired'))
+      return
+    }
+    setTestState('loading')
+    try {
+      const res = await fetch(`${apiBasePath}/test`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          channelId: isCreate ? undefined : initialChannel?.id,
+          provider,
+          baseUrl: baseUrl.trim(),
+          modelsEndpoint: modelsEndpoint.trim() || undefined,
+          defaultModel: defaultModel.trim(),
+          apiKey: apiKey.trim() || undefined,
+        }),
+      })
+      const json = (await res.json().catch(() => null)) as {
+        message?: string
+        data?: { durationMs?: number }
+      } | null
+      if (!res.ok) {
+        setTestState('failure')
+        notifyError(json?.message || `HTTP ${res.status}`)
+        return
+      }
+      const ms = typeof json?.data?.durationMs === 'number' ? json.data.durationMs : 0
+      setTestState('success')
+      notifySuccess(t('admin.modelTestOk', { ms: String(ms) }))
+    } catch (err) {
+      setTestState('failure')
+      notifyError(err instanceof Error ? err.message : 'Network error')
     }
   }
 
@@ -384,20 +422,42 @@ export function ModelChannelEditorForm({ mode, initialChannel, basePath = '/admi
             </Link>
 
             <div className="flex items-center gap-2.5">
+              <ConnectionTestButton
+                state={testState}
+                label={t('admin.modelTestBtn')}
+                waitingTooltip={t('admin.modelTesting')}
+                disabled={saving || missingRequired}
+                disabledReason={
+                  saving ? t('admin.waitPending') : !baseUrl.trim() ? t('admin.modelBaseUrlRequired') : !defaultModel.trim() ? t('admin.modelDefaultRequired') : undefined
+                }
+                onClick={() => void handleTestConnection()}
+              />
               {!isCreate ? (
-                <Button variant="danger" disabled={saving} disabledReason={saving ? t('admin.waitPending') : undefined} onClick={() => setConfirmDeleteOpen(true)}>
-                  <LuTrash2 className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                <Button
+                  variant="danger"
+                  disabled={saving || testing}
+                  disabledReason={saving || testing ? t('admin.waitPending') : undefined}
+                  onClick={() => setConfirmDeleteOpen(true)}
+                >
+                  <LuTrash className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   {t('admin.deleteModel')}
                 </Button>
               ) : null}
               <Button
                 type="submit"
-                disabled={saving || missingRequired}
+                disabled={saving || testing || missingRequired}
                 disabledReason={
-                  saving ? t('admin.waitPending') : !baseUrl.trim() ? t('admin.modelBaseUrlRequired') : !defaultModel.trim() ? t('admin.modelDefaultRequired') : undefined
+                  saving || testing
+                    ? t('admin.waitPending')
+                    : !baseUrl.trim()
+                      ? t('admin.modelBaseUrlRequired')
+                      : !defaultModel.trim()
+                        ? t('admin.modelDefaultRequired')
+                        : undefined
                 }
               >
-                {saving ? t('admin.saving') : isCreate ? t('admin.modelCreateBtn') : t('admin.modelSaveBtn')}
+                {saving ? <LuLoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" /> : <LuSave className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                <span>{saving ? t('admin.saving') : isCreate ? t('admin.modelCreateBtn') : t('admin.modelSaveBtn')}</span>
               </Button>
             </div>
           </div>

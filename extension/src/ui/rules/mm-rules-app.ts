@@ -1,6 +1,7 @@
 import { buildQuickRuleScriptSelectOptions } from '@ext/shared/extension-storage'
 import { sendShellMessage } from '@ext/shared/messages'
-import { autoLocalize } from '@shared/i18n'
+import { autoLocalize, t } from '@shared/i18n'
+import { showCustomConfirm } from '@shared/ui/confirm-dialog'
 
 import { buildAdminHash, parseAdminHash } from '../admin/mm-admin-hash'
 import { subscribeAdminViewActivated } from '../admin/mm-admin-view-lifecycle'
@@ -376,30 +377,40 @@ export class MmRulesApp extends HTMLElement {
     this.getScriptSelect()?.setValue(scriptValue)
   }
 
-  private confirmResetEditor(): boolean {
+  private async confirmResetEditor(): Promise<boolean> {
     if (this.editingRule) {
       const row = this.editingRule
-      return window.confirm(`Reset form to last saved values for this rule?\n\n[${row.mode}] ${row.script}\n${row.wildcard}\n\nUnsaved changes will be discarded.`)
+      return showCustomConfirm({
+        title: t('common.reset'),
+        message: t('rules.resetSavedConfirm', { mode: row.mode, script: row.script, wildcard: row.wildcard }),
+        danger: true,
+      })
     }
     if (this.createMode) {
-      return window.confirm('Reset this form? Unsaved entries will be discarded.')
+      return showCustomConfirm({
+        title: t('common.reset'),
+        message: t('rules.resetCreateConfirm'),
+        danger: true,
+      })
     }
     return false
   }
 
   private resetEditorByMode(): void {
-    if (!this.confirmResetEditor()) {
-      return
-    }
-    if (this.editingRule) {
-      this.enterEditMode(this.editingRule)
-      return
-    }
-    if (this.createMode) {
-      this.resetEditorForm()
-      return
-    }
-    this.enterEmptyMode()
+    void (async () => {
+      if (!(await this.confirmResetEditor())) {
+        return
+      }
+      if (this.editingRule) {
+        this.enterEditMode(this.editingRule)
+        return
+      }
+      if (this.createMode) {
+        this.resetEditorForm()
+        return
+      }
+      this.enterEmptyMode()
+    })()
   }
 
   private async deleteCurrentRule(): Promise<void> {
@@ -407,7 +418,13 @@ export class MmRulesApp extends HTMLElement {
       return
     }
     const row = this.editingRule
-    const confirmed = window.confirm(`Delete this local rule?\n\n[${row.mode}] ${row.script}\n${row.wildcard}\n\nThis cannot be undone.`)
+    const confirmed = await showCustomConfirm({
+      title: t('common.delete'),
+      message: t('rules.deleteConfirm', { mode: row.mode, script: row.script, wildcard: row.wildcard }),
+      confirmLabel: t('common.delete'),
+      cancelLabel: t('common.cancel'),
+      danger: true,
+    })
     if (!confirmed) {
       return
     }
@@ -416,7 +433,7 @@ export class MmRulesApp extends HTMLElement {
       this.toast.show(rm.error, 'error')
       return
     }
-    this.toast.show('message' in rm ? (rm.message ?? 'Local rule removed.') : 'Local rule removed.', 'success')
+    this.toast.show('message' in rm ? (rm.message ?? t('rules.ruleRemovedToast')) : t('rules.ruleRemovedToast'), 'success')
     this.enterEmptyMode()
     await this.reloadRulesList()
   }
@@ -554,7 +571,13 @@ export class MmRulesApp extends HTMLElement {
         del.append(deleteIcon)
         del.addEventListener('click', () => {
           void (async () => {
-            const confirmed = window.confirm(`Delete this local rule?\n\n[${row.mode}] ${row.script}\n${row.wildcard}\n\nThis cannot be undone.`)
+            const confirmed = await showCustomConfirm({
+              title: t('common.delete'),
+              message: t('rules.deleteConfirm', { mode: row.mode, script: row.script, wildcard: row.wildcard }),
+              confirmLabel: t('common.delete'),
+              cancelLabel: t('common.cancel'),
+              danger: true,
+            })
             if (!confirmed) {
               return
             }
@@ -563,7 +586,7 @@ export class MmRulesApp extends HTMLElement {
               this.toast.show(rm.error, 'error')
               return
             }
-            this.toast.show('message' in rm ? (rm.message ?? 'Local rule removed.') : 'Local rule removed.', 'success')
+            this.toast.show('message' in rm ? (rm.message ?? t('rules.ruleRemovedToast')) : t('rules.ruleRemovedToast'), 'success')
             if (this.editingRule?.id === row.id) {
               this.enterEmptyMode()
             }

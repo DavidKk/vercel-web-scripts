@@ -91,6 +91,8 @@ export interface ScriptKeyBootstrapEntry {
   enabledScripts: Record<string, boolean>
   /** Per-file alpha bundle subscription (`vws_accept_alpha:{scriptKey}:{file}`). */
   acceptAlphaByFile?: Record<string, boolean>
+  /** Per-file client auto-upgrade toggle (`vws_auto_upgrade:{scriptKey}:{file}`, default true). */
+  autoUpgradeByFile?: Record<string, boolean>
   /** @deprecated Use {@link acceptAlphaByFile}. */
   acceptAlpha?: boolean
   /** Content hashes for permission registry invalidation. */

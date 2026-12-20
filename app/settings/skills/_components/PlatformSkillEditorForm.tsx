@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { LuArrowLeft, LuTrash } from 'react-icons/lu'
+import { LuArrowLeft, LuLoaderCircle, LuSave, LuTrash } from 'react-icons/lu'
 
 import { AdminPageFrame } from '@/app/admin/_components/AdminPageFrame'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -223,7 +223,8 @@ export function PlatformSkillEditorForm({ mode, initialSkill }: PlatformSkillEdi
                 disabled={saving || !name.trim() || !content.trim()}
                 disabledReason={saving ? t('admin.saving') : !name.trim() || !content.trim() ? t('settings.skillIncompleteWarn') : undefined}
               >
-                {saving ? t('admin.saving') : isCreate ? t('settings.skillCreateBtn') : t('settings.skillSaveBtn')}
+                {saving ? <LuLoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" /> : <LuSave className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                <span>{saving ? t('admin.saving') : isCreate ? t('settings.skillCreateBtn') : t('settings.skillSaveBtn')}</span>
               </Button>
             </div>
           </div>

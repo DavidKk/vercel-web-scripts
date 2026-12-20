@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { LuFolderGit2, LuGitBranch, LuLink, LuLoaderCircle, LuUnlink } from 'react-icons/lu'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { type DebugRegistration, useDebugMenuRegistration } from '@/components/debug'
@@ -50,6 +51,8 @@ export function GitPanel({ initialGitConnection, defaultWorkspaceBranch, githubO
     requiresConfirmPersonal: boolean
   } | null>(null)
   const isAuthorized = !debugUnauthorized && Boolean(gitConn?.hasAccessToken)
+  const boundRepoFullName = gitConn?.repoOwner && gitConn?.repoName ? `${gitConn.repoOwner}/${gitConn.repoName}` : ''
+  const isBound = isAuthorized && Boolean(boundRepoFullName)
 
   const debugEntry = useMemo<DebugRegistration | null>(() => {
     if (process.env.NODE_ENV !== 'development') return null
@@ -85,7 +88,8 @@ export function GitPanel({ initialGitConnection, defaultWorkspaceBranch, githubO
   }, [notification, t])
 
   useEffect(() => {
-    if (!gitConn?.hasAccessToken || repoOptions.length > 0 || loadingRepos) {
+    // When a repository is already bound, display it directly without fetching GitHub lists.
+    if (!gitConn?.hasAccessToken || isBound || repoOptions.length > 0 || loadingRepos) {
       return
     }
     setLoadingRepos(true)
@@ -111,7 +115,7 @@ export function GitPanel({ initialGitConnection, defaultWorkspaceBranch, githubO
       })
       .catch(() => {})
       .finally(() => setLoadingRepos(false))
-  }, [gitConn?.hasAccessToken, repoOptions.length, loadingRepos, defaultWorkspaceBranch])
+  }, [gitConn?.hasAccessToken, isBound, repoOptions.length, loadingRepos, defaultWorkspaceBranch])
 
   async function loadBranchesForRepo(fullName: string) {
     if (!fullName.includes('/')) {
@@ -136,7 +140,7 @@ export function GitPanel({ initialGitConnection, defaultWorkspaceBranch, githubO
   }
 
   useEffect(() => {
-    if (!gitConn?.hasAccessToken || !selectedRepoKey.includes('/')) {
+    if (!gitConn?.hasAccessToken || isBound || !selectedRepoKey.includes('/')) {
       setBranchOptions([])
       return
     }
@@ -162,7 +166,7 @@ export function GitPanel({ initialGitConnection, defaultWorkspaceBranch, githubO
     return () => {
       cancelled = true
     }
-  }, [gitConn?.hasAccessToken, selectedRepoKey])
+  }, [gitConn?.hasAccessToken, isBound, selectedRepoKey])
 
   async function handleCreateWorkspaceRepo(owner: GitHubRepoOwnerOption) {
     setCreatingRepo(true)
@@ -271,7 +275,6 @@ export function GitPanel({ initialGitConnection, defaultWorkspaceBranch, githubO
       }
       setGitConn(json?.data?.connection ?? null)
       notification.success(json?.message || 'OK')
-      void loadBranchesForRepo(`${repoOwner}/${repoName}`)
     } finally {
       setSavingGit(false)
     }
@@ -355,7 +358,56 @@ export function GitPanel({ initialGitConnection, defaultWorkspaceBranch, githubO
             </div>
           ) : null}
 
-          {isAuthorized ? (
+          {isBound ? (
+            <div className="pt-2 border-t border-[var(--mm-border)] divide-y divide-[var(--mm-border-subtle)]">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-3.5">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-[var(--mm-ink-strong)]">{t('admin.repoLabel')}</div>
+                  <p className="mt-0.5 text-[11px] text-[var(--mm-ink-muted)]">{t('admin.repoDesc')}</p>
+                </div>
+                <div className="flex w-full sm:w-80 shrink-0 items-center gap-2 rounded-md border border-[var(--mm-border)] bg-[var(--mm-surface-2)]/50 px-3 h-9 text-xs font-mono text-[var(--mm-ink-strong)]">
+                  <LuFolderGit2 className="h-3.5 w-3.5 shrink-0 text-[var(--mm-accent-text)]" aria-hidden="true" />
+                  <a
+                    href={`https://github.com/${boundRepoFullName}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-w-0 flex-1 truncate hover:text-[var(--mm-accent-text)] hover:underline"
+                  >
+                    {boundRepoFullName}
+                  </a>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-3.5">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium text-[var(--mm-ink-strong)]">{t('admin.branchLabel')}</div>
+                  <p className="mt-0.5 text-[11px] text-[var(--mm-ink-muted)]">{t('admin.branchDesc')}</p>
+                </div>
+                <div className="flex w-full sm:w-80 shrink-0 items-center gap-2 rounded-md border border-[var(--mm-border)] bg-[var(--mm-surface-2)]/50 px-3 h-9 text-xs font-mono text-[var(--mm-ink-strong)]">
+                  <LuGitBranch className="h-3.5 w-3.5 shrink-0 text-[var(--mm-ink-muted)]" aria-hidden="true" />
+                  <span className="truncate">{gitConn?.defaultBranch || defaultWorkspaceBranch}</span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-3.5">
+                <Button
+                  variant="danger"
+                  disabled={savingGit || creatingRepo}
+                  disabledReason={savingGit || creatingRepo ? t('admin.waitPending') : undefined}
+                  onClick={() => void handleDisconnectGit()}
+                >
+                  {savingGit ? (
+                    <LuLoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <LuUnlink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{t('admin.disconnect')}</span>
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
+          {isAuthorized && !isBound ? (
             <div className="pt-2 border-t border-[var(--mm-border)]">
               <form onSubmit={handleSaveGitConnection} className="divide-y divide-[var(--mm-border-subtle)]">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-3.5">
@@ -446,14 +498,20 @@ export function GitPanel({ initialGitConnection, defaultWorkspaceBranch, githubO
                     disabledReason={savingGit || creatingRepo ? t('admin.waitPending') : undefined}
                     onClick={() => void handleDisconnectGit()}
                   >
-                    {t('admin.disconnect')}
+                    <LuUnlink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{t('admin.disconnect')}</span>
                   </Button>
                   <Button
                     type="submit"
                     disabled={savingGit || creatingRepo || !selectedRepoKey}
                     disabledReason={savingGit ? t('admin.saving') : creatingRepo ? t('admin.waitPending') : !selectedRepoKey ? t('admin.selectRepoFirst') : undefined}
                   >
-                    {savingGit ? t('admin.saving') : t('admin.bindRepo')}
+                    {savingGit ? (
+                      <LuLoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <LuLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>{savingGit ? t('admin.saving') : t('admin.bindRepo')}</span>
                   </Button>
                 </div>
               </form>

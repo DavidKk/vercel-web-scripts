@@ -6,6 +6,7 @@ import {
   syncScriptKeyScriptsListIfNeeded,
 } from '@ext/shared/extension-storage'
 import { readAcceptAlphaMapForScriptKey } from '@ext/shared/extension-storage/accept-alpha'
+import { readAutoUpgradeMapForScriptKey } from '@ext/shared/extension-storage/auto-upgrade'
 import { LEGACY_SCRIPT_OTA_DEFAULTS } from '@shared/script-ota-policy'
 
 import type { ScriptKeyGroupView, ScriptRow } from './mm-scripts-types'
@@ -16,9 +17,11 @@ export interface MmScriptsListDataHost {
   groups: ScriptKeyGroupView[]
   enabledByKey: Map<string, boolean>
   acceptAlphaByFile: Map<string, boolean>
+  autoUpgradeByFile: Map<string, boolean>
   scriptTogglesIncognito: boolean
   enabledMapKey(scriptKey: string, file: string): string
   acceptAlphaMapKey(scriptKey: string, file: string): string
+  autoUpgradeMapKey(scriptKey: string, file: string): string
   syncServiceFilterOptions(): void
   setLoading(loading: boolean): void
   showLoadingShell(): void
@@ -64,6 +67,10 @@ async function applyScriptGroups(host: MmScriptsListDataHost, root: HTMLElement,
       group.scriptKey,
       group.scripts.map((s) => s.file)
     )
+    const autoUpgradeMap = await readAutoUpgradeMapForScriptKey(
+      group.scriptKey,
+      group.scripts.map((s) => s.file)
+    )
     const rows: ScriptRow[] = group.scripts.map((s) => {
       const installed = installedByName.get(s.file) !== false
       const enabled = installed && enabledByName.get(s.file) !== false
@@ -71,6 +78,8 @@ async function applyScriptGroups(host: MmScriptsListDataHost, root: HTMLElement,
       const ota = s.ota ?? LEGACY_SCRIPT_OTA_DEFAULTS
       const acceptAlpha = acceptAlphaMap.get(s.file) === true
       host.acceptAlphaByFile.set(host.acceptAlphaMapKey(group.scriptKey, s.file), acceptAlpha)
+      const autoUpgrade = autoUpgradeMap.get(s.file) !== false
+      host.autoUpgradeByFile.set(host.autoUpgradeMapKey(group.scriptKey, s.file), autoUpgrade)
       return {
         scriptKey: group.scriptKey,
         file: s.file,
@@ -83,6 +92,7 @@ async function applyScriptGroups(host: MmScriptsListDataHost, root: HTMLElement,
         updatedAt: s.updatedAt,
         ota,
         acceptAlpha,
+        autoUpgrade,
         serviceLabel,
         serviceUrl,
         installed,

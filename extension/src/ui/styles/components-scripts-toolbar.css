@@ -9,7 +9,7 @@
 
   .mm-scripts-body {
     @apply flex min-h-0 flex-1 flex-col overflow-hidden;
-    --mm-script-grid-cols: 1.5rem minmax(15rem, 26rem) minmax(14rem, 24rem) 13.5rem 9.5rem minmax(6.5rem, 1fr) 3.25rem 3.25rem;
+    --mm-script-grid-cols: 1.5rem minmax(12rem, 18rem) minmax(10rem, 13.5rem) minmax(7rem, 1fr) 4.5rem 4.75rem 3.75rem 3.25rem;
   }
 
   .mm-scripts-footer {

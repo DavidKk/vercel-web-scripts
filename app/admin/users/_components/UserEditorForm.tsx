@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { LuArrowLeft } from 'react-icons/lu'
+import { LuArrowLeft, LuLoaderCircle, LuSave } from 'react-icons/lu'
 
 import { useT } from '@/components/i18n/LocaleProvider'
 import { useNotification } from '@/components/Notification'
@@ -219,7 +219,8 @@ export function UserEditorForm({ mode, currentUserId, initialUser }: UserEditorF
                 disabled={saving || (isCreate && !username.trim())}
                 disabledReason={saving ? t('admin.waitPending') : isCreate && !username.trim() ? `${t('admin.username')} *` : undefined}
               >
-                {saving ? (isCreate ? t('admin.addingBtn') : t('admin.savingUserBtn')) : isCreate ? t('admin.addUserBtn') : t('admin.saveUserBtn')}
+                {saving ? <LuLoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" /> : <LuSave className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                <span>{saving ? (isCreate ? t('admin.addingBtn') : t('admin.savingUserBtn')) : isCreate ? t('admin.addUserBtn') : t('admin.saveUserBtn')}</span>
               </Button>
             </div>
           </div>

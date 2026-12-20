@@ -125,15 +125,123 @@ export class MmInpageAgentConfig extends HTMLElement {
     const whitelistInput = this.querySelector<HTMLInputElement>('[data-ref="pill-whitelist"]')
     if (whitelistInput) {
       whitelistInput.value = config.whitelist
+      this.syncTagInputFromHidden('pill-whitelist')
     }
 
     const blacklistInput = this.querySelector<HTMLInputElement>('[data-ref="pill-blacklist"]')
     if (blacklistInput) {
       blacklistInput.value = config.blacklist
+      this.syncTagInputFromHidden('pill-blacklist')
     }
   }
 
+  private parseDomainTags(raw: string): string[] {
+    const seen = new Set<string>()
+    const tags: string[] = []
+    for (const part of raw.split(/[,，\s\n]+/)) {
+      const cleaned = part.trim()
+      if (!cleaned) continue
+      const key = cleaned.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      tags.push(cleaned)
+    }
+    return tags
+  }
+
+  private syncTagInputFromHidden(refName: 'pill-whitelist' | 'pill-blacklist'): void {
+    const container = this.querySelector<HTMLElement>(`[data-tag-input="${refName}"]`)
+    const hidden = container?.querySelector<HTMLInputElement>(`[data-ref="${refName}"]`)
+    const list = container?.querySelector<HTMLElement>('[data-ref="tag-list"]')
+    if (!container || !hidden || !list) {
+      return
+    }
+    const tags = this.parseDomainTags(hidden.value)
+    hidden.value = tags.join(', ')
+    list.replaceChildren()
+    for (const tag of tags) {
+      const pill = document.createElement('span')
+      pill.className = 'mm-tag-pill'
+      const text = document.createElement('span')
+      text.className = 'mm-tag-pill-text'
+      text.textContent = tag
+      const remove = document.createElement('button')
+      remove.type = 'button'
+      remove.className = 'mm-tag-pill-remove'
+      remove.setAttribute('aria-label', `${t('common.delete')} ${tag}`)
+      remove.textContent = '×'
+      remove.addEventListener('click', (event) => {
+        event.stopPropagation()
+        const next = this.parseDomainTags(hidden.value).filter((item) => item.toLowerCase() !== tag.toLowerCase())
+        hidden.value = next.join(', ')
+        this.syncTagInputFromHidden(refName)
+      })
+      pill.append(text, remove)
+      list.appendChild(pill)
+    }
+  }
+
+  private commitTagEntry(refName: 'pill-whitelist' | 'pill-blacklist'): void {
+    const container = this.querySelector<HTMLElement>(`[data-tag-input="${refName}"]`)
+    const hidden = container?.querySelector<HTMLInputElement>(`[data-ref="${refName}"]`)
+    const entry = container?.querySelector<HTMLInputElement>('[data-ref="tag-entry"]')
+    if (!hidden || !entry) {
+      return
+    }
+    const raw = entry.value.trim()
+    if (!raw) {
+      return
+    }
+    const merged = this.parseDomainTags(`${hidden.value}, ${raw}`)
+    hidden.value = merged.join(', ')
+    entry.value = ''
+    this.syncTagInputFromHidden(refName)
+  }
+
+  private bindTagInput(refName: 'pill-whitelist' | 'pill-blacklist'): void {
+    const container = this.querySelector<HTMLElement>(`[data-tag-input="${refName}"]`)
+    const hidden = container?.querySelector<HTMLInputElement>(`[data-ref="${refName}"]`)
+    const entry = container?.querySelector<HTMLInputElement>('[data-ref="tag-entry"]')
+    if (!container || !hidden || !entry) {
+      return
+    }
+    container.addEventListener('click', (event) => {
+      if ((event.target as HTMLElement).closest('button')) return
+      entry.focus()
+    })
+    entry.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ',' || event.key === '，') {
+        event.preventDefault()
+        this.commitTagEntry(refName)
+        return
+      }
+      if (event.key === 'Backspace' && !entry.value) {
+        const current = this.parseDomainTags(hidden.value)
+        if (current.length > 0) {
+          current.pop()
+          hidden.value = current.join(', ')
+          this.syncTagInputFromHidden(refName)
+        }
+      }
+    })
+    entry.addEventListener('paste', (event) => {
+      const text = event.clipboardData?.getData('text') ?? ''
+      if (/[,，\n\r]/.test(text)) {
+        event.preventDefault()
+        const merged = this.parseDomainTags(`${hidden.value}, ${entry.value}, ${text}`)
+        hidden.value = merged.join(', ')
+        entry.value = ''
+        this.syncTagInputFromHidden(refName)
+      }
+    })
+    entry.addEventListener('blur', () => {
+      this.commitTagEntry(refName)
+    })
+  }
+
   private async saveConfig(): Promise<void> {
+    this.commitTagEntry('pill-whitelist')
+    this.commitTagEntry('pill-blacklist')
     const enabledInput = this.querySelector<HTMLInputElement>('[data-ref="pill-enabled"]')
     const posInput = this.querySelector<HTMLInputElement>('[data-ref="pill-position"]')
     const themeInput = this.querySelector<HTMLInputElement>('[data-ref="pill-theme"]')
@@ -192,6 +300,8 @@ export class MmInpageAgentConfig extends HTMLElement {
   }
 
   private bindEvents(): void {
+    this.bindTagInput('pill-whitelist')
+    this.bindTagInput('pill-blacklist')
     this.querySelector('[data-action="save-inpage-config"]')?.addEventListener('click', () => {
       void this.saveConfig()
     })

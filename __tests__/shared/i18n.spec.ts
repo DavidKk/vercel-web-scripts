@@ -48,8 +48,8 @@ describe('shared/i18n', () => {
   it('translates nested keys correctly', () => {
     expect(translate(en, 'common.close')).toBe('Collapse')
     expect(translate(zh, 'common.close')).toBe('收起')
-    expect(translate(en, 'agent.barAria')).toBe('MagickMonkey Agent Assistant')
-    expect(translate(zh, 'agent.barAria')).toBe('MagickMonkey 智能助手')
+    expect(translate(en, 'agent.barAria')).toBe('Kiki Assistant')
+    expect(translate(zh, 'agent.barAria')).toBe('Kiki 智能助手')
     expect(translate(en, 'nav.servers')).toBe('Servers')
     expect(translate(zh, 'nav.servers')).toBe('服务')
     expect(translate(en, 'locale.label')).toBe('Language')

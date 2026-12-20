@@ -10,6 +10,7 @@ import {
 import { DEFAULT_CONFIG, type ExtensionSyncMeta, type ScriptKeyMeta, type ServiceProfile } from '@ext/types'
 import { t } from '@shared/i18n'
 import type { ScriptPermissionMode } from '@shared/script-permission'
+import { showCustomConfirm } from '@shared/ui/confirm-dialog'
 
 import { setIconSlotKey } from '../mm-icons'
 import { updateMmTooltip } from '../shared/mm-tooltip'
@@ -536,11 +537,15 @@ export function hasUnsavedDetailChanges(host: MmOptionsDetailFormHost, root: HTM
 }
 
 /** Prompt when leaving Servers detail with unsaved edits (admin tab router). */
-export function confirmDiscardDetailChanges(host: MmOptionsDetailFormHost, root: HTMLElement): boolean {
+export async function confirmDiscardDetailChanges(host: MmOptionsDetailFormHost, root: HTMLElement): Promise<boolean> {
   if (!hasUnsavedDetailChanges(host, root)) {
     return true
   }
-  return window.confirm('Discard unsaved changes to this service?')
+  return showCustomConfirm({
+    title: t('common.confirm'),
+    message: t('servers.discardChangesConfirm'),
+    danger: true,
+  })
 }
 
 export function updateScriptKeyHint(host: MmOptionsDetailFormHost, root: HTMLElement): void {

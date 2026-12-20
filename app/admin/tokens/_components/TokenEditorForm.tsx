@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { LuArrowLeft, LuBan, LuCheck, LuCopy } from 'react-icons/lu'
+import { LuArrowLeft, LuBan, LuCheck, LuCopy, LuLoaderCircle, LuSave } from 'react-icons/lu'
 
 import { useT } from '@/components/i18n/LocaleProvider'
 import { useNotification } from '@/components/Notification'
@@ -230,7 +230,7 @@ export function TokenEditorForm({ mode, initialToken, basePath = '/admin/tokens'
               <div className="flex items-center gap-2.5">
                 {!isCreate && !isRevoked ? (
                   <Button variant="danger" disabled={saving} disabledReason={saving ? t('admin.working') : undefined} onClick={() => void handleRevoke()}>
-                    <LuBan className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                    <LuBan className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     {t('admin.revoke')}
                   </Button>
                 ) : null}
@@ -240,7 +240,8 @@ export function TokenEditorForm({ mode, initialToken, basePath = '/admin/tokens'
                     disabled={saving || !name.trim() || scopes.length === 0}
                     disabledReason={saving ? t('admin.working') : !name.trim() ? `${t('admin.tokenNameLabel')} *` : scopes.length === 0 ? t('admin.selectScopeFirst') : undefined}
                   >
-                    {saving ? t('admin.working') : isCreate ? t('admin.createToken') : t('admin.tokenSaveBtn')}
+                    {saving ? <LuLoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" /> : <LuSave className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                    <span>{saving ? t('admin.working') : isCreate ? t('admin.createToken') : t('admin.tokenSaveBtn')}</span>
                   </Button>
                 ) : null}
               </div>

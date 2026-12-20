@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { LuPencil, LuShieldCheck, LuShieldOff, LuUserCheck, LuUserX } from 'react-icons/lu'
+import { LuPencil, LuShieldCheck, LuShieldOff, LuUser, LuUserCheck, LuUserX } from 'react-icons/lu'
 
 import { useT } from '@/components/i18n/LocaleProvider'
 import { useNotification } from '@/components/Notification'
@@ -78,7 +78,6 @@ export function UsersPanel({ currentUserId, initialUsers }: UsersPanelProps) {
         {filteredUsers.map((u) => {
           const isSelf = u.id === currentUserId
           const busy = busyId === u.id
-          const initial = (u.username || '?').trim().slice(0, 1).toUpperCase()
           const roleLabel = u.role === 'admin' ? t('admin.demote') : t('admin.makeAdmin')
           const roleTooltip = isSelf ? t('admin.roleSelfDisabled') : busy ? t('admin.updatingUser') : roleLabel
           const statusLabel = u.status === 'active' ? t('admin.disable') : t('admin.enable')
@@ -87,8 +86,8 @@ export function UsersPanel({ currentUserId, initialUsers }: UsersPanelProps) {
           return (
             <li key={u.id} className="flex items-center justify-between gap-3 px-3 py-2.5 transition-colors hover:bg-[var(--mm-hover)]/50">
               <div className="flex min-w-0 flex-1 items-center gap-3">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--mm-accent)]/30 bg-[var(--mm-accent-soft)] text-xs font-semibold text-[var(--mm-accent-text)]">
-                  {initial}
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--mm-border)] bg-[var(--mm-surface)] text-[var(--mm-ink-muted)]">
+                  <LuUser className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">

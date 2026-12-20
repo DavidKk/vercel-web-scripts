@@ -4,7 +4,7 @@ import { marked } from 'marked'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { LuActivity, LuBookOpen, LuCheck, LuClock, LuCode, LuCopy, LuFingerprint, LuHash, LuLoaderCircle, LuPlus, LuReply, LuSend, LuSettings, LuSquare, LuX } from 'react-icons/lu'
+import { LuBookOpen, LuCheck, LuClock, LuCode, LuCopy, LuLoaderCircle, LuReply, LuSend, LuSettings, LuSquare, LuX } from 'react-icons/lu'
 
 import { useLocale } from '@/components/i18n/LocaleProvider'
 import { Tooltip } from '@/components/Tooltip'
@@ -50,24 +50,7 @@ interface QuoteDraft {
  * Persists open state, width, multi-session history, and `Session ID` / `Run ID` / `Trace ID` across pages and reloads.
  */
 export function WorkspaceAgentDrawer() {
-  const {
-    open,
-    close,
-    width,
-    adjustWidth,
-    persistWidth,
-    resetWidth,
-    sessionId,
-    messages,
-    sending,
-    currentRunId,
-    currentTraceId,
-    lastRunId,
-    lastTraceId,
-    sendMessage,
-    stopRun,
-    createNewSession,
-  } = useWorkspaceAgent()
+  const { open, close, width, adjustWidth, persistWidth, resetWidth, sessionId, messages, sending, currentRunId, currentTraceId, sendMessage, stopRun } = useWorkspaceAgent()
   const { locale } = useLocale()
   const workspaceType = useWorkspaceType()
   const pathname = usePathname() || '/'
@@ -81,8 +64,6 @@ export function WorkspaceAgentDrawer() {
   const endRef = useRef<HTMLDivElement>(null)
 
   const modelsHref = workspaceType === 'team' ? '/admin/models' : '/settings/models'
-  const activeRunId = currentRunId || lastRunId
-  const activeTraceId = currentTraceId || lastTraceId
 
   useEffect(() => {
     if (!open) return
@@ -190,24 +171,29 @@ export function WorkspaceAgentDrawer() {
       >
         {/* Fixed-width inner container prevents content reflow while sliding open/closed */}
         <div className="flex h-full min-h-0 flex-col" style={{ width }}>
-          {/* Drawer header aligned with main page header height (h-11) — title only on the left */}
+          {/* Drawer header aligned with main page header height (h-11) and YGGIT AgentWorkspace */}
           <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--mm-border)] bg-[var(--mm-header)] px-3 select-none">
-            <span className="truncate text-xs font-semibold text-[var(--mm-ink-strong)]">Kiki</span>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate text-xs font-semibold text-[var(--mm-ink-strong)]">Kiki</span>
+              {sending ? (
+                <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[var(--mm-accent-text)]">
+                  <LuLoaderCircle className="h-3 w-3 animate-spin" aria-hidden="true" />
+                  <span>{isZh ? '分析中…' : 'Working…'}</span>
+                </span>
+              ) : null}
+            </div>
 
             <div className="flex shrink-0 items-center gap-0.5">
               <KikiSessionPopover isZh={isZh} />
-              <Tooltip content={isZh ? '新建会话' : 'New session'} placement="bottom">
-                <button
-                  type="button"
-                  onClick={() => {
-                    createNewSession()
-                    setQuote(null)
-                  }}
-                  aria-label={isZh ? '新建会话' : 'New session'}
+              <Tooltip content={isZh ? '模型设置' : 'Model Settings'} placement="bottom">
+                <Link
+                  href={modelsHref}
+                  onClick={close}
+                  aria-label={isZh ? '模型设置' : 'Model Settings'}
                   className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--mm-ink-muted)] transition-colors hover:bg-[var(--mm-hover)] hover:text-[var(--mm-ink-strong)]"
                 >
-                  <LuPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
+                  <LuSettings className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
               </Tooltip>
               <Tooltip content={isZh ? '收起 (Esc)' : 'Close (Esc)'} placement="bottom">
                 <button
@@ -337,17 +323,14 @@ export function WorkspaceAgentDrawer() {
                   )
                 })}
                 {sending ? (
-                  <div className="flex flex-col gap-1 rounded-lg border border-[var(--mm-border-subtle)] bg-[var(--mm-surface-2)]/40 px-2.5 py-2 text-[11px] text-[var(--mm-ink-muted)]">
-                    <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 flex-col items-start gap-1">
+                    <div className="inline-flex items-center gap-2 rounded-xl border border-[var(--mm-border-subtle)] bg-[var(--mm-surface-2)]/50 px-3 py-2 text-xs text-[var(--mm-ink-muted)]">
                       <LuLoaderCircle className="h-3.5 w-3.5 animate-spin text-[var(--mm-accent-text)]" aria-hidden="true" />
                       <span>{isZh ? '思考中…' : 'Thinking…'}</span>
                     </div>
-                    {currentRunId || currentTraceId ? (
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[10px] text-[var(--mm-ink-subtle)]">
-                        {currentRunId ? <span>run: {currentRunId}</span> : null}
-                        {currentTraceId ? <span>trace: {currentTraceId}</span> : null}
-                      </div>
-                    ) : null}
+                    <div className="flex items-center gap-0.5 px-0.5 text-[var(--mm-ink-muted)]">
+                      <KikiRunInfoPopover sessionId={sessionId} runId={currentRunId ?? undefined} traceId={currentTraceId ?? undefined} isZh={isZh} side="top" />
+                    </div>
                   </div>
                 ) : null}
                 <div ref={endRef} />
@@ -355,10 +338,10 @@ export function WorkspaceAgentDrawer() {
             )}
           </ScrollArea>
 
-          {/* Composer + Bottom Telemetry Toolbar */}
-          <div className="shrink-0 border-t border-[var(--mm-border-subtle)] bg-[var(--mm-surface)] p-2.5">
+          {/* Composer (aligned with YGGIT AgentWorkspace: single top border, airy textarea, right send button) */}
+          <div className="shrink-0 border-t border-[var(--mm-border)] bg-[var(--mm-surface)]">
             {quote ? (
-              <div className="mb-2 flex items-center justify-between gap-2 rounded-md border border-[var(--mm-border)] bg-[var(--mm-surface-2)]/70 px-2 py-1 text-[11px] text-[var(--mm-ink-muted)]">
+              <div className="mx-2.5 mt-2 flex items-center justify-between gap-2 rounded-md border border-[var(--mm-border)] bg-[var(--mm-surface-2)]/70 px-2 py-1 text-[11px] text-[var(--mm-ink-muted)]">
                 <span className="truncate">{quote.preview}</span>
                 <button
                   type="button"
@@ -371,114 +354,56 @@ export function WorkspaceAgentDrawer() {
               </div>
             ) : null}
 
-            <div className="flex flex-col rounded-lg border border-[var(--mm-border)] bg-[var(--mm-input-bg)] px-2.5 py-2 transition-colors focus-within:border-[var(--mm-accent)]">
-              <textarea
-                ref={textareaRef}
-                rows={2}
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Backspace' && !e.repeat && !e.nativeEvent.isComposing && !draft && quote) {
-                    e.preventDefault()
-                    setQuote(null)
-                    return
-                  }
-                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                    e.preventDefault()
-                    void handleSubmit()
-                  }
-                }}
-                placeholder={isZh ? '输入问题…（Enter 发送，Shift+Enter 换行）' : 'Ask anything… (Enter to send, Shift+Enter for newline)'}
-                className="min-h-[36px] max-h-28 w-full resize-none bg-transparent text-xs leading-relaxed text-[var(--mm-ink)] placeholder-[var(--mm-ink-subtle)] outline-none"
-              />
+            <textarea
+              ref={textareaRef}
+              rows={2}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Backspace' && !e.repeat && !e.nativeEvent.isComposing && !draft && quote) {
+                  e.preventDefault()
+                  setQuote(null)
+                  return
+                }
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  void handleSubmit()
+                }
+              }}
+              placeholder={isZh ? '输入问题…（Enter 发送，Shift+Enter 换行）' : 'Ask anything… (Enter to send, Shift+Enter for newline)'}
+              className="min-h-[44px] max-h-28 w-full resize-none border-0 bg-transparent px-3 pt-2.5 pb-1 text-xs leading-relaxed text-[var(--mm-ink)] placeholder-[var(--mm-ink-subtle)] outline-none"
+            />
 
-              <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-[var(--mm-border-subtle)]/70 pt-1.5">
-                {/* Left quick telemetry toolbar: copyable Session / Run / Trace IDs */}
-                <div className="flex min-w-0 items-center gap-0.5">
-                  <Tooltip content={copiedKey === 'footer-session' ? (isZh ? '已复制 Session ID' : 'Session ID copied') : `Session ID: ${sessionId || '—'}`} placement="top">
-                    <button
-                      type="button"
-                      disabled={!sessionId}
-                      onClick={() => markCopied('footer-session', sessionId)}
-                      aria-label="Copy Session ID"
-                      className="inline-flex h-6 items-center gap-1 rounded px-1.5 font-mono text-[10px] text-[var(--mm-ink-muted)] transition-colors hover:bg-[var(--mm-hover)] hover:text-[var(--mm-ink-strong)] disabled:opacity-40"
-                    >
-                      {copiedKey === 'footer-session' ? (
-                        <LuCheck className="h-3 w-3 text-[var(--mm-success-text)]" aria-hidden="true" />
-                      ) : (
-                        <LuFingerprint className="h-3 w-3" aria-hidden="true" />
-                      )}
-                      <span className="max-w-[78px] truncate">{sessionId ? sessionId.replace(/^sess_/, '') : '—'}</span>
-                    </button>
-                  </Tooltip>
+            <div className="flex items-center justify-between gap-2 px-2.5 pb-2 pt-0.5">
+              {/* Left running status pill (aligned with YGGIT AgentWorkspace) */}
+              <div className="flex min-w-0 items-center gap-1.5">
+                {sending ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--mm-accent-soft)] px-2 py-0.5 text-[10px] font-medium text-[var(--mm-accent-text)]">
+                    <LuLoaderCircle className="h-2.5 w-2.5 animate-spin" aria-hidden="true" />
+                    <span>{isZh ? '1 运行中' : '1 running'}</span>
+                  </span>
+                ) : null}
+              </div>
 
-                  {activeRunId ? (
-                    <Tooltip content={copiedKey === 'footer-run' ? (isZh ? '已复制 Run ID' : 'Run ID copied') : `Run ID: ${activeRunId}`} placement="top">
-                      <button
-                        type="button"
-                        onClick={() => markCopied('footer-run', activeRunId)}
-                        aria-label="Copy Run ID"
-                        className="inline-flex h-6 items-center gap-1 rounded px-1.5 font-mono text-[10px] text-[var(--mm-ink-muted)] transition-colors hover:bg-[var(--mm-hover)] hover:text-[var(--mm-ink-strong)]"
-                      >
-                        {copiedKey === 'footer-run' ? (
-                          <LuCheck className="h-3 w-3 text-[var(--mm-success-text)]" aria-hidden="true" />
-                        ) : (
-                          <LuActivity className="h-3 w-3" aria-hidden="true" />
-                        )}
-                        <span className="hidden max-w-[60px] truncate sm:inline">{activeRunId.replace(/^run_/, '')}</span>
-                      </button>
-                    </Tooltip>
-                  ) : null}
-
-                  {activeTraceId ? (
-                    <Tooltip content={copiedKey === 'footer-trace' ? (isZh ? '已复制 Trace ID' : 'Trace ID copied') : `Trace ID: ${activeTraceId}`} placement="top">
-                      <button
-                        type="button"
-                        onClick={() => markCopied('footer-trace', activeTraceId)}
-                        aria-label="Copy Trace ID"
-                        className="inline-flex h-6 items-center gap-1 rounded px-1.5 font-mono text-[10px] text-[var(--mm-ink-muted)] transition-colors hover:bg-[var(--mm-hover)] hover:text-[var(--mm-ink-strong)]"
-                      >
-                        {copiedKey === 'footer-trace' ? (
-                          <LuCheck className="h-3 w-3 text-[var(--mm-success-text)]" aria-hidden="true" />
-                        ) : (
-                          <LuHash className="h-3 w-3" aria-hidden="true" />
-                        )}
-                        <span className="hidden max-w-[60px] truncate sm:inline">{activeTraceId.replace(/^tr_/, '')}</span>
-                      </button>
-                    </Tooltip>
-                  ) : null}
-                </div>
-
-                {/* Right actions: Models shortcut + Stop/Send */}
-                <div className="flex shrink-0 items-center gap-1">
-                  <Tooltip content={isZh ? '模型设置' : 'Model Settings'} placement="top">
-                    <Link
-                      href={modelsHref}
-                      onClick={close}
-                      aria-label={isZh ? '模型设置' : 'Model Settings'}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--mm-ink-muted)] transition-colors hover:bg-[var(--mm-hover)] hover:text-[var(--mm-ink-strong)]"
-                    >
-                      <LuSettings className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
-                  </Tooltip>
-                  <Tooltip content={canStop ? (isZh ? '停止' : 'Stop') : isZh ? '发送' : 'Send'} placement="top">
-                    <button
-                      type="button"
-                      disabled={!canStop && (sending || !draft.trim())}
-                      onClick={() => (canStop ? stopRun() : void handleSubmit())}
-                      aria-label={canStop ? (isZh ? '停止' : 'Stop') : isZh ? '发送' : 'Send'}
-                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--mm-accent)] text-white transition-colors hover:bg-[var(--mm-accent-hover)] disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      {canStop ? (
-                        <LuSquare className="h-3 w-3 fill-current" aria-hidden="true" />
-                      ) : sending ? (
-                        <LuLoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <LuSend className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                    </button>
-                  </Tooltip>
-                </div>
+              {/* Right action: Stop/Send */}
+              <div className="flex shrink-0 items-center gap-1">
+                <Tooltip content={canStop ? (isZh ? '停止' : 'Stop') : isZh ? '发送' : 'Send'} placement="top">
+                  <button
+                    type="button"
+                    disabled={!canStop && (sending || !draft.trim())}
+                    onClick={() => (canStop ? stopRun() : void handleSubmit())}
+                    aria-label={canStop ? (isZh ? '停止' : 'Stop') : isZh ? '发送' : 'Send'}
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--mm-accent)] text-white transition-colors hover:bg-[var(--mm-accent-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {canStop ? (
+                      <LuSquare className="h-3 w-3 fill-current" aria-hidden="true" />
+                    ) : sending ? (
+                      <LuLoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <LuSend className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                  </button>
+                </Tooltip>
               </div>
             </div>
           </div>

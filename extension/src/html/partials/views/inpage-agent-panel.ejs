@@ -98,24 +98,28 @@
 
                   <section class="mm-options-section">
                     <div class="mm-options-section-head">
-                      <h2 class="mm-options-section-title" data-i18n="agents.whitelistTitle">Domain Filters</h2>
+                      <h2 class="mm-options-section-title" data-i18n="agents.domainFiltersTitle">Domain Filters</h2>
                     </div>
 
                     <div class="mm-options-field-grid mm-options-field-grid-single">
                       <mm-field class="mm-options-field">
                         <label for="inpageWhitelistInput" class="mm-label" data-i18n="agents.whitelistTitle">Domain Whitelist</label>
-                        <p class="mm-field-desc" data-i18n="agents.whitelistDesc">Comma-separated domains where the in-page Agent pill is enabled.</p>
-                        <mm-input>
-                          <input id="inpageWhitelistInput" type="text" data-ref="pill-whitelist" placeholder="github.com, gitlab.com" autocomplete="off" />
-                        </mm-input>
+                        <p class="mm-field-desc" data-i18n="agents.whitelistDesc">Press Enter or comma to add domains where the in-page Agent pill is enabled.</p>
+                        <div class="mm-tag-input" data-tag-input="pill-whitelist">
+                          <div class="mm-tag-input-list" data-ref="tag-list"></div>
+                          <input id="inpageWhitelistInput" type="text" class="mm-tag-input-field" data-ref="tag-entry" placeholder="github.com" autocomplete="off" spellcheck="false" />
+                          <input type="hidden" data-ref="pill-whitelist" />
+                        </div>
                       </mm-field>
 
                       <mm-field class="mm-options-field">
                         <label for="inpageBlacklistInput" class="mm-label" data-i18n="agents.blacklistTitle">Domain Blacklist</label>
-                        <p class="mm-field-desc" data-i18n="agents.blacklistDesc">Comma-separated domains where the in-page Agent pill is disabled.</p>
-                        <mm-input>
-                          <input id="inpageBlacklistInput" type="text" data-ref="pill-blacklist" placeholder="bank.com, localhost" autocomplete="off" />
-                        </mm-input>
+                        <p class="mm-field-desc" data-i18n="agents.blacklistDesc">Press Enter or comma to add domains where the in-page Agent pill is disabled.</p>
+                        <div class="mm-tag-input" data-tag-input="pill-blacklist">
+                          <div class="mm-tag-input-list" data-ref="tag-list"></div>
+                          <input id="inpageBlacklistInput" type="text" class="mm-tag-input-field" data-ref="tag-entry" placeholder="bank.com" autocomplete="off" spellcheck="false" />
+                          <input type="hidden" data-ref="pill-blacklist" />
+                        </div>
                       </mm-field>
                     </div>
                   </section>

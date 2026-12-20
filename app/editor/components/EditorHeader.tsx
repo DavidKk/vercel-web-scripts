@@ -10,6 +10,7 @@ import { MdOutlineCloudUpload } from 'react-icons/md'
 
 import { WorkspaceAgentToggle } from '@/components/agent/workspace-agent'
 import { UserMenu, type UserMenuUser } from '@/components/auth/UserMenu'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { useT } from '@/components/i18n/LocaleProvider'
 import { LocaleSwitcher } from '@/components/i18n/LocaleSwitcher'
 import { Spinner } from '@/components/Spinner'
@@ -72,6 +73,7 @@ export default function EditorHeader({
   const t = useT()
   const isSkillMode = activeArtifactType === 'skill'
   const [publishMenuOpen, setPublishMenuOpen] = useState(false)
+  const [publishConfirmOpen, setPublishConfirmOpen] = useState(false)
   const publishMenuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -95,17 +97,7 @@ export default function EditorHeader({
       return
     }
     setPublishMenuOpen(false)
-    const target = activeScriptFilename?.trim() || 'the active script'
-    const confirmed = window.confirm(
-      `Publish ${target} to STABLE?\n\n` +
-        'This writes a releases snapshot and promotes the script for production users. ' +
-        'Clients on the stable track with auto-upgrade may receive this version on their next OTA update.\n\n' +
-        'Continue?'
-    )
-    if (!confirmed) {
-      return
-    }
-    onPublishStable()
+    setPublishConfirmOpen(true)
   }
 
   const userForMenu: UserMenuUser = currentUser || { username: displayUsername, role: 'user' }
@@ -277,6 +269,25 @@ export default function EditorHeader({
         }
       />
       <WorkspaceAgentToggle />
+      <ConfirmDialog
+        open={publishConfirmOpen}
+        onClose={(value) => {
+          setPublishConfirmOpen(false)
+          if (value === 'confirm') {
+            onPublishStable?.()
+          }
+        }}
+        title={t('editor.publishStable')}
+        message={
+          `Publish ${activeScriptFilename?.trim() || 'the active script'} to STABLE?\n\n` +
+          'This writes a releases snapshot and promotes the script for production users. ' +
+          'Clients on the stable track with auto-upgrade may receive this version on their next OTA update.'
+        }
+        buttons={[
+          { label: t('common.cancel'), value: 'cancel' },
+          { label: t('common.confirm'), value: 'confirm', variant: 'primary' },
+        ]}
+      />
     </header>
   )
 }

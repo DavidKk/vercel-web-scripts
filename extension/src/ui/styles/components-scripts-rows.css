@@ -78,6 +78,18 @@
     @apply font-mono text-[11px] font-medium leading-snug text-mm-text-muted;
   }
 
+  a.mm-script-file-link {
+    @apply cursor-pointer truncate no-underline transition-colors hover:text-mm-accent hover:underline;
+  }
+
+  .mm-script-row--inactive a.mm-script-file-link {
+    @apply pointer-events-none hover:text-mm-text-muted hover:no-underline;
+  }
+
+  .mm-script-file-service-inner .mm-script-service {
+    @apply text-[10px] leading-snug text-mm-label;
+  }
+
   .mm-script-row--inactive {
     @apply cursor-default opacity-60;
   }

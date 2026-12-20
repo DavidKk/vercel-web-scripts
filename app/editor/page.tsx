@@ -43,10 +43,13 @@ async function loadRulesWithFallback() {
   }
 }
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<{ file?: string | string[] }> }) {
   await checkAccess({ isApiRouter: false, redirectUrl: '/editor' })
 
   try {
+    const resolvedSearchParams = await searchParams
+    const rawFile = resolvedSearchParams?.file
+    const initialFile = typeof rawFile === 'string' && rawFile.trim() ? rawFile.trim() : null
     const scriptKey = getTampermonkeyScriptKey()
     const { files, updatedAt } = await loadEditorFilesWithFallback()
     const tampermonkeyTypings = loadTampermonkeyTypings()
@@ -90,6 +93,7 @@ export default async function Home() {
         updatedAt={updatedAt}
         tampermonkeyTypings={tampermonkeyTypings}
         rules={rules}
+        initialFile={initialFile}
       />
     )
   } catch (err) {

@@ -15,6 +15,8 @@ export interface OpenApiCompletionOptions {
   tools?: AgentToolDefinition[]
   onDelta?: (delta: string) => void
   signal?: AbortSignal
+  /** Optional fetch implementation (used server-side to inject SSRF-guarded `safeFetch`). */
+  fetchImpl?: typeof fetch
 }
 
 /**
@@ -260,11 +262,15 @@ export function extractModelsFromResponse(json: unknown): RemoteModelItem[] {
  * @param config Ephemeral agent configuration with optional modelsEndpoint
  * @returns Remote model items or error details
  */
-export async function fetchRemoteModels(config: EphemeralAgentConfig): Promise<{
+export async function fetchRemoteModels(
+  config: EphemeralAgentConfig,
+  options?: { fetchImpl?: typeof fetch }
+): Promise<{
   ok: boolean
   models: RemoteModelItem[]
   error?: string
 }> {
+  const fetchFn = options?.fetchImpl ?? fetch
   const candidates = buildModelsCandidateUrls(config)
   const headers = buildAuthHeaders(config)
   const isLoopback = /^https?:\/\/(localhost|127\.0\.0\.1|\[\:\:1\])/i.test(config.baseUrl?.trim() || AGENT_PRESETS[config.provider]?.baseUrl || '')
@@ -272,12 +278,12 @@ export async function fetchRemoteModels(config: EphemeralAgentConfig): Promise<{
 
   for (const endpoint of candidates) {
     try {
-      let res = await fetch(endpoint, { method: 'GET', headers })
+      let res = await fetchFn(endpoint, { method: 'GET', headers })
 
       // Local gateways (CPA / Magpie / Ollama / LM Studio) sometimes reject stale Bearer headers
       if ((res.status === 401 || res.status === 403) && isLoopback && headers.Authorization) {
         const unauthHeaders: Record<string, string> = { 'Content-Type': 'application/json' }
-        res = await fetch(endpoint, { method: 'GET', headers: unauthHeaders })
+        res = await fetchFn(endpoint, { method: 'GET', headers: unauthHeaders })
       }
 
       if (!res.ok) {
@@ -330,7 +336,8 @@ export async function streamOpenApiChat(options: OpenApiCompletionOptions): Prom
     payload.tool_choice = 'auto'
   }
 
-  const response = await fetch(endpoint, {
+  const fetchFn = options.fetchImpl ?? fetch
+  const response = await fetchFn(endpoint, {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
@@ -467,7 +474,8 @@ export async function sendOpenApiChatCompletion(options: OpenApiCompletionOption
     payload.tool_choice = 'auto'
   }
 
-  const response = await fetch(endpoint, {
+  const fetchFn = options.fetchImpl ?? fetch
+  const response = await fetchFn(endpoint, {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),

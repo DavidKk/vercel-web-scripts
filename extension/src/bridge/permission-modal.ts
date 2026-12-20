@@ -1,7 +1,14 @@
-import { formatPermissionCapabilityLabel, type ScriptPermissionDecision, type ScriptPermissionRemember } from '@shared/script-permission'
+import { t } from '@shared/i18n'
+import { type ScriptPermissionCapability, type ScriptPermissionDecision, type ScriptPermissionRemember } from '@shared/script-permission'
 
 import { permissionLogger } from '../shared/logger'
-import { PERMISSION_MODAL_MESSAGE_TYPE, PERMISSION_MODAL_RESULT_MESSAGE_TYPE, PERMISSION_MODAL_WINDOW_EVENT, type PermissionModalShowPayload } from '../shell/permission-manager'
+import {
+  PERMISSION_MODAL_MESSAGE_TYPE,
+  PERMISSION_MODAL_RESULT_MESSAGE_TYPE,
+  PERMISSION_MODAL_WINDOW_EVENT,
+  type PermissionModalItem,
+  type PermissionModalShowPayload,
+} from '../shell/permission-manager'
 
 const MODAL_HOST_ID = 'vws-permission-modal-host'
 
@@ -29,12 +36,66 @@ function removeHost(): void {
   activeBatchId = null
 }
 
+function localizeCapability(capability: ScriptPermissionCapability): string {
+  switch (capability) {
+    case 'network':
+      return t('permissions.capNetwork')
+    case 'clipboard-write':
+      return t('permissions.capClipboardWrite')
+    case 'open-tab':
+      return t('permissions.capOpenTab')
+    case 'download':
+      return t('permissions.capDownload')
+    case 'capture-screenshot':
+      return t('permissions.capCaptureScreenshot')
+    case 'unsafe-window':
+      return t('permissions.capUnsafeWindow')
+    default:
+      return capability
+  }
+}
+
+function hasDisallowedPersistent(payload: PermissionModalShowPayload): boolean {
+  return payload.items.some((item) => item.disallowPersistent === true || item.riskKind === 'loopback' || item.riskKind === 'private' || item.riskKind === 'redirect-local')
+}
+
+function resolveRiskBanner(item: PermissionModalItem): { level: 'critical' | 'warn'; badge: string; desc: string } | null {
+  switch (item.riskKind) {
+    case 'redirect-local':
+      return {
+        level: 'critical',
+        badge: t('permissions.riskBadgeRedirectLocal'),
+        desc: t('permissions.riskDescRedirectLocal', { from: item.redirectFromHost || 'external', to: item.resource }),
+      }
+    case 'loopback':
+      return {
+        level: 'critical',
+        badge: t('permissions.riskBadgeLoopback'),
+        desc: t('permissions.riskDescLoopback'),
+      }
+    case 'private':
+      return {
+        level: 'critical',
+        badge: t('permissions.riskBadgePrivate'),
+        desc: t('permissions.riskDescPrivate'),
+      }
+    case 'same-origin':
+      return {
+        level: 'warn',
+        badge: t('permissions.riskBadgeSameOrigin'),
+        desc: t('permissions.riskDescSameOrigin'),
+      }
+    default:
+      return null
+  }
+}
+
 /** Show permission modal (extension admin / relayed from background). */
 export function showPermissionModal(payload: PermissionModalShowPayload): void {
   permissionLogger.info('modal:render', {
     batchId: payload.batchId,
     itemCount: payload.items.length,
-    items: payload.items.map((item) => `${item.file}:${item.capability}:${item.resource}`),
+    items: payload.items.map((item) => `${item.file}:${item.capability}:${item.resource}${item.riskKind ? `:${item.riskKind}` : ''}`),
   })
   renderModal(payload)
 }
@@ -66,40 +127,77 @@ function mountModalShell(shadow: ShadowRoot, payload: PermissionModalShowPayload
   style.textContent = `
     :host, * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
     .backdrop {
-      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45);
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5);
       display: flex; align-items: center; justify-content: center; padding: 16px;
     }
     .panel {
-      width: min(560px, 100%); max-height: min(75vh, 680px); overflow: auto;
-      background: #fff; color: #0f172a; border-radius: 12px; box-shadow: 0 20px 50px rgba(15,23,42,.25);
+      width: min(560px, 100%); max-height: min(78vh, 720px); overflow: auto;
+      background: #fff; color: #0f172a; border-radius: 12px;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 20px 50px rgba(15,23,42,.25);
       padding: 20px;
     }
-    h2 { margin: 0 0 8px; font-size: 18px; }
-    p { margin: 0 0 16px; color: #475569; font-size: 14px; line-height: 1.5; }
-    ul { margin: 0 0 16px; padding: 0; list-style: none; }
+    h2 { margin: 0 0 8px; font-size: 16px; font-weight: 700; }
+    p { margin: 0 0 14px; color: #475569; font-size: 13px; line-height: 1.5; }
+    ul { margin: 0 0 14px; padding: 0; list-style: none; }
     li {
       border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px;
-      font-size: 13px; display: flex; gap: 12px; align-items: center; justify-content: space-between;
-    }
-    li .meta { flex: 1; min-width: 0; }
-    li strong { display: block; margin-bottom: 4px; word-break: break-all; }
-  li span { color: #64748b; word-break: break-all; }
-    .row-decision { flex-shrink: 0; }
-    .row-decision select {
-      border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 8px; font-size: 13px;
+      font-size: 13px; display: flex; flex-direction: column; gap: 8px;
       background: #fff;
     }
-    .remember { margin-bottom: 16px; font-size: 13px; color: #475569; }
-    .remember select {
-      margin-left: 8px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 8px;
+    li.risk-critical {
+      border-color: #ef4444; background: #fef2f2;
+    }
+    li.risk-warn {
+      border-color: #f59e0b; background: #fffbeb;
+    }
+    .row-top {
+      display: flex; gap: 12px; align-items: center; justify-content: space-between;
+    }
+    li .meta { flex: 1; min-width: 0; }
+    li strong { display: block; margin-bottom: 3px; word-break: break-all; font-size: 13px; }
+    li .cap { color: #475569; font-size: 12px; word-break: break-all; font-family: ui-monospace, SFMono-Regular, monospace; }
+    .risk-badge {
+      display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px;
+      margin-bottom: 4px;
+    }
+    .risk-badge.critical { background: #dc2626; color: #fff; }
+    .risk-badge.warn { background: #d97706; color: #fff; }
+    .risk-desc {
+      margin: 0; font-size: 12px; line-height: 1.45;
+    }
+    .risk-desc.critical { color: #991b1b; }
+    .risk-desc.warn { color: #92400e; }
+    .row-decision { flex-shrink: 0; }
+    .row-decision select, .remember select {
+      border: 1px solid #cbd5e1; border-radius: 6px; padding: 5px 8px; font-size: 12px;
+      background: #fff; color: #0f172a;
+    }
+    .remember { margin-bottom: 12px; font-size: 12px; color: #475569; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .no-persist-warn {
+      margin: 0 0 14px; font-size: 12px; font-weight: 600; color: #b91c1c;
+      background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; padding: 8px 10px;
     }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
     button {
       border: 1px solid #cbd5e1; background: #fff; color: #0f172a;
-      border-radius: 8px; padding: 8px 12px; font-size: 13px; cursor: pointer;
+      border-radius: 8px; padding: 7px 12px; font-size: 12px; font-weight: 500; cursor: pointer;
     }
     button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
     button.danger { background: #fff; color: #b91c1c; border-color: #fecaca; }
+    @media (prefers-color-scheme: dark) {
+      .panel { background: #0f172a; color: #f8fafc; border-color: #334155; }
+      p, li .cap, .remember { color: #cbd5e1; }
+      li { background: #1e293b; border-color: #334155; }
+      li.risk-critical { background: rgba(127, 29, 29, 0.35); border-color: #ef4444; }
+      li.risk-warn { background: rgba(120, 53, 15, 0.32); border-color: #f59e0b; }
+      .risk-desc.critical { color: #fecaca; }
+      .risk-desc.warn { color: #fde68a; }
+      .no-persist-warn { background: rgba(127, 29, 29, 0.35); border-color: #ef4444; color: #fecaca; }
+      .row-decision select, .remember select, button { background: #1e293b; color: #f8fafc; border-color: #475569; }
+      button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+      button.danger { background: #1e293b; color: #fca5a5; border-color: #7f1d1d; }
+    }
   `
 
   const backdrop = document.createElement('div')
@@ -111,32 +209,36 @@ function mountModalShell(shadow: ShadowRoot, payload: PermissionModalShowPayload
   panel.setAttribute('aria-modal', 'true')
 
   const title = document.createElement('h2')
-  title.textContent = 'Script permission request'
+  title.textContent = t('permissions.modalTitle')
 
   const desc = document.createElement('p')
-  desc.textContent = 'A MagickMonkey script is requesting sensitive capabilities. Choose allow or deny for each item.'
+  desc.textContent = t('permissions.modalDesc')
 
   const list = document.createElement('ul')
   list.dataset.ref = 'items'
 
   const rememberRow = document.createElement('div')
   rememberRow.className = 'remember'
-  rememberRow.innerHTML =
-    'Remember choice:<select data-ref="remember"><option value="once">Allow once</option><option value="session">This tab</option><option value="persistent">Always</option></select>'
+  rememberRow.dataset.ref = 'remember-row'
+
+  const noPersistWarn = document.createElement('p')
+  noPersistWarn.className = 'no-persist-warn'
+  noPersistWarn.dataset.ref = 'no-persist-warn'
+  noPersistWarn.textContent = t('permissions.modalNoPersistentWarn')
 
   const actions = document.createElement('div')
   actions.className = 'actions'
 
   const denyAllBtn = document.createElement('button')
   denyAllBtn.className = 'danger'
-  denyAllBtn.textContent = 'Deny all'
+  denyAllBtn.textContent = t('permissions.modalDenyAll')
   denyAllBtn.addEventListener('click', () => {
     setAllDecisions(list, 'deny')
     submitDecisions(shadow, payload, list, 'session')
   })
 
   const allowOnceBtn = document.createElement('button')
-  allowOnceBtn.textContent = 'Allow once'
+  allowOnceBtn.textContent = t('permissions.modalAllowOnce')
   allowOnceBtn.addEventListener('click', () => {
     setAllDecisions(list, 'allow')
     submitDecisions(shadow, payload, list, 'once')
@@ -144,18 +246,59 @@ function mountModalShell(shadow: ShadowRoot, payload: PermissionModalShowPayload
 
   const confirmBtn = document.createElement('button')
   confirmBtn.className = 'primary'
-  confirmBtn.textContent = 'Confirm'
+  confirmBtn.textContent = t('permissions.modalConfirm')
   confirmBtn.addEventListener('click', () => {
-    const remember = readRemember(rememberRow)
+    const remember = readRemember(rememberRow, payload)
     submitDecisions(shadow, payload, list, remember)
   })
 
   actions.append(denyAllBtn, allowOnceBtn, confirmBtn)
-  panel.append(title, desc, list, rememberRow, actions)
+  panel.append(title, desc, list, rememberRow, noPersistWarn, actions)
   backdrop.appendChild(panel)
   shadow.append(style, backdrop)
 
+  syncRememberControls(shadow, payload)
   populateItems(list, payload)
+}
+
+function syncRememberControls(shadow: ShadowRoot, payload: PermissionModalShowPayload): void {
+  const rememberRow = shadow.querySelector<HTMLElement>('[data-ref="remember-row"]')
+  const noPersistWarn = shadow.querySelector<HTMLElement>('[data-ref="no-persist-warn"]')
+  if (!rememberRow) {
+    return
+  }
+  const blockPersistent = hasDisallowedPersistent(payload)
+  const prevSelect = rememberRow.querySelector<HTMLSelectElement>('select[data-ref="remember"]')
+  const prevVal = prevSelect?.value ?? 'once'
+
+  const label = document.createElement('span')
+  label.textContent = t('permissions.modalRememberLabel')
+
+  const select = document.createElement('select')
+  select.dataset.ref = 'remember'
+
+  const optOnce = document.createElement('option')
+  optOnce.value = 'once'
+  optOnce.textContent = t('permissions.modalRememberOnce')
+
+  const optSession = document.createElement('option')
+  optSession.value = 'session'
+  optSession.textContent = t('permissions.modalRememberTab')
+
+  select.append(optOnce, optSession)
+  if (!blockPersistent) {
+    const optPersistent = document.createElement('option')
+    optPersistent.value = 'persistent'
+    optPersistent.textContent = t('permissions.modalRememberAlways')
+    select.append(optPersistent)
+  }
+
+  select.value = blockPersistent && prevVal === 'persistent' ? 'once' : prevVal === 'session' || prevVal === 'persistent' ? prevVal : 'once'
+  rememberRow.replaceChildren(label, select)
+
+  if (noPersistWarn) {
+    noPersistWarn.style.display = blockPersistent ? 'block' : 'none'
+  }
 }
 
 function updateModalItems(shadow: ShadowRoot, payload: PermissionModalShowPayload): void {
@@ -163,6 +306,7 @@ function updateModalItems(shadow: ShadowRoot, payload: PermissionModalShowPayloa
   if (!list) {
     return
   }
+  syncRememberControls(shadow, payload)
   populateItems(list, payload)
 }
 
@@ -177,28 +321,60 @@ function populateItems(list: HTMLUListElement, payload: PermissionModalShowPaylo
 
   list.replaceChildren()
   for (const item of payload.items) {
+    const banner = resolveRiskBanner(item)
     const li = document.createElement('li')
+    if (banner) {
+      li.classList.add(`risk-${banner.level}`)
+    }
+
+    const topRow = document.createElement('div')
+    topRow.className = 'row-top'
 
     const meta = document.createElement('div')
     meta.className = 'meta'
+    if (banner) {
+      const badge = document.createElement('span')
+      badge.className = `risk-badge ${banner.level}`
+      badge.textContent = banner.badge
+      meta.appendChild(badge)
+    }
     const strong = document.createElement('strong')
     strong.textContent = item.file
     const cap = document.createElement('span')
-    cap.textContent = `${formatPermissionCapabilityLabel(item.capability)}：${item.resource}`
+    cap.className = 'cap'
+    cap.textContent = `${localizeCapability(item.capability)}：${item.resource}`
     meta.append(strong, cap)
 
     const decisionWrap = document.createElement('div')
     decisionWrap.className = 'row-decision'
     const select = document.createElement('select')
     select.dataset.requestId = item.requestId
-    select.innerHTML = '<option value="allow">Allow</option><option value="deny">Deny</option>'
+    const optAllow = document.createElement('option')
+    optAllow.value = 'allow'
+    optAllow.textContent = t('permissions.modalAllow')
+    const optDeny = document.createElement('option')
+    optDeny.value = 'deny'
+    optDeny.textContent = t('permissions.modalDeny')
+    select.append(optAllow, optDeny)
     const prev = existing.get(item.requestId)
     if (prev) {
       select.value = prev.value
+    } else if (banner?.level === 'critical') {
+      // Default high-risk local/private/redirect items to Deny until user explicitly chooses Allow.
+      select.value = 'deny'
     }
     decisionWrap.appendChild(select)
 
-    li.append(meta, decisionWrap)
+    topRow.append(meta, decisionWrap)
+    li.appendChild(topRow)
+
+    if (banner) {
+      const riskDesc = document.createElement('p')
+      riskDesc.className = `risk-desc ${banner.level}`
+      riskDesc.textContent = banner.desc
+      li.appendChild(riskDesc)
+    }
+
     list.appendChild(li)
   }
 }
@@ -209,20 +385,25 @@ function setAllDecisions(list: HTMLUListElement, decision: ScriptPermissionDecis
   }
 }
 
-function readRemember(rememberRow: HTMLElement): ScriptPermissionRemember {
+function readRemember(rememberRow: HTMLElement, payload: PermissionModalShowPayload): ScriptPermissionRemember {
   const select = rememberRow.querySelector<HTMLSelectElement>('select[data-ref="remember"]')
   const value = select?.value
-  if (value === 'session' || value === 'persistent') {
-    return value
+  if (value === 'persistent' && !hasDisallowedPersistent(payload)) {
+    return 'persistent'
+  }
+  if (value === 'session') {
+    return 'session'
   }
   return 'once'
 }
 
 function submitDecisions(shadow: ShadowRoot, payload: PermissionModalShowPayload, list: HTMLUListElement, remember: ScriptPermissionRemember): void {
+  const blockPersistent = hasDisallowedPersistent(payload)
+  const effectiveRemember: ScriptPermissionRemember = blockPersistent && remember === 'persistent' ? 'once' : remember
   const decisions = payload.items.map((item) => {
     const select = list.querySelector<HTMLSelectElement>(`select[data-request-id="${item.requestId}"]`)
     const decision = select?.value === 'deny' ? 'deny' : 'allow'
-    return { requestId: item.requestId, decision, remember }
+    return { requestId: item.requestId, decision, remember: decision === 'allow' ? effectiveRemember : remember }
   })
 
   void chrome.runtime

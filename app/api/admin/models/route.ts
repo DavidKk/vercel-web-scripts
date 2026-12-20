@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server'
 
 import { requireAdminUser } from '@/services/auth/session'
+import { assertStaticSafeUrl, resolveModelOutboundPolicy, SsrfBlockedError } from '@/services/security/ssrfGuard'
 import { createAiChannel, listAiChannels } from '@/services/turso/aiChannels'
+import { getTursoClient } from '@/services/turso/client'
+import { getWorkspaceType } from '@/services/turso/workspace'
 import type { AgentProviderType } from '@/shared/agent/types'
 
 export const dynamic = 'force-dynamic'
@@ -45,6 +48,14 @@ export async function POST(request: Request) {
   }
 
   try {
+    const db = getTursoClient()
+    const workspaceType = db ? await getWorkspaceType(db).catch(() => 'personal' as const) : 'personal'
+    const policy = resolveModelOutboundPolicy(workspaceType, 'models-create')
+    assertStaticSafeUrl(body.baseUrl.trim(), policy)
+    if (typeof body.modelsEndpoint === 'string' && body.modelsEndpoint.trim()) {
+      assertStaticSafeUrl(body.modelsEndpoint.trim(), policy)
+    }
+
     const channel = await createAiChannel(admin.id, {
       name: typeof body.name === 'string' ? body.name : body.defaultModel,
       provider: (typeof body.provider === 'string' ? body.provider : 'custom') as AgentProviderType,
@@ -58,6 +69,9 @@ export async function POST(request: Request) {
     })
     return NextResponse.json({ code: 0, message: 'Model channel created.', data: { channel } }, { status: 201 })
   } catch (err) {
+    if (err instanceof SsrfBlockedError) {
+      return NextResponse.json({ code: err.status, message: err.message, data: { reason: err.code } }, { status: err.status })
+    }
     const message = err instanceof Error ? err.message : 'Failed to create model channel.'
     return NextResponse.json({ code: 400, message, data: null }, { status: 400 })
   }

@@ -29,6 +29,10 @@ export interface CommonMessages {
   reset: string
   reload: string
   update: string
+  justNow: string
+  minutesAgo: string
+  hoursAgo: string
+  daysAgo: string
 }
 
 export interface PopupMessages {
@@ -133,6 +137,13 @@ export interface ServersMessages {
   deleteServer: string
   saveServer: string
   deleteConfirm: string
+  deleteConfirmDetail: string
+  discardChangesConfirm: string
+  resetCreateConfirm: string
+  resetSavedConfirm: string
+  formResetToast: string
+  formResetSavedToast: string
+  serviceDeletedToast: string
 }
 
 export interface ScriptsMessages {
@@ -146,20 +157,48 @@ export interface ScriptsMessages {
   searchServices: string
   colName: string
   colFile: string
+  colFileService: string
   colRelease: string
   colOta: string
+  colAutoUpdate: string
   colService: string
   colNameTip: string
   colFileTip: string
+  colFileServiceTip: string
   colReleaseTip: string
   colOtaTip: string
+  colAutoUpdateTip: string
   colServiceTip: string
+  manageLocalRules: string
+  manageLocalRulesAria: string
+  openFileInService: string
+  openServiceNewTab: string
+  autoUpdateOnTip: string
+  autoUpdateOffTip: string
+  autoUpdateEnabledToast: string
+  autoUpdateLockedToast: string
+  masterNone: string
+  masterEnableAll: string
+  masterDisableAll: string
+  masterPartial: string
+  enableAllToast: string
+  disableAllToast: string
+  serviceDisabledTip: string
+  installFirstTip: string
+  enableScriptTip: string
+  disableScriptTip: string
+  useStableTip: string
+  useAlphaTip: string
+  installScriptTip: string
+  uninstallScriptTip: string
   colMatchRules: string
   colActions: string
   install: string
   uninstall: string
   editInWeb: string
   noScripts: string
+  noScriptsMatch: string
+  scriptNotFound: string
   totalCount: string
 }
 
@@ -171,10 +210,60 @@ export interface PermissionsMessages {
   allow: string
   ask: string
   deny: string
+  mixed: string
+  filterByPolicy: string
   clearAll: string
+  clearAllAria: string
+  clearFilters: string
+  clearFiltersTip: string
   clearConfirm: string
   loading: string
   noPermissions: string
+  colCapability: string
+  colResource: string
+  colUpdated: string
+  colPolicy: string
+  debugBadge: string
+  openInScripts: string
+  emptyNoHistory: string
+  emptyNoMatch: string
+  footerEmpty: string
+  footerFiltered: string
+  footerSummary: string
+  loadFailed: string
+  toastGroupUpdated: string
+  toastGroupAsk: string
+  toastRowUpdated: string
+  toastRowAsk: string
+  toastCleared: string
+  setAllAria: string
+  policyAria: string
+  capNetwork: string
+  capClipboardWrite: string
+  capOpenTab: string
+  capDownload: string
+  capCaptureScreenshot: string
+  capUnsafeWindow: string
+  modalTitle: string
+  modalDesc: string
+  modalRememberLabel: string
+  modalRememberOnce: string
+  modalRememberTab: string
+  modalRememberAlways: string
+  modalDenyAll: string
+  modalAllowOnce: string
+  modalConfirm: string
+  modalAllow: string
+  modalDeny: string
+  modalNoPersistentWarn: string
+  riskBadgeRedirectLocal: string
+  riskDescRedirectLocal: string
+  riskBadgeLoopback: string
+  riskDescLoopback: string
+  riskBadgePrivate: string
+  riskDescPrivate: string
+  riskBadgeSameOrigin: string
+  riskDescSameOrigin: string
 }
 
 export interface RulesMessages {
@@ -205,6 +294,10 @@ export interface RulesMessages {
   scriptHint: string
   deleteRule: string
   saveRule: string
+  deleteConfirm: string
+  resetCreateConfirm: string
+  resetSavedConfirm: string
+  ruleRemovedToast: string
 }
 
 export interface LogsMessages {
@@ -402,6 +495,7 @@ export interface AgentsMessages {
   skillsNav: string
   skillsTitle: string
   skillsDesc: string
+  skillDeleteConfirm: string
   inPageNav: string
   inPageTitle: string
   inPageDesc: string
@@ -418,6 +512,7 @@ export interface AgentsMessages {
   posTopLeft: string
   themeTitle: string
   themeDesc: string
+  domainFiltersTitle: string
   whitelistTitle: string
   whitelistDesc: string
   blacklistTitle: string
@@ -520,6 +615,9 @@ export interface AdminMessages {
   modelSyncKeyDesc: string
   modelSaveBtn: string
   modelCreateBtn: string
+  modelTestBtn: string
+  modelTesting: string
+  modelTestOk: string
   modelDeleteConfirmTitle: string
   modelDeleteConfirmDesc: string
   modelBaseUrlRequired: string

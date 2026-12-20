@@ -4,6 +4,7 @@
  * without exposing API keys to the page world.
  */
 
+import { showCustomConfirm } from '../ui/confirm-dialog'
 import { defaultAgentPermissionGate } from './agent-permission'
 import type { AgentChatMessage, AgentCompletionResponse, AgentToolDefinition } from './types'
 
@@ -193,16 +194,17 @@ function requestInPageApproval(origin: string, tool: string, params: Record<stri
       targetOrigin
     )
 
-    // If no in-page Agent Pill UI claims the prompt within 150ms, fall back to confirm()
+    // If no in-page Agent Pill UI claims the prompt within 150ms, fall back to custom confirm dialog
     ackTimer = setTimeout(() => {
       if (acked || settled) return
       cleanup()
-      try {
-        const ok = window.confirm(`[MagickMonkey Agent]\n\nAllow sensitive action: ${tool}\nParams: ${JSON.stringify(params, null, 2)}`)
-        resolve(ok)
-      } catch {
-        resolve(false)
-      }
+      void showCustomConfirm({
+        title: 'Kiki Agent',
+        message: `Allow sensitive action: ${tool}\n\n${JSON.stringify(params, null, 2)}`,
+        danger: true,
+      })
+        .then((ok) => resolve(ok))
+        .catch(() => resolve(false))
     }, 150)
   })
 }

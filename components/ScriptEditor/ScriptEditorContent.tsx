@@ -42,6 +42,7 @@ export function ScriptEditorContent(outerProps: ScriptEditorProps) {
 
 function ScriptEditorContentBody({
   storageKey,
+  initialFile,
   extraLibs = [],
   title = 'Script Editor',
   headerActions,
@@ -64,6 +65,20 @@ function ScriptEditorContentBody({
   const codeEditorRef = useRef<CodeEditorRef>(null)
   const lastActiveTabRef = useRef<string | null>(null)
   const activeTabRef = useRef<string | null>(null)
+  const initialFileAppliedRef = useRef(false)
+
+  // Deep-link support: open `?file=...` once file storage has initialized.
+  useEffect(() => {
+    if (initialFileAppliedRef.current || !initialFile || !fileStorage.isInitialized) {
+      return
+    }
+    const target = fileState.getFile(initialFile)
+    if (!target) {
+      return
+    }
+    initialFileAppliedRef.current = true
+    tabBar.openTab(initialFile)
+  }, [initialFile, fileStorage.isInitialized, fileState, tabBar])
 
   useScriptEditorWebMcpSlots({
     onSaveLocal: async (filename) => {

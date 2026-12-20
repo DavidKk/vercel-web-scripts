@@ -35,6 +35,7 @@ export interface EditorContentProps {
   displayUsername: string
   currentUser: UserMenuUser
   initialFiles: Record<string, string>
+  initialFile?: string | null
   tampermonkeyTypings: string
   rules: RuleConfig[]
   onRulesChange: (rules: RuleConfig[]) => void
@@ -54,6 +55,7 @@ export function EditorContent({
   displayUsername,
   currentUser,
   initialFiles,
+  initialFile,
   tampermonkeyTypings,
   rules,
   onRulesChange,
@@ -506,6 +508,7 @@ export function EditorContent({
           storageKey={scriptKey}
           layoutStorageKey={`${scriptKey}-layout`}
           initialFiles={initialFiles}
+          initialFile={initialFile}
           hideHeader={true}
           hideFooter={true}
           extraLibs={[{ content: tampermonkeyTypings, filePath: 'file:///typings.d.ts' }]}

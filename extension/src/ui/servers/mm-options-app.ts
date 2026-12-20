@@ -13,7 +13,8 @@ import {
 } from '@ext/shared/extension-storage'
 import { loadExtensionSyncMeta, probeWorkspaceMeta, pullAndMergeExtensionSettings } from '@ext/shared/sync/extension-sync-client'
 import { type ScriptKeyMeta, type ServiceProfile, SERVICES_STORAGE_KEY } from '@ext/types'
-import { autoLocalize, subscribeLocale } from '@shared/i18n'
+import { autoLocalize, subscribeLocale, t } from '@shared/i18n'
+import { showCustomConfirm } from '@shared/ui/confirm-dialog'
 
 import { buildAdminHash, parseAdminHash } from '../admin/mm-admin-hash'
 import { subscribeAdminViewActivated } from '../admin/mm-admin-view-lifecycle'
@@ -140,10 +141,12 @@ export class MmOptionsApp extends HTMLElement {
       void runAllServiceTests(this, this)
     })
     this.querySelector('[data-action="add-service"]')?.addEventListener('click', () => {
-      if (!this.confirmDiscardDetailChanges()) {
-        return
-      }
-      this.enterCreateMode()
+      void (async () => {
+        if (!(await this.confirmDiscardDetailChanges())) {
+          return
+        }
+        this.enterCreateMode()
+      })()
     })
     this.querySelector('[data-ref="service-list"]')?.addEventListener('click', (event) => {
       const el = event.target as HTMLElement
@@ -347,7 +350,7 @@ export class MmOptionsApp extends HTMLElement {
   }
 
   /** Prompt when leaving Servers detail with unsaved edits (admin tab router). */
-  confirmDiscardDetailChanges(): boolean {
+  confirmDiscardDetailChanges(): Promise<boolean> {
     return confirmDiscardDetailChangesForm(this, this)
   }
 
@@ -404,13 +407,21 @@ export class MmOptionsApp extends HTMLElement {
     }
   }
 
-  private confirmResetDetailForm(): boolean {
+  private async confirmResetDetailForm(): Promise<boolean> {
     if (this.createMode) {
-      return window.confirm('Reset this form? Unsaved entries will be discarded.')
+      return showCustomConfirm({
+        title: t('common.reset'),
+        message: t('servers.resetCreateConfirm'),
+        danger: true,
+      })
     }
     const service = this.activeServiceId ? this.services.find((entry) => entry.id === this.activeServiceId) : undefined
     const name = service?.label.trim() || service?.baseUrl || 'this service'
-    return window.confirm(`Reset form to last saved values for “${name}”?\n\nUnsaved changes will be discarded.`)
+    return showCustomConfirm({
+      title: t('common.reset'),
+      message: t('servers.resetSavedConfirm', { name }),
+      danger: true,
+    })
   }
 
   private async resetDetailForm(): Promise<void> {
@@ -418,7 +429,7 @@ export class MmOptionsApp extends HTMLElement {
     if (mode === 'empty') {
       return
     }
-    if (!this.confirmResetDetailForm()) {
+    if (!(await this.confirmResetDetailForm())) {
       return
     }
 
@@ -428,7 +439,7 @@ export class MmOptionsApp extends HTMLElement {
     if (this.createMode) {
       applyDraftDetail(this, this)
       setDetailMode(this, this, 'create')
-      showMmNotification('Form reset.', 'info')
+      showMmNotification(t('servers.formResetToast'), 'info')
       return
     }
 
@@ -437,14 +448,18 @@ export class MmOptionsApp extends HTMLElement {
     }
 
     await this.reload()
-    showMmNotification('Form reset to last saved values.', 'success')
+    showMmNotification(t('servers.formResetSavedToast'), 'success')
   }
 
-  private confirmDeleteService(service: ServiceProfile): boolean {
+  private async confirmDeleteService(service: ServiceProfile): Promise<boolean> {
     const name = service.label.trim() || service.baseUrl
-    return window.confirm(
-      `Delete “${name}”?\n\n${service.baseUrl} · ${formatScriptKeyShort(service.scriptKey)}\n\nOTA cache for this endpoint will be cleared. This cannot be undone.`
-    )
+    return showCustomConfirm({
+      title: t('common.delete'),
+      message: t('servers.deleteConfirmDetail', { name, url: service.baseUrl, key: formatScriptKeyShort(service.scriptKey) }),
+      confirmLabel: t('common.delete'),
+      cancelLabel: t('common.cancel'),
+      danger: true,
+    })
   }
 
   private async deleteServiceById(serviceId: string): Promise<void> {
@@ -452,7 +467,7 @@ export class MmOptionsApp extends HTMLElement {
     if (!service) {
       return
     }
-    if (!this.confirmDeleteService(service)) {
+    if (!(await this.confirmDeleteService(service))) {
       return
     }
     if (this.activeServiceId === serviceId) {
@@ -461,7 +476,7 @@ export class MmOptionsApp extends HTMLElement {
     }
     await removeService(serviceId)
     await this.reload()
-    showMmNotification('Service deleted.', 'success')
+    showMmNotification(t('servers.serviceDeletedToast'), 'success')
   }
 
   private async probeAndPersistWorkspaceMeta(serviceId: string, baseUrl: string): Promise<void> {

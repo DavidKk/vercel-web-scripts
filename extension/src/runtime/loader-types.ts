@@ -9,6 +9,7 @@ export interface RuntimeLoadEntry {
   developMode: boolean
   enabledScripts: Record<string, boolean>
   acceptAlphaByFile?: Record<string, boolean>
+  autoUpgradeByFile?: Record<string, boolean>
   acceptAlpha?: boolean
   contentHashByFile?: Record<string, string>
 }

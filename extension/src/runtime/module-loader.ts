@@ -294,7 +294,19 @@ async function buildReadyPayload(
   if (runtimeScriptUrl) {
     g.__SCRIPT_URL__ = runtimeScriptUrl
   }
-  const scriptPolicies = manifest?.scriptPolicies ?? (await readCachedScriptPolicies(ctx.cacheScope))
+  const rawScriptPolicies = manifest?.scriptPolicies ?? (await readCachedScriptPolicies(ctx.cacheScope))
+  const scriptPolicies: Record<string, ScriptOtaPolicy & { version?: string }> = { ...rawScriptPolicies }
+  if (ctx.entry.autoUpgradeByFile) {
+    for (const [file, enabled] of Object.entries(ctx.entry.autoUpgradeByFile)) {
+      if (enabled === false) {
+        const existing = scriptPolicies[file]
+        scriptPolicies[file] = {
+          ...(existing ?? { stage: 'stable', autoUpgrade: true }),
+          autoUpgrade: false,
+        }
+      }
+    }
+  }
   return {
     scriptKey: ctx.entry.scriptKey,
     gmScope: ctx.entry.gmScope,

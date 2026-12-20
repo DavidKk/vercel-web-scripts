@@ -7,6 +7,7 @@ import { fetchRemoteModels, testAgentConnection } from '@shared/agent/openapi-cl
 import { AGENT_PRESETS, OPENAPI_ENDPOINT_SUGGESTIONS } from '@shared/agent/presets'
 import type { AgentModelProfile, AgentProviderType, ModelChannelStore } from '@shared/agent/types'
 import { autoLocalize, subscribeLocale, t } from '@shared/i18n'
+import { showCustomConfirm } from '@shared/ui/confirm-dialog'
 
 import { subscribeAdminViewActivated } from '../admin/mm-admin-view-lifecycle'
 import type { MmButton } from '../mm-form-components/mm-button'
@@ -546,7 +547,14 @@ export class MmModelsApp extends HTMLElement {
 
   private async deleteCurrentProfile(): Promise<void> {
     if (!this.store || !this.selectedProfileId || this.store.profiles.length <= 1) return
-    if (!window.confirm(t('models.deleteConfirm'))) return
+    const confirmed = await showCustomConfirm({
+      title: t('models.delete'),
+      message: t('models.deleteConfirm'),
+      confirmLabel: t('models.delete'),
+      cancelLabel: t('common.cancel'),
+      danger: true,
+    })
+    if (!confirmed) return
 
     const updatedStore = deleteModelProfile(this.store, this.selectedProfileId)
     this.store = updatedStore

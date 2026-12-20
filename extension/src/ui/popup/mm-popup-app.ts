@@ -22,6 +22,7 @@ import {
 import type { ShellLogOutputMode } from '@shared/shell-log-output'
 import { currentThemePreference, setTheme, subscribeTheme, THEME_ICONS_SVG, themeIconSvg, type ThemePreference } from '@shared/theme'
 import { createTraceId } from '@shared/trace-id'
+import { showCustomConfirm } from '@shared/ui/confirm-dialog'
 
 import { bindAdminNavIndicator, syncAdminNavIndicator } from '../admin/mm-admin-nav'
 import { bindScrollIndicator, refreshScrollIndicator } from '../mm-form-components/scroll-indicator'
@@ -356,10 +357,19 @@ export class MmPopupApp extends HTMLElement {
       void this.run((traceId) => sendShellMessage({ type: 'UPDATE_RUNTIME', traceId }), 'update')
     })
     this.querySelector('[data-action="reset"]')?.addEventListener('click', () => {
-      if (!window.confirm(t('popup.resetConfirm'))) {
-        return
-      }
-      void this.run((traceId) => sendShellMessage({ type: 'RESET_RUNTIME', traceId }), 'reset')
+      void (async () => {
+        const confirmed = await showCustomConfirm({
+          title: t('popup.resetState'),
+          message: t('popup.resetConfirm'),
+          confirmLabel: t('common.confirm'),
+          cancelLabel: t('common.cancel'),
+          danger: true,
+        })
+        if (!confirmed) {
+          return
+        }
+        void this.run((traceId) => sendShellMessage({ type: 'RESET_RUNTIME', traceId }), 'reset')
+      })()
     })
     this.querySelector('[data-action="scripts"]')?.addEventListener('click', () => {
       void sendShellMessage({ type: 'OPEN_SCRIPTS_PAGE' })

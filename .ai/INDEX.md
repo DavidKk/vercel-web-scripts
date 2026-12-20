@@ -51,6 +51,9 @@ Purpose: task -> file routing. Do not read the full `.ai/**` tree by default.
 - **Unified Theme & Typography（Web + Extension + Preset 统一深浅主题色与字号）**
   - Read: `specs/unified-theme-and-typography.md`
   - Related: `app/globals.css`, `extension/src/ui/styles/base-preflight.css`, `preset/src/ui/shared/vws-ui-tokens.css`
+- **SSRF Protection（服务端出站请求与跳转安全策略 — 实施中）**
+  - Read: `specs/ssrf-protection.requirements.md`, `specs/ssrf-protection.md`
+  - Related: `services/security/ssrfGuard.ts`, `app/api/curl/route.ts`, `app/api/admin/models/`, `app/api/ai/chat/route.ts`, `app/tampermonkey/compile/route.ts`
 - **Workspace isolation & personal sync（独立实例个人/团队隔离与个人配置同步）**
   - Read: `specs/workspace-isolation-and-personal-sync.requirements.md`, `specs/workspace-isolation-and-personal-sync.md`
   - Related: `specs/unified-artifact-storage-and-editor.requirements.md`, `sql/schema.sql`

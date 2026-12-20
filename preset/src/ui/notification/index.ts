@@ -15,6 +15,35 @@ import notificationCss from './index.css?raw'
 import notificationHtml from './index.html?raw'
 
 const TAG = 'vercel-web-script-notification'
+const PILL_THEME_STORAGE_KEY = 'vws.agent.pill.theme'
+
+function resolveEffectiveToastTheme(): 'light' | 'dark' {
+  if (typeof document !== 'undefined') {
+    const docTheme = document.documentElement?.getAttribute('data-theme')
+    if (docTheme === 'light' || docTheme === 'dark') {
+      return docTheme
+    }
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      const stored = window.localStorage.getItem(PILL_THEME_STORAGE_KEY)
+      if (stored === 'light' || stored === 'dark') {
+        return stored
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    try {
+      if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
+        return 'dark'
+      }
+      return 'light'
+    } catch {
+      // Ignore matchMedia errors
+    }
+  }
+  return 'dark'
+}
 
 /** Notification display type */
 export type NotificationType = 'success' | 'error' | 'info' | 'warn' | 'loading'
@@ -57,8 +86,22 @@ export class NotificationUI extends HTMLElement {
   /** Map notification id to { node, timeoutId } for update/close */
   #items = new Map<string, { node: HTMLElement; timeoutId: ReturnType<typeof setTimeout> | null }>()
 
+  #themeObserver: MutationObserver | null = null
+  #mediaQueryList: MediaQueryList | null = null
+  #mediaListener: (() => void) | null = null
+  #storageListener: ((e: StorageEvent) => void) | null = null
+  #messageListener: ((e: MessageEvent) => void) | null = null
+
   /** Default auto-close duration when switching from loading to success/error (ms) */
   static readonly DEFAULT_DONE_DURATION = 3000
+
+  #syncTheme = (explicit?: string) => {
+    if (explicit === 'light' || explicit === 'dark') {
+      this.setAttribute('data-theme', explicit)
+      return
+    }
+    this.setAttribute('data-theme', resolveEffectiveToastTheme())
+  }
 
   connectedCallback() {
     const template = this.querySelector('template')
@@ -66,6 +109,52 @@ export class NotificationUI extends HTMLElement {
     if (template instanceof HTMLTemplateElement) {
       adoptTemplateContent(this.#shadowRoot, template)
       template.remove()
+    }
+    this.#syncTheme()
+
+    if (typeof MutationObserver !== 'undefined' && document.documentElement) {
+      this.#themeObserver = new MutationObserver(() => this.#syncTheme())
+      this.#themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    }
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      try {
+        this.#mediaQueryList = window.matchMedia('(prefers-color-scheme: dark)')
+        this.#mediaListener = () => this.#syncTheme()
+        this.#mediaQueryList.addEventListener?.('change', this.#mediaListener)
+      } catch {
+        // Ignore unsupported matchMedia
+      }
+    }
+    this.#storageListener = (e: StorageEvent) => {
+      if (e.key === PILL_THEME_STORAGE_KEY || e.key === 'magickmonkey.themePref') {
+        this.#syncTheme()
+      }
+    }
+    this.#messageListener = (e: MessageEvent) => {
+      const data = e.data as { type?: string; payload?: { theme?: string } } | null
+      if (data?.type === 'MAGICKMONKEY_PILL_CONFIG_CHANGED' && (data.payload?.theme === 'light' || data.payload?.theme === 'dark' || data.payload?.theme === 'auto')) {
+        this.#syncTheme(data.payload.theme)
+      }
+    }
+    window.addEventListener('storage', this.#storageListener)
+    window.addEventListener('message', this.#messageListener)
+  }
+
+  disconnectedCallback() {
+    this.#themeObserver?.disconnect()
+    this.#themeObserver = null
+    if (this.#mediaQueryList && this.#mediaListener) {
+      this.#mediaQueryList.removeEventListener?.('change', this.#mediaListener)
+    }
+    this.#mediaQueryList = null
+    this.#mediaListener = null
+    if (this.#storageListener) {
+      window.removeEventListener('storage', this.#storageListener)
+      this.#storageListener = null
+    }
+    if (this.#messageListener) {
+      window.removeEventListener('message', this.#messageListener)
+      this.#messageListener = null
     }
   }
 

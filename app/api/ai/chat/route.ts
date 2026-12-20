@@ -4,6 +4,9 @@ import { NextResponse } from 'next/server'
 
 import { resolveActiveAiRewriteConfig } from '@/services/ai/artifactRewrite'
 import { getCurrentSessionUser } from '@/services/auth/session'
+import { createSafeFetch, resolveModelOutboundPolicy, SsrfBlockedError } from '@/services/security/ssrfGuard'
+import { getTursoClient } from '@/services/turso/client'
+import { getWorkspaceType } from '@/services/turso/workspace'
 import { sendOpenApiChatCompletion } from '@/shared/agent/openapi-client'
 import type { AgentChatMessage } from '@/shared/agent/types'
 
@@ -95,9 +98,14 @@ export async function POST(request: Request) {
   }
 
   try {
+    const db = getTursoClient()
+    const workspaceType = db ? await getWorkspaceType(db).catch(() => 'personal' as const) : 'personal'
+    const safeModelFetch = createSafeFetch(resolveModelOutboundPolicy(workspaceType, 'ai-chat'))
+
     const completion = await sendOpenApiChatCompletion({
       config: { ...config, stream: false },
       messages: [systemPrompt, ...sanitized],
+      fetchImpl: safeModelFetch,
     })
     const reply = completion.text?.trim() || ''
     const durationMs = Math.max(0, Date.now() - startedAt)
@@ -118,6 +126,9 @@ export async function POST(request: Request) {
       { headers: telemetryHeaders }
     )
   } catch (err) {
+    if (err instanceof SsrfBlockedError) {
+      return NextResponse.json({ code: err.status, message: err.message, data: { sessionId, runId, traceId, reason: err.code } }, { status: err.status, headers: telemetryHeaders })
+    }
     const message = err instanceof Error ? err.message : 'Failed to call AI model channel.'
     const durationMs = Math.max(0, Date.now() - startedAt)
     return NextResponse.json({ code: 502, message, data: { sessionId, runId, traceId, durationMs } }, { status: 502, headers: telemetryHeaders })

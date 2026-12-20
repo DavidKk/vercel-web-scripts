@@ -31,6 +31,7 @@ export interface EditorProps {
   updatedAt: number
   tampermonkeyTypings: string
   rules: RuleConfig[]
+  initialFile?: string | null
 }
 
 export default function Editor(props: EditorProps) {
@@ -103,6 +104,7 @@ export default function Editor(props: EditorProps) {
                 initialFiles={initialFiles}
                 tampermonkeyTypings={props.tampermonkeyTypings}
                 rules={rules}
+                initialFile={props.initialFile}
                 onRulesChange={handleRulesChange}
                 isSaving={isSaving}
                 isEditorDevMode={isEditorDevMode}

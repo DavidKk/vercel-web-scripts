@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server'
 
 import { requireAdminUser } from '@/services/auth/session'
+import { assertStaticSafeUrl, resolveModelOutboundPolicy, SsrfBlockedError } from '@/services/security/ssrfGuard'
 import { deleteAiChannel, getPublicAiChannelById, updateAiChannel } from '@/services/turso/aiChannels'
+import { getTursoClient } from '@/services/turso/client'
+import { getWorkspaceType } from '@/services/turso/workspace'
 import type { AgentProviderType } from '@/shared/agent/types'
 
 export const dynamic = 'force-dynamic'
@@ -51,6 +54,16 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   }
 
   try {
+    const db = getTursoClient()
+    const workspaceType = db ? await getWorkspaceType(db).catch(() => 'personal' as const) : 'personal'
+    const policy = resolveModelOutboundPolicy(workspaceType, 'models-update')
+    if (typeof body.baseUrl === 'string' && body.baseUrl.trim()) {
+      assertStaticSafeUrl(body.baseUrl.trim(), policy)
+    }
+    if (typeof body.modelsEndpoint === 'string' && body.modelsEndpoint.trim()) {
+      assertStaticSafeUrl(body.modelsEndpoint.trim(), policy)
+    }
+
     const channel = await updateAiChannel(admin.id, id, {
       name: typeof body.name === 'string' ? body.name : undefined,
       provider: typeof body.provider === 'string' ? (body.provider as AgentProviderType) : undefined,
@@ -65,6 +78,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     })
     return NextResponse.json({ code: 0, message: 'Model channel updated.', data: { channel } })
   } catch (err) {
+    if (err instanceof SsrfBlockedError) {
+      return NextResponse.json({ code: err.status, message: err.message, data: { reason: err.code } }, { status: err.status })
+    }
     const message = err instanceof Error ? err.message : 'Failed to update model channel.'
     const status = /not found/i.test(message) ? 404 : 400
     return NextResponse.json({ code: status, message, data: null }, { status })

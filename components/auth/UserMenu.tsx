@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { LuCode, LuLogOut, LuSettings, LuShieldCheck } from 'react-icons/lu'
+import { LuCode, LuLogOut, LuSettings, LuShieldCheck, LuUser } from 'react-icons/lu'
 
 import { useT } from '@/components/i18n/LocaleProvider'
 import { useNotification } from '@/components/Notification'
@@ -67,8 +67,6 @@ export function UserMenu({ user, extraInfo, extraItems }: UserMenuProps) {
     }
   }
 
-  const initial = (user.username || '?').trim().slice(0, 1).toUpperCase()
-
   return (
     <div ref={rootRef} className="relative inline-flex">
       <button
@@ -78,9 +76,9 @@ export function UserMenu({ user, extraInfo, extraItems }: UserMenuProps) {
         aria-haspopup="menu"
         aria-expanded={open}
         title={`${user.username} (${user.role})`}
-        className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--mm-accent)]/35 bg-[var(--mm-accent-soft)] text-xs font-semibold text-[var(--mm-accent-text)] transition-all hover:ring-2 hover:ring-[var(--mm-accent)]/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--mm-accent)]"
+        className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-md border border-transparent text-[var(--mm-ink-muted)] transition-colors hover:bg-[var(--mm-hover)] hover:text-[var(--mm-ink-strong)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--mm-accent)]"
       >
-        {user.avatarUrl ? <img src={user.avatarUrl} alt={user.username} className="h-full w-full object-cover" /> : <span>{initial}</span>}
+        {user.avatarUrl ? <img src={user.avatarUrl} alt={user.username} className="h-5 w-5 rounded-full object-cover" /> : <LuUser className="h-4 w-4" aria-hidden="true" />}
       </button>
 
       {open ? (

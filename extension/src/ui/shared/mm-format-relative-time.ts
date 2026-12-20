@@ -1,3 +1,5 @@
+import { currentLocale, LOCALE_HTML_LANG, t } from '@shared/i18n'
+
 /**
  * Compact relative/absolute label for script updated timestamps in extension UI.
  * @param updatedAtMs Epoch milliseconds
@@ -15,20 +17,21 @@ export function formatScriptUpdatedAt(updatedAtMs?: number): string {
 
   const diffMs = Date.now() - updatedAtMs
   if (diffMs < 60_000) {
-    return 'Just now'
+    return t('common.justNow')
   }
   if (diffMs < 3_600_000) {
-    return `${Math.floor(diffMs / 60_000)}m ago`
+    return t('common.minutesAgo', { n: Math.floor(diffMs / 60_000) })
   }
   if (diffMs < 86_400_000) {
-    return `${Math.floor(diffMs / 3_600_000)}h ago`
+    return t('common.hoursAgo', { n: Math.floor(diffMs / 3_600_000) })
   }
   if (diffMs < 7 * 86_400_000) {
-    return `${Math.floor(diffMs / 86_400_000)}d ago`
+    return t('common.daysAgo', { n: Math.floor(diffMs / 86_400_000) })
   }
 
   const now = new Date()
-  return date.toLocaleString(undefined, {
+  const locale = LOCALE_HTML_LANG[currentLocale()] ?? undefined
+  return date.toLocaleString(locale, {
     month: 'short',
     day: 'numeric',
     ...(date.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),

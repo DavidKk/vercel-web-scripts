@@ -10,6 +10,8 @@ export interface ScriptEditorProps {
   layoutStorageKey?: string
   /** Initial files fallback */
   initialFiles?: Record<string, string>
+  /** Optional filename to open and focus automatically after initialization (e.g. from `?file=`). */
+  initialFile?: string | null
   /** Extra type definitions for the editor */
   extraLibs?: Array<{ content: string; filePath: string }>
   /** Title to display in the header */

@@ -6,6 +6,7 @@
 import { sendShellMessage } from '@ext/shared/messages'
 import { autoLocalize, t } from '@shared/i18n'
 import type { SkillDescriptor } from '@shared/skills/types'
+import { showCustomConfirm } from '@shared/ui/confirm-dialog'
 
 import { subscribeAdminViewActivated } from '../admin/mm-admin-view-lifecycle'
 import { bindScrollIndicator } from '../mm-form-components/scroll-indicator'
@@ -358,7 +359,14 @@ export class MmSkillsApp extends HTMLElement {
     if (!this.selectedId || this.isCreateMode) return
     const existing = this.skills.find((s) => s.id === this.selectedId)
     if (!existing || existing.readOnly) return
-    if (!window.confirm(`Delete Skill "${existing.name}"?`)) return
+    const confirmed = await showCustomConfirm({
+      title: t('common.delete'),
+      message: t('agents.skillDeleteConfirm', { name: existing.name }),
+      confirmLabel: t('common.delete'),
+      cancelLabel: t('common.cancel'),
+      danger: true,
+    })
+    if (!confirmed) return
 
     const res = await sendShellMessage({
       type: 'AGENT_SKILLS_DELETE',

@@ -9,7 +9,7 @@ export interface MmOptionsListRenderHost {
   activeServiceId: string | null
   listDragRowId: string | null
   dragServiceId: string | null
-  confirmDiscardDetailChanges(): boolean
+  confirmDiscardDetailChanges(): Promise<boolean>
   selectService(serviceId: string): Promise<void>
   deselectService(): Promise<void>
 }
@@ -141,17 +141,19 @@ export function renderServiceList(host: MmOptionsListRenderHost, root: HTMLEleme
 
     body.append(label, meta, badges)
     body.addEventListener('click', () => {
-      if (!host.createMode && host.activeServiceId === service.id) {
-        if (!host.confirmDiscardDetailChanges()) {
+      void (async () => {
+        if (!host.createMode && host.activeServiceId === service.id) {
+          if (!(await host.confirmDiscardDetailChanges())) {
+            return
+          }
+          void host.deselectService()
           return
         }
-        void host.deselectService()
-        return
-      }
-      if (!host.confirmDiscardDetailChanges()) {
-        return
-      }
-      void host.selectService(service.id)
+        if (!(await host.confirmDiscardDetailChanges())) {
+          return
+        }
+        void host.selectService(service.id)
+      })()
     })
 
     const enableBtn = document.createElement('button')

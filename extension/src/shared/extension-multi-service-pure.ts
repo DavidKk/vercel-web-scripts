@@ -12,6 +12,31 @@ export const INCOGNITO_SCRIPT_ENABLED_PREFIX = 'vws_incognito_script_enabled:'
 export const SCRIPT_INSTALLED_PREFIX = 'vws_script_installed:'
 /** Per-script file alpha OTA subscription (`vws_accept_alpha:{scriptKey}:{file}`, default false). */
 export const ACCEPT_ALPHA_PREFIX = 'vws_accept_alpha:'
+/** Per-script file auto-upgrade toggle (`vws_auto_upgrade:{scriptKey}:{file}`, default true). */
+export const AUTO_UPGRADE_PREFIX = 'vws_auto_upgrade:'
+
+/** Storage key for scriptKey-scoped per-file auto-upgrade toggle. */
+export function autoUpgradeStorageKey(scriptKey: string, file: string): string {
+  return `${AUTO_UPGRADE_PREFIX}${normalizeScriptKey(scriptKey)}:${file}`
+}
+
+export type ParsedAutoUpgradeStorageKey = {
+  scriptKey: string
+  file: string
+}
+
+/** Parse scoped auto-upgrade keys (`vws_auto_upgrade:{scriptKey}:{file}`). */
+export function parseAutoUpgradeStorageKey(key: string): ParsedAutoUpgradeStorageKey | null {
+  if (!key.startsWith(AUTO_UPGRADE_PREFIX)) {
+    return null
+  }
+  const rest = key.slice(AUTO_UPGRADE_PREFIX.length)
+  const colon = rest.indexOf(':')
+  if (colon <= 0 || colon === rest.length - 1) {
+    return null
+  }
+  return { scriptKey: rest.slice(0, colon), file: rest.slice(colon + 1) }
+}
 
 /** Storage key for scriptKey-scoped per-file alpha OTA subscription. */
 export function acceptAlphaStorageKey(scriptKey: string, file: string): string {
@@ -182,7 +207,13 @@ export function buildScriptKeyBootstrapEntriesFromState(
   state: ExtensionServicesState,
   listsByScriptKey: Record<
     string,
-    { files: string[]; enabledByFile: Record<string, boolean>; contentHashByFile?: Record<string, string>; acceptAlphaByFile?: Record<string, boolean> }
+    {
+      files: string[]
+      enabledByFile: Record<string, boolean>
+      contentHashByFile?: Record<string, string>
+      acceptAlphaByFile?: Record<string, boolean>
+      autoUpgradeByFile?: Record<string, boolean>
+    }
   >
 ): ScriptKeyBootstrapEntry[] {
   const entries: ScriptKeyBootstrapEntry[] = []
@@ -210,6 +241,7 @@ export function buildScriptKeyBootstrapEntriesFromState(
       enabledScripts,
       ...(list.contentHashByFile && Object.keys(list.contentHashByFile).length > 0 ? { contentHashByFile: list.contentHashByFile } : {}),
       ...(list.acceptAlphaByFile && Object.keys(list.acceptAlphaByFile).length > 0 ? { acceptAlphaByFile: { ...list.acceptAlphaByFile } } : {}),
+      ...(list.autoUpgradeByFile && Object.keys(list.autoUpgradeByFile).length > 0 ? { autoUpgradeByFile: { ...list.autoUpgradeByFile } } : {}),
     })
   }
   return entries

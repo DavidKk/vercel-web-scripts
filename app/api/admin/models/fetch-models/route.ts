@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server'
 
 import { requireAdminUser } from '@/services/auth/session'
+import { createSafeFetch, resolveModelOutboundPolicy } from '@/services/security/ssrfGuard'
 import { getResolvedAiChannelById } from '@/services/turso/aiChannels'
+import { getTursoClient } from '@/services/turso/client'
+import { getWorkspaceType } from '@/services/turso/workspace'
 import { fetchRemoteModels } from '@/shared/agent/openapi-client'
 import type { AgentProviderType } from '@/shared/agent/types'
 
@@ -40,13 +43,23 @@ export async function POST(request: Request) {
     }
   }
 
-  const result = await fetchRemoteModels({
-    provider: (typeof body?.provider === 'string' ? body.provider : 'custom') as AgentProviderType,
-    baseUrl: baseUrl || undefined,
-    modelsEndpoint: modelsEndpoint || undefined,
-    model: typeof body?.defaultModel === 'string' ? body.defaultModel : '',
-    apiKey,
+  const db = getTursoClient()
+  const workspaceType = db ? await getWorkspaceType(db).catch(() => 'personal' as const) : 'personal'
+  const safeModelFetch = createSafeFetch({
+    ...resolveModelOutboundPolicy(workspaceType, 'models-fetch'),
+    timeoutMs: 15_000,
   })
+
+  const result = await fetchRemoteModels(
+    {
+      provider: (typeof body?.provider === 'string' ? body.provider : 'custom') as AgentProviderType,
+      baseUrl: baseUrl || undefined,
+      modelsEndpoint: modelsEndpoint || undefined,
+      model: typeof body?.defaultModel === 'string' ? body.defaultModel : '',
+      apiKey,
+    },
+    { fetchImpl: safeModelFetch }
+  )
 
   if (!result.ok) {
     return NextResponse.json({ code: 502, message: result.error || 'Failed to fetch models.', data: { models: [] } }, { status: 502 })

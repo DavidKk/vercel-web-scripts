@@ -6,7 +6,9 @@ import { AGENT_LLM_STREAM_PORT, type AgentLlmPortEvent, type AgentLlmPortRequest
 import { runUnifiedAgentLoop } from '@shared/agent/agent-loop'
 import { AGENT_EXTENSION_TOOLS, isExtensionAgentToolName } from '@shared/agent/extension-tools'
 import type { AgentChatMessage, AgentCompletionResponse, AgentToolCall, AgentToolDefinition } from '@shared/agent/types'
+import { t } from '@shared/i18n'
 import { buildSkillsSystemPrompt, matchSkillsForContext } from '@shared/skills/matcher'
+import { showCustomConfirm } from '@shared/ui/confirm-dialog'
 
 import { loadAgentPrefs } from './agent-storage'
 import { buildAgentSystemPrompt, filterToolsForAgent, fromLlmToolName, resolvePageToolsHint, shouldConfirmTool, toLlmToolName } from './agent-tools'
@@ -401,7 +403,13 @@ export async function runAgentLoop(input: {
       if (isExtensionAgentToolName(llmName)) {
         if (prefs.global?.confirmBeforeWriteTools !== false && SENSITIVE_EXTENSION_TOOLS.has(llmName)) {
           emitStatus(input.onEvent, 'Waiting for confirmation…', `Confirm whether to run “${llmName}”.`)
-          const ok = window.confirm(`Execute tool "${llmName}"?\n\n${JSON.stringify(args, null, 2)}`)
+          const ok = await showCustomConfirm({
+            title: t('common.confirm'),
+            message: `Execute tool "${llmName}"?\n\n${JSON.stringify(args, null, 2)}`,
+            confirmLabel: t('common.confirm'),
+            cancelLabel: t('common.cancel'),
+            danger: true,
+          })
           if (!ok) {
             return { ok: false, error: 'Cancelled by user.' }
           }
@@ -418,7 +426,13 @@ export async function runAgentLoop(input: {
       const toolMeta = webMcpTools.find((tool) => tool.name === canonical)
       if (shouldConfirmTool(toolMeta, prefs)) {
         emitStatus(input.onEvent, 'Waiting for confirmation…', `Confirm whether to run “${canonical}”.`)
-        const ok = window.confirm(`Execute tool "${canonical}"?\n\n${JSON.stringify(args, null, 2)}`)
+        const ok = await showCustomConfirm({
+          title: t('common.confirm'),
+          message: `Execute tool "${canonical}"?\n\n${JSON.stringify(args, null, 2)}`,
+          confirmLabel: t('common.confirm'),
+          cancelLabel: t('common.cancel'),
+          danger: true,
+        })
         if (!ok) {
           return { ok: false, error: 'Cancelled by user.' }
         }

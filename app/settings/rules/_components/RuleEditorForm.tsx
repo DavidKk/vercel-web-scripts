@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useRef, useState } from 'react'
-import { LuArrowLeft, LuTrash2 } from 'react-icons/lu'
+import { LuArrowLeft, LuLoaderCircle, LuSave, LuTrash } from 'react-icons/lu'
 
 import { AdminPageFrame } from '@/app/admin/_components/AdminPageFrame'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -257,7 +257,7 @@ export function RuleEditorForm({ mode, availableScripts, availableSkills, initia
             <div className="flex items-center gap-2.5">
               {!isCreate ? (
                 <Button type="button" variant="danger" disabled={saving} disabledReason={saving ? t('admin.waitPending') : undefined} onClick={() => setConfirmDeleteOpen(true)}>
-                  <LuTrash2 className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                  <LuTrash className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   {t('settings.deleteRule')}
                 </Button>
               ) : null}
@@ -266,7 +266,8 @@ export function RuleEditorForm({ mode, availableScripts, availableSkills, initia
                 disabled={saving || !wildcard.trim() || !script.trim()}
                 disabledReason={saving ? t('admin.saving') : !wildcard.trim() || !script.trim() ? t('settings.ruleIncompleteWarn') : undefined}
               >
-                {saving ? t('admin.saving') : isCreate ? t('settings.createRuleBtn') : t('settings.saveRuleBtn')}
+                {saving ? <LuLoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" /> : <LuSave className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                <span>{saving ? t('admin.saving') : isCreate ? t('settings.createRuleBtn') : t('settings.saveRuleBtn')}</span>
               </Button>
             </div>
           </div>

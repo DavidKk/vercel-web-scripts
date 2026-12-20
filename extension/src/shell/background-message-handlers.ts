@@ -125,7 +125,7 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
       return handleAgentSkillsMatch(message.details)
     }
     case 'GM_XHR': {
-      return handleBridgeXhr(message.details, sender.tab?.id)
+      return handleBridgeXhr(message.details, sender.tab?.id, sender.tab?.url)
     }
     case 'CAPTURE_VISIBLE_TAB': {
       try {

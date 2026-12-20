@@ -8,9 +8,12 @@ import type { Client } from '@libsql/client'
 
 import { getActiveResolvedAiChannel } from '@/services/turso/aiChannels'
 import { getTursoClient } from '@/services/turso/client'
+import { getWorkspaceType } from '@/services/turso/workspace'
 import { sendOpenApiChatCompletion } from '@/shared/agent/openapi-client'
 import { AGENT_PRESETS } from '@/shared/agent/presets'
 import type { AgentProviderType, EphemeralAgentConfig } from '@/shared/agent/types'
+
+import { createSafeFetch, resolveModelOutboundPolicy } from '../security/ssrfGuard'
 
 export type ArtifactRewriteLanguage = 'typescript' | 'javascript' | 'markdown'
 
@@ -211,12 +214,17 @@ export async function rewriteArtifactContent(request: ArtifactRewriteRequest): P
     throw new Error('No enabled AI model channel configured. Add one in /admin/models.')
   }
 
+  const db = getTursoClient()
+  const workspaceType = db ? await getWorkspaceType(db).catch(() => 'personal' as const) : 'personal'
+  const safeModelFetch = createSafeFetch(resolveModelOutboundPolicy(workspaceType, 'artifact-rewrite'))
+
   const response = await sendOpenApiChatCompletion({
     config,
     messages: [
       { role: 'system', content: buildSystemPrompt(request) },
       { role: 'user', content: buildUserPrompt(request) },
     ],
+    fetchImpl: safeModelFetch,
   })
 
   const rawText = response.text?.trim()

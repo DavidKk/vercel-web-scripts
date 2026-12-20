@@ -665,23 +665,23 @@ export class VwsAgentPillElement extends HTMLElement {
       }
     })
 
-    // Settings Button: Direct click or right click opens extension admin configuration page
+    // Settings Button: Server pages navigate to Server settings; third-party pages open extension admin
     this.modelSettingsBtn?.addEventListener('click', (e) => {
       e.preventDefault()
       e.stopPropagation()
-      this.openExtensionAdmin('admin.html#agents/inpage')
+      this.openAgentSettings()
     })
     this.modelSettingsBtn?.addEventListener('contextmenu', (e) => {
       e.preventDefault()
       e.stopPropagation()
-      this.openExtensionAdmin('admin.html#agents/inpage')
+      this.openAgentSettings()
     })
 
-    // Right-click anywhere on the pill bar opens the extension admin configuration page directly
+    // Right-click anywhere on the pill bar opens settings directly
     this.bar.addEventListener('contextmenu', (e) => {
       e.preventDefault()
       e.stopPropagation()
-      this.openExtensionAdmin('admin.html#agents/inpage')
+      this.openAgentSettings()
     })
 
     // Form submit
@@ -1251,6 +1251,28 @@ export class VwsAgentPillElement extends HTMLElement {
       this.isAllowAll = false
       defaultAgentPermissionGate.resetRunState()
     }
+  }
+
+  private isServerAgentOwned(): boolean {
+    if (typeof document === 'undefined') return false
+    return document.documentElement?.dataset?.magkyServerAgent === '1' || Boolean(document.querySelector('meta[name="magky-server-agent"]'))
+  }
+
+  /**
+   * Open Agent settings:
+   * - On Magky Server pages (`data-magky-server-agent="1"`), navigate to the Server settings page.
+   * - On third-party pages, open the Chrome extension admin page.
+   */
+  openAgentSettings(): void {
+    if (this.isServerAgentOwned()) {
+      const event = new CustomEvent('vws:open_server_settings', { cancelable: true })
+      const notPrevented = window.dispatchEvent(event)
+      if (notPrevented) {
+        window.location.href = '/settings/models'
+      }
+      return
+    }
+    this.openExtensionAdmin('admin.html#agents/inpage')
   }
 
   /**

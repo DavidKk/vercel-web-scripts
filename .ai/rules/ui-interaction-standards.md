@@ -70,7 +70,7 @@ How the primitives enforce this:
 - Inside settings cards, use a **left-right horizontal row layout** (`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-3.5`) separated by `divide-y divide-[var(--mm-border-subtle)]`:
   - **Left**: concise title + muted helper description.
   - **Right**: right-aligned fixed-width control (`w-full sm:w-80 shrink-0`).
-- Card footer actions (`Save` / `Bind` / destructive `Disconnect`) sit right-aligned at the bottom (`flex items-center justify-end gap-2.5`).
+- Card footer actions (`Save` / `Bind` / destructive `Disconnect`) sit right-aligned at the bottom (`flex items-center justify-end gap-2.5`). All buttons in the same footer row **must** use consistent iconography (either every button has a `h-3.5 w-3.5 shrink-0` icon relying on `Button`'s `gap-1.5`, with no extra `mr-*`, or none do).
 
 ## 9. Standard NoData / Empty States (aligned with YGGIT `EmptyState`)
 
@@ -96,3 +96,19 @@ How the primitives enforce this:
 - Every settings/admin list page renders `<CardList />` directly inside `<AdminPageFrame>` with **no outer wrapper card**.
 - `CardList` header holds: left = title (`text-xs font-semibold`) + bordered pill count badge + optional `description` (`text-[11px]`) underneath; right = compact search `<Input size="sm" />` + primary `+` icon button with `Tooltip` (`addAction`).
 - Default list body uses a one-screen max height (`max-h-[calc(100vh-240px)]`) inside `<ScrollArea>` with progressive `InfiniteScrollSentinel` batching (`batchSize = 20`); empty states render via `<EmptyState density="compact" />`.
+
+## 13. Shared `ConnectionTestButton` for all probe/test actions (aligned with YGGIT)
+
+- Every connectivity / health / channel test button **must** use `<ConnectionTestButton />` from `@/components/ui` (`components/ui/ConnectionTestButton.tsx`).
+- State presentation rules:
+  - `idle`: secondary button with `LuActivity` icon + concise text `label` (e.g. `测试` / `Test`).
+  - `loading`: **icon only** (spinning loader), no text.
+  - `success`: **icon only** (green `LuCheck` with `--mm-success-*` border/tint), no text.
+  - `failure`: **icon only** (red `LuTriangleAlert` with `--mm-danger-*` border/tint), no text.
+- **Mandatory Toast feedback**: Every test invocation **must** call `useNotification()` (`notifySuccess` / `notifyError`) to report the outcome (e.g. latency or error message) via global Toast.
+
+## 14. Custom Confirmation Dialogs (No Native `window.confirm`)
+
+- **Never call native `window.confirm()` / `confirm()`** anywhere in web pages, extension pages, popup, sidepanel, or injected scripts.
+- **Web (React)**: Use [`components/ConfirmDialog/index.tsx`](../../components/ConfirmDialog/index.tsx).
+- **Extension / Vanilla DOM / Page Host / Agent Bridge**: Use [`showCustomConfirm()`](../../shared/ui/confirm-dialog.ts) (Shadow DOM, automatic light/dark theme, `Esc` and backdrop cancel, `danger` focuses Cancel by default to prevent accidental destructive Enter).

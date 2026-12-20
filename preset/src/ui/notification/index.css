@@ -43,6 +43,7 @@
 
 .notification {
   --notification-accent: var(--vws-brand-soft);
+  --notification-surface: var(--vws-surface-raised);
 
   pointer-events: auto;
   position: relative;
@@ -53,7 +54,7 @@
   padding: 10px 10px 10px 12px;
   border-radius: 10px;
   border: 1px solid var(--vws-border);
-  background: color-mix(in srgb, var(--vws-surface-raised) 94%, transparent);
+  background: color-mix(in srgb, var(--notification-surface) 94%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   box-shadow: var(--vws-shadow-md);
@@ -64,6 +65,11 @@
     transform 0.28s ease,
     border-color 0.2s ease,
     background 0.2s ease;
+}
+
+:host([data-theme='light']) .notification {
+  --notification-surface: var(--vws-surface);
+  background: color-mix(in srgb, var(--notification-surface) 96%, transparent);
 }
 
 /* Progress bar adds a second line — top-align icon/close with message */
@@ -192,31 +198,31 @@
 .notification.success {
   --notification-accent: var(--color-success);
   border-color: color-mix(in srgb, var(--color-success) 32%, var(--vws-border));
-  background: color-mix(in srgb, var(--vws-surface-raised) 90%, var(--vws-success-soft));
+  background: color-mix(in srgb, var(--notification-surface) 90%, var(--vws-success-soft));
 }
 
 .notification.error {
   --notification-accent: var(--color-error);
   border-color: color-mix(in srgb, var(--color-error) 32%, var(--vws-border));
-  background: color-mix(in srgb, var(--vws-surface-raised) 90%, var(--vws-danger-soft));
+  background: color-mix(in srgb, var(--notification-surface) 90%, var(--vws-danger-soft));
 }
 
 .notification.info {
   --notification-accent: var(--color-info);
   border-color: color-mix(in srgb, var(--color-info) 32%, var(--vws-border));
-  background: color-mix(in srgb, var(--vws-surface-raised) 90%, var(--vws-info-soft));
+  background: color-mix(in srgb, var(--notification-surface) 90%, var(--vws-info-soft));
 }
 
 .notification.warn {
   --notification-accent: var(--color-warning);
   border-color: color-mix(in srgb, var(--color-warning) 38%, var(--vws-border));
-  background: color-mix(in srgb, var(--vws-surface-raised) 90%, var(--vws-warn-soft));
+  background: color-mix(in srgb, var(--notification-surface) 90%, var(--vws-warn-soft));
 }
 
 .notification.loading {
   --notification-accent: var(--color-loading);
   border-color: color-mix(in srgb, var(--vws-brand) 35%, var(--vws-border));
-  background: color-mix(in srgb, var(--vws-surface-raised) 90%, var(--vws-brand-muted));
+  background: color-mix(in srgb, var(--notification-surface) 90%, var(--vws-brand-muted));
 }
 
 .notification.loading .notification__close {

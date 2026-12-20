@@ -59,18 +59,20 @@ export function SecretInput({
         data-bwignore="true"
         data-form-type="other"
         disabled={disabled}
-        readOnly={sealed}
         value={sealed ? '••••••••' : value}
-        placeholder={placeholder}
+        placeholder={configured && editing ? '••••••••' : placeholder}
         aria-label={ariaLabel}
         style={maskStyle}
         onFocus={() => {
-          if (!disabled && !sealed) setEditing(true)
+          if (!disabled) setEditing(true)
         }}
         onBlur={() => {
           if (!value.trim()) setEditing(false)
         }}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          if (!editing) setEditing(true)
+          onChange(e.target.value)
+        }}
         className={`box-border h-9 w-full rounded-md border border-[var(--mm-border)] bg-[var(--mm-input-bg)] px-3 font-mono text-xs text-[var(--mm-ink)] placeholder-[var(--mm-ink-subtle)] outline-none transition-colors hover:border-[var(--mm-border-hover)] focus:border-[var(--mm-accent)] disabled:cursor-not-allowed disabled:opacity-50 ${
           hasValue && !disabled ? 'pr-9' : ''
         }`}

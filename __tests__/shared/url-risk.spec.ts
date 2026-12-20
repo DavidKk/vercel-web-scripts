@@ -1,0 +1,99 @@
+import { classifyExtensionOutboundUrl, stripSensitiveHeadersForCrossOrigin } from '@shared/security/url-risk'
+
+describe('classifyExtensionOutboundUrl', () => {
+  it('allows normal external public URLs', () => {
+    const result = classifyExtensionOutboundUrl('https://api.example.com/v1/items', { tabUrl: 'https://app.other.com/page' })
+    expect(result.kind).toBe('public')
+    expect(result.isLocalOrPrivate).toBe(false)
+    expect(result.requiresStrictConfirm).toBe(false)
+    expect(result.blockPersistentAllow).toBe(false)
+  })
+
+  it('classifies same-origin requests relative to the active tab', () => {
+    const result = classifyExtensionOutboundUrl('https://app.example.com/api/me', { tabUrl: 'https://app.example.com/dashboard' })
+    expect(result.kind).toBe('same-origin')
+    expect(result.requiresStrictConfirm).toBe(true)
+    expect(result.blockPersistentAllow).toBe(false)
+  })
+
+  it('detects canonical and non-canonical loopback addresses', () => {
+    const urls = [
+      'http://localhost:3000/secret',
+      'http://sub.localhost/api',
+      'http://127.0.0.1:8080/health',
+      'http://127.1/admin',
+      'http://0x7f000001/status',
+      'http://0177.0.0.1/status',
+      'http://2130706433/status',
+      'http://[::1]:7272/api',
+      'http://[::ffff:127.0.0.1]:8080/api',
+    ]
+    for (const url of urls) {
+      const result = classifyExtensionOutboundUrl(url)
+      expect(result.kind).toBe('loopback')
+      expect(result.isLocalOrPrivate).toBe(true)
+      expect(result.requiresStrictConfirm).toBe(true)
+      expect(result.blockPersistentAllow).toBe(true)
+    }
+  })
+
+  it('detects private LAN and IPv6 ULA/link-local addresses', () => {
+    const urls = [
+      'http://10.0.0.5/internal',
+      'http://172.16.1.20/api',
+      'http://192.168.1.1/',
+      'http://100.64.0.10/meta',
+      'http://[fc00::1]/api',
+      'http://[fd12:3456::1]/api',
+      'http://[fe80::1]/api',
+    ]
+    for (const url of urls) {
+      const result = classifyExtensionOutboundUrl(url)
+      expect(result.kind).toBe('private')
+      expect(result.isLocalOrPrivate).toBe(true)
+      expect(result.blockPersistentAllow).toBe(true)
+    }
+  })
+
+  it('upgrades redirected loopback/private targets to redirect-local', () => {
+    const result = classifyExtensionOutboundUrl('http://127.0.0.1:9000/dump', {
+      isRedirect: true,
+      redirectFromHost: 'evil.example.com',
+    })
+    expect(result.kind).toBe('redirect-local')
+    expect(result.redirectFromHost).toBe('evil.example.com')
+    expect(result.isLocalOrPrivate).toBe(true)
+    expect(result.blockPersistentAllow).toBe(true)
+  })
+
+  it('always blocks dangerous schemes, userinfo, and cloud metadata addresses', () => {
+    const urls = [
+      'file:///etc/passwd',
+      'chrome://settings',
+      'chrome-extension://abcdef/manifest.json',
+      'data:text/html,<script>alert(1)</script>',
+      'https://user:pass@api.example.com/data',
+      'http://169.254.169.254/latest/meta-data/',
+      'http://metadata.google.internal/computeMetadata/v1/',
+      'http://0.0.0.0:8080/',
+      'http://[fd00:ec2::254]/latest/meta-data/',
+    ]
+    for (const url of urls) {
+      const result = classifyExtensionOutboundUrl(url)
+      expect(result.kind).toBe('always-blocked')
+    }
+  })
+
+  it('strips sensitive auth/cookie headers on cross-origin redirects only', () => {
+    const headers = {
+      Authorization: 'Bearer secret',
+      Cookie: 'sid=123',
+      'Proxy-Authorization': 'Basic abc',
+      Accept: 'application/json',
+    }
+    expect(stripSensitiveHeadersForCrossOrigin(headers, 'https://a.example.com/1', 'https://a.example.com/2')).toEqual(headers)
+    expect(stripSensitiveHeadersForCrossOrigin(headers, 'https://a.example.com/1', 'https://b.example.com/2')).toEqual({
+      Accept: 'application/json',
+    })
+  })
+})

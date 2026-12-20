@@ -15,31 +15,45 @@
                 <input type="text" inputmode="search" enterkeyhint="search" role="searchbox" data-ref="search" placeholder="Search permissions" data-i18n-placeholder="permissions.searchPlaceholder" autocomplete="off" spellcheck="false" />
               </mm-input>
               <mm-select>
-                <input type="hidden" data-ref="policy-filter" value="all" aria-label="Filter by policy" />
-                <button type="button" class="mm-select-trigger" data-ref="select-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Filter by policy">
+                <input type="hidden" data-ref="policy-filter" value="all" aria-label="Filter by policy" data-i18n-aria="permissions.filterByPolicy" />
+                <button type="button" class="mm-select-trigger" data-ref="select-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Filter by policy" data-i18n-aria="permissions.filterByPolicy">
                   <span class="mm-select-leading mm-icon-slot" data-ref="select-leading" data-icon="permissionMixed" aria-hidden="true"></span>
                   <span class="mm-select-value" data-ref="select-value" data-i18n="permissions.allPolicies">All policies</span>
                   <%- include('../partials/mm-select-chevron') %>
                 </button>
                 <div class="mm-select-menu" role="listbox">
-                  <button type="button" class="mm-select-option" data-value="all" data-label="All policies" aria-selected="true">
+                  <button type="button" class="mm-select-option" data-value="all" aria-selected="true">
                     <span class="mm-select-option-icon mm-icon-slot" data-icon="permissionMixed" aria-hidden="true"></span>
                     <span class="mm-select-option-label" data-i18n="permissions.allPolicies">All policies</span>
                   </button>
-                  <button type="button" class="mm-select-option" data-value="allow" data-label="Allow" aria-selected="false">
+                  <button type="button" class="mm-select-option" data-value="allow" aria-selected="false">
                     <span class="mm-select-option-icon mm-icon-slot" data-icon="permissionAllow" aria-hidden="true"></span>
                     <span class="mm-select-option-label" data-i18n="permissions.allow">Allow</span>
                   </button>
-                  <button type="button" class="mm-select-option" data-value="ask" data-label="Ask each time" aria-selected="false">
+                  <button type="button" class="mm-select-option" data-value="ask" aria-selected="false">
                     <span class="mm-select-option-icon mm-icon-slot" data-icon="permissionAsk" aria-hidden="true"></span>
                     <span class="mm-select-option-label" data-i18n="permissions.ask">Ask each time</span>
                   </button>
-                  <button type="button" class="mm-select-option" data-value="deny" data-label="Deny" aria-selected="false">
+                  <button type="button" class="mm-select-option" data-value="deny" aria-selected="false">
                     <span class="mm-select-option-icon mm-icon-slot" data-icon="permissionDeny" aria-hidden="true"></span>
                     <span class="mm-select-option-label" data-i18n="permissions.deny">Deny</span>
                   </button>
                 </div>
               </mm-select>
+              <button
+                type="button"
+                class="mm-icon-btn-sm mm-permissions-clear-filters-btn"
+                data-action="clear-filters"
+                data-mm-tooltip="Clear search and policy filter"
+                data-i18n-tooltip="permissions.clearFiltersTip"
+                data-i18n-aria="permissions.clearFilters"
+                data-mm-tooltip-placement="bottom"
+                aria-label="Clear filters"
+                disabled
+              >
+                <span data-icon="backspaceOutline" class="mm-icon-slot" aria-hidden="true"></span>
+              </button>
+              <span class="mm-permissions-toolbar-divider" aria-hidden="true"></span>
               <mm-button variant="secondary" class="mm-panel-toolbar-btn-danger">
                 <button
                   type="button"
@@ -47,6 +61,7 @@
                   data-mm-tooltip="Clear persistent grants, tab session grants, and history"
                   data-i18n-tooltip="permissions.clearConfirm"
                   data-i18n-title="permissions.clearAll"
+                  data-i18n-aria="permissions.clearAllAria"
                   data-mm-tooltip-placement="bottom"
                   aria-label="Clear all permissions"
                 >
