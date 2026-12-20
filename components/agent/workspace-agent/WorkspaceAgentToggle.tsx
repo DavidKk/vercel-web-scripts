@@ -24,7 +24,7 @@ export function WorkspaceAgentToggle({ className = '' }: { className?: string })
         aria-label={label}
         aria-pressed={open}
         className={`relative box-border inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--mm-accent)] ${
-          open ? 'border-[var(--mm-accent)]/60 bg-[var(--mm-accent-soft)]' : 'border-transparent hover:bg-[var(--mm-hover)]'
+          open ? 'border-[color-mix(in_srgb,var(--mm-accent)_60%,transparent)] bg-[var(--mm-accent-soft)]' : 'border-transparent hover:bg-[var(--mm-hover)]'
         } ${className}`}
       >
         <KikiAvatar state={sending ? 'working' : 'idle'} size={24} />

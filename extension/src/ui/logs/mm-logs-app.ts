@@ -322,6 +322,12 @@ export class MmLogsApp extends HTMLElement {
       if (searchInput) {
         searchInput.placeholder = cfg.searchPlaceholder
       }
+      if (!cfg.select.getValue()) {
+        const valueEl = cfg.select.querySelector<HTMLElement>('[data-ref="select-value"]')
+        if (valueEl) {
+          valueEl.textContent = cfg.placeholder
+        }
+      }
     }
   }
 

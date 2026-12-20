@@ -96,7 +96,7 @@ function formatTranspileErrors(displayFile: string, diagnostics: readonly ts.Dia
 function compileScripts(files: Record<string, string>, options?: CompileScriptsOptions) {
   const strictCompile = options?.strictCompile !== false
   const scriptBuiltAt = options?.scriptBuiltAt !== undefined ? options.scriptBuiltAt : Date.now()
-  const { compile, connects } = createScriptCompiler(scriptBuiltAt, { strictCompile })
+  const { compile } = createScriptCompiler(scriptBuiltAt, { strictCompile })
 
   const parts: string[] = []
   for (const name of Object.keys(files).sort()) {
@@ -109,15 +109,13 @@ function compileScripts(files: Record<string, string>, options?: CompileScriptsO
     parts.push(compiledContent)
   }
 
-  const connect = Array.from(connects).sort()
   const content = parts.join('\n\n').trim()
-  return { content, connect }
+  return { content }
 }
 
 function createScriptCompiler(scriptBuiltAt: number, options?: { strictCompile: boolean }) {
   const strictCompile = options?.strictCompile ?? false
   const matches = new Set<string>()
-  const connects = new Set<string>()
 
   const compile = (file: string, content: string) => {
     if (EXCLUDED_FILES.includes(file)) {
@@ -138,13 +136,9 @@ function createScriptCompiler(scriptBuiltAt: number, options?: { strictCompile: 
     const match = !meta.match ? [] : Array.isArray(meta.match) ? meta.match : [meta.match]
     match.forEach((match) => typeof match === 'string' && match && matches.add(match))
 
-    const connect = !meta.connect ? [] : Array.isArray(meta.connect) ? meta.connect : [meta.connect]
-    connect.forEach((connect) => typeof connect === 'string' && connect && connects.add(connect))
-    const connectHosts = connect.filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
-
-    // Extract module name: prefer @namespace, fallback to filename without extension
+    // Extract module name: prefer @name, fallback to filename without extension
     const defaultModuleName = file.replace(/\.[^/.]+$/, '')
-    const moduleName = extractMetaValue(meta.namespace, defaultModuleName)
+    const moduleName = extractMetaValue(meta.name, defaultModuleName)
 
     // Extract runAt meta value
     const runAt = extractMetaValue(meta.runAt, RunAt.DocumentIdle)
@@ -188,7 +182,7 @@ function createScriptCompiler(scriptBuiltAt: number, options?: { strictCompile: 
       return
     }
 
-    const executionWrapper = getExecutionWrapper(runAt, moduleName, match, file, compiledContent, scriptBuiltAt, connectHosts)
+    const executionWrapper = getExecutionWrapper(runAt, moduleName, match, file, compiledContent, scriptBuiltAt)
 
     return `
       // ${file}
@@ -196,7 +190,7 @@ function createScriptCompiler(scriptBuiltAt: number, options?: { strictCompile: 
     `
   }
 
-  return { compile, matches, connects }
+  return { compile, matches }
 }
 
 /**
@@ -209,9 +203,8 @@ function createScriptCompiler(scriptBuiltAt: number, options?: { strictCompile: 
  * @param scriptBuiltAt Build timestamp for "Executing script" log
  * @returns Execution wrapper code
  */
-function getExecutionWrapper(runAt: string, moduleName: string, match: string[], file: string, compiledContent: string, scriptBuiltAt: number, connectHosts: string[]): string {
+function getExecutionWrapper(runAt: string, moduleName: string, match: string[], file: string, compiledContent: string, scriptBuiltAt: number): string {
   const builtAtDisplay = scriptBuiltAt > 0 && Number.isFinite(scriptBuiltAt) ? new Date(scriptBuiltAt).toLocaleString() : 'unknown'
-  const connectSeed = connectHosts.length > 0 ? `typeof seedScriptConnectPermissions === 'function' && seedScriptConnectPermissions(${JSON.stringify(connectHosts)});` : ''
   // Shell: preset GME_ok for "Executing script …". Body: enterScriptLogScope so bare GME_* → emitScriptLog.
   // beginScriptRunTrace wraps both so Executing + body share one TraceId in Admin Logs / Log Viewer.
   const scriptContent = `
@@ -221,7 +214,6 @@ function getExecutionWrapper(runAt: string, moduleName: string, match: string[],
             try {
               GME_ok(${JSON.stringify(formatScriptExecutingLog(file, builtAtDisplay))});
               enterScriptPermissionScope(${JSON.stringify(file)});
-              ${connectSeed}
               enterScriptLogScope(${JSON.stringify(moduleName)})
               try {
                 ${compiledContent}

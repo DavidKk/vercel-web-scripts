@@ -13,16 +13,20 @@ function storageKey(key: string): string {
   return `${GM_STORAGE_PREFIX}${key}`
 }
 
+export function extractGmStoreFromSnapshot(all: Record<string, unknown>): Record<string, unknown> {
+  const store: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(all)) {
+    if (k.startsWith(GM_STORAGE_PREFIX)) {
+      store[k.slice(GM_STORAGE_PREFIX.length)] = v
+    }
+  }
+  return store
+}
+
 export async function loadGmStore(): Promise<Record<string, unknown>> {
   try {
     const all = await chrome.storage.local.get(null)
-    const store: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(all)) {
-      if (k.startsWith(GM_STORAGE_PREFIX)) {
-        store[k.slice(GM_STORAGE_PREFIX.length)] = v
-      }
-    }
-    return store
+    return extractGmStoreFromSnapshot(all)
   } catch (error) {
     isExtensionContextInvalidated(error)
     throw error
@@ -140,16 +144,6 @@ export function handleBridgeRequest(value: unknown): void {
         const allowed = response?.ok === true && response.allowed === true
         permissionLogger.info('bridge:permission-forwarded', { file: request.file, allowed })
         respond(id, allowed)
-        return
-      }
-      if (method === 'seedConnects') {
-        const [context, connects] = args as [ScriptPermissionContext, string[]]
-        await chrome.runtime.sendMessage({
-          type: 'SCRIPT_PERMISSION_SEED_CONNECTS',
-          context,
-          connects,
-        })
-        respond(id, true)
         return
       }
       if (method === 'seedTrustTier1') {

@@ -69,7 +69,7 @@ function handlePageBridgeMessage(event: MessageEvent): void {
     const bridgeToken = (data as { bridgeToken?: unknown }).bridgeToken
     if (!isValidBridgeToken(bridgeToken)) {
       const payload = data.payload as { method?: unknown } | undefined
-      if (payload?.method === 'permission' || payload?.method === 'seedConnects' || payload?.method === 'seedTrustTier1') {
+      if (payload?.method === 'permission' || payload?.method === 'seedTrustTier1') {
         permissionLogger.warn('bridge:token-rejected', {
           method: payload.method,
           hasToken: typeof bridgeToken === 'string' && bridgeToken.length > 0,

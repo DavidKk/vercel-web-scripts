@@ -1,3 +1,4 @@
+import { RUNTIME_PRESET_READY_MESSAGE_TYPE } from '@ext/bridge/runtime-messages'
 import { buildLauncherUrls } from '@ext/page/config'
 import { getShellNetworkEnabled } from '@ext/shared/extension-storage'
 import { type ExtensionLogger, extensionLogger } from '@ext/shared/logger'
@@ -46,13 +47,23 @@ interface LoadContext {
   otaManualUpdate: boolean
 }
 
-async function backgroundFetch(url: string, headers: Record<string, string> = {}): Promise<FetchResult> {
-  const res = await fetch(url, { method: 'GET', headers, credentials: 'omit' })
-  const responseHeaders = Array.from(res.headers.entries())
-    .map(([k, v]) => `${k}: ${v}`)
-    .join('\r\n')
-  const responseText = await res.text()
-  return { status: res.status, responseText, responseHeaders }
+const BACKGROUND_FETCH_TIMEOUT_MS = 8_000
+
+async function backgroundFetch(url: string, headers: Record<string, string> = {}, timeoutMs = BACKGROUND_FETCH_TIMEOUT_MS): Promise<FetchResult> {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : undefined
+  const timer = controller && timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : undefined
+  try {
+    const res = await fetch(url, { method: 'GET', headers, credentials: 'omit', signal: controller?.signal })
+    const responseHeaders = Array.from(res.headers.entries())
+      .map(([k, v]) => `${k}: ${v}`)
+      .join('\r\n')
+    const responseText = await res.text()
+    return { status: res.status, responseText, responseHeaders }
+  } finally {
+    if (timer) {
+      clearTimeout(timer)
+    }
+  }
 }
 
 function logPrefixForEntry(entry: RuntimeLoadEntry): string {
@@ -426,7 +437,7 @@ async function loadWithNetwork(ctx: LoadContext, presetCode: string, localPreset
  * @param networkEnabled Whether shell network fetches are allowed
  * @param traceId Bound TraceId for concurrent-safe ModuleLoad logs
  */
-export async function loadRuntimeEntry(entry: RuntimeLoadEntry, networkEnabled: boolean, traceId: string): Promise<RuntimeLoadResult> {
+export async function loadRuntimeEntry(entry: RuntimeLoadEntry, networkEnabled: boolean, traceId: string, tabId: number): Promise<RuntimeLoadResult> {
   const logPrefix = logPrefixForEntry(entry)
   const log = extensionLogger.withTrace(traceId)
   const acceptAlpha = resolveAcceptAlpha(entry)
@@ -490,6 +501,25 @@ export async function loadRuntimeEntry(entry: RuntimeLoadEntry, networkEnabled: 
     return { type: 'ready', ...(await buildReadyPayload(ctx, runtimeScriptUrl, null, scriptLoadMode, { presetText: presetCode })) }
   }
 
+  if (presetCode && !ctx.otaManualUpdate) {
+    const modeRaw = await readScopedGmValue(`${RUNTIME_SCRIPT_LOAD_MODE_KEY}:${cacheScope}`, RUNTIME_SCRIPT_LOAD_MODE_KEY, 'aggregate')
+    const scriptLoadMode = modeRaw === 'match-fallback' ? 'match-fallback' : 'aggregate'
+    // Stale-while-revalidate: inject cached preset immediately with zero network stall,
+    // then refresh manifest/preset in background and notify the tab only when bytes changed.
+    void loadWithNetwork(ctx, presetCode, localPresetHash, manifestEtagStored)
+      .then((result) => {
+        if (result.type === 'ready' && result.presetContentChanged && typeof chrome !== 'undefined' && chrome?.tabs?.sendMessage) {
+          const payload = { ...result }
+          delete (payload as { type?: string }).type
+          void chrome.tabs.sendMessage(tabId, { type: RUNTIME_PRESET_READY_MESSAGE_TYPE, payload }).catch(() => undefined)
+        }
+      })
+      .catch((error) => {
+        log.debug(`${logPrefix} swr:revalidate-failed`, error)
+      })
+    return { type: 'ready', ...(await buildReadyPayload(ctx, runtimeScriptUrl, null, scriptLoadMode, { presetText: presetCode })) }
+  }
+
   return loadWithNetwork(ctx, presetCode, localPresetHash, manifestEtagStored)
 }
 
@@ -502,5 +532,5 @@ export async function loadRuntimeEntry(entry: RuntimeLoadEntry, networkEnabled: 
 export async function ensureRuntimeLoad(request: RuntimeEnsureLoadRequest): Promise<RuntimeLoadResult[]> {
   const traceId = normalizeTraceId(request.traceId) ?? createTraceId()
   const networkEnabled = await getShellNetworkEnabled()
-  return Promise.all(request.entries.map((entry) => loadRuntimeEntry(entry, networkEnabled, traceId)))
+  return Promise.all(request.entries.map((entry) => loadRuntimeEntry(entry, networkEnabled, traceId, request.tabId)))
 }

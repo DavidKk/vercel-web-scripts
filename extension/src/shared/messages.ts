@@ -102,11 +102,6 @@ export type ShellMessage =
       }>
     }
   | {
-      type: 'SCRIPT_PERMISSION_SEED_CONNECTS'
-      context: ScriptPermissionContext
-      connects: string[]
-    }
-  | {
       type: 'SCRIPT_PERMISSION_SEED_TRUST_TIER1'
       context: ScriptPermissionContext
     }
@@ -265,7 +260,7 @@ export type ShellResponse =
   | { ok: true; xhr: BridgeXhrResponse }
   | { ok: true; dataUrl: string }
   | { ok: true; quickAddRuleContext?: { activeTabUrl: string; items: QuickAddRuleContextItem[] } }
-  | { ok: true; shellEnabled?: boolean }
+  | { ok: true; shellEnabled?: boolean; incognito?: boolean }
   | { ok: true; debugLogs?: DebugLogEntry[] }
   | { ok: true; incognitoLogCollection?: boolean }
   | { ok: true; allowed?: boolean }

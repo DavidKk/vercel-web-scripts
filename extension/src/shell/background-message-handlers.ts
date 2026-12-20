@@ -75,7 +75,6 @@ import {
   PERMISSION_REGISTRY_CHANGED_MESSAGE_TYPE,
   removeSessionPermissionByKey,
   removeSessionPermissionByKeyAllTabs,
-  seedSessionConnectAllows,
   seedTrustedTier1Permissions,
   updateAdminScriptPermissionEntriesBatch,
   updateAdminScriptPermissionEntry,
@@ -240,14 +239,6 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
         }
       }
     }
-    case 'SCRIPT_PERMISSION_SEED_CONNECTS': {
-      const tabId = sender.tab?.id
-      if (tabId == null) {
-        return { ok: false, error: 'No tab for connect seed.' }
-      }
-      await seedSessionConnectAllows(tabId, message.context, message.connects)
-      return { ok: true }
-    }
     case 'SCRIPT_PERMISSION_SEED_TRUST_TIER1': {
       const tabId = sender.tab?.id
       if (tabId == null) {
@@ -273,10 +264,11 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
     }
     case 'GET_SHELL_ENABLED_FOR_SENDER': {
       const tabId = sender?.tab?.id
+      const incognito = sender?.tab?.incognito === true
       if (tabId == null) {
-        return { ok: true, shellEnabled: await getShellGloballyEnabled() }
+        return { ok: true, shellEnabled: await getShellGloballyEnabled(), incognito }
       }
-      return { ok: true, shellEnabled: await isShellEnabledForTab(tabId) }
+      return { ok: true, shellEnabled: await isShellEnabledForTab(tabId), incognito }
     }
     case 'SYNC_CLOUDFLARE_CHALLENGE_SHELL_DISABLE': {
       const tabId = sender?.tab?.id

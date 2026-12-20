@@ -4,19 +4,19 @@ import { getBridgeToken } from './bridge-token'
 import { BOOTSTRAP_DATA_PREFIX, LAUNCHER_SCRIPT_PREFIX } from './constants'
 import { getExtensionResourceUrl, getRuntimeId } from './extension-context'
 
-function waitForDocumentBody(): Promise<void> {
-  if (document.body) {
+function waitForDocumentElement(): Promise<void> {
+  if (document.documentElement) {
     return Promise.resolve()
   }
   return new Promise((resolve) => {
     const observer = new MutationObserver(() => {
-      if (!document.body) {
+      if (!document.documentElement) {
         return
       }
       observer.disconnect()
       resolve()
     })
-    observer.observe(document.documentElement || document, { childList: true, subtree: true })
+    observer.observe(document, { childList: true })
   })
 }
 
@@ -67,6 +67,6 @@ export async function injectPageLauncherWhenReady(
   runtimeLoadResults: RuntimeLoadResult[] = [],
   pageTraceId?: string
 ): Promise<void> {
-  await waitForDocumentBody()
+  await waitForDocumentElement()
   injectPageScript(bootstrapConfig, gmStore, permissionAllowKeys, runtimeLoadResults, pageTraceId)
 }

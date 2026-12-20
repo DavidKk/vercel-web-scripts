@@ -34,7 +34,7 @@ Use this when you should **read or change user script files** stored in the proj
 - Do **not** use this for generic browser automation or scraping when no Gist script file should be read or changed.
 - Do **not** use HTTP MCP to control the user's open browser tab (player UI, fullscreen, danmaku, etc.); use page WebMCP (`GME_registerWebMcpTool`) and the extension Agent when available.
 - Do **not** call write tools when the target domains, path patterns, activation mode, or runtime timing are unclear.
-- Do **not** default to broad `@match` patterns like `*://*/*`, broad `@connect` targets, or unnecessary `@grant` values.
+- Do **not** default to broad `@match` patterns like `*://*/*`.
 - Do **not** put API keys into Gist files, generated scripts, page DOM, console examples, prompts, commits, or user-visible output.
 
 ## Authentication
@@ -205,14 +205,16 @@ If you add or modify any `GM_*` / `GME_*` interface in the preset (source of tru
 
 **Authoring rules**
 
-- One userscript header block (`// ==UserScript==` … `// ==/UserScript==`) per Gist file; `@match` / `@grant` / `@connect` as needed.
+- One userscript header block (`// ==UserScript==` … `// ==/UserScript==`) per file; keep only active Magky metadata (`@name`, `@version`, `@description`, `@match`, `@run-at`, optional `@icon`, `@author`). Do not emit legacy Tampermonkey directives (`@namespace`, `@grant`, `@connect`, `@include`, `@exclude`, `@source`, `@homepage`, `@supportURL`, `@updateURL`, `@downloadURL`, `@require`, `@resource`) — `@name` is used as the log module name and permissions are enforced dynamically at runtime.
 - Before writing or updating a userscript, explicitly identify the intended header metadata and return it for user confirmation in most cases:
-  - `@name`: short, user-visible script name.
+  - `@name`: short, user-visible script name (also reused as the runtime log module name).
   - `@version`: semantic script version; preserve and bump existing versions intentionally.
   - `@description`: concise behavior summary.
-  - `@match`: domains and path patterns where the script should run.
+  - `@match`: domains and path patterns where the script should run (kept in the header for portability when sharing scripts).
   - `@run-at`: when the script should run; supported values are `document-start`, `document-body`, `document-end`, and `document-idle`.
-  - `@grant` / `@connect`: only when needed by the APIs or network targets used.
+  - `@icon` _(optional)_: icon URL shown in the extension Scripts list.
+  - `@author` _(optional)_: author suffix shown after the script title.
+- Runtime permissions (`GM_XHR`, clipboard, screenshots, etc.) are requested dynamically on use and managed in extension **Admin → Permissions**; loopback, private LAN, same-origin, and redirect-to-local requests are guarded by SSRF checks and never auto-allowed via headers.
 - Treat `@match` and `@run-at` as confirmation-critical fields:
   - Ask/confirm which domains and path patterns should be covered by `@match`.
   - Prefer the narrowest practical `@match` patterns, such as `https://<target-host>/<target-path>/*`.

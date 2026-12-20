@@ -2,7 +2,6 @@ import {
   buildScriptPermissionRegistryKey,
   createEmptyScriptPermissionRegistry,
   DEFAULT_PERMISSION_PROMPT_TIMEOUT_MS,
-  normalizePermissionNetworkHost,
   parseScriptPermissionRegistryKey,
   PERMISSION_BATCH_DEBOUNCE_MS,
   resolvePersistentPermissionDecision,
@@ -762,48 +761,6 @@ export async function updateAdminScriptPermissionEntriesBatch(updates: readonly 
     await appendScriptPermissionHistoryEntries(historyEntries)
   }
   void chrome.runtime.sendMessage({ type: PERMISSION_REGISTRY_CHANGED_MESSAGE_TYPE }).catch(() => undefined)
-}
-
-/**
- * Pre-authorize @connect hosts for the current tab session (Tampermonkey-style).
- * Skips wildcard patterns other than `*`. Under Full trust, also records persistent allows.
- */
-export async function seedSessionConnectAllows(tabId: number, context: ScriptPermissionContext, connects: readonly string[]): Promise<void> {
-  const permissionMode = await loadPermissionModeForScriptKey(context.scriptKey)
-  let changed = false
-  for (const connect of connects) {
-    const raw = connect.trim()
-    if (!raw) {
-      continue
-    }
-    if (raw === '*') {
-      const request: ScriptPermissionRequest = { ...context, capability: 'network', resource: '*' }
-      if (permissionMode === 'trust') {
-        await grantTrustedPermission(tabId, request)
-      } else {
-        sessionSet(sessionAllowKeys, tabId, buildScriptPermissionRegistryKey(context.scriptKey, context.file, 'network', '*'))
-        changed = true
-      }
-      continue
-    }
-    if (raw.includes('*')) {
-      continue
-    }
-    const resource = normalizePermissionNetworkHost(raw)
-    if (!resource) {
-      continue
-    }
-    const request: ScriptPermissionRequest = { ...context, capability: 'network', resource }
-    if (permissionMode === 'trust') {
-      await grantTrustedPermission(tabId, request)
-    } else {
-      sessionSet(sessionAllowKeys, tabId, buildScriptPermissionRegistryKey(context.scriptKey, context.file, 'network', resource))
-      changed = true
-    }
-  }
-  if (changed) {
-    await persistSessionPermissions()
-  }
 }
 
 /**

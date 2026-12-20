@@ -154,19 +154,4 @@ export async function ensureScriptPermissionRequest(request: ScriptPermissionReq
   }
 }
 
-/**
- * Pre-authorize @connect hosts for the current tab session (no prompt).
- * @param connects Hosts from script metadata `@connect`
- */
-export function seedScriptConnectPermissions(connects: readonly string[]): void {
-  if (!isScriptPermissionEnforced() || connects.length === 0) {
-    return
-  }
-  const context = getActiveScriptPermissionContext()
-  if (!context) {
-    return
-  }
-  void sendPageBridgeRequest<void>('seedConnects', [context, [...connects]], 30_000).catch(() => undefined)
-}
-
 export { enterScriptPermissionScope, exitScriptPermissionScope, isScriptPermissionEnforced }

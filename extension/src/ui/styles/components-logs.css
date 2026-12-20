@@ -91,6 +91,40 @@
     @apply bg-red-100 text-red-700 hover:bg-red-100 hover:text-red-700;
   }
 
+  :root[data-theme='dark'] .mm-logs-level-chip[aria-pressed='true'] .mm-logs-level-chip-icon {
+    background-color: rgb(15 23 42 / 0.42);
+  }
+
+  :root[data-theme='dark'] .mm-logs-level-chip[data-level='debug'][aria-pressed='true'] {
+    background-color: rgb(148 163 184 / 0.16);
+    color: rgb(203 213 225);
+    box-shadow: inset 0 0 0 1px rgb(148 163 184 / 0.25);
+  }
+
+  :root[data-theme='dark'] .mm-logs-level-chip[data-level='info'][aria-pressed='true'] {
+    background-color: rgb(59 130 246 / 0.18);
+    color: rgb(96 165 250);
+    box-shadow: inset 0 0 0 1px rgb(59 130 246 / 0.3);
+  }
+
+  :root[data-theme='dark'] .mm-logs-level-chip[data-level='ok'][aria-pressed='true'] {
+    background-color: rgb(16 185 129 / 0.18);
+    color: rgb(52 211 153);
+    box-shadow: inset 0 0 0 1px rgb(16 185 129 / 0.3);
+  }
+
+  :root[data-theme='dark'] .mm-logs-level-chip[data-level='warn'][aria-pressed='true'] {
+    background-color: rgb(245 158 11 / 0.18);
+    color: rgb(251 191 36);
+    box-shadow: inset 0 0 0 1px rgb(245 158 11 / 0.3);
+  }
+
+  :root[data-theme='dark'] .mm-logs-level-chip[data-level='error'][aria-pressed='true'] {
+    background-color: rgb(239 68 68 / 0.18);
+    color: rgb(248 113 113);
+    box-shadow: inset 0 0 0 1px rgb(239 68 68 / 0.3);
+  }
+
   .mm-logs-session-btn {
     @apply inline-flex h-[var(--mm-logs-toolbar-h)] shrink-0 cursor-pointer items-center justify-start gap-1.5 rounded border border-solid border-mm-border-light bg-mm-surface px-2.5 text-xs font-medium leading-none text-mm-text-muted transition-[border-color,background-color,color,box-shadow];
   }
@@ -125,9 +159,22 @@
     @apply border-red-200 bg-red-50 text-red-700;
   }
 
+  :root[data-theme='dark'] .mm-logs-clear-logs-btn:hover {
+    border-color: rgb(239 68 68 / 0.45);
+    background-color: rgb(239 68 68 / 0.16);
+    color: rgb(248 113 113);
+  }
+
   .mm-logs-incognito-collect-toggle[aria-pressed='true'] {
     @apply border-slate-400 bg-slate-100 text-slate-700;
     box-shadow: 0 0 0 1px rgb(100 116 139 / 0.15);
+  }
+
+  :root[data-theme='dark'] .mm-logs-incognito-collect-toggle[aria-pressed='true'] {
+    border-color: rgb(148 163 184 / 0.45);
+    background-color: rgb(148 163 184 / 0.18);
+    color: rgb(226 232 240);
+    box-shadow: 0 0 0 1px rgb(148 163 184 / 0.18);
   }
 
   .mm-logs-toolbar > mm-search-select.mm-logs-incognito-filter {
@@ -385,6 +432,36 @@
   .mm-logs-cell--level[data-level='error'],
   .mm-logs-row--error .mm-logs-cell--level {
     @apply bg-red-100 text-red-700;
+  }
+
+  :root[data-theme='dark'] .mm-logs-cell--level[data-level='debug'],
+  :root[data-theme='dark'] .mm-logs-row--debug .mm-logs-cell--level {
+    background-color: rgb(148 163 184 / 0.16);
+    color: rgb(203 213 225);
+  }
+
+  :root[data-theme='dark'] .mm-logs-cell--level[data-level='info'],
+  :root[data-theme='dark'] .mm-logs-row--info .mm-logs-cell--level {
+    background-color: rgb(59 130 246 / 0.18);
+    color: rgb(96 165 250);
+  }
+
+  :root[data-theme='dark'] .mm-logs-cell--level[data-level='ok'],
+  :root[data-theme='dark'] .mm-logs-row--ok .mm-logs-cell--level {
+    background-color: rgb(16 185 129 / 0.18);
+    color: rgb(52 211 153);
+  }
+
+  :root[data-theme='dark'] .mm-logs-cell--level[data-level='warn'],
+  :root[data-theme='dark'] .mm-logs-row--warn .mm-logs-cell--level {
+    background-color: rgb(245 158 11 / 0.18);
+    color: rgb(251 191 36);
+  }
+
+  :root[data-theme='dark'] .mm-logs-cell--level[data-level='error'],
+  :root[data-theme='dark'] .mm-logs-row--error .mm-logs-cell--level {
+    background-color: rgb(239 68 68 / 0.18);
+    color: rgb(248 113 113);
   }
 
   .mm-logs-cell--time[data-mm-tooltip] {

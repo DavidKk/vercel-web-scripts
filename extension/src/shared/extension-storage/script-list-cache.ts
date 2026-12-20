@@ -387,7 +387,7 @@ export async function countEnabledScriptsForEnabledScriptKeys(options?: ScriptEn
  * @param extensionVersion Extension manifest version
  * @returns Bootstrap config or null when no enabled scriptKey
  */
-export async function buildPageBootstrapConfig(extensionVersion: string, options?: ScriptEnabledContextOptions): Promise<PageBootstrapConfig | null> {
+export async function buildPageBootstrapConfig(extensionVersion: string, options?: ScriptEnabledContextOptions & { storageKeys?: string[] }): Promise<PageBootstrapConfig | null> {
   const state = await ensureExtensionServicesState()
   const enabledKeys = getEnabledScriptKeys(state.services)
   if (enabledKeys.length === 0) {
@@ -405,7 +405,7 @@ export async function buildPageBootstrapConfig(extensionVersion: string, options
       autoUpgradeByFile?: Record<string, boolean>
     }
   > = {}
-  const allStorageKeys = Object.keys(await chrome.storage.local.get(null))
+  const allStorageKeys = options?.storageKeys ?? Object.keys(await chrome.storage.local.get(null))
   for (const scriptKey of enabledKeys) {
     const normalized = normalizeScriptKey(scriptKey)
     const scripts = await loadManagedScriptListFromCacheForScriptKey(normalized)

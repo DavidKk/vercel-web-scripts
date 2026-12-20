@@ -8,7 +8,7 @@ import type { ScriptKeyBootstrapEntry } from '../types'
 import { GM_STORAGE_PREFIX } from './constants'
 import { setPageTraceIdFromBridge } from './debug-log-relay'
 import { getExtensionVersion, getRuntimeId, isExtensionContextInvalidated } from './extension-context'
-import { loadGmStore, postStorageChanged } from './gm-storage-bridge'
+import { extractGmStoreFromSnapshot, loadGmStore, postStorageChanged } from './gm-storage-bridge'
 import { isHtmlDocumentForInjection } from './injection-gate'
 import { injectPageLauncherWhenReady } from './page-injector'
 import { installRuntimeMessageRelay } from './runtime-relay'
@@ -17,17 +17,32 @@ function isHttpPageUrl(url: string): boolean {
   return url.startsWith('http://') || url.startsWith('https://')
 }
 
-async function isCurrentTabShellEnabled(): Promise<boolean> {
+async function getSenderShellContext(): Promise<{ shellEnabled: boolean; incognito: boolean }> {
   try {
     const res = (await chrome.runtime.sendMessage({ type: 'GET_SHELL_ENABLED_FOR_SENDER' })) as ShellResponse
     if (!res.ok || !('shellEnabled' in res)) {
-      return true
+      return { shellEnabled: true, incognito: false }
     }
-    return res.shellEnabled !== false
+    return {
+      shellEnabled: res.shellEnabled !== false,
+      incognito: 'incognito' in res && res.incognito === true,
+    }
   } catch (error) {
     isExtensionContextInvalidated(error)
-    return true
+    return { shellEnabled: true, incognito: false }
   }
+}
+
+async function getPagePermissionAllowKeys(): Promise<string[]> {
+  try {
+    const res = (await chrome.runtime.sendMessage({ type: 'GET_PAGE_PERMISSION_ALLOW_KEYS' })) as ShellResponse
+    if (res.ok && 'permissionAllowKeys' in res && Array.isArray(res.permissionAllowKeys)) {
+      return res.permissionAllowKeys
+    }
+  } catch (error) {
+    isExtensionContextInvalidated(error)
+  }
+  return []
 }
 
 /**
@@ -61,15 +76,6 @@ function installGmStorageChangeListener(): void {
   })
 }
 
-async function getCurrentTabIncognito(): Promise<boolean> {
-  try {
-    const tab = await chrome.tabs.getCurrent()
-    return tab?.incognito === true
-  } catch {
-    return false
-  }
-}
-
 function notifyBootstrapReady(url: string): void {
   void chrome.runtime
     .sendMessage({
@@ -101,23 +107,38 @@ export async function bootstrapPageBridge(): Promise<void> {
   if (!isHttpPageUrl(url)) {
     return
   }
-  // Same effect as popup “This tab only”: write tab id into shell disable list while CF challenge is active.
-  await syncCloudflareChallengeShellDisable(url)
+  // Clear stale CF challenge auto-disable asynchronously without stalling normal page injection.
+  // Active challenge URLs (`__cf_chl_rt_tk`) are already short-circuited synchronously in `content.ts`.
+  void syncCloudflareChallengeShellDisable(url)
   if (!isHtmlDocumentForInjection()) {
     notifyBootstrapSkipped(url, 'non-html')
     return
   }
 
-  if (!(await isCurrentTabShellEnabled())) {
+  let shellContext: { shellEnabled: boolean; incognito: boolean }
+  let permissionAllowKeys: string[]
+  let storageSnapshot: Record<string, unknown>
+  try {
+    ;[shellContext, permissionAllowKeys, storageSnapshot] = await Promise.all([getSenderShellContext(), getPagePermissionAllowKeys(), chrome.storage.local.get(null)])
+  } catch (error) {
+    if (isExtensionContextInvalidated(error)) {
+      return
+    }
+    throw error
+  }
+
+  if (!shellContext.shellEnabled) {
     return
   }
 
+  const incognito = shellContext.incognito
+  const gmStoreInitial = extractGmStoreFromSnapshot(storageSnapshot)
+  const storageKeys = Object.keys(storageSnapshot)
+
   let bootstrapConfig: Awaited<ReturnType<typeof buildPageBootstrapConfig>>
-  let gmStore: Record<string, unknown>
-  const incognito = await getCurrentTabIncognito()
   try {
     const extensionVersion = getExtensionVersion()
-    ;[bootstrapConfig, gmStore] = await Promise.all([buildPageBootstrapConfig(extensionVersion, { incognito }), loadGmStore()])
+    bootstrapConfig = await buildPageBootstrapConfig(extensionVersion, { incognito, storageKeys })
   } catch (error) {
     if (isExtensionContextInvalidated(error)) {
       return
@@ -141,16 +162,6 @@ export async function bootstrapPageBridge(): Promise<void> {
     throw error
   }
 
-  let permissionAllowKeys: string[] = []
-  try {
-    const res = (await chrome.runtime.sendMessage({ type: 'GET_PAGE_PERMISSION_ALLOW_KEYS' })) as ShellResponse
-    if (res.ok && 'permissionAllowKeys' in res && Array.isArray(res.permissionAllowKeys)) {
-      permissionAllowKeys = res.permissionAllowKeys
-    }
-  } catch (error) {
-    isExtensionContextInvalidated(error)
-  }
-
   if (pageNeedsCspReliefForInjection()) {
     const reloaded = await requestCspStripReloadForInjection(url)
     if (reloaded) {
@@ -163,17 +174,23 @@ export async function bootstrapPageBridge(): Promise<void> {
 
   const runtimeLoadResults = await requestRuntimeEnsureLoad(pageConfig.scriptKeys, url, bootstrapTraceId)
 
-  try {
-    gmStore = await loadGmStore()
-  } catch (error) {
-    if (isExtensionContextInvalidated(error)) {
-      return
+  // Only re-read full GM store when background did not return inline preset text (e.g. cold cache download).
+  const hasAllInlinePresets =
+    runtimeLoadResults.length > 0 && runtimeLoadResults.every((item) => item.type === 'ready' && typeof item.presetText === 'string' && item.presetText.length > 0)
+  let gmStore = gmStoreInitial
+  if (!hasAllInlinePresets) {
+    try {
+      gmStore = await loadGmStore()
+    } catch (error) {
+      if (isExtensionContextInvalidated(error)) {
+        return
+      }
+      throw error
     }
-    throw error
   }
 
-  await injectPageLauncherWhenReady(pageConfig, gmStore, permissionAllowKeys, runtimeLoadResults, bootstrapTraceId)
   installRuntimeMessageRelay()
+  await injectPageLauncherWhenReady(pageConfig, gmStore, permissionAllowKeys, runtimeLoadResults, bootstrapTraceId)
   notifyBootstrapReady(url)
 }
 

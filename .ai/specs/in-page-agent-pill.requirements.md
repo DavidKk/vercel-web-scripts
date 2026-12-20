@@ -159,7 +159,7 @@ graph LR
 
 1. **控制全量范围**：
    - **脚本管理**：查询列表（`scripts_list`）、查看代码与元数据（`scripts_get`）、切换开关（`scripts_toggle`）、删除（`scripts_delete`）、创建（`scripts_create`）。
-   - **脚本改写**：代码逻辑改写（`scripts_upsert`）、更新 `@match` / `@grant` / 版本号、触发 OTA 发布检查。
+   - **脚本改写**：代码逻辑改写（`scripts_upsert`）、更新 `@match` / `@run-at` / 版本号、触发 OTA 发布检查。
    - **脚本运行**：在当前页手动触发已注册脚本（`script_run_manual`）、运行即时测试代码（`live_execute_script`）。
    - **配置管理**：读写扩展设置（`config_get` / `config_update`）、切换 Service、调整 DNR / CSP 规则、配置模型 API Key 与激活渠道。
 2. **专属授权与隔离设计**：

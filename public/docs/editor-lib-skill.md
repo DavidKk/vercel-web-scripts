@@ -92,14 +92,6 @@ async function mountEditor(host: HTMLElement, initial: string) {
 3. CSP-safe execute，注册到 `__VWS_CORE__` 的 `editor-lib`
 4. 加载失败**不阻断** preset-core / script-bundle
 
-## 备选：@require
-
-```js
-// @require https://<host>/static/<key>/<hash>/editor-lib.js
-```
-
-OTA manifest 路径仍推荐（hash 与 manifest 统一）。
-
 ## 相关文档
 
 - 技术方案：`.ai/tasks/done/editor-lib.md`

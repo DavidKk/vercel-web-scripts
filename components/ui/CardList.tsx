@@ -81,7 +81,7 @@ export function CardList({
   infiniteScroll = true,
   batchSize = DEFAULT_INFINITE_BATCH_SIZE,
   scrollMaxHeightClass = 'max-h-[calc(100vh-240px)]',
-  badgeClassName = 'border border-[var(--mm-accent)]/20 bg-[var(--mm-accent-soft)] text-[var(--mm-accent-text)]',
+  badgeClassName = 'border border-[color-mix(in_srgb,var(--mm-accent)_28%,transparent)] bg-[var(--mm-accent-soft)] text-[var(--mm-accent-text)]',
   children,
   className = '',
 }: CardListProps) {
