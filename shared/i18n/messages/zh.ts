@@ -692,7 +692,7 @@ export const zh: MessageTree = {
     navTokens: 'API 令牌',
     navAudit: '状态与审计',
     navAbout: '关于',
-    openWorkbench: '进入编辑器',
+    openWorkbench: '编辑器',
     openAdmin: '管理后台',
     signOut: '退出登录',
     signingOut: '退出中…',
