@@ -191,7 +191,7 @@ export const AGENT_EXTENSION_TOOLS: readonly AgentToolDefinition[] = [
     type: 'function',
     function: {
       name: 'app_navigate',
-      description: 'Open or focus a known Magky extension Admin view without fabricating URLs.',
+      description: 'Open Admin view: servers=服务, models=模型/Agent, scripts, skills, rules, logs, agent_logs.',
       parameters: {
         type: 'object',
         required: ['view'],

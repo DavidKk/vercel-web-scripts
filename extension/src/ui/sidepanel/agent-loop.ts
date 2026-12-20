@@ -17,6 +17,8 @@ import { getActiveModelProfile } from '@shared/agent/model-profiles'
 import { COMPACT_SYSTEM_PROMPT_BODY, resolveEffectivePromptMode } from '@shared/agent/system-prompt'
 import { lookupToolCatalogEntry } from '@shared/agent/tool-catalog'
 import { formatCompactToolSignature } from '@shared/agent/tool-code-parser'
+import { executeMagkyDiscoverTools, MAGKY_DISCOVER_TOOL_DEFINITION, MAGKY_DISCOVER_TOOL_NAME } from '@shared/agent/tool-discovery'
+import { selectActiveToolsAsync } from '@shared/agent/tool-pruning'
 import type { AgentChatMessage, AgentCompletionResponse, AgentToolCall, AgentToolDefinition } from '@shared/agent/types'
 import { t } from '@shared/i18n'
 import type { AgentTraceToolExecution } from '@shared/logging/types'
@@ -440,15 +442,37 @@ export async function runAgentLoop(input: {
     )
   }
 
-  const allTools: AgentToolDefinition[] = [...AGENT_EXTENSION_TOOLS, ...webMcpDefs]
+  const allTools: AgentToolDefinition[] = [...AGENT_EXTENSION_TOOLS, ...webMcpDefs, MAGKY_DISCOVER_TOOL_DEFINITION]
   const effectiveTools: AgentToolDefinition[] = isCompactPrompt
     ? allTools.filter((tool) => {
         const meta = lookupToolCatalogEntry(tool.function.name)
         return !meta || meta.tier === 'L1'
       })
     : allTools
-  const toolByName = new Map<string, AgentToolDefinition>(effectiveTools.map((tool) => [tool.function.name, tool]))
+  const discoveredToolNames = new Set<string>()
+  const effectiveToolByName = new Map<string, AgentToolDefinition>(effectiveTools.map((tool) => [tool.function.name, tool]))
   ensureExtensionLocalWorkers()
+  const prunedSelection = await selectActiveToolsAsync({
+    query: input.userText,
+    availableTools: effectiveTools,
+    isCompactModel: isCompactPrompt,
+    discoveredToolNames,
+    embedTexts: embedTextsInCapabilityWorker,
+  })
+  const getActiveTurnTools = (): AgentToolDefinition[] => {
+    const out = [...prunedSelection.tools]
+    const present = new Set(out.map((t) => t.function.name))
+    for (const name of discoveredToolNames) {
+      if (present.has(name)) continue
+      const def = effectiveToolByName.get(name)
+      if (def) {
+        out.push(def)
+        present.add(name)
+      }
+    }
+    return out
+  }
+  const toolByName = effectiveToolByName
   const capabilityItems: CapabilityItem[] = [
     ...effectiveTools.map<CapabilityItem>((tool) => {
       const meta = lookupToolCatalogEntry(tool.function.name)
@@ -557,11 +581,24 @@ export async function runAgentLoop(input: {
 
   await runUnifiedAgentLoop({
     messages,
-    tools: effectiveTools,
+    tools: prunedSelection.tools,
+    getTools: getActiveTurnTools,
     signal: input.signal,
     generateTurn: turnGenerator,
     executeTool: async (call, args) => {
       const llmName = call.function.name
+
+      // 0. Dynamic on-demand tool discovery (unlocks matches for the next round)
+      if (llmName === MAGKY_DISCOVER_TOOL_NAME) {
+        const discovered = executeMagkyDiscoverTools(args, effectiveTools)
+        if (discovered.ok) {
+          for (const name of discovered.discoveredToolNames) {
+            discoveredToolNames.add(name)
+          }
+          return { ok: true, result: discovered }
+        }
+        return { ok: false, error: discovered.error }
+      }
 
       // 1. Extension & Agent-maintained Web Script tools
       if (isExtensionAgentToolName(llmName)) {
@@ -632,18 +669,8 @@ export async function runAgentLoop(input: {
             outputPreview: event.summary,
             durationMs: 0,
           })
-          input.onEvent({
-            type: 'message',
-            message: {
-              id: uid(),
-              kind: 'tool',
-              name: canonical,
-              args: event.args,
-              ok: event.ok,
-              summary: event.summary,
-              createdAt: Date.now(),
-            },
-          })
+          // Keep tool execution details inside the collapsible Thinking card & Agent trace logs
+          // instead of cluttering the user-facing chat stream with standalone tool bubbles.
           break
         }
         case 'error':

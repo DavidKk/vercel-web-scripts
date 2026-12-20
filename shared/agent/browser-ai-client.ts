@@ -7,7 +7,7 @@
  */
 
 import { maskSensitiveTokens } from '../security/secret-rules'
-import { parseToolCodeCalls, TOOL_CODE_SYSTEM_INSTRUCTION } from './tool-code-parser'
+import { buildDisallowedToolFallbackMessage, createToolCodeStreamFilter, parseToolCodeCalls, TOOL_CODE_SYSTEM_INSTRUCTION } from './tool-code-parser'
 import type { AgentChatMessage, AgentCompletionResponse, AgentToolDefinition } from './types'
 
 export const BROWSER_AI_MODEL_ID = 'gemini-nano'
@@ -261,6 +261,12 @@ export async function generateBrowserAiTurn(input: GenerateBrowserAiTurnInput): 
 
     try {
       let rawFull = ''
+      const hasTools = Boolean(input.tools && input.tools.length > 0)
+      const streamFilter = hasTools ? createToolCodeStreamFilter(input.onDelta) : null
+      const emitDelta = (d: string) => {
+        if (streamFilter) streamFilter.push(d)
+        else input.onDelta?.(d)
+      }
       if (typeof session.promptStreaming === 'function') {
         const stream = session.promptStreaming(promptText, { signal: input.signal })
         let previousText = ''
@@ -273,20 +279,23 @@ export async function generateBrowserAiTurn(input: GenerateBrowserAiTurnInput): 
           previousText = chunk.startsWith(previousText) ? chunk : previousText + chunk
           if (!delta) continue
           rawFull += delta
-          input.onDelta?.(delta)
+          emitDelta(delta)
         }
       } else {
         rawFull = (await session.prompt(promptText, { signal: input.signal })) || ''
         if (rawFull) {
-          input.onDelta?.(rawFull)
+          emitDelta(rawFull)
         }
       }
+      streamFilter?.flush()
 
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
       const masked = maskSensitiveTokens(rawFull.trim())
       const allowedNames = input.tools && input.tools.length > 0 ? new Set(input.tools.map((t) => t.function.name)) : undefined
       const parsed = parseToolCodeCalls(masked, allowedNames)
-      const cleanText = parsed.text.replace(/^(?:Assistant|Kiki)\s*[:：]\s*/i, '').trim()
+      const lastUserText = [...input.messages].reverse().find((m) => m.role === 'user')?.content || ''
+      const strippedText = parsed.text.replace(/^(?:Assistant|Kiki)\s*[:：]\s*/i, '').trim()
+      const cleanText = !strippedText && parsed.toolCalls.length === 0 && parsed.rejectedToolNames.length > 0 ? buildDisallowedToolFallbackMessage(lastUserText) : strippedText
       return {
         text: cleanText,
         ...(parsed.toolCalls.length > 0 ? { toolCalls: parsed.toolCalls } : {}),

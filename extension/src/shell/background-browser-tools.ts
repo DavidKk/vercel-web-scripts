@@ -129,10 +129,14 @@ export async function executeBackgroundBrowserTool(
       const action = typeof details.action === 'string' ? details.action : 'list'
       if (action === 'list') {
         const tabs = await chrome.tabs.query({ currentWindow: true })
+        const items = tabs.map((t) => ({ id: t.id, title: t.title ?? '', url: t.url ?? '', active: Boolean(t.active) }))
+        const summary = `${items.length} tab(s):\n${items.map((t, i) => `${i + 1}. ${t.title || t.url}${t.active ? ' (active)' : ''} — ${t.url}`).join('\n')}`
         return {
           ok: true,
           data: {
-            tabs: tabs.map((t) => ({ id: t.id, title: t.title ?? '', url: t.url ?? '', active: Boolean(t.active) })),
+            count: items.length,
+            summary,
+            tabs: items,
           },
         }
       }

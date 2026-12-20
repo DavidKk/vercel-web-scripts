@@ -13,6 +13,8 @@ import { LOCAL_BROWSER_MODELS } from '@/shared/agent/local-models'
 import { readSharedAgentSessions, type SharedAgentMessage, type SharedAgentSession, subscribeSharedAgentSessions, writeSharedAgentSessions } from '@/shared/agent/shared-sessions'
 import { lookupToolCatalogEntry } from '@/shared/agent/tool-catalog'
 import { formatCompactToolSignature } from '@/shared/agent/tool-code-parser'
+import { executeMagkyDiscoverTools, MAGKY_DISCOVER_TOOL_DEFINITION, MAGKY_DISCOVER_TOOL_NAME } from '@/shared/agent/tool-discovery'
+import { selectActiveToolsAsync } from '@/shared/agent/tool-pruning'
 import type { AgentChatMessage, AgentToolCall, AgentToolDefinition } from '@/shared/agent/types'
 import { recordAgentTrace } from '@/shared/logging/agentTraceStore'
 import { recordLocalLog } from '@/shared/logging/localLogStore'
@@ -662,9 +664,19 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
           return
         }
 
+        const cloudDiscoveredNames = new Set<string>()
         for (let round = 0; round < MAX_PAGE_TOOL_ROUNDS; round++) {
-          const clientTools = buildClientPageToolDefinitions()
+          const allClientTools = [...buildClientPageToolDefinitions(), MAGKY_DISCOVER_TOOL_DEFINITION]
           const activePathname = typeof window !== 'undefined' ? window.location.pathname : pathname || '/'
+          ensureServiceLocalWorkers()
+          const prunedCloud = await selectActiveToolsAsync({
+            query: content,
+            availableTools: allClientTools,
+            history: turnMessages,
+            discoveredToolNames: cloudDiscoveredNames,
+            embedTexts: embedTextsInCapabilityWorker,
+          })
+          const clientTools = prunedCloud.tools
           const res = await fetch('/api/ai/chat', {
             method: 'POST',
             headers: {
@@ -782,13 +794,19 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
             })
             let resultPayload: string
             try {
-              const output = await executeLivePageTool(toolName, toolArgs)
+              const output = toolName === MAGKY_DISCOVER_TOOL_NAME ? executeMagkyDiscoverTools(toolArgs, allClientTools) : await executeLivePageTool(toolName, toolArgs)
+              if (toolName === MAGKY_DISCOVER_TOOL_NAME && output && typeof output === 'object' && 'ok' in output && output.ok === true && 'discoveredToolNames' in output) {
+                for (const name of (output as { discoveredToolNames: string[] }).discoveredToolNames) {
+                  cloudDiscoveredNames.add(name)
+                }
+              }
+              const isExplicitFailure = Boolean(output && typeof output === 'object' && 'ok' in output && (output as { ok?: unknown }).ok === false)
               resultPayload = JSON.stringify(output ?? { ok: true })
               const toolDurationMs = Math.max(0, Date.now() - toolStartedAt)
               toolExecutions.push({
                 name: toolName,
                 args: toolArgs,
-                ok: true,
+                ok: !isExplicitFailure,
                 outputPreview: resultPayload.slice(0, 300),
                 durationMs: toolDurationMs,
               })

@@ -2,7 +2,7 @@ import { rankCapabilitiesWithBm25 } from '@shared/agent/capability-bm25'
 import type { CapabilityItem } from '@shared/agent/capability-retrieval-types'
 import { AGENT_EXTENSION_TOOLS } from '@shared/agent/extension-tools'
 import { lookupToolCatalogEntry } from '@shared/agent/tool-catalog'
-import { formatCompactToolSignature, parseToolCodeCalls } from '@shared/agent/tool-code-parser'
+import { createToolCodeStreamFilter, formatCompactToolSignature, parseToolCodeCalls } from '@shared/agent/tool-code-parser'
 import type { AgentToolDefinition } from '@shared/agent/types'
 
 describe('tool-code-parser (on-device L1 tool calling)', () => {
@@ -17,12 +17,13 @@ describe('tool-code-parser (on-device L1 tool calling)', () => {
     expect(JSON.parse(parsed.toolCalls[0].function.arguments)).toEqual({ view: 'logs' })
   })
 
-  it('rejects hallucinated tool names outside allowedToolNames', () => {
+  it('rejects hallucinated or disallowed tool names and strips raw JSON from visible text', () => {
     const raw = '```tool_code\n{"name":"invented_delete_all","arguments":{}}\n```'
     const parsed = parseToolCodeCalls(raw, new Set(['app_navigate']))
 
     expect(parsed.toolCalls).toEqual([])
-    expect(parsed.text).toContain('invented_delete_all')
+    expect(parsed.rejectedToolNames).toEqual(['invented_delete_all'])
+    expect(parsed.text).toBe('')
   })
 
   it('supports JSON array of multiple tool calls and leaves malformed JSON untouched', () => {
@@ -45,6 +46,21 @@ describe('tool-code-parser (on-device L1 tool calling)', () => {
 
     const listTool = AGENT_EXTENSION_TOOLS.find((t) => t.function.name === 'ext_scripts_list') as AgentToolDefinition
     expect(formatCompactToolSignature(listTool)).toBe('ext_scripts_list()')
+  })
+
+  it('strips fenced tool_code blocks across streaming chunks without hiding prose or normal code blocks', () => {
+    const out: string[] = []
+    const filter = createToolCodeStreamFilter((d) => out.push(d))
+    const chunks = ['先切换', '。`', '``to', 'ol_code\n{"name":"app_navigate","arguments":{"view":"scripts"}}\n`', '``\n完成！```js\n1+1\n```']
+    for (const c of chunks) filter.push(c)
+    filter.flush()
+    expect(out.join('')).toBe('先切换。完成！```js\n1+1\n```')
+
+    const singleLineOut: string[] = []
+    const singleLineFilter = createToolCodeStreamFilter((d) => singleLineOut.push(d))
+    singleLineFilter.push('```tool_code {"name":"app_navigate","arguments":{"view":"logs"}}```已切换')
+    singleLineFilter.flush()
+    expect(singleLineOut.join('')).toBe('已切换')
   })
 
   it('retrieves expected L1 extension tools in BM25 top 6 for all baseline Chinese test prompts (A1-A7b)', () => {

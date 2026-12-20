@@ -67,11 +67,15 @@ export function tokenizeForCapabilitySearch(text: string): string[] {
   return tokens
 }
 
+const MAX_RETRIEVAL_DESC_CHARS = 360
+
 /**
  * Build searchable plain text for a Tool, Skill, or Script capability item.
+ * Caps oversized descriptions so a single verbose MCP tool cannot dilute vector embeddings.
  */
 export function buildCapabilityRetrievalText(item: CapabilityItem): string {
-  return [item.kind, item.name, item.description, item.detail ?? '', ...(item.aliases ?? [])]
+  const desc = item.description.length > MAX_RETRIEVAL_DESC_CHARS ? item.description.slice(0, MAX_RETRIEVAL_DESC_CHARS) : item.description
+  return [item.kind, item.name, desc, item.detail ?? '', ...(item.aliases ?? [])]
     .map((part) => part.trim())
     .filter(Boolean)
     .join('\n')

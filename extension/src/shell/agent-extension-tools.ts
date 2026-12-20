@@ -79,7 +79,14 @@ export async function handleAgentScriptsList(): Promise<AgentExtensionToolResult
     }
   }
 
-  return { ok: true, data: { scripts, count: scripts.length } }
+  const enabledCount = scripts.filter((s) => s.enabled).length
+  const preview = scripts
+    .slice(0, 12)
+    .map((s) => `${s.name || s.file}${s.enabled ? '' : ' (disabled)'}`)
+    .join(', ')
+  const extra = scripts.length > 12 ? ` (+${scripts.length - 12} more)` : ''
+  const summary = scripts.length > 0 ? `${scripts.length} script(s) (${enabledCount} enabled): ${preview}${extra}.` : '0 scripts.'
+  return { ok: true, data: { count: scripts.length, summary, scripts } }
 }
 
 /**

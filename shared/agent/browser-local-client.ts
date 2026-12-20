@@ -5,7 +5,7 @@
 
 import { maskSensitiveTokens } from '../security/secret-rules'
 import { clearLocalModelCache, getLocalModelMirrorUrl, getLocalModelSpec, markLocalModelReady } from './local-models'
-import { parseToolCodeCalls, TOOL_CODE_SYSTEM_INSTRUCTION } from './tool-code-parser'
+import { buildDisallowedToolFallbackMessage, createToolCodeStreamFilter, parseToolCodeCalls, TOOL_CODE_SYSTEM_INSTRUCTION } from './tool-code-parser'
 import type { AgentChatMessage, AgentCompletionResponse, AgentToolDefinition } from './types'
 
 export type BrowserLocalPhase = 'idle' | 'downloading' | 'preparing' | 'ready' | 'failed'
@@ -228,6 +228,8 @@ export async function generateBrowserLocalTurn(input: {
   return new Promise<AgentCompletionResponse>((resolve, reject) => {
     let accumulated = ''
     let settled = false
+    const hasTools = Boolean(input.tools && input.tools.length > 0)
+    const streamFilter = hasTools ? createToolCodeStreamFilter(input.onDelta) : null
 
     const cleanup = () => {
       input.signal?.removeEventListener('abort', onAbort)
@@ -257,20 +259,24 @@ export async function generateBrowserLocalTurn(input: {
       }
       if (msg.type === 'delta' && msg.delta) {
         accumulated += msg.delta
-        input.onDelta?.(msg.delta)
+        if (streamFilter) streamFilter.push(msg.delta)
+        else input.onDelta?.(msg.delta)
         return
       }
       if (msg.type === 'done') {
         if (settled) return
         settled = true
+        streamFilter?.flush()
         cleanup()
         markLocalModelReady(spec.id)
         tracker.finish()
         const masked = maskSensitiveTokens(accumulated.trim())
         const allowedNames = input.tools && input.tools.length > 0 ? new Set(input.tools.map((t) => t.function.name)) : undefined
         const parsed = parseToolCodeCalls(masked, allowedNames)
+        const lastUserText = [...input.messages].reverse().find((m) => m.role === 'user')?.content || ''
+        const cleanText = !parsed.text && parsed.toolCalls.length === 0 && parsed.rejectedToolNames.length > 0 ? buildDisallowedToolFallbackMessage(lastUserText) : parsed.text
         resolve({
-          text: parsed.text,
+          text: cleanText,
           ...(parsed.toolCalls.length > 0 ? { toolCalls: parsed.toolCalls } : {}),
         })
         return

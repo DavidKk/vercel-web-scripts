@@ -27,10 +27,17 @@ async function resolveTargetService(scriptKey?: string): Promise<{ baseUrl: stri
 
 export async function handleAgentSkillsList(): Promise<AgentSkillToolResult> {
   const skills = await loadMergedSkills()
+  const builtin = skills.filter((s) => s.source.type === 'builtin')
+  const custom = skills.filter((s) => s.source.type !== 'builtin')
+  const fmt = (s: (typeof skills)[number]) => `${s.name}${s.enabled ? '' : ' (disabled)'}`
+  const summaryParts = [`${skills.length} skill(s) total.`]
+  if (builtin.length > 0) summaryParts.push(`Built-in (${builtin.length}): ${builtin.map(fmt).join(', ')}.`)
+  summaryParts.push(custom.length > 0 ? `Custom/Remote (${custom.length}): ${custom.map(fmt).join(', ')}.` : 'Custom/Remote (0): none.')
   return {
     ok: true,
     data: {
       count: skills.length,
+      summary: summaryParts.join(' '),
       skills: skills.map((s) => {
         const policy = resolveSkillInvocationPolicy(s)
         return {

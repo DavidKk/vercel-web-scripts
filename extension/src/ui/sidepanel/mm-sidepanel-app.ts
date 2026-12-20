@@ -7,6 +7,8 @@ import type { WebMcpListedTool } from '@ext/shell/webmcp/webmcp-types'
 import { hydrateIconSlot, hydrateMmIcons, setIconSlotKey, setIconSlotLoading } from '@ext/ui/mm-icons'
 import { showMmNotification } from '@ext/ui/mm-notification'
 import { updateMmTooltip } from '@ext/ui/shared/mm-tooltip'
+import { BROWSER_AI_MODEL_ID, BROWSER_AI_MODEL_NAME } from '@shared/agent/browser-ai-client'
+import { LOCAL_BROWSER_MODELS } from '@shared/agent/local-models'
 import { getActiveModelProfile, MODEL_PROFILES_STORAGE_KEY } from '@shared/agent/model-profiles'
 import { formatAbsoluteTime24h, formatRelativeTime } from '@shared/format-relative-time'
 import { autoLocalize, t } from '@shared/i18n'
@@ -463,6 +465,14 @@ export class MmSidepanelApp extends HTMLElement {
    * Ollama is local and does not require an API key.
    */
   private async refreshGeminiModelsIfConfigured(): Promise<void> {
+    if (await hasStoredExtensionModelProfiles()) {
+      const store = await loadExtensionModelProfilesStore()
+      const active = getActiveModelProfile(store)
+      if (active.config.provider === 'browser-ai' || active.config.provider === 'browser-local') {
+        await this.refreshGeminiModels()
+        return
+      }
+    }
     const llm = await loadAgentLlmConfig()
     if (!agentLlmProviderNeedsApiKey(llm.provider)) {
       await this.refreshGeminiModels()
@@ -974,6 +984,28 @@ export class MmSidepanelApp extends HTMLElement {
     this.modelsLoading = true
     this.syncModelLabel()
     try {
+      if (await hasStoredExtensionModelProfiles()) {
+        const store = await loadExtensionModelProfilesStore()
+        const active = getActiveModelProfile(store)
+        if (active.config.provider === 'browser-ai') {
+          if (generation !== this.modelsRefreshGeneration) {
+            return
+          }
+          this.modelOptions = [{ id: BROWSER_AI_MODEL_ID, displayName: BROWSER_AI_MODEL_NAME }]
+          this.modelsLoaded = true
+          this.modelsError = ''
+          return
+        }
+        if (active.config.provider === 'browser-local') {
+          if (generation !== this.modelsRefreshGeneration) {
+            return
+          }
+          this.modelOptions = LOCAL_BROWSER_MODELS.map((m) => ({ id: m.id, displayName: m.name }))
+          this.modelsLoaded = this.modelOptions.length > 0
+          this.modelsError = ''
+          return
+        }
+      }
       const llm = await loadAgentLlmConfig()
       if (generation !== this.modelsRefreshGeneration) {
         return
@@ -1075,8 +1107,9 @@ export class MmSidepanelApp extends HTMLElement {
     log.replaceChildren()
     this.thinkingCard = null
     this.thinkingStartedAt = 0
-    this.chatMessageCount = messages.length
-    for (const message of messages) {
+    const visibleMessages = messages.filter((message) => message.kind !== 'tool')
+    this.chatMessageCount = visibleMessages.length
+    for (const message of visibleMessages) {
       log.appendChild(this.createMessageElement(message))
     }
 
@@ -1158,6 +1191,9 @@ export class MmSidepanelApp extends HTMLElement {
     }
     void this.persistSessionStore()
 
+    if (message.kind === 'tool') {
+      return
+    }
     this.chatMessageCount += 1
     this.syncChatEmptyState()
     log.appendChild(this.createMessageElement(message))
@@ -1475,7 +1511,8 @@ export class MmSidepanelApp extends HTMLElement {
     }
     const input = this.querySelector('[data-ref="chat-input"]') as HTMLTextAreaElement | null
     if (input) {
-      input.disabled = running
+      // Keep the composer editable while a turn is running (matches YGGIT & Server drawer)
+      // so the user can draft the next prompt while waiting for the current reply.
       input.setAttribute('aria-busy', running ? 'true' : 'false')
     }
     if (!running) {
