@@ -99,7 +99,7 @@
     "type": "function",
     "function": {
       "name": "scripts_upsert",
-      "description": "Create, add, install, or replace a MagickMonkey-managed userscript file for Tampermonkey, Greasemonkey, or browser user scripts in the Gist. Before writing userscript content, read existing files for updates, propose and confirm header metadata in most cases, especially activation mode, @match domains/path patterns, and @run-at timing, then validate header sanity and syntax when possible; do not default to broad *://*/* scope unless explicitly requested, and never include API keys in script content.",
+      "description": "Create a new Magky-managed userscript file (default @version 0.1.0, lowercase kebab-case .ts) or fully replace an existing one. Always check scripts_list/scripts_find first to avoid unintentional overwrites; for updates prefer scripts_replace/scripts_patch and preserve existing headers unless asked to change them. Confirm @match and @run-at before writing, validate header sanity and syntax when possible, and never include API keys in script content.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -294,7 +294,7 @@
     "type": "function",
     "function": {
       "name": "scripts_ota_publish_stable",
-      "description": "Publish a managed userscript to stable: write releases/{file}@{version} snapshot and set OTA policy stage=stable with autoUpgrade=true. Requires valid @version in the script header.",
+      "description": "Publish a managed userscript to stable: write releases.{file}@{version} snapshot and set OTA policy stage=stable with autoUpgrade=true. Requires strict @version x.y.z (no prerelease suffix) in the script header.",
       "parameters": {
         "type": "object",
         "properties": {

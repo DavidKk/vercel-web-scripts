@@ -71,6 +71,31 @@ function buildRuntimeSummary() {
       validation: 'Use scripts_validate after remote-side edits when userscript header sanity matters.',
     },
     authoringRules: {
+      createVsUpdate: {
+        checkFirst: 'Always call scripts_list (or scripts_find) before writing to distinguish creating a new file from modifying an existing file and avoid accidental overwrites.',
+        createNew: [
+          'Use a lowercase kebab-case .ts filename (e.g. bilibili-auto-theater.ts).',
+          'Start @version at 0.1.0 (or 0.1.0-alpha.1 if explicitly drafting a prerelease).',
+          'Propose header metadata (@name, @version, @description, @match, @run-at) and activation mode for user confirmation before calling scripts_upsert.',
+        ],
+        modifyExisting: [
+          'Locate context with scripts_search / scripts_snippet before falling back to scripts_get.',
+          'Preserve existing header metadata (@name, @match, @run-at, @icon, @author) unless explicitly changing them.',
+          'Use the narrowest edit tool: scripts_replace (with expectedCount) -> scripts_patch -> scripts_batch_patch -> scripts_upsert only for major rewrites.',
+          'If renaming, call scripts_rename first and note any rules referencing matchRule("<filename>").',
+        ],
+      },
+      versionPolicy: {
+        initialVersion: '0.1.0',
+        alphaFormat: 'Semver x.y.z or prerelease x.y.z-alpha.1 (isScriptSemverVersion).',
+        stableFormat: 'Strict numeric x.y.z required by publish-stable (isStrictSemverVersion); prerelease suffixes are rejected.',
+        bumpRules: [
+          'Patch (x.y.Z): bug fixes, selector tweaks, small refactors.',
+          'Minor (x.Y.0): new backwards-compatible features.',
+          'Major (X.0.0): breaking behavior, storage schema, or @match scope changes.',
+          'Keep @version unchanged during intermediate alpha/debug edits; never reuse an already-published stable version for new changes.',
+        ],
+      },
       headerPolicy: [
         'Before writing or updating userscript content, propose the header metadata for user confirmation in most cases.',
         'Confirmation-critical fields include @name, @version, @description, @match, and @run-at.',
@@ -166,15 +191,21 @@ function buildRuntimeSummary() {
       },
     },
     otaPublishPolicy: {
-      metadata: 'ScriptFileMeta.ota in magickmonkey.scripts.index.json',
+      metadata: 'Turso artifacts (editor Git+Turso path) or legacy ScriptFileMeta.ota in magickmonkey.scripts.index.json (REST/MCP)',
+      layers: {
+        alpha: 'Editor Publish menu -> ALP (Save artifacts ALPHA); saves debug build without affecting stable subscribers.',
+        stable: 'Editor Publish menu -> STB (Publish stable) or scripts_ota_publish_stable; requires strict @version x.y.z.',
+        serverFleetLock: 'Editor User menu -> Lock/Unlock version or scripts_ota_lock_version / scripts_ota_unlock_version; pins all clients to lockedVersion.',
+        clientAutoUpgrade: 'Extension Admin -> Scripts -> Auto Upgrade ON/OFF (chrome.storage.local, default ON); OFF keeps local cached hash until manual update.',
+      },
       fields: {
         stage: 'stable | alpha — which artifact track clients auto-subscribe to',
         autoUpgrade: 'When false, clients keep cached hash until manual update',
-        lockedVersion: 'Fleet pin to releases.{file}@{version} snapshot',
+        lockedVersion: 'Fleet pin to locked version (releases.{file}@{version} snapshot in legacy Gist store)',
       },
       mcpTools: ['scripts_ota_publish_stable', 'scripts_ota_lock_version', 'scripts_ota_unlock_version'],
       restEndpoint: 'POST /api/v1/scripts/{filename}/ota',
-      docsSection: 'public/docs/scripts-ai-skill.md#ota-publish-policy-server-authoritative',
+      docsSection: 'public/docs/scripts-ai-skill.md#version-management--release-lifecycle',
     },
     globalApiGuidance: {
       preferredDefault: 'Prefer GME_* helpers when they match the task.',
@@ -260,7 +291,7 @@ export function buildScriptMcpToolsMap(): Map<string, Tool> {
 
   const upsert = tool(
     'scripts_upsert',
-    'Create, add, install, or replace a MagickMonkey-managed userscript file for Tampermonkey, Greasemonkey, or browser user scripts in the Gist. Before calling this for userscript content, read existing files for updates, propose and confirm header metadata in most cases, especially activation mode, @match domains/path patterns, and @run-at timing, then validate syntax when possible; do not default to broad *://*/* scope unless explicitly requested.',
+    'Create a new Magky-managed userscript file (default @version 0.1.0, lowercase kebab-case .ts) or fully replace an existing one. Always check scripts_list/scripts_find first to avoid unintentional overwrites; for updates prefer scripts_replace/scripts_patch and preserve existing headers unless asked to change them. Confirm @match and @run-at before writing.',
     z.object({
       filename: z.string().min(1),
       content: z.string(),
@@ -414,7 +445,7 @@ export function buildScriptMcpToolsMap(): Map<string, Tool> {
 
   const otaPublishStable = tool(
     'scripts_ota_publish_stable',
-    'Publish a managed userscript to stable: write releases.{file}@{version} snapshot and set OTA policy stage=stable with autoUpgrade=true. Requires valid @version in the script header.',
+    'Publish a managed userscript to stable: write releases.{file}@{version} snapshot and set OTA policy stage=stable with autoUpgrade=true. Requires strict @version x.y.z (no prerelease suffix) in the script header.',
     z.object({
       filename: z.string().min(1).describe('Managed script filename (e.g. my-script.ts)'),
     }),

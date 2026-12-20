@@ -46,12 +46,12 @@ description: Guide distinguishing Platform Skills (/settings/skills) from Page/S
 version: 1.0.0
 ---
 
-# How to Author Skills in MagickMonkey
+# How to Author Skills in Magky
 
-MagickMonkey separates **two distinct kinds of Skills**:
+Magky separates **two distinct kinds of Skills**:
 
 ## 1. Platform / Control Skills (\`/settings/skills\`)
-- **Purpose**: Teach Agents how to control the MagickMonkey server, Chrome extension, URL rules, and how to author Scripts/Skills.
+- **Purpose**: Teach Agents how to control the Magky server, Chrome extension, URL rules, and how to author Scripts/Skills.
 - **Examples**: Script authoring rules, UI token standards, extension WebMCP APIs, HTTP MCP tools, service ops playbooks.
 - **Storage**: Built-in presets (read-only, sourced from \`public/docs/*.md\`) + custom skills saved in Turso \`user_settings\`.
 
@@ -92,7 +92,7 @@ const PRESET_DEFS: readonly PresetDef[] = [
   {
     id: 'preset-scripts-authoring',
     name: 'Scripts Authoring & Plugin APIs',
-    description: 'Complete guide for authoring MagickMonkey userscripts, runtime APIs, and MCP integration.',
+    description: 'Complete guide for authoring Magky userscripts, create-vs-update workflow, version management, runtime APIs, and MCP integration.',
     category: 'scripts',
     sourceLabel: 'public/docs/scripts-ai-skill.md',
     docPath: 'public/docs/scripts-ai-skill.md',
