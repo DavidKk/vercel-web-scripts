@@ -29,18 +29,18 @@ import {
   streamAgentTurnViaBridge,
 } from './agent-bridge-client'
 import pillStyles from './agent-pill.css?raw'
-import { computeSafePosition, getDefaultBottomCenterPosition, loadPillPosition, type PillPosition, savePillPosition, shouldSnapToBottomCenter } from './agent-pill-drag'
+import { computeSafePosition, getDefaultBottomCenterPosition, loadPillPosition, PILL_WIDTH, type PillPosition, savePillPosition, shouldSnapToBottomCenter } from './agent-pill-drag'
 import { AgentQuickCardController } from './agent-quick-card'
 import { KIKI_IDLE_SPRITE_DATA_URL, KIKI_WORKING_SPRITE_DATA_URL } from './kiki-sprites'
 
 const SYSTEM_PROMPT = [
-  'You are MagickMonkey In-Page Agent, an AI browser assistant operating directly inside the user’s active web page.',
+  'You are Kiki, Magky’s in-page AI browser assistant operating directly inside the user’s active web page.',
   AGENT_MAINTENANCE_PRINCIPLE,
   'When sharing quick executable JavaScript snippets for one-click execution or saving, format them inside a ```javascript code block.',
   'Always reply concisely in the user’s language after calling tools.',
 ].join('\n\n')
 
-const FULL_LABEL = 'MagickMonkey'
+const FULL_LABEL = 'Kiki'
 const ALLOW_ALL_STORAGE_KEY = 'vws.agent.allow-all.v1'
 const PILL_THEME_STORAGE_KEY = 'vws.agent.pill.theme'
 
@@ -772,7 +772,7 @@ export class VwsAgentPillElement extends HTMLElement {
     this.resizeListener = () => {
       if (!this.position || this.isExpanded) return
       const margin = 12
-      const maxX = Math.max(margin, window.innerWidth - 148 - margin)
+      const maxX = Math.max(margin, window.innerWidth - PILL_WIDTH - margin)
       const maxY = Math.max(margin, window.innerHeight - 40 - margin)
       if (this.position.x > maxX || this.position.y > maxY) {
         this.position = {
@@ -1251,7 +1251,7 @@ export class VwsAgentPillElement extends HTMLElement {
   }
 
   /**
-   * Open or focus a tab in the MagickMonkey Chrome extension admin page.
+   * Open or focus a tab in the Magky Chrome extension admin page.
    * Dispatches via multiple isolated-world safe channels to ensure the extension background creates the tab.
    * @param page Target admin page path and hash (e.g. 'admin.html#agents/inpage')
    */

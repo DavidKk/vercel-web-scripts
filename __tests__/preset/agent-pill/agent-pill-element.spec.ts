@@ -50,7 +50,7 @@ describe('VwsAgentPillElement', () => {
     // Advance for typewriter
     jest.advanceTimersByTime(140 + 40 * 15)
     const typewriter = shadow!.querySelector('.agent-typewriter-text') as HTMLElement
-    expect(typewriter.textContent).toBe('MagickMonkey')
+    expect(typewriter.textContent).toBe('Kiki')
   })
 
   it('does NOT contain "Allow Once" in the bar and settings button is present', () => {

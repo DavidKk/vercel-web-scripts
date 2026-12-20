@@ -131,37 +131,37 @@
 
 /* =========================================================================
    KEYFRAME ANIMATIONS (Dual Ghost Pill & In-Place Bar Expand/Vanish)
-   1:1 Aligned with Yggdrasil GitAgentBar (adapted for 148px capsule)
+   1:1 Aligned with Yggdrasil GitAgentBar (adapted for 92px Kiki capsule)
    ========================================================================= */
 
 @keyframes pill-vanish {
   0% {
-    width: 148px;
+    width: 92px;
     left: var(--ghost-x);
     transform: scale(1);
     opacity: 1;
   }
   40% {
     width: 53px;
-    left: calc(var(--ghost-x) + 47.5px);
+    left: calc(var(--ghost-x) + 19.5px);
     transform: scale(1);
     opacity: 1;
   }
   55% {
     width: 40px;
-    left: calc(var(--ghost-x) + 54px);
+    left: calc(var(--ghost-x) + 26px);
     transform: scale(0.85);
     opacity: 1;
   }
   85% {
     width: 40px;
-    left: calc(var(--ghost-x) + 54px);
+    left: calc(var(--ghost-x) + 26px);
     transform: scale(0.2);
     opacity: 0.8;
   }
   100% {
     width: 40px;
-    left: calc(var(--ghost-x) + 54px);
+    left: calc(var(--ghost-x) + 26px);
     transform: scale(0);
     opacity: 0;
   }
@@ -193,18 +193,18 @@
 @keyframes pill-reappear {
   0% {
     width: 40px;
-    left: calc(var(--ghost-x) + 54px);
+    left: calc(var(--ghost-x) + 26px);
     transform: scale(0);
     opacity: 0;
   }
   45% {
     width: 40px;
-    left: calc(var(--ghost-x) + 54px);
+    left: calc(var(--ghost-x) + 26px);
     transform: scale(1);
     opacity: 1;
   }
   100% {
-    width: 148px;
+    width: 92px;
     left: var(--ghost-x);
     transform: scale(1);
     opacity: 1;
@@ -372,10 +372,10 @@
   box-sizing: border-box;
 }
 
-/* Collapsed Mini State (width: 148px to comfortably fit 'MagickMonkey') */
+/* Collapsed Mini State (width: 92px to comfortably fit 'Kiki') */
 /* Semi-transparent non-hover state (opacity: 0.42) so it does not obstruct reading */
 .agent-pill-bar:not(.is-expanded):not(.is-closing) {
-  width: 148px;
+  width: 92px;
   padding-left: 5px;
   padding-right: 12px;
   cursor: pointer;
@@ -482,9 +482,9 @@
   color: var(--vws-pill-accent-hover);
 }
 
-/* Centered state for collapsed mini pill: (148 - 28)/2 - 5 = 55px */
+/* Centered state for collapsed mini pill: (92 - 28)/2 - 5 = 27px */
 .agent-pill-bar:not(.is-expanded):not(.is-closing) .agent-handle-btn.centered {
-  transform: translateX(55px);
+  transform: translateX(27px);
 }
 
 .agent-pill-bar:not(.is-expanded):not(.is-closing) .agent-handle-btn.slid {

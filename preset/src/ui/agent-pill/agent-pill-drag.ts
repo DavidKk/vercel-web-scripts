@@ -7,7 +7,7 @@ export interface PillPosition {
   y: number
 }
 
-export const PILL_WIDTH = 148
+export const PILL_WIDTH = 92
 export const PILL_HEIGHT = 40
 export const VIEWPORT_MARGIN = 12
 export const SNAP_THRESHOLD_DISTANCE = 72
