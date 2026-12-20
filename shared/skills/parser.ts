@@ -3,7 +3,7 @@
  * Supports scalar values, inline JSON/YAML arrays, nested `triggers:` blocks, and `- item` lists.
  */
 
-import type { ParsedSkillMd, SkillExecutionScope, SkillTriggerSpec } from './types'
+import type { ParsedSkillMd, SkillAutoRunMode, SkillExecutionScope, SkillTriggerSpec } from './types'
 
 function stripQuotes(value: string): string {
   const trimmed = value.trim()
@@ -28,6 +28,15 @@ function parseBool(value: unknown): boolean | undefined {
     const lower = value.trim().toLowerCase()
     if (lower === 'true') return true
     if (lower === 'false') return false
+  }
+  return undefined
+}
+
+function parseAutoRun(value: unknown): SkillAutoRunMode | undefined {
+  if (typeof value !== 'string') return undefined
+  const lower = value.trim().toLowerCase()
+  if (lower === 'off' || lower === 'ask' || lower === 'silent') {
+    return lower
   }
   return undefined
 }
@@ -154,6 +163,9 @@ export function parseSkillMarkdown(markdown: string): ParsedSkillMd {
       ...(asStringArray(rawTriggers.scripts) ? { scripts: asStringArray(rawTriggers.scripts) } : {}),
       ...(asStringArray(rawTriggers.mcpServers) ? { mcpServers: asStringArray(rawTriggers.mcpServers) } : {}),
       ...(parseBool(rawTriggers.alwaysInclude) !== undefined ? { alwaysInclude: parseBool(rawTriggers.alwaysInclude) } : {}),
+      ...(parseBool(rawTriggers.allowManual) !== undefined ? { allowManual: parseBool(rawTriggers.allowManual) } : {}),
+      ...(parseBool(rawTriggers.allowAgentSelect) !== undefined ? { allowAgentSelect: parseBool(rawTriggers.allowAgentSelect) } : {}),
+      ...(parseAutoRun(rawTriggers.autoRun) !== undefined ? { autoRun: parseAutoRun(rawTriggers.autoRun) } : {}),
     }
   }
 
@@ -184,10 +196,26 @@ export function buildSkillMarkdown(input: { name: string; description: string; v
   }
 
   const t = input.triggers
-  if (t && (t.scope || t.matches?.length || t.keywords?.length || t.requiredTools?.length || t.scripts?.length || t.mcpServers?.length || t.alwaysInclude)) {
+  const hasTriggerContent = Boolean(
+    t &&
+    (t.scope ||
+      t.matches?.length ||
+      t.keywords?.length ||
+      t.requiredTools?.length ||
+      t.scripts?.length ||
+      t.mcpServers?.length ||
+      t.alwaysInclude ||
+      t.allowManual !== undefined ||
+      t.allowAgentSelect !== undefined ||
+      t.autoRun !== undefined)
+  )
+  if (t && hasTriggerContent) {
     lines.push('triggers:')
     if (t.scope) lines.push(`  scope: ${t.scope}`)
     if (t.alwaysInclude) lines.push('  alwaysInclude: true')
+    if (t.allowManual !== undefined) lines.push(`  allowManual: ${t.allowManual}`)
+    if (t.allowAgentSelect !== undefined) lines.push(`  allowAgentSelect: ${t.allowAgentSelect}`)
+    if (t.autoRun !== undefined) lines.push(`  autoRun: ${t.autoRun}`)
     const writeList = (key: string, items?: string[]): void => {
       if (!items || items.length === 0) return
       lines.push(`  ${key}:`)

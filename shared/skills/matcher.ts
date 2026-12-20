@@ -7,13 +7,32 @@
 import { matchUrlPattern } from '@shared/url-pattern-match'
 
 import { parseSkillMarkdown } from './parser'
-import type { SkillDescriptor, SkillPromptInjectionMode, SkillTriggerSpec } from './types'
+import type { SkillAutoRunMode, SkillDescriptor, SkillPromptInjectionMode, SkillTriggerSpec } from './types'
+
+export type SkillMatchIntent = 'agent' | 'manual' | 'auto'
+
+export interface ResolvedSkillInvocationPolicy {
+  allowManual: boolean
+  allowAgentSelect: boolean
+  autoRun: SkillAutoRunMode
+}
+
+export interface SkillUrlRuleEntry {
+  script?: string
+  wildcard?: string
+  targetType?: 'script' | 'skill'
+  enabled?: boolean
+}
 
 export interface SkillMatchContext {
   url?: string
   userText?: string
   toolNames?: string[]
   maxMatched?: number
+  /** Defaults to `'agent'` (passive selection during chat). */
+  intent?: SkillMatchIntent
+  /** Authoritative `RULES` rows (`targetType === 'skill'`). Skills match URLs exclusively via RULES. */
+  skillRules?: readonly SkillUrlRuleEntry[]
 }
 
 export interface MatchedSkillResult {
@@ -34,6 +53,35 @@ function getSkillBody(skill: SkillDescriptor): string {
 }
 
 /**
+ * Resolve effective invocation policy for a Skill (respects configured values directly with no downgrade).
+ */
+export function resolveSkillInvocationPolicy(skill: SkillDescriptor): ResolvedSkillInvocationPolicy {
+  const triggers = getEffectiveTriggers(skill)
+  const autoRun: SkillAutoRunMode = triggers?.autoRun === 'ask' || triggers?.autoRun === 'silent' ? triggers.autoRun : 'off'
+  return {
+    allowManual: triggers?.allowManual !== false,
+    allowAgentSelect: triggers?.allowAgentSelect !== false,
+    autoRun,
+  }
+}
+
+/**
+ * List enabled Skills that allow explicit `/` selection, filtered by query text.
+ */
+export function filterManualSkills(skills: SkillDescriptor[], query = ''): SkillDescriptor[] {
+  const q = query.trim().toLowerCase()
+  return skills
+    .filter((skill) => {
+      if (!skill.enabled) return false
+      if (!resolveSkillInvocationPolicy(skill).allowManual) return false
+      if (!q) return true
+      const triggers = getEffectiveTriggers(skill)
+      return skill.name.toLowerCase().includes(q) || skill.description.toLowerCase().includes(q) || (triggers?.keywords ?? []).some((kw) => kw.toLowerCase().includes(q))
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/**
  * Score and return matching enabled Skills for the current tab URL, user request, and available tools.
  * @param skills Available Skill descriptors
  * @param context Active matching context
@@ -49,6 +97,12 @@ export function matchSkillsForContext(skills: SkillDescriptor[], context: SkillM
   for (const skill of skills) {
     if (!skill.enabled) continue
 
+    const intent = context.intent ?? 'agent'
+    const policy = resolveSkillInvocationPolicy(skill)
+    if (intent === 'agent' && !policy.allowAgentSelect) continue
+    if (intent === 'manual' && !policy.allowManual) continue
+    if (intent === 'auto' && policy.autoRun === 'off') continue
+
     const triggers = getEffectiveTriggers(skill)
     let score = 0
     const reasons: string[] = []
@@ -59,11 +113,19 @@ export function matchSkillsForContext(skills: SkillDescriptor[], context: SkillM
       reasons.push('alwaysInclude')
     }
 
-    // 2. URL @match patterns (strongest signal on browser tabs)
-    if (url && triggers?.matches?.length) {
-      const urlMatched = triggers.matches.some((pattern) => {
+    // 2. URL matching for Skills uses `RULES` (`targetType === 'skill'`) exclusively — never `triggers.matches`
+    if (url && context.skillRules?.length) {
+      const skillFile = skill.source.filename?.trim() || ''
+      const skillName = skill.name.trim()
+      const urlMatched = context.skillRules.some((rule) => {
+        if (rule.enabled === false || !rule.wildcard) return false
+        const target = rule.script?.trim() || ''
+        if (!target) return false
+        const isSkillTarget = rule.targetType === 'skill' || /\.skill\.md$/i.test(target)
+        if (!isSkillTarget) return false
+        if (target !== skillFile && target !== skillName) return false
         try {
-          return matchUrlPattern(pattern, url)
+          return matchUrlPattern(rule.wildcard, url)
         } catch {
           return false
         }
@@ -102,6 +164,10 @@ export function matchSkillsForContext(skills: SkillDescriptor[], context: SkillM
           reasons.push(`tool:${reqTool}`)
         }
       }
+    }
+
+    if (intent === 'auto' && !reasons.includes('url')) {
+      continue
     }
 
     if (score > 0) {

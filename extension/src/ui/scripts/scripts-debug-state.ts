@@ -47,7 +47,7 @@ export function createMockScriptKeyScriptsGroups() {
           name: 'Checkout Helper',
           description: 'Speed up checkout form autofill on storefront pages.',
           version: '1.2.0',
-          author: 'MagickMonkey',
+          author: 'Magky',
           updatedAt: now - 1000 * 60 * 8,
         },
         {

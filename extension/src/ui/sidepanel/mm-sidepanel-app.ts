@@ -1364,10 +1364,10 @@ export class MmSidepanelApp extends HTMLElement {
       return 'Cannot reach Ollama. Start `ollama serve` and confirm Base URL (e.g. http://127.0.0.1:11434/v1).'
     }
     if (/Origin-strip DNR failed/i.test(text)) {
-      return 'Could not install Origin bypass for Ollama. Reload MagickMonkey, or start Ollama with ' + 'OLLAMA_ORIGINS=chrome-extension://* then retry.'
+      return 'Could not install Origin bypass for Ollama. Reload Magky, or start Ollama with ' + 'OLLAMA_ORIGINS=chrome-extension://* then retry.'
     }
     if (looksLocalOllama && /401|403/i.test(text)) {
-      return 'Ollama blocked this extension request (Origin → 403). Reload MagickMonkey; ' + 'or start Ollama with OLLAMA_ORIGINS=chrome-extension://* then retry.'
+      return 'Ollama blocked this extension request (Origin → 403). Reload Magky; ' + 'or start Ollama with OLLAMA_ORIGINS=chrome-extension://* then retry.'
     }
     if (/User location is not supported|FAILED_PRECONDITION/i.test(message)) {
       return 'Gemini is not available in your region. Enable API proxy or switch provider in Settings.'

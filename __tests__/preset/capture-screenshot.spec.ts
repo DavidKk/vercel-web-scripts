@@ -24,7 +24,7 @@ describe('GME_captureScreenshot', () => {
   it('should throw when not running in extension page context', async () => {
     mockedIsExtensionPageContext.mockReturnValue(false)
 
-    await expect(GME_captureScreenshot()).rejects.toThrow('GME_captureScreenshot requires MagickMonkey Chrome extension')
+    await expect(GME_captureScreenshot()).rejects.toThrow('GME_captureScreenshot requires Magky Chrome extension')
   })
 
   it('should throw when GM_captureVisibleTab is unavailable', async () => {

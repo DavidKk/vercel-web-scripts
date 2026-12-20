@@ -209,7 +209,7 @@ function getExecutionWrapper(runAt: string, moduleName: string, match: string[],
   // beginScriptRunTrace wraps both so Executing + body share one TraceId in Admin Logs / Log Viewer.
   const scriptContent = `
         try {${buildExtensionScriptEnabledGuard(file)}
-          if (${JSON.stringify(match)}.some((m) => matchUrl(m)) || matchRule(${JSON.stringify(file)})) {
+          if (typeof hasScriptRule === 'function' && hasScriptRule(${JSON.stringify(file)}) ? matchRule(${JSON.stringify(file)}) : ${JSON.stringify(match)}.some((m) => matchUrl(m)) || matchRule(${JSON.stringify(file)})) {
             beginScriptRunTrace();
             try {
               GME_ok(${JSON.stringify(formatScriptExecutingLog(file, builtAtDisplay))});

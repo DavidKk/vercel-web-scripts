@@ -107,7 +107,7 @@ export async function handleAgentScriptsGet(details: { scriptKey?: string; file?
 
   const service = await resolveTargetService(details.scriptKey)
   if (!service) {
-    return { ok: false, error: 'No enabled MagickMonkey service configured. Add one in Admin → Servers.' }
+    return { ok: false, error: 'No enabled Magky service configured. Add one in Admin → Servers.' }
   }
 
   try {
@@ -145,7 +145,7 @@ export async function handleAgentScriptsUpsert(details: { scriptKey?: string; fi
 
   const service = await resolveTargetService(details.scriptKey)
   if (!service) {
-    return { ok: false, error: 'No enabled MagickMonkey service configured. Add one in Admin → Servers.' }
+    return { ok: false, error: 'No enabled Magky service configured. Add one in Admin → Servers.' }
   }
 
   try {

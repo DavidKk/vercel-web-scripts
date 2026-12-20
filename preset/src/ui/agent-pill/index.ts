@@ -20,13 +20,13 @@ export function isMagkyServerAgentPage(): boolean {
 /**
  * Open the in-page Agent Pill input bar, revealing it if dormant.
  */
-export function GME_openAgentPill(): void {
+export function GME_openAgentPill(options?: { mode?: 'chat' | 'command' }): void {
   if (typeof document === 'undefined') return
-  const el = document.querySelector('vws-agent-pill') as (HTMLElement & { revealAndOpenBar?: () => void }) | null
+  const el = document.querySelector('vws-agent-pill') as (HTMLElement & { revealAndOpenBar?: (opts?: { mode?: 'chat' | 'command' }) => void }) | null
   if (el?.revealAndOpenBar) {
-    el.revealAndOpenBar()
+    el.revealAndOpenBar(options)
   } else {
-    window.dispatchEvent(new CustomEvent('vws:agent_open'))
+    window.dispatchEvent(new CustomEvent('vws:agent_open', { detail: options }))
   }
 }
 

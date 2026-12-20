@@ -1,6 +1,6 @@
 import { getRules } from '@/app/actions/tampermonkey'
 import { resolveWorkspaceOwnerUserId } from '@/services/artifacts/gitTursoStore'
-import type { RuleConfig } from '@/services/tampermonkey/types'
+import { inferRuleTargetType, type RuleConfig } from '@/services/tampermonkey/types'
 import { listArtifactsForUser } from '@/services/turso/artifacts'
 import { getTursoClient } from '@/services/turso/client'
 import { matchUrl } from '@/utils/url'
@@ -13,10 +13,11 @@ export interface TabMatchSummary {
 }
 
 function scriptMatchesUrl(file: string, headerMatch: string[], rules: RuleConfig[], url: string): boolean {
-  if (headerMatch.some((pattern) => pattern && matchUrl(pattern, url))) {
-    return true
+  const scriptRules = rules.filter((rule) => rule.script === file && inferRuleTargetType(rule) === 'script' && Boolean(rule.wildcard))
+  if (scriptRules.length > 0) {
+    return scriptRules.some((rule) => Boolean(rule.wildcard && matchUrl(rule.wildcard, url)))
   }
-  return rules.some((rule) => rule.script === file && rule.wildcard && matchUrl(rule.wildcard, url))
+  return headerMatch.some((pattern) => Boolean(pattern && matchUrl(pattern, url)))
 }
 
 /**

@@ -3,7 +3,6 @@
  * Supports dark (default inside Shadow DOM hosts) and explicit light (`data-theme='light'`).
  */
 :host,
-.command-palette,
 .nt-host {
   --vws-canvas: #0e1015;
   --vws-surface: #151821;
@@ -46,9 +45,7 @@
 }
 
 :host([data-theme='light']),
-:root[data-theme='light'] .command-palette,
 :root[data-theme='light'] .nt-host,
-.command-palette[data-theme='light'],
 .nt-host[data-theme='light'] {
   --vws-canvas: #f6f8fb;
   --vws-surface: #ffffff;

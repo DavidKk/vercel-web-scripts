@@ -408,7 +408,7 @@ export const zh: MessageTree = {
     toggleApiKey: '显示或隐藏 API 密钥',
   },
   agent: {
-    barPlaceholder: '向 Kiki 提问，编写脚本或控制本页... (⌘J 收起)',
+    barPlaceholder: '向 Kiki 提问，输入 > 或 / 运行命令... (⌘J 收起)',
     barAria: 'Kiki 智能助手',
     barDragHint: '拖拽移动，点击展开',
     barClose: '收起',

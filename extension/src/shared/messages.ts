@@ -187,7 +187,10 @@ export type ShellMessage =
   | { type: 'AGENT_SKILLS_UPSERT'; details: { id?: string; scriptKey?: string; filename?: string; content?: string; target?: 'remote' | 'local' } }
   | { type: 'AGENT_SKILLS_DELETE'; details: { id?: string; scriptKey?: string; filename?: string } }
   | { type: 'AGENT_SKILLS_SYNC' }
-  | { type: 'AGENT_SKILLS_MATCH'; details: { url?: string; userText?: string; toolNames?: string[]; mode?: 'full' | 'compact'; maxMatched?: number } }
+  | {
+      type: 'AGENT_SKILLS_MATCH'
+      details: { url?: string; userText?: string; toolNames?: string[]; mode?: 'full' | 'compact'; maxMatched?: number; intent?: 'agent' | 'manual' | 'auto' }
+    }
   | {
       type: 'AGENT_LLM_GENERATE'
       requestId: string

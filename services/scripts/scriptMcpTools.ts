@@ -72,7 +72,8 @@ function buildRuntimeSummary() {
     },
     authoringRules: {
       createVsUpdate: {
-        checkFirst: 'Always call scripts_list (or scripts_find) before writing to distinguish creating a new file from modifying an existing file and avoid accidental overwrites.',
+        checkFirst:
+          'Always call scripts_list and scripts_find (and rules_list when available) by purpose, alias, and root domain (ignoring subdomains) before writing. Even if an existing script lacks @match or differs by subdomain, update that script @match or RULES instead of creating a duplicate.',
         createNew: [
           'Use a lowercase kebab-case .ts filename (e.g. bilibili-auto-theater.ts).',
           'Start @version at 0.1.0 (or 0.1.0-alpha.1 if explicitly drafting a prerelease).',
@@ -104,9 +105,9 @@ function buildRuntimeSummary() {
         'For updates, read the existing file first and preserve metadata, version, and activation patterns intentionally.',
       ],
       activationPolicy: [
-        'Scripts can activate through header @match patterns or configured UI/API rules keyed by filename via matchRule(file).',
-        'Ask whether activation should be fixed in the header, dynamic through rules, or both.',
-        'Avoid broad header @match patterns when rule-based activation is the better fit.',
+        'Keep header @match and UI/API RULES separate (no automatic cross-sync).',
+        'Header @match is versioned with the script source; RULES (Turso url_rules) are live filename-based overrides via matchRule(file).',
+        'Both @match and RULES.wildcard use the same matchUrlPattern() syntax; ask whether activation should live in @match, RULES, or both.',
       ],
       matchPolicy: [
         'Prefer the narrowest practical @match patterns for the user request.',

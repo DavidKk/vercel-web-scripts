@@ -10,6 +10,14 @@ export type SkillExecutionScope = 'page' | 'global'
 
 export type SkillPromptInjectionMode = 'full' | 'compact'
 
+/**
+ * How a Skill behaves when its URL `matches` condition hits on page load:
+ * - `off`: never auto-run (default).
+ * - `ask`: show a lightweight one-click banner above the pill.
+ * - `silent`: invoke Kiki immediately with the full Skill (no hidden downgrade).
+ */
+export type SkillAutoRunMode = 'off' | 'ask' | 'silent'
+
 export interface SkillSource {
   type: SkillSourceType
   /** Logical identifier: `builtin://...`, `gist://<scriptKey>/<filename>`, or `local://<id>`. */
@@ -33,6 +41,12 @@ export interface SkillTriggerSpec {
   mcpServers?: string[]
   /** Include whenever scope matches (use sparingly). */
   alwaysInclude?: boolean
+  /** Whether the user can explicitly pick this Skill via `/` in the Kiki pill (default `true`). */
+  allowManual?: boolean
+  /** Whether Kiki can passively select this Skill during regular chat turns (default `true`). */
+  allowAgentSelect?: boolean
+  /** Auto-run behavior when URL `matches` hits (`off` | `ask` | `silent`; default `off`). */
+  autoRun?: SkillAutoRunMode
 }
 
 export interface SkillDescriptor {

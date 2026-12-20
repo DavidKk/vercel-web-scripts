@@ -581,11 +581,11 @@ export function installGmApiOnPage(): GMApi {
     },
     GM_info: {
       script: {
-        name: 'MagickMonkey Chrome Extension',
+        name: 'Magky Chrome Extension',
         version: window.__VWS_PAGE_CONFIG__?.extensionVersion ?? '0.0.0',
-        description: 'Chrome shell for MagickMonkey preset',
+        description: 'Chrome shell for Magky preset',
       },
-      scriptHandler: 'MagickMonkey',
+      scriptHandler: 'Magky',
       isIncognito: window.__VWS_PAGE_CONFIG__?.incognito === true,
     },
     unsafeWindow: createUnsafeWindowGate(),

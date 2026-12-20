@@ -1076,3 +1076,254 @@
   pointer-events: none;
   user-select: none;
 }
+
+/* Unified Command Mode Dropdown (floats directly above the expanded pill bar) */
+.agent-command-menu {
+  position: fixed;
+  left: 50%;
+  bottom: 70px;
+  transform: translateX(-50%);
+  width: min(540px, calc(100vw - 24px));
+  max-height: min(360px, calc(100vh - 110px));
+  display: flex;
+  flex-direction: column;
+  background: var(--vws-popover-bg);
+  border: 1px solid var(--vws-popover-border);
+  border-radius: 12px;
+  box-shadow: var(--vws-popover-shadow);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  overflow: hidden;
+  pointer-events: auto;
+  z-index: 2147483645;
+  animation: agent-cmd-rise 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.agent-command-menu.hidden {
+  display: none;
+}
+
+@keyframes agent-cmd-rise {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+.agent-command-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+
+.agent-command-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border-left: 2px solid transparent;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.agent-command-item:hover,
+.agent-command-item.is-selected {
+  background: var(--vws-pill-hover-bg);
+}
+
+.agent-command-item.is-selected {
+  border-left-color: var(--vws-pill-accent);
+}
+
+.agent-command-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(148, 163, 184, 0.12);
+  color: var(--vws-pill-text-muted);
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.agent-command-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.agent-command-content {
+  min-width: 0;
+  flex: 1;
+}
+
+.agent-command-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--vws-pill-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agent-command-hint {
+  font-size: 11px;
+  color: var(--vws-pill-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+
+.agent-command-empty {
+  padding: 18px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--vws-pill-text-muted);
+}
+
+.agent-command-footer {
+  padding: 6px 12px;
+  font-size: 11px;
+  color: var(--vws-pill-text-muted);
+  border-top: 1px solid var(--vws-popover-divider);
+  flex-shrink: 0;
+}
+
+.agent-command-icon.is-skill {
+  color: var(--vws-pill-accent);
+  background: rgba(59, 130, 246, 0.14);
+}
+
+.agent-menu-badge {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 2px 5px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.agent-menu-badge.is-skill {
+  color: var(--vws-pill-accent);
+  background: rgba(59, 130, 246, 0.14);
+}
+
+.agent-menu-badge.is-cmd {
+  color: var(--vws-pill-text-muted);
+  background: rgba(148, 163, 184, 0.14);
+}
+
+/* Selected Skill chip inside the expanded pill bar */
+.agent-skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 6px 0 8px;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.16);
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  color: var(--vws-pill-accent);
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+  max-width: 150px;
+}
+
+.agent-skill-chip.hidden {
+  display: none;
+}
+
+.agent-skill-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-skill-chip-remove {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+.agent-skill-chip-remove:hover {
+  opacity: 1;
+}
+
+/* Auto-run confirmation banner (only for Skills configured with `autoRun: 'ask'`) */
+.agent-autorun-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 66px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(460px, calc(100vw - 24px));
+  padding: 8px 10px 8px 12px;
+  border-radius: 10px;
+  background: var(--vws-popover-bg);
+  border: 1px solid var(--vws-popover-border);
+  box-shadow: var(--vws-popover-shadow);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: var(--vws-pill-text);
+  font-size: 12px;
+  pointer-events: auto;
+  z-index: 2147483644;
+  animation: agent-cmd-rise 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.agent-autorun-banner.hidden {
+  display: none;
+}
+
+.agent-autorun-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-autorun-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.agent-autorun-run,
+.agent-autorun-dismiss {
+  appearance: none;
+  border: none;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.agent-autorun-run {
+  background: var(--vws-pill-accent);
+  color: #ffffff;
+}
+
+.agent-autorun-dismiss {
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--vws-pill-text-muted);
+}

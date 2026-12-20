@@ -4,6 +4,7 @@
 
 import type { VwsAgentPillElement } from '@/preset/src/ui/agent-pill/agent-pill-element'
 import { defineVwsAgentPill } from '@/preset/src/ui/agent-pill/agent-pill-element'
+import { GME_registerCommandPaletteCommand } from '@/preset/src/ui/command-palette/index'
 import { setLocale } from '@/shared/i18n'
 
 function createPointerEvent(type: string, props: Record<string, unknown> = {}): Event {
@@ -386,5 +387,60 @@ describe('VwsAgentPillElement', () => {
     )
     expect(bar.classList.contains('is-expanded')).toBe(false)
     expect(bar.classList.contains('is-dormant')).toBe(true)
+  })
+
+  it('opens unified command mode on > / / prefix and executes selected command directly on Enter', () => {
+    const actionSpy = jest.fn()
+    GME_registerCommandPaletteCommand({
+      id: 'test-unified-cmd',
+      title: 'Test Unified Action',
+      hint: 'Verify direct execution',
+      keywords: ['unified'],
+      action: actionSpy,
+    })
+
+    const shadow = element.shadowRoot!
+    const input = shadow.querySelector('.agent-prompt-input') as HTMLInputElement
+    const menu = shadow.querySelector('.agent-command-menu') as HTMLElement
+    expect(menu.classList.contains('hidden')).toBe(true)
+
+    // Opening via command event pre-fills `> ` and opens the dropdown
+    window.dispatchEvent(new CustomEvent('vws:agent_open', { detail: { mode: 'command' } }))
+    jest.advanceTimersByTime(450)
+    expect(input.value).toBe('> ')
+    expect(menu.classList.contains('hidden')).toBe(false)
+
+    // Filter using `/` prefix and press Enter to execute directly
+    input.value = '/unified'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(shadow.querySelectorAll('.agent-command-item').length).toBeGreaterThanOrEqual(1)
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    expect(actionSpy).toHaveBeenCalledWith('unified')
+    expect(menu.classList.contains('hidden')).toBe(true)
+  })
+
+  it('lists Skills in slash (/) mode and attaches a removable chip on selection', () => {
+    const shadow = element.shadowRoot!
+    const input = shadow.querySelector('.agent-prompt-input') as HTMLInputElement
+    const menu = shadow.querySelector('.agent-command-menu') as HTMLElement
+    const chip = shadow.querySelector('.agent-skill-chip') as HTMLElement
+
+    element.openBar()
+    jest.advanceTimersByTime(450)
+    input.value = '/'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(menu.classList.contains('hidden')).toBe(false)
+    expect(shadow.querySelectorAll('.agent-menu-badge.is-skill').length).toBeGreaterThanOrEqual(1)
+
+    // Pick first skill item (Enter) -> attaches chip and closes dropdown without submitting
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    expect(menu.classList.contains('hidden')).toBe(true)
+    expect(chip.classList.contains('hidden')).toBe(false)
+    expect(input.value).toBe('')
+
+    // Pressing Backspace on empty input removes the chip
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }))
+    expect(chip.classList.contains('hidden')).toBe(true)
   })
 })

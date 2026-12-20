@@ -13,10 +13,14 @@ import { getActiveModelProfile } from '@shared/agent/model-profiles'
 import { streamOpenApiChat } from '@shared/agent/openapi-client'
 import type { AgentChatMessage, AgentToolDefinition, ModelChannelStore } from '@shared/agent/types'
 import { getStoredAgentPillEnabled, loadWebAgentPillEnabled, loadWebModelProfiles, subscribeWebAgentPillEnabled, subscribeWebModelProfiles } from '@shared/agent/web-storage-client'
-import { setLocale, subscribeLocale, t } from '@shared/i18n'
-import { buildSkillsSystemPrompt, matchSkillsForContext } from '@shared/skills/matcher'
+import { currentLocale, setLocale, subscribeLocale, t } from '@shared/i18n'
+import { buildSkillsSystemPrompt, filterManualSkills, matchSkillsForContext } from '@shared/skills/matcher'
 import { BUILTIN_SKILLS } from '@shared/skills/presets'
+import type { SkillDescriptor } from '@shared/skills/types'
 
+import { GME_setInnerHTML } from '../../helpers/safe-inner-html'
+import { type CommandPaletteCommand, filterCommandPaletteCommands, subscribeCommandPaletteCommands } from '../command-palette/index'
+import { isCommandPaletteBackquoteKey, isKeyboardEventInEditableTarget } from '../command-palette/shortcut-keys'
 import { wrapUiStyles } from '../shared/wrap-ui-styles'
 import {
   ackPermissionPrompt,
@@ -43,6 +47,38 @@ const SYSTEM_PROMPT = [
 const FULL_LABEL = 'Kiki'
 const ALLOW_ALL_STORAGE_KEY = 'vws.agent.allow-all.v1'
 const PILL_THEME_STORAGE_KEY = 'vws.agent.pill.theme'
+const BACKTICK_DOUBLE_MS = 500
+
+function escapeCommandHtml(raw: string): string {
+  return raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+}
+
+type MenuMode = 'none' | 'command' | 'slash'
+
+interface CachedSkillItem {
+  id: string
+  name: string
+  description: string
+  sourceType?: string
+  allowManual?: boolean
+  allowAgentSelect?: boolean
+  autoRun?: 'off' | 'ask' | 'silent'
+  enabled?: boolean
+  keywords?: string[]
+}
+
+type UnifiedMenuEntry = { kind: 'skill'; skill: CachedSkillItem } | { kind: 'command'; cmd: CommandPaletteCommand }
+
+function parseCommandModeInput(value: string): { active: boolean; mode: MenuMode; query: string } {
+  const trimmedStart = value.replace(/^\s+/, '')
+  if (trimmedStart.startsWith('>')) {
+    return { active: true, mode: 'command', query: trimmedStart.slice(1) }
+  }
+  if (trimmedStart.startsWith('/')) {
+    return { active: true, mode: 'slash', query: trimmedStart.slice(1) }
+  }
+  return { active: false, mode: 'none', query: '' }
+}
 
 const SVG_CLOSE = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`
 const SVG_SPARKLES = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/><path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/></svg>`
@@ -71,6 +107,23 @@ export class VwsAgentPillElement extends HTMLElement {
   private quickCardEl: HTMLElement | null = null
   private quickCardSpinner: HTMLElement | null = null
   private quickCardCtrl: AgentQuickCardController | null = null
+  private commandMenuEl: HTMLElement | null = null
+  private commandListEl: HTMLUListElement | null = null
+  private commandHintEl: HTMLElement | null = null
+  private commandItems: UnifiedMenuEntry[] = []
+  private commandSelectedIndex = 0
+  private isCommandMenuOpen = false
+  private activeMenuMode: MenuMode = 'none'
+  private skillChipEl: HTMLElement | null = null
+  private selectedSkill: CachedSkillItem | null = null
+  private cachedSkills: CachedSkillItem[] = []
+  private skillsLoadedAt = 0
+  private skillsFetchInFlight: Promise<void> | null = null
+  private autoRunBannerEl: HTMLElement | null = null
+  private pendingAutoRunSkill: CachedSkillItem | null = null
+  private checkedAutoRunUrl = ''
+  private lastBacktickTime = 0
+  private unsubscribeCommands: (() => void) | undefined
 
   private store: ModelChannelStore | null = null
   private position: PillPosition | null = null
@@ -140,7 +193,10 @@ export class VwsAgentPillElement extends HTMLElement {
     } else {
       // Glide icon and start typewriter effect on initial mount (350ms delay)
       this.initTimer = setTimeout(() => {
-        this.triggerGlideAndTypewriter()
+        if (this.isPillEnabled && !this.isDormant) {
+          this.triggerGlideAndTypewriter()
+          void this.checkAutoRunSkillsForPage()
+        }
       }, 350)
     }
 
@@ -191,6 +247,15 @@ export class VwsAgentPillElement extends HTMLElement {
 
     this.unsubscribeLocale = subscribeLocale(() => {
       this.updateLocalizedStrings()
+      if (this.isCommandMenuOpen) {
+        this.renderCommandMenu()
+      }
+    })
+
+    this.unsubscribeCommands = subscribeCommandPaletteCommands(() => {
+      if (this.isCommandMenuOpen) {
+        this.renderCommandMenu()
+      }
     })
   }
 
@@ -201,6 +266,7 @@ export class VwsAgentPillElement extends HTMLElement {
     this.unsubscribeStore?.()
     this.unsubscribePillEnabled?.()
     this.unsubscribeLocale?.()
+    this.unsubscribeCommands?.()
     if (this.mediaQueryList && this.mediaQueryListener) {
       this.mediaQueryList.removeEventListener?.('change', this.mediaQueryListener)
     }
@@ -416,6 +482,7 @@ export class VwsAgentPillElement extends HTMLElement {
 
       <!-- Expanded Content Row -->
       <div class="agent-expanded-content">
+        <span class="agent-skill-chip hidden" data-ref="skill-chip"></span>
         <input type="text" class="agent-prompt-input" placeholder="${t('agent.barPlaceholder')}" autocomplete="off" />
 
         <!-- Sparkles Button: Restore recent answer -->
@@ -437,9 +504,55 @@ export class VwsAgentPillElement extends HTMLElement {
     `
     shadow.appendChild(bar)
     this.bar = bar
+
+    // 5. Unified Command / Skill Menu (floats directly above the expanded pill bar on `>` or `/`)
+    const commandMenu = document.createElement('div')
+    commandMenu.className = 'agent-command-menu hidden'
+    commandMenu.setAttribute('role', 'listbox')
+    commandMenu.innerHTML = `
+      <ul class="agent-command-list"></ul>
+      <div class="agent-command-footer"></div>
+    `
+    shadow.appendChild(commandMenu)
+    this.commandMenuEl = commandMenu
+    this.commandListEl = commandMenu.querySelector('.agent-command-list')
+    this.commandHintEl = commandMenu.querySelector('.agent-command-footer')
+    this.commandListEl?.addEventListener('click', (event) => {
+      const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('.agent-command-item')
+      if (!target) return
+      const idx = Number(target.dataset.index)
+      if (Number.isInteger(idx) && idx >= 0 && idx < this.commandItems.length) {
+        this.executeCommandAt(idx)
+      }
+    })
+
+    // 6. Auto-run suggestion banner (shown only for Skills configured with `autoRun: 'ask'`)
+    const autoRunBanner = document.createElement('div')
+    autoRunBanner.className = 'agent-autorun-banner hidden'
+    autoRunBanner.innerHTML = `
+      <span class="agent-autorun-text"></span>
+      <div class="agent-autorun-actions">
+        <button type="button" class="agent-autorun-run"></button>
+        <button type="button" class="agent-autorun-dismiss"></button>
+      </div>
+    `
+    shadow.appendChild(autoRunBanner)
+    this.autoRunBannerEl = autoRunBanner
+    autoRunBanner.querySelector('.agent-autorun-run')?.addEventListener('click', () => {
+      const skill = this.pendingAutoRunSkill
+      this.hideAutoRunBanner()
+      if (skill) {
+        this.runWithSkill(skill)
+      }
+    })
+    autoRunBanner.querySelector('.agent-autorun-dismiss')?.addEventListener('click', () => {
+      this.hideAutoRunBanner()
+    })
+
     this.handleBtn = bar.querySelector('.agent-handle-btn')
     this.handleBadge = bar.querySelector('.agent-handle-badge')
     this.typewriterEl = bar.querySelector('.agent-typewriter-text')
+    this.skillChipEl = bar.querySelector('.agent-skill-chip')
     this.promptInput = bar.querySelector('.agent-prompt-input')
     this.restoreBtn = bar.querySelector('.btn-restore-answer')
     this.modelSettingsBtn = bar.querySelector('.btn-model-settings')
@@ -684,22 +797,85 @@ export class VwsAgentPillElement extends HTMLElement {
       this.openAgentSettings()
     })
 
-    // Form submit
+    // Form submit (runs selected command in command mode; otherwise sends prompt to Kiki)
     this.bar.addEventListener('submit', (e) => {
       e.preventDefault()
+      if (this.isCommandMenuOpen && this.commandItems[this.commandSelectedIndex]) {
+        this.executeCommandAt(this.commandSelectedIndex)
+        return
+      }
       void this.handleSubmitPrompt()
+    })
+
+    // Sync unified command menu as user types leading `>` or `/`
+    this.promptInput?.addEventListener('input', () => {
+      this.syncCommandMenuFromInput()
+    })
+
+    // Arrow / Enter / Escape / Backspace navigation while inside the pill input
+    this.promptInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Backspace' && !this.promptInput?.value && this.selectedSkill) {
+        this.setSelectedSkill(null)
+        return
+      }
+      if (!this.isCommandMenuOpen) return
+      if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        if (this.commandItems.length > 0) {
+          this.commandSelectedIndex = (this.commandSelectedIndex + 1) % this.commandItems.length
+          this.renderCommandMenu()
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        if (this.commandItems.length > 0) {
+          this.commandSelectedIndex = (this.commandSelectedIndex - 1 + this.commandItems.length) % this.commandItems.length
+          this.renderCommandMenu()
+        }
+      } else if (e.key === 'Enter') {
+        e.preventDefault()
+        if (this.commandItems[this.commandSelectedIndex]) {
+          this.executeCommandAt(this.commandSelectedIndex)
+        }
+      } else if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        this.closeCommandMenu()
+        if (this.promptInput) {
+          this.promptInput.value = ''
+        }
+        this.closeBar()
+      }
     })
   }
 
   private bindGlobalListeners(): void {
-    // ⌘J / Ctrl+J global shortcut
+    // ⌘J / Ctrl+J (chat), ⌘⇧P / Ctrl+Shift+P or double-tap backtick (command mode)
     this.keydownListener = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && (e.key === 'j' || e.key === 'J')) {
         e.preventDefault()
         e.stopPropagation()
         this.toggleExpand()
+      } else if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'p' || e.key === 'P')) {
+        e.preventDefault()
+        e.stopPropagation()
+        this.revealAndOpenBar({ mode: 'command' })
+      } else if (isCommandPaletteBackquoteKey(e) && !e.metaKey && !e.ctrlKey && !e.altKey && !isKeyboardEventInEditableTarget(e)) {
+        const now = Date.now()
+        if (now - this.lastBacktickTime <= BACKTICK_DOUBLE_MS) {
+          this.lastBacktickTime = 0
+          e.preventDefault()
+          e.stopPropagation()
+          this.revealAndOpenBar({ mode: 'command' })
+        } else {
+          this.lastBacktickTime = now
+        }
       } else if (e.key === 'Escape') {
-        if (this.quickCardCtrl?.isVisible()) {
+        if (this.isCommandMenuOpen) {
+          e.preventDefault()
+          this.closeCommandMenu()
+          if (this.promptInput) this.promptInput.value = ''
+          this.closeBar()
+        } else if (this.quickCardCtrl?.isVisible()) {
           e.preventDefault()
           this.quickCardCtrl.collapseCard('close')
         } else if (this.isExpanded) {
@@ -710,8 +886,9 @@ export class VwsAgentPillElement extends HTMLElement {
     }
     window.addEventListener('keydown', this.keydownListener)
 
-    this.customOpenListener = () => {
-      this.revealAndOpenBar()
+    this.customOpenListener = (event: Event) => {
+      const detail = (event as CustomEvent<{ mode?: 'chat' | 'command' } | undefined>).detail
+      this.revealAndOpenBar(detail?.mode === 'command' ? { mode: 'command' } : undefined)
     }
     window.addEventListener('vws:agent_open', this.customOpenListener)
 
@@ -758,7 +935,7 @@ export class VwsAgentPillElement extends HTMLElement {
       if (!this.isExpanded && !this.quickCardCtrl?.isVisible()) return
       if (this.isClosing || this.quickCardCtrl?.isCollapsing) return
 
-      if (this.bar && !path.includes(this.bar) && this.quickCardEl && !path.includes(this.quickCardEl)) {
+      if (this.bar && !path.includes(this.bar) && (!this.quickCardEl || !path.includes(this.quickCardEl)) && (!this.commandMenuEl || !path.includes(this.commandMenuEl))) {
         const inputVal = this.promptInput?.value.trim()
         if (!inputVal && !this.isProcessing) {
           if (this.quickCardCtrl?.isVisible()) {
@@ -851,12 +1028,304 @@ export class VwsAgentPillElement extends HTMLElement {
     }, 400)
   }
 
+  private ensureSkillsLoaded(force = false): void {
+    const stale = Date.now() - this.skillsLoadedAt > 30_000
+    if ((!force && this.skillsLoadedAt > 0 && !stale) || this.skillsFetchInFlight) return
+    this.skillsFetchInFlight = callAgentTool('ext_skills_list', {}, false, 800)
+      .then((res) => {
+        if (res.ok && res.result && typeof res.result === 'object') {
+          const rawSkills = (res.result as { skills?: unknown }).skills
+          if (Array.isArray(rawSkills)) {
+            this.cachedSkills = rawSkills
+              .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+              .map((item) => ({
+                id: String(item.id ?? item.name ?? ''),
+                name: String(item.name ?? item.id ?? ''),
+                description: typeof item.description === 'string' ? item.description : '',
+                sourceType: typeof item.sourceType === 'string' ? item.sourceType : undefined,
+                allowManual: item.allowManual !== false,
+                allowAgentSelect: item.allowAgentSelect !== false,
+                autoRun: (item.autoRun === 'ask' || item.autoRun === 'silent' ? item.autoRun : 'off') as 'off' | 'ask' | 'silent',
+                enabled: item.enabled !== false,
+                keywords:
+                  item.triggers && typeof item.triggers === 'object' && Array.isArray((item.triggers as { keywords?: unknown }).keywords)
+                    ? ((item.triggers as { keywords: unknown[] }).keywords.filter((k) => typeof k === 'string') as string[])
+                    : undefined,
+              }))
+              .filter((s) => s.id && s.name)
+            this.skillsLoadedAt = Date.now()
+            if (this.isCommandMenuOpen && this.activeMenuMode === 'slash') {
+              this.syncCommandMenuFromInput()
+            }
+          }
+        }
+      })
+      .catch(() => {
+        // Fallback to BUILTIN_SKILLS
+      })
+      .finally(() => {
+        this.skillsFetchInFlight = null
+      })
+  }
+
+  private getManualSkillItems(query: string): CachedSkillItem[] {
+    if (this.cachedSkills.length > 0) {
+      const q = query.trim().toLowerCase()
+      return this.cachedSkills
+        .filter((s) => {
+          if (s.enabled === false) return false
+          if (s.allowManual === false) return false
+          if (!q) return true
+          return s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q) || (s.keywords ?? []).some((kw) => kw.toLowerCase().includes(q))
+        })
+        .sort((a, b) => a.name.localeCompare(b.name))
+    }
+    return filterManualSkills([...BUILTIN_SKILLS], query).map((s) => ({
+      id: s.id,
+      name: s.name,
+      description: s.description,
+      sourceType: s.source.type,
+      allowManual: s.triggers?.allowManual !== false,
+      allowAgentSelect: s.triggers?.allowAgentSelect !== false,
+      autoRun: s.triggers?.autoRun === 'ask' || s.triggers?.autoRun === 'silent' ? s.triggers.autoRun : 'off',
+      enabled: s.enabled,
+    }))
+  }
+
+  private setSelectedSkill(skill: CachedSkillItem | null): void {
+    this.selectedSkill = skill
+    if (!this.skillChipEl) return
+    if (!skill) {
+      this.skillChipEl.classList.add('hidden')
+      this.skillChipEl.textContent = ''
+      return
+    }
+    this.skillChipEl.classList.remove('hidden')
+    GME_setInnerHTML(
+      this.skillChipEl,
+      `<span class="agent-skill-chip-label">${escapeCommandHtml(skill.name)}</span><button type="button" class="agent-skill-chip-remove" aria-label="Remove skill">×</button>`
+    )
+    this.skillChipEl.querySelector('.agent-skill-chip-remove')?.addEventListener('click', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      this.setSelectedSkill(null)
+      this.promptInput?.focus()
+    })
+  }
+
+  private showAutoRunBanner(skill: CachedSkillItem): void {
+    if (!this.autoRunBannerEl) return
+    this.pendingAutoRunSkill = skill
+    const isZh = currentLocale() === 'zh'
+    const textEl = this.autoRunBannerEl.querySelector('.agent-autorun-text')
+    const runBtn = this.autoRunBannerEl.querySelector('.agent-autorun-run')
+    const dismissBtn = this.autoRunBannerEl.querySelector('.agent-autorun-dismiss')
+    if (textEl) {
+      textEl.textContent = isZh ? `检测到匹配场景，是否运行技能「${skill.name}」？` : `Matched skill "${skill.name}". Run it now?`
+    }
+    if (runBtn) runBtn.textContent = isZh ? '运行' : 'Run'
+    if (dismissBtn) dismissBtn.textContent = isZh ? '忽略' : 'Dismiss'
+    this.autoRunBannerEl.classList.remove('hidden')
+  }
+
+  private hideAutoRunBanner(): void {
+    this.pendingAutoRunSkill = null
+    this.autoRunBannerEl?.classList.add('hidden')
+  }
+
+  private runWithSkill(skill: CachedSkillItem): void {
+    if (this.isProcessing) return
+    this.setSelectedSkill(skill)
+    this.revealAndOpenBar()
+    void this.handleSubmitPrompt({ explicitSkill: skill })
+  }
+
+  private async checkAutoRunSkillsForPage(): Promise<void> {
+    if (typeof window === 'undefined' || this.isProcessing) return
+    const pageUrl = window.location.href
+    if (!pageUrl || this.checkedAutoRunUrl === pageUrl) return
+    this.checkedAutoRunUrl = pageUrl
+
+    let matchedAuto: CachedSkillItem | null = null
+    try {
+      const res = await callAgentTool(
+        'ext_skills_match',
+        {
+          url: pageUrl,
+          intent: 'auto',
+          mode: 'compact',
+          maxMatched: 3,
+        },
+        false,
+        800
+      )
+      if (res.ok && res.result && typeof res.result === 'object') {
+        const list = (res.result as { matched?: unknown }).matched
+        if (Array.isArray(list) && list.length > 0) {
+          const first = list[0] as Record<string, unknown>
+          const autoRun = first.autoRun === 'silent' || first.autoRun === 'ask' ? first.autoRun : 'off'
+          if (autoRun !== 'off' && first.name) {
+            matchedAuto = {
+              id: String(first.id ?? first.name),
+              name: String(first.name),
+              description: typeof first.description === 'string' ? first.description : '',
+              sourceType: typeof first.sourceType === 'string' ? first.sourceType : undefined,
+              autoRun,
+            }
+          }
+        }
+      }
+    } catch {
+      // Fallback below
+    }
+
+    if (!matchedAuto) {
+      const localMatches = matchSkillsForContext([...BUILTIN_SKILLS], { url: pageUrl, intent: 'auto', maxMatched: 1 })
+      if (localMatches.length > 0) {
+        const s = localMatches[0].skill
+        const autoRun = s.triggers?.autoRun === 'silent' || s.triggers?.autoRun === 'ask' ? s.triggers.autoRun : 'off'
+        if (autoRun !== 'off') {
+          matchedAuto = { id: s.id, name: s.name, description: s.description, sourceType: s.source.type, autoRun }
+        }
+      }
+    }
+
+    if (!matchedAuto) return
+    if (matchedAuto.autoRun === 'silent') {
+      this.runWithSkill(matchedAuto)
+    } else if (matchedAuto.autoRun === 'ask') {
+      this.showAutoRunBanner(matchedAuto)
+    }
+  }
+
+  private syncCommandMenuFromInput(): void {
+    const rawValue = this.promptInput?.value ?? ''
+    const parsed = parseCommandModeInput(rawValue)
+    if (!parsed.active) {
+      this.closeCommandMenu()
+      return
+    }
+    this.activeMenuMode = parsed.mode
+    if (parsed.mode === 'slash') {
+      this.ensureSkillsLoaded()
+      const skillItems: UnifiedMenuEntry[] = this.getManualSkillItems(parsed.query).map((skill) => ({ kind: 'skill', skill }))
+      const cmdItems: UnifiedMenuEntry[] = filterCommandPaletteCommands(parsed.query).map((cmd) => ({ kind: 'command', cmd }))
+      this.commandItems = [...skillItems, ...cmdItems]
+    } else {
+      this.commandItems = filterCommandPaletteCommands(parsed.query).map((cmd) => ({ kind: 'command', cmd }))
+    }
+    if (this.commandSelectedIndex >= this.commandItems.length) {
+      this.commandSelectedIndex = 0
+    }
+    this.isCommandMenuOpen = true
+    this.renderCommandMenu()
+  }
+
+  private renderCommandMenu(): void {
+    if (!this.commandMenuEl || !this.commandListEl) return
+    this.commandMenuEl.classList.remove('hidden')
+
+    const isZh = currentLocale() === 'zh'
+    if (this.commandHintEl) {
+      this.commandHintEl.textContent =
+        this.activeMenuMode === 'slash'
+          ? isZh
+            ? '↑↓ 选择 · Enter 选择技能或执行命令 · Esc 关闭'
+            : '↑↓ Navigate · Enter Pick Skill / Run · Esc Close'
+          : isZh
+            ? '↑↓ 选择 · Enter 执行命令 · Esc 关闭'
+            : '↑↓ Navigate · Enter Run · Esc Close'
+    }
+
+    if (this.commandItems.length === 0) {
+      GME_setInnerHTML(this.commandListEl, `<li class="agent-command-empty">${escapeCommandHtml(isZh ? '无匹配技能或命令' : 'No matching skills or commands')}</li>`)
+      return
+    }
+
+    const html = this.commandItems
+      .map((entry, idx) => {
+        const selectedClass = idx === this.commandSelectedIndex ? ' is-selected' : ''
+        if (entry.kind === 'skill') {
+          const hintHtml = entry.skill.description ? `<div class="agent-command-hint">${escapeCommandHtml(entry.skill.description)}</div>` : ''
+          const badge = this.activeMenuMode === 'slash' ? '<span class="agent-menu-badge is-skill">SKILL</span>' : ''
+          return `
+            <li class="agent-command-item${selectedClass}" role="option" aria-selected="${idx === this.commandSelectedIndex}" data-index="${idx}">
+              <span class="agent-command-icon is-skill">✦</span>
+              <div class="agent-command-content">
+                <div class="agent-command-title">${escapeCommandHtml(entry.skill.name)}</div>
+                ${hintHtml}
+              </div>
+              ${badge}
+            </li>
+          `
+        }
+        const cmd = entry.cmd
+        const titleText = cmd.title ?? cmd.text ?? cmd.id
+        const iconHtml = cmd.iconHtml ? cmd.iconHtml : escapeCommandHtml(cmd.icon ?? '⌘')
+        const hintHtml = cmd.hint ? `<div class="agent-command-hint">${escapeCommandHtml(cmd.hint)}</div>` : ''
+        const badge = this.activeMenuMode === 'slash' ? '<span class="agent-menu-badge is-cmd">CMD</span>' : ''
+        return `
+          <li class="agent-command-item${selectedClass}" role="option" aria-selected="${idx === this.commandSelectedIndex}" data-index="${idx}">
+            <span class="agent-command-icon">${iconHtml}</span>
+            <div class="agent-command-content">
+              <div class="agent-command-title">${escapeCommandHtml(titleText)}</div>
+              ${hintHtml}
+            </div>
+            ${badge}
+          </li>
+        `
+      })
+      .join('')
+    GME_setInnerHTML(this.commandListEl, html)
+
+    const selected = this.commandListEl.querySelector<HTMLElement>(`.agent-command-item[data-index="${this.commandSelectedIndex}"]`)
+    if (selected && typeof selected.scrollIntoView === 'function') {
+      selected.scrollIntoView({ block: 'nearest' })
+    }
+  }
+
+  private closeCommandMenu(): void {
+    this.isCommandMenuOpen = false
+    this.activeMenuMode = 'none'
+    this.commandItems = []
+    this.commandSelectedIndex = 0
+    this.commandMenuEl?.classList.add('hidden')
+  }
+
+  private executeCommandAt(index: number): void {
+    const entry = this.commandItems[index]
+    if (!entry) return
+    if (entry.kind === 'skill') {
+      this.closeCommandMenu()
+      if (this.promptInput) {
+        this.promptInput.value = ''
+        this.promptInput.focus()
+      }
+      this.setSelectedSkill(entry.skill)
+      return
+    }
+    const cmd = entry.cmd
+    const parsed = parseCommandModeInput(this.promptInput?.value ?? '')
+    const queryArg = parsed.active ? parsed.query.trim() : ''
+    this.closeCommandMenu()
+    if (this.promptInput) {
+      this.promptInput.value = ''
+    }
+    this.closeBar()
+    try {
+      cmd.action(queryArg)
+    } catch {
+      // Keep pill resilient if a user script command throws
+    }
+  }
+
   /**
    * Collapse the input bar into mini pill mode with dual ghost reappear animation if remote.
    */
   closeBar(): void {
     if (this.isClosing || !this.bar) return
     this.clearAllTimers()
+    this.closeCommandMenu()
     this.contentVisible = false
     this.bar.classList.remove('content-visible')
     this.resetTypewriterState()
@@ -907,18 +1376,52 @@ export class VwsAgentPillElement extends HTMLElement {
   }
 
   /**
-   * Reveal the bar if dormant and expand it into input mode.
+   * Reveal the bar if dormant and expand it into chat or command mode.
    */
-  revealAndOpenBar(): void {
+  revealAndOpenBar(options?: { mode?: 'chat' | 'command' }): void {
     if (this.isDormant || this.bar?.classList.contains('is-dormant')) {
       this.isDormant = false
       this.bar?.classList.remove('is-dormant')
     }
+
+    const enterCommandMode = () => {
+      if (this.promptInput) {
+        if (!parseCommandModeInput(this.promptInput.value).active) {
+          this.promptInput.value = '> '
+        }
+        this.promptInput.focus()
+        const len = this.promptInput.value.length
+        this.promptInput.setSelectionRange?.(len, len)
+      }
+      this.commandSelectedIndex = 0
+      this.syncCommandMenuFromInput()
+    }
+
     if (this.isExpanded) {
-      this.promptInput?.focus()
+      if (options?.mode === 'command') {
+        enterCommandMode()
+      } else {
+        this.promptInput?.focus()
+      }
       return
     }
+
     this.openBar()
+    if (options?.mode === 'command') {
+      if (this.promptInput) {
+        this.promptInput.value = '> '
+      }
+      this.commandSelectedIndex = 0
+      this.syncCommandMenuFromInput()
+      // Focus once expand transition reveals the input
+      setTimeout(() => {
+        if (this.isExpanded && parseCommandModeInput(this.promptInput?.value ?? '').active) {
+          this.promptInput?.focus()
+          const len = this.promptInput?.value.length ?? 0
+          this.promptInput?.setSelectionRange?.(len, len)
+        }
+      }, 420)
+    }
   }
 
   private updateLocalizedStrings(): void {
@@ -1037,10 +1540,15 @@ export class VwsAgentPillElement extends HTMLElement {
     }
   }
 
-  private async handleSubmitPrompt(): Promise<void> {
-    const prompt = this.promptInput?.value.trim()
+  private async handleSubmitPrompt(options?: { explicitSkill?: CachedSkillItem }): Promise<void> {
+    const explicitSkill = options?.explicitSkill ?? this.selectedSkill
+    const rawPrompt = this.promptInput?.value.trim() ?? ''
+    const isZh = currentLocale() === 'zh'
+    const prompt = rawPrompt || (explicitSkill ? (isZh ? `在当前页面执行技能「${explicitSkill.name}」。` : `Run skill "${explicitSkill.name}" on the current page.`) : '')
     if (!prompt || this.isProcessing) return
 
+    this.hideAutoRunBanner()
+    this.setSelectedSkill(null)
     this.isProcessing = true
     this.activeAbort?.abort()
     const abortController = new AbortController()
@@ -1093,38 +1601,59 @@ export class VwsAgentPillElement extends HTMLElement {
             .join(', ')}. Prefer site-native WebMCP and script tools over generic vws.page.* helpers.`
         : 'No WebMCP tools were detected on this page right now.'
 
-    // Match Skills from extension cache (zero network); fall back to builtin Skills standalone
+    // Match Skills from extension cache (full injection when explicitly picked via `/` or autoRun; compact passive hints otherwise)
     let skillsContext = ''
-    try {
-      const skillMatchRes = await callAgentTool(
-        'ext_skills_match',
-        {
+    if (explicitSkill) {
+      try {
+        const skillRes = await callAgentTool('ext_skills_get', { id: explicitSkill.id }, false, 800)
+        if (skillRes.ok && skillRes.result && typeof skillRes.result === 'object') {
+          skillsContext = buildSkillsSystemPrompt([{ skill: skillRes.result as SkillDescriptor, score: 100, reasons: ['explicit'] }], 'full')
+        }
+      } catch {
+        // Fallback below
+      }
+      if (!skillsContext) {
+        const builtin = BUILTIN_SKILLS.find((s) => s.id === explicitSkill.id || s.name === explicitSkill.name)
+        if (builtin) {
+          skillsContext = buildSkillsSystemPrompt([{ skill: builtin, score: 100, reasons: ['explicit'] }], 'full')
+        } else {
+          skillsContext = `Explicitly selected Skill: **${explicitSkill.name}**${explicitSkill.description ? ` — ${explicitSkill.description}` : ''}`
+        }
+      }
+    } else {
+      try {
+        const skillMatchRes = await callAgentTool(
+          'ext_skills_match',
+          {
+            url: pageUrl,
+            userText: prompt,
+            toolNames: pageTools.map((t) => t.name),
+            mode: 'compact',
+            maxMatched: 3,
+            intent: 'agent',
+          },
+          false,
+          800
+        )
+        if (skillMatchRes.ok && skillMatchRes.result && typeof skillMatchRes.result === 'object') {
+          const maybePrompt = (skillMatchRes.result as { prompt?: unknown }).prompt
+          if (typeof maybePrompt === 'string' && maybePrompt.trim()) {
+            skillsContext = maybePrompt.trim()
+          }
+        }
+      } catch {
+        // Fallback below
+      }
+      if (!skillsContext) {
+        const fallbackMatched = matchSkillsForContext([...BUILTIN_SKILLS], {
           url: pageUrl,
           userText: prompt,
           toolNames: pageTools.map((t) => t.name),
-          mode: 'compact',
-          maxMatched: 3,
-        },
-        false,
-        800
-      )
-      if (skillMatchRes.ok && skillMatchRes.result && typeof skillMatchRes.result === 'object') {
-        const maybePrompt = (skillMatchRes.result as { prompt?: unknown }).prompt
-        if (typeof maybePrompt === 'string' && maybePrompt.trim()) {
-          skillsContext = maybePrompt.trim()
-        }
+          maxMatched: 2,
+          intent: 'agent',
+        })
+        skillsContext = buildSkillsSystemPrompt(fallbackMatched, 'compact')
       }
-    } catch {
-      // Fallback below
-    }
-    if (!skillsContext) {
-      const fallbackMatched = matchSkillsForContext([...BUILTIN_SKILLS], {
-        url: pageUrl,
-        userText: prompt,
-        toolNames: pageTools.map((t) => t.name),
-        maxMatched: 2,
-      })
-      skillsContext = buildSkillsSystemPrompt(fallbackMatched, 'compact')
     }
 
     const turnMessages: AgentChatMessage[] = [

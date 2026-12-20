@@ -27,12 +27,15 @@ describe('shared/skills matcher', () => {
     enabled: false,
   }
 
-  it('ranks URL + keyword + tool matched skills above alwaysInclude builtins and skips disabled skills', () => {
+  const skillRules = [{ script: 'bili.skill.md', wildcard: '*://www.bilibili.com/video/*', targetType: 'skill' as const, enabled: true }]
+
+  it('ranks URL (via RULES) + keyword + tool matched skills above alwaysInclude builtins and skips disabled skills', () => {
     const matched = matchSkillsForContext([...BUILTIN_SKILLS, disabledSkill, biliSkill], {
       url: 'https://www.bilibili.com/video/BV1xx411c7mD',
       userText: '帮我关掉弹幕',
       toolNames: ['vws.bili.toggle_danmaku'],
       maxMatched: 3,
+      skillRules,
     })
 
     expect(matched[0]?.skill.name).toBe('bilibili-clean')
@@ -41,7 +44,7 @@ describe('shared/skills matcher', () => {
   })
 
   it('renders both compact and full prompt variants with dependency metadata', () => {
-    const matched = matchSkillsForContext([biliSkill], { url: 'https://www.bilibili.com/video/BV1' })
+    const matched = matchSkillsForContext([biliSkill], { url: 'https://www.bilibili.com/video/BV1', skillRules })
     const compact = buildSkillsSystemPrompt(matched, 'compact')
     expect(compact).toContain('Active Skills (compact)')
     expect(compact).toContain('bili-helper.user.js')

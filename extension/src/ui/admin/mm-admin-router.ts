@@ -57,7 +57,7 @@ function setActiveView(route: AdminRoute): void {
   } else {
     syncAdminNavIndicator(document)
   }
-  document.title = `MagickMonkey — ${adminTabTitle(route.tab)}`
+  document.title = `Magky — ${adminTabTitle(route.tab)}`
   emitAdminViewActivated(route)
 }
 

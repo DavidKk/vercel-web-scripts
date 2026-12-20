@@ -43,10 +43,10 @@ export function resolvePageToolsHint(tools: WebMcpListedTool[], ensure?: PageToo
       return 'Page-tools ensure ran, but WebMCP listTools is still empty. Reload the tab (and confirm chrome://flags/#enable-webmcp-testing).'
     }
     if (!ensure.attempted && ensure.skippedReason === 'user_scripts_unavailable') {
-      return 'Allow User Scripts is off for MagickMonkey (chrome://extensions → Details).'
+      return 'Allow User Scripts is off for Magky (chrome://extensions → Details).'
     }
     if (!ensure.attempted && ensure.skippedReason === 'shell_disabled') {
-      return 'MagickMonkey shell is disabled for this tab or globally.'
+      return 'Magky shell is disabled for this tab or globally.'
     }
   }
 
@@ -195,7 +195,7 @@ export function buildAgentSystemPrompt(url: string, prefs: Record<string, unknow
         ].join('\n')
 
   return [
-    'You are MagickMonkey Agent — an AI browser assistant that operates web pages via WebMCP tools and maintains Web Scripts on the user’s behalf.',
+    'You are Kiki, the Magky Agent — an AI browser assistant that operates web pages via WebMCP tools and maintains Web Scripts on the user’s behalf.',
     AGENT_MAINTENANCE_PRINCIPLE,
     `Current page: ${url}`,
     prefLines,
@@ -207,7 +207,7 @@ export function buildAgentSystemPrompt(url: string, prefs: Record<string, unknow
     '  • Headings / H1–H6 / section titles / “how many H1” / heading text → vws.page.outline (read headings[] / h1Count).',
     '  • Interactive UI / buttons / inputs / click targets → vws.page.snapshot, then click/fill with fresh indices.',
     '  • Only document.title / URL / tab visibility → vws.page.page_meta (never for heading or body content).',
-    '- Prefer site-native WebMCP tools and specific MagickMonkey script tools (vws.{scriptKey}.*) over generic vws.page.* DOM tools whenever both fit.',
+    '- Prefer site-native WebMCP tools and specific Magky script tools (vws.{scriptKey}.*) over generic vws.page.* DOM tools whenever both fit.',
     '- Never request Cookie, localStorage, or sessionStorage via tools.',
     '- Indexes from snapshot can go stale; on index errors, snapshot again then retry.',
     "- After you receive tool results, ALWAYS reply to the user in natural language with a clear answer (Chinese or the user's language). Tool JSON in the UI is not enough — never end with tools only and no text.",

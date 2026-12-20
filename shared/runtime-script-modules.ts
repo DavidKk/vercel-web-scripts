@@ -14,20 +14,23 @@ export interface RuntimeScriptModuleCatalogEntry {
 export interface ScriptModuleRuleEntry {
   script?: string
   wildcard?: string
+  targetType?: 'script' | 'skill'
 }
 
 /**
- * Whether a script file matches the page URL via @match headers and/or RULE wildcards.
- * @param file Gist script filename
- * @param headerMatch Userscript @match values
+ * Whether a script file matches the page URL.
+ * `RULES` take precedence whenever configured for the script; `@match` headers are fallback-only.
+ * @param file Script filename
+ * @param headerMatch Userscript @match values (fallback when script has no RULES)
  * @param rules RULE cache rows
  * @param pageUrl Full page URL
  */
 export function scriptModuleMatchesUrl(file: string, headerMatch: string[], rules: ScriptModuleRuleEntry[], pageUrl: string): boolean {
-  if (headerMatch.some((pattern) => pattern && matchUrlPattern(pattern, pageUrl))) {
-    return true
+  const scriptRules = rules.filter((rule) => rule.script === file && rule.targetType !== 'skill' && Boolean(rule.wildcard))
+  if (scriptRules.length > 0) {
+    return scriptRules.some((rule) => Boolean(rule.wildcard && matchUrlPattern(rule.wildcard, pageUrl)))
   }
-  return rules.some((rule) => rule.script === file && rule.wildcard && matchUrlPattern(rule.wildcard, pageUrl))
+  return headerMatch.some((pattern) => Boolean(pattern && matchUrlPattern(pattern, pageUrl)))
 }
 
 /**

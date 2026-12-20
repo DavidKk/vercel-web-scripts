@@ -358,7 +358,7 @@ export class MmAdminTabs extends HTMLElement {
 
     // 3. Document Title
     const current = this.getCurrentTab()
-    document.title = `MagickMonkey — ${t(('nav.' + current) as MessageKey)}`
+    document.title = `Magky — ${t(('nav.' + current) as MessageKey)}`
 
     // 4. Locale Button & Menu
     const labelSpan = this.querySelector<HTMLElement>('[data-ref="locale-label"]')

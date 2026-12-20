@@ -3,10 +3,10 @@
  * list, read, toggle, upsert (remote Gist or local draft), sync, and contextual URL/keyword matching.
  */
 
-import { ensureExtensionServicesState } from '@ext/shared/extension-storage'
+import { ensureExtensionServicesState, loadAllSkillRules } from '@ext/shared/extension-storage'
 import { deleteLocalSkillDraft, loadMergedSkills, saveLocalSkillDraft, setSkillEnabledFlag, syncRemoteSkillsForEnabledServices } from '@ext/shared/extension-storage/skills-cache'
 import { isManagedSkillFilename, toManagedSkillFilename } from '@shared/skills/filenames'
-import { buildSkillsSystemPrompt, matchSkillsForContext } from '@shared/skills/matcher'
+import { buildSkillsSystemPrompt, matchSkillsForContext, resolveSkillInvocationPolicy, type SkillMatchIntent } from '@shared/skills/matcher'
 import type { SkillPromptInjectionMode } from '@shared/skills/types'
 
 export type AgentSkillToolResult = { ok: true; data?: unknown } | { ok: false; error: string }
@@ -30,18 +30,24 @@ export async function handleAgentSkillsList(): Promise<AgentSkillToolResult> {
     ok: true,
     data: {
       count: skills.length,
-      skills: skills.map((s) => ({
-        id: s.id,
-        name: s.name,
-        description: s.description,
-        version: s.version,
-        sourceType: s.source.type,
-        filename: s.source.filename,
-        scriptKey: s.source.scriptKey,
-        enabled: s.enabled,
-        readOnly: Boolean(s.readOnly),
-        triggers: s.triggers,
-      })),
+      skills: skills.map((s) => {
+        const policy = resolveSkillInvocationPolicy(s)
+        return {
+          id: s.id,
+          name: s.name,
+          description: s.description,
+          version: s.version,
+          sourceType: s.source.type,
+          filename: s.source.filename,
+          scriptKey: s.source.scriptKey,
+          enabled: s.enabled,
+          readOnly: Boolean(s.readOnly),
+          triggers: s.triggers,
+          allowManual: policy.allowManual,
+          allowAgentSelect: policy.allowAgentSelect,
+          autoRun: policy.autoRun,
+        }
+      }),
     },
   }
 }
@@ -160,26 +166,37 @@ export async function handleAgentSkillsMatch(details: {
   toolNames?: string[]
   mode?: SkillPromptInjectionMode
   maxMatched?: number
+  intent?: SkillMatchIntent
 }): Promise<AgentSkillToolResult> {
-  const skills = await loadMergedSkills()
+  const [skills, skillRules] = await Promise.all([loadMergedSkills(), loadAllSkillRules()])
   const matched = matchSkillsForContext(skills, {
     url: details.url,
     userText: details.userText,
     toolNames: details.toolNames,
     maxMatched: details.maxMatched ?? 3,
+    intent: details.intent ?? 'agent',
+    skillRules,
   })
   const prompt = buildSkillsSystemPrompt(matched, details.mode ?? 'compact')
   return {
     ok: true,
     data: {
       prompt,
-      matched: matched.map((item) => ({
-        id: item.skill.id,
-        name: item.skill.name,
-        sourceType: item.skill.source.type,
-        score: item.score,
-        reasons: item.reasons,
-      })),
+      matched: matched.map((item) => {
+        const policy = resolveSkillInvocationPolicy(item.skill)
+        return {
+          id: item.skill.id,
+          name: item.skill.name,
+          description: item.skill.description,
+          sourceType: item.skill.source.type,
+          filename: item.skill.source.filename,
+          score: item.score,
+          reasons: item.reasons,
+          allowManual: policy.allowManual,
+          allowAgentSelect: policy.allowAgentSelect,
+          autoRun: policy.autoRun,
+        }
+      }),
     },
   }
 }

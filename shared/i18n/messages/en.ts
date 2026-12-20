@@ -408,7 +408,7 @@ export const en: MessageTree = {
     toggleApiKey: 'Show or hide API key',
   },
   agent: {
-    barPlaceholder: 'Ask Kiki, write scripts, or control page... (⌘J to collapse)',
+    barPlaceholder: 'Ask Kiki, or type > / for commands... (⌘J to collapse)',
     barAria: 'Kiki Assistant',
     barDragHint: 'Drag to reposition, click to expand',
     barClose: 'Collapse',
