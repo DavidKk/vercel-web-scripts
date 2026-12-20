@@ -144,23 +144,26 @@ export class VwsAgentPillElement extends HTMLElement {
       }, 350)
     }
 
-    void loadWebAgentPillEnabled().then((enabled) => {
-      if (enabled !== this.isPillEnabled) {
-        this.isPillEnabled = enabled
-        if (!enabled) {
-          if (!this.isExpanded && !this.quickCardCtrl?.isVisible()) {
-            this.isDormant = true
-            this.bar?.classList.add('is-dormant')
-          }
-        } else {
-          this.isDormant = false
-          this.bar?.classList.remove('is-dormant')
-          if (!this.isExpanded && !this.isClosing) {
-            this.triggerGlideAndTypewriter()
+    const isServerOwned = document.documentElement?.dataset?.magkyServerAgent === '1' || Boolean(document.querySelector('meta[name="magky-server-agent"]'))
+    if (!isServerOwned) {
+      void loadWebAgentPillEnabled().then((enabled) => {
+        if (enabled !== this.isPillEnabled) {
+          this.isPillEnabled = enabled
+          if (!enabled) {
+            if (!this.isExpanded && !this.quickCardCtrl?.isVisible()) {
+              this.isDormant = true
+              this.bar?.classList.add('is-dormant')
+            }
+          } else {
+            this.isDormant = false
+            this.bar?.classList.remove('is-dormant')
+            if (!this.isExpanded && !this.isClosing) {
+              this.triggerGlideAndTypewriter()
+            }
           }
         }
-      }
-    })
+      })
+    }
 
     this.unsubscribePillEnabled = subscribeWebAgentPillEnabled((enabled) => {
       this.isPillEnabled = enabled

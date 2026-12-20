@@ -85,7 +85,14 @@ export default async function RootLayout(props: Readonly<RootLayoutProps>) {
   ])
 
   return (
-    <html lang={LOCALE_HTML_LANG[locale]} data-theme={theme} className={theme === 'dark' ? 'dark' : undefined} style={{ colorScheme: theme }} suppressHydrationWarning>
+    <html
+      lang={LOCALE_HTML_LANG[locale]}
+      data-theme={theme}
+      data-magky-server-agent="1"
+      className={theme === 'dark' ? 'dark' : undefined}
+      style={{ colorScheme: theme }}
+      suppressHydrationWarning
+    >
       <body suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen flex flex-col bg-[var(--mm-canvas)] text-[var(--mm-ink)]`}>
         <WorkspaceProvider workspaceType={workspaceType}>
           <ThemeProvider initialTheme={theme} initialPreference={themePreference}>

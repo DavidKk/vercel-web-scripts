@@ -9,6 +9,15 @@ export { defineVwsAgentPill } from './agent-pill-element'
 export { executeInPageSandbox, undoSandboxModifications } from './live-code-runner'
 
 /**
+ * Detects whether the current document is served by Magky Server, which owns its own Kiki Agent
+ * immediately without waiting for Chrome extension initialization.
+ */
+export function isMagkyServerAgentPage(): boolean {
+  if (typeof document === 'undefined') return false
+  return document.documentElement?.dataset?.magkyServerAgent === '1' || Boolean(document.querySelector('meta[name="magky-server-agent"]'))
+}
+
+/**
  * Open the in-page Agent Pill input bar, revealing it if dormant.
  */
 export function GME_openAgentPill(): void {
@@ -23,9 +32,14 @@ export function GME_openAgentPill(): void {
 
 /**
  * Initialize and mount the in-page Agent Pill element into the document.
+ * When invoked by the extension / `preset-ui.js` bundle on a Magky Server page, skips injection
+ * unless `options.force` is `true` (used by the Server's own `InPageAgentPillHost`).
  */
-export function initAgentPill(): void {
+export function initAgentPill(options?: { force?: boolean }): void {
   if (typeof document === 'undefined') return
+  if (!options?.force && isMagkyServerAgentPage()) {
+    return
+  }
 
   defineVwsAgentPill()
 

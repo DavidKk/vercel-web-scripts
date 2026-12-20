@@ -2,8 +2,6 @@
 
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
-import { tryOpenExtensionAgentSidePanel } from '@/shared/agent/web-storage-client'
-
 import { createAgentId, deriveSessionTitle } from './telemetry'
 
 export interface WorkspaceAgentMessage {
@@ -217,15 +215,8 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
   }, [persistWidthValue])
 
   const toggle = useCallback(() => {
-    if (open) {
-      setOpen(false)
-      return
-    }
-    void tryOpenExtensionAgentSidePanel().then((openedExtension) => {
-      if (!openedExtension) {
-        setOpen(true)
-      }
-    })
+    // Prefer the Server Kiki drawer immediately (no waiting for extension initialization).
+    setOpen(!open)
   }, [open, setOpen])
 
   const close = useCallback(() => setOpen(false), [setOpen])

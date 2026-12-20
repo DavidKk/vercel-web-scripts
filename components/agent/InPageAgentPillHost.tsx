@@ -2,40 +2,28 @@
 
 import { useEffect } from 'react'
 
-import { fetchExtensionPillStatus } from '@/shared/agent/web-storage-client'
-
 /**
- * Mounts the server-hosted in-page Agent Pill ONLY as a fallback when the Chrome extension
- * is not installed or its master switch is turned off.
+ * Mounts the server-owned in-page Kiki pill (`<vws-agent-pill>`) immediately on Magky web pages
+ * without waiting for Chrome extension initialization.
  *
- * Decision table:
- * - Extension installed & master switch ON (`shellEnabled === true`): extension owns the pill
- *   (respects the extension's own `pillEnabled` toggle — never renders a duplicate server pill).
- * - Extension NOT installed (or timed out) OR master switch OFF (`shellEnabled === false`):
- *   web app dynamically imports and mounts the server's own `<vws-agent-pill>`.
+ * The root layout marks `document.documentElement.dataset.magkyServerAgent = '1'`, which tells
+ * the extension / `preset-ui.js` bundle to skip injecting a duplicate assistant on Server pages.
  */
 export function InPageAgentPillHost(): null {
   useEffect(() => {
     let cancelled = false
 
+    document.documentElement.dataset.magkyServerAgent = '1'
+
+    if (document.querySelector('vws-agent-pill')) {
+      return
+    }
+
     void (async () => {
-      const extStatus = await fetchExtensionPillStatus()
-      if (cancelled) return
-
-      // Extension is installed and turned on — let the extension own the pill experience.
-      if (extStatus?.installed && extStatus.shellEnabled) {
-        return
-      }
-
-      // If preset already mounted `<vws-agent-pill>`, do not duplicate.
-      if (document.querySelector('vws-agent-pill')) {
-        return
-      }
-
       try {
         const { initAgentPill } = await import('@/preset/src/ui/agent-pill/index')
         if (!cancelled) {
-          initAgentPill()
+          initAgentPill({ force: true })
         }
       } catch {
         // Ignore in environments without DOM support

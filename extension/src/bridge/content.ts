@@ -35,6 +35,10 @@ if (isCloudflareChallengeRtTkUrl(pageUrl)) {
   window.addEventListener('vws:open_admin_page', handleOpenAdmin as EventListener)
   document.addEventListener('vws:open_admin_page', handleOpenAdmin as EventListener)
   chrome.runtime.onMessage.addListener((message: { type?: string; payload?: unknown }) => {
+    const isServerOwned = document.documentElement?.dataset?.magkyServerAgent === '1' || Boolean(document.querySelector('meta[name="magky-server-agent"]'))
+    if (isServerOwned && (message?.type === 'MAGICKMONKEY_OPEN_AGENT_PILL' || message?.type === 'MAGICKMONKEY_PILL_CONFIG_CHANGED')) {
+      return
+    }
     if (message?.type === 'MAGICKMONKEY_OPEN_AGENT_PILL') {
       window.dispatchEvent(new CustomEvent('vws:agent_open'))
       window.postMessage({ source: 'MAGICKMONKEY_EXTENSION', type: 'MAGICKMONKEY_OPEN_AGENT_PILL' }, '*')
