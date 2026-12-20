@@ -44,11 +44,11 @@
 }) %>
                 <div class="mm-servers-detail-form hidden" data-ref="detail-form">
                   <div class="mm-scroll-indicator-shell mm-servers-detail-scroll-shell flex-1 min-h-0 flex flex-col">
-                    <div class="mm-servers-detail-scroll mm-scroll-indicator-scroller">
+                    <div class="mm-servers-detail-scroll mm-scroll-indicator-scroller !pb-[40vh]">
                       <section class="mm-options-section" aria-labelledby="rule-basic-title">
 <%- include('../partials/options-section-head', { headingId: 'rule-basic-title', title: 'Rule basics', meta: 'Required', i18nTitleKey: 'rules.ruleBasics', i18nMetaKey: 'servers.metaRequired' }) %>
 
-                      <div class="mm-options-field-grid">
+                      <div class="mm-options-field-grid mm-options-field-grid-single">
 <%- include('../partials/rule-mode-select', {
   variant: 'field',
   id: 'ruleModeSelect',
@@ -70,10 +70,14 @@
 <%- include('../partials/options-section-head', { headingId: 'rule-target-title', title: 'Rule target', meta: 'Required', i18nTitleKey: 'rules.ruleTarget', i18nMetaKey: 'servers.metaRequired' }) %>
 
                       <div class="mm-options-field-grid mm-options-field-grid-single">
-                        <mm-field class="mm-options-field">
-                          <label for="rulePatternInput" class="mm-label" data-i18n="rules.pattern">URL pattern</label>
-                          <mm-input><input id="rulePatternInput" data-ref="pattern" type="text" placeholder="*://example.com/*" data-i18n-placeholder="popup.patternPlaceholder" list="rule-pattern-suggestions" /></mm-input>
-                          <p class="mm-hint" data-i18n="rules.patternHint">Supports wildcard patterns such as *://*.example.com/*.</p>
+                        <mm-field class="mm-options-field mm-options-field-lr">
+                          <div class="mm-options-row-copy">
+                            <label for="rulePatternInput" class="mm-label" data-i18n="rules.pattern">URL pattern</label>
+                            <p class="mm-field-desc" data-i18n="rules.patternHint">Supports wildcard patterns such as *://*.example.com/*.</p>
+                          </div>
+                          <div class="mm-options-row-control">
+                            <mm-input><input id="rulePatternInput" data-ref="pattern" type="text" placeholder="*://example.com/*" data-i18n-placeholder="popup.patternPlaceholder" list="rule-pattern-suggestions" /></mm-input>
+                          </div>
                         </mm-field>
                       </div>
                       <datalist id="rule-pattern-suggestions"></datalist>
@@ -83,10 +87,14 @@
 <%- include('../partials/options-section-head', { headingId: 'rule-script-title', title: 'Linked script', meta: 'Required', i18nTitleKey: 'rules.linkedScript', i18nMetaKey: 'servers.metaRequired' }) %>
 
                       <div class="mm-options-field-grid mm-options-field-grid-single">
-                        <mm-field class="mm-options-field">
-                          <label class="mm-label" data-i18n="rules.script">Script</label>
-                          <mm-search-select data-ref="script-select"></mm-search-select>
-                          <p class="mm-hint" data-i18n="rules.scriptHint">Choose the script to apply this local rule against.</p>
+                        <mm-field class="mm-options-field mm-options-field-lr">
+                          <div class="mm-options-row-copy">
+                            <label class="mm-label" data-i18n="rules.script">Script</label>
+                            <p class="mm-field-desc" data-i18n="rules.scriptHint">Choose the script to apply this local rule against.</p>
+                          </div>
+                          <div class="mm-options-row-control">
+                            <mm-search-select data-ref="script-select"></mm-search-select>
+                          </div>
                         </mm-field>
                       </div>
                     </section>
@@ -95,13 +103,14 @@
                     <span class="mm-scroll-indicator-thumb"></span>
                   </div>
                 </div>
+
                 <div class="mm-servers-form-actions">
-                    <div class="mm-servers-form-actions-btns">
-                      <mm-button variant="danger"><button type="button" data-action="delete-rule" data-i18n="common.delete">Delete</button></mm-button>
-                      <mm-button variant="warn"><button type="button" data-action="reset-edit" data-i18n="common.reset">Reset</button></mm-button>
-                      <mm-button variant="primary"><button type="button" data-action="add-rule" data-i18n="common.save">Save</button></mm-button>
-                    </div>
+                  <div class="mm-servers-form-actions-btns">
+                    <mm-button variant="danger"><button type="button" data-action="delete-rule" data-i18n="common.delete">Delete</button></mm-button>
+                    <mm-button variant="warn"><button type="button" data-action="reset-edit" data-i18n="common.reset">Reset</button></mm-button>
+                    <mm-button variant="primary"><button type="button" data-action="add-rule" data-i18n="common.save">Save</button></mm-button>
                   </div>
+                </div>
                 </div>
               </div>
             </div>

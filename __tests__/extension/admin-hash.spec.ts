@@ -28,7 +28,13 @@ describe('admin-hash', () => {
       expect(parseAdminHash('#logs')).toEqual({ tab: 'logs', subview: 'logs', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
       expect(parseAdminHash('#agents')).toEqual({ tab: 'agents', subview: 'models', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
       expect(parseAdminHash('#models')).toEqual({ tab: 'agents', subview: 'models', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#agents/local')).toEqual({ tab: 'agents', subview: 'models', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#agents/embedding')).toEqual({ tab: 'agents', subview: 'embedding', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
       expect(parseAdminHash('#agents/inpage')).toEqual({ tab: 'agents', subview: 'inpage', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#scripts/skills')).toEqual({ tab: 'scripts', subview: 'skills', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#skills')).toEqual({ tab: 'scripts', subview: 'skills', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#agents/skills')).toEqual({ tab: 'scripts', subview: 'skills', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(buildAdminHash({ tab: 'scripts', subview: 'skills' })).toBe('#scripts/skills')
     })
 
     it('should map legacy scripts/logs hash to logs tab', () => {

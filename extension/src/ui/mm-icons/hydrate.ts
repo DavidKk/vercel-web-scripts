@@ -8,6 +8,7 @@ import iconArrowUp from '~icons/mdi/arrow-up?raw'
 import iconAsterisk from '~icons/mdi/asterisk?raw'
 import iconAutoFix from '~icons/mdi/auto-fix?raw'
 import iconBackspaceOutline from '~icons/mdi/backspace-outline?raw'
+import iconBookOpenOutline from '~icons/mdi/book-open-outline?raw'
 import iconBugOutline from '~icons/mdi/bug-outline?raw'
 import iconCancel from '~icons/mdi/cancel?raw'
 import iconCheck from '~icons/mdi/check?raw'
@@ -44,6 +45,7 @@ import iconReload from '~icons/mdi/reload?raw'
 import iconRobotOutline from '~icons/mdi/robot-outline?raw'
 import iconStopCircleOutline from '~icons/mdi/stop-circle-outline?raw'
 import iconTuneVariant from '~icons/mdi/tune-variant?raw'
+import iconVectorPolyline from '~icons/mdi/vector-polyline?raw'
 import iconWeb from '~icons/mdi/web?raw'
 
 /** DiAsterisk (react-icons/di) — unified RULES icon across server and extension. */
@@ -56,6 +58,7 @@ const iconRulesAsterisk =
 /** Popup menu icons (MDI via unplugin-icons). */
 export const mmPopupIcons = {
   refresh: iconCpu64Bit,
+  embedding: iconVectorPolyline,
   agent: iconMessageTextOutline,
   agentAvatar: iconRobotOutline,
   chatSparkle: iconAutoFix,
@@ -69,6 +72,7 @@ export const mmPopupIcons = {
   reload: iconReload,
   reset: iconDelete,
   scripts: iconCodeTags,
+  skills: iconBookOpenOutline,
   sync: iconCloudDownloadOutline,
   install: iconCloudDownloadOutline,
   uninstall: iconDelete,

@@ -27,6 +27,14 @@
     @apply border-emerald-500/25 bg-mm-success-soft text-mm-success;
   }
 
+  .mm-options-service-badge.is-draft {
+    @apply border-mm-accent/35 bg-mm-accent-soft text-mm-accent;
+  }
+
+  .mm-options-service-card.is-draft {
+    @apply border-dashed border-mm-accent/60;
+  }
+
   .mm-options-service-detail {
     @apply min-w-0 p-0;
   }
@@ -107,6 +115,14 @@
   }
 
   mm-permissions-debug-panel.hidden {
+    display: none !important;
+  }
+
+  mm-models-debug-panel {
+    @apply fixed bottom-24 right-2.5 z-[9999] block;
+  }
+
+  mm-models-debug-panel.hidden {
     display: none !important;
   }
 

@@ -12,7 +12,7 @@
         </div>
         <div class="mm-admin-view" data-admin-view="scripts" hidden>
           <div class="mm-admin-subnav-shell" data-ref="scripts-subnav-shell">
-            <aside class="mm-admin-subnav-sidebar" aria-label="Scripts navigation">
+            <aside class="mm-admin-subnav-sidebar" aria-label="Capabilities navigation">
               <nav class="mm-admin-subnav-nav">
                 <button
                   type="button"
@@ -26,6 +26,18 @@
                   aria-label="Scripts"
                 >
                   <span class="mm-icon-slot" data-icon="scripts"></span>
+                </button>
+                <button
+                  type="button"
+                  class="mm-admin-subnav-item"
+                  data-subnav-target="skills"
+                  data-mm-tooltip="Skills"
+                  data-i18n-tooltip="agents.skillsNav"
+                  data-mm-tooltip-placement="right"
+                  data-i18n-title="agents.skillsNav"
+                  aria-label="Skills"
+                >
+                  <span class="mm-icon-slot" data-icon="skills"></span>
                 </button>
                 <button
                   type="button"
@@ -58,6 +70,11 @@
                 <mm-scripts-app class="mm-admin-view-host" data-loading>
 <%- include('../partials/views/scripts-panel') %>
                 </mm-scripts-app>
+              </div>
+              <div class="mm-admin-subnav-pane" data-subview="skills" hidden>
+                <mm-skills-app class="mm-admin-view-host">
+<%- include('../partials/views/skills-panel') %>
+                </mm-skills-app>
               </div>
               <div class="mm-admin-subnav-pane" data-subview="permissions" hidden>
                 <mm-permissions-app class="mm-admin-view-host">
@@ -92,26 +109,14 @@
                 <button
                   type="button"
                   class="mm-admin-subnav-item"
-                  data-subnav-target="local"
-                  data-mm-tooltip="Local & Embedding"
-                  data-i18n-tooltip="agents.localNav"
+                  data-subnav-target="embedding"
+                  data-mm-tooltip="Embedding"
+                  data-i18n-tooltip="agents.embeddingNav"
                   data-mm-tooltip-placement="right"
-                  data-i18n-title="agents.localNav"
-                  aria-label="Local & Embedding"
+                  data-i18n-title="agents.embeddingNav"
+                  aria-label="Embedding"
                 >
-                  <span class="mm-icon-slot" data-icon="refresh"></span>
-                </button>
-                <button
-                  type="button"
-                  class="mm-admin-subnav-item"
-                  data-subnav-target="skills"
-                  data-mm-tooltip="Skills"
-                  data-i18n-tooltip="agents.skillsNav"
-                  data-mm-tooltip-placement="right"
-                  data-i18n-title="agents.skillsNav"
-                  aria-label="Skills"
-                >
-                  <span class="mm-icon-slot" data-icon="rulesManage"></span>
+                  <span class="mm-icon-slot" data-icon="embedding"></span>
                 </button>
                 <button
                   type="button"
@@ -133,15 +138,10 @@
 <%- include('../partials/views/models-panel') %>
                 </mm-models-app>
               </div>
-              <div class="mm-admin-subnav-pane" data-subview="local" hidden>
-                <mm-local-models-app class="mm-admin-view-host">
-<%- include('../partials/views/local-models-panel') %>
-                </mm-local-models-app>
-              </div>
-              <div class="mm-admin-subnav-pane" data-subview="skills" hidden>
-                <mm-skills-app class="mm-admin-view-host">
-<%- include('../partials/views/skills-panel') %>
-                </mm-skills-app>
+              <div class="mm-admin-subnav-pane" data-subview="embedding" hidden>
+                <mm-embedding-app class="mm-admin-view-host">
+<%- include('../partials/views/embedding-panel') %>
+                </mm-embedding-app>
               </div>
               <div class="mm-admin-subnav-pane" data-subview="inpage" hidden>
                 <mm-inpage-agent-config class="mm-admin-view-host">
@@ -216,6 +216,7 @@
     <mm-scripts-debug-panel class="hidden"></mm-scripts-debug-panel>
     <mm-logs-debug-panel class="hidden"></mm-logs-debug-panel>
     <mm-permissions-debug-panel class="hidden"></mm-permissions-debug-panel>
+    <mm-models-debug-panel class="hidden"></mm-models-debug-panel>
     <script defer src="./admin.js"></script>
   </body>
 </html>

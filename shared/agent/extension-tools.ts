@@ -173,6 +173,97 @@ export const AGENT_EXTENSION_TOOLS: readonly AgentToolDefinition[] = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'app_set_theme',
+      description: 'Switch Magky extension theme between light, dark, and auto (system).',
+      parameters: {
+        type: 'object',
+        required: ['mode'],
+        properties: {
+          mode: { type: 'string', enum: ['light', 'dark', 'auto'], description: 'Target theme mode.' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'app_navigate',
+      description: 'Open or focus a known Magky extension Admin view without fabricating URLs.',
+      parameters: {
+        type: 'object',
+        required: ['view'],
+        properties: {
+          view: {
+            type: 'string',
+            enum: ['servers', 'scripts', 'skills', 'permissions', 'rules', 'models', 'embedding', 'inpage', 'logs', 'agent_logs', 'settings'],
+            description: 'Target Admin view key.',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'page_navigate',
+      description: 'Navigate the active browser tab (back, forward, reload, or goto an http(s) URL).',
+      parameters: {
+        type: 'object',
+        required: ['action'],
+        properties: {
+          action: { type: 'string', enum: ['back', 'forward', 'reload', 'goto'] },
+          url: { type: 'string', description: 'Required when action="goto"; http(s) URL only.' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'page_screenshot',
+      description: 'Capture a screenshot of the active tab viewport as a data URL (throttled safely).',
+      parameters: {
+        type: 'object',
+        properties: {
+          format: { type: 'string', enum: ['jpeg', 'png'] },
+          quality: { type: 'integer', minimum: 20, maximum: 95 },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'tabs_manage',
+      description: 'List, switch, open, or close browser tabs in the current window.',
+      parameters: {
+        type: 'object',
+        required: ['action'],
+        properties: {
+          action: { type: 'string', enum: ['list', 'switch', 'open', 'close'] },
+          tabId: { type: 'integer' },
+          url: { type: 'string' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'page_vision_analyze',
+      description: 'Capture the active tab viewport for vision-capable L2 analysis of canvas/icon-only controls.',
+      parameters: {
+        type: 'object',
+        properties: {
+          question: { type: 'string', description: 'What to inspect or locate in the captured screenshot.' },
+          format: { type: 'string', enum: ['jpeg', 'png'] },
+        },
+      },
+    },
+  },
 ] as const
 
 /**

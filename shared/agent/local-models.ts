@@ -20,6 +20,23 @@ const READY_MODELS_STORAGE_KEY = 'magky.browser-local.ready-models'
 const LOCAL_MIRROR_STORAGE_KEY = 'magky.browser-local.mirror-url'
 const DEFAULT_HF_MIRROR = 'https://huggingface.co/'
 
+export interface LocalModelMirrorPreset {
+  id: string
+  url: string
+  label: string
+  badge?: string
+}
+
+/**
+ * Curated Hugging Face / ONNX download mirror presets shown in the model mirror combobox.
+ */
+export const LOCAL_MODEL_MIRROR_PRESETS: readonly LocalModelMirrorPreset[] = [
+  { id: 'hf-official', url: 'https://huggingface.co/', label: 'Hugging Face Official', badge: 'Default' },
+  { id: 'hf-mirror', url: 'https://hf-mirror.com/', label: 'HF Mirror (China)', badge: 'CN' },
+  { id: 'hf-cdn', url: 'https://cdn.huggingface.co/', label: 'Hugging Face CDN' },
+  { id: 'modelscope', url: 'https://modelscope.cn/', label: 'ModelScope Mirror', badge: 'CN' },
+] as const
+
 /**
  * Curated lightweight ONNX models suitable for in-browser WebGPU / WASM inference.
  */

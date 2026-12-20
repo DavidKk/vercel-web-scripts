@@ -211,8 +211,8 @@ export function renderServiceList(host: MmOptionsListRenderHost, root: HTMLEleme
     deleteIcon.dataset.icon = 'delete'
     deleteBtn.appendChild(deleteIcon)
 
-    card.append(body, enableBtn, testBtn, deleteBtn)
-    item.append(dragHandle, card)
+    card.append(dragHandle, body, enableBtn, testBtn, deleteBtn)
+    item.append(card)
     listEl.appendChild(item)
   }
 

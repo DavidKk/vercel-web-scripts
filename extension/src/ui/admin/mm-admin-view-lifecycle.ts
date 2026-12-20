@@ -16,11 +16,24 @@ export function emitAdminViewActivated(route?: AdminRoute): void {
   document.dispatchEvent(new CustomEvent('mm-admin-view-activated', { detail: { tab: resolved.tab, route: resolved } satisfies AdminViewActivatedDetail }))
 }
 
+const FOCUS_REFRESH_THROTTLE_MS = 1500
+
 /**
- * Reload the active panel when the admin tab regains focus (e.g. after web Connect).
+ * Reload the active panel when the admin tab or window regains focus (e.g. after web Connect or cache change).
  */
 export function initAdminPageFocusRefresh(): void {
   let wasHidden = document.visibilityState === 'hidden'
+  let lastRefreshAt = 0
+
+  const triggerRefresh = (): void => {
+    const now = Date.now()
+    if (now - lastRefreshAt < FOCUS_REFRESH_THROTTLE_MS) {
+      return
+    }
+    lastRefreshAt = now
+    invalidateExtensionServicesStateCache()
+    emitAdminViewActivated()
+  }
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
@@ -31,8 +44,13 @@ export function initAdminPageFocusRefresh(): void {
       return
     }
     wasHidden = false
-    invalidateExtensionServicesStateCache()
-    emitAdminViewActivated()
+    triggerRefresh()
+  })
+
+  window.addEventListener('focus', () => {
+    if (document.visibilityState === 'visible') {
+      triggerRefresh()
+    }
   })
 }
 

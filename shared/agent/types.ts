@@ -4,7 +4,7 @@
  */
 
 export type AgentProviderType =
-  'gpt' | 'openai' | 'deepseek' | 'claude' | 'gemini' | 'cpa' | 'magpie' | 'ollama' | 'lm-studio' | 'vercel-free' | 'kilo-free' | 'browser-local' | 'custom'
+  'gpt' | 'openai' | 'deepseek' | 'claude' | 'gemini' | 'cpa' | 'magpie' | 'ollama' | 'lm-studio' | 'vercel-free' | 'kilo-free' | 'browser-ai' | 'browser-local' | 'custom'
 
 /**
  * Whitelist and blacklist filtering rules for models.
@@ -26,6 +26,10 @@ export interface EphemeralAgentConfig {
   stream?: boolean
   temperature?: number
   maxTokens?: number
+  /** Mark this channel as a small/compact model so Agent defaults to the compact system prompt & budget. */
+  isSmallModel?: boolean
+  /** System prompt preset selection: auto-matched by model size, or pinned to standard/compact. */
+  systemPromptId?: 'auto' | 'preset:standard' | 'preset:compact'
 }
 
 /**

@@ -194,6 +194,7 @@ export type ShellMessage =
   | { type: 'AGENT_SCRIPTS_TOGGLE'; details: { scriptKey?: string; file?: string; enabled?: boolean } }
   | { type: 'AGENT_SCRIPTS_UPSERT'; details: { scriptKey?: string; file?: string; content?: string } }
   | { type: 'AGENT_CONFIG_UPDATE'; details: { key?: string; value?: string } }
+  | { type: 'AGENT_BROWSER_CONTROL'; tool: string; details: Record<string, unknown>; tabId?: number }
   | { type: 'AGENT_SKILLS_LIST' }
   | { type: 'AGENT_SKILLS_GET'; details: { id?: string; filename?: string } }
   | { type: 'AGENT_SKILLS_TOGGLE'; details: { id?: string; enabled?: boolean } }

@@ -7,12 +7,15 @@ import type { AgentLlmMessage, AgentLlmToolDefinition } from '@ext/shell/webmcp/
 import type { WebMcpListedTool } from '@ext/shell/webmcp/webmcp-types'
 import { AGENT_LLM_STREAM_PORT, type AgentLlmPortEvent, type AgentLlmPortRequest } from '@shared/agent/agent-bridge'
 import { runUnifiedAgentLoop } from '@shared/agent/agent-loop'
+import { generateBrowserAiTurn } from '@shared/agent/browser-ai-client'
 import { generateBrowserLocalTurn } from '@shared/agent/browser-local-client'
 import { embedTextsInCapabilityWorker } from '@shared/agent/capability-embedding-client'
 import { rankCapabilitiesHybridAsync } from '@shared/agent/capability-retrieval'
 import type { CapabilityItem } from '@shared/agent/capability-retrieval-types'
 import { AGENT_EXTENSION_TOOLS, isExtensionAgentToolName } from '@shared/agent/extension-tools'
 import { getActiveModelProfile } from '@shared/agent/model-profiles'
+import { COMPACT_SYSTEM_PROMPT_BODY, resolveEffectivePromptMode } from '@shared/agent/system-prompt'
+import { lookupToolCatalogEntry } from '@shared/agent/tool-catalog'
 import type { AgentChatMessage, AgentCompletionResponse, AgentToolCall, AgentToolDefinition } from '@shared/agent/types'
 import { t } from '@shared/i18n'
 import type { AgentTraceToolExecution } from '@shared/logging/types'
@@ -160,6 +163,19 @@ async function executeExtensionAgentTool(
       response = (await sendShellMessage({
         type: 'OPEN_ADMIN_PAGE',
         page: typeof args.page === 'string' && args.page ? args.page : 'admin.html#agents/models',
+      })) as typeof response
+      break
+    case 'app_set_theme':
+    case 'app_navigate':
+    case 'page_navigate':
+    case 'page_screenshot':
+    case 'tabs_manage':
+    case 'page_vision_analyze':
+      response = (await sendShellMessage({
+        type: 'AGENT_BROWSER_CONTROL',
+        tool: name,
+        details: args,
+        tabId: activeTabId,
       })) as typeof response
       break
     default:
@@ -398,6 +414,7 @@ export async function runAgentLoop(input: {
   }))
 
   const activeProfile = (await hasStoredExtensionModelProfiles()) ? getActiveModelProfile(await loadExtensionModelProfilesStore()) : null
+  const isBrowserAi = activeProfile?.config.provider === 'browser-ai'
   const isBrowserLocal = activeProfile?.config.provider === 'browser-local'
   if (isBrowserLocal) {
     ensureExtensionLocalWorkers()
@@ -405,13 +422,15 @@ export async function runAgentLoop(input: {
 
   const allSkills = await loadMergedSkills().catch(() => [])
   const scriptGroups = await loadScriptKeyScriptsGroupsFromCache().catch(() => [])
+  const promptMode = resolveEffectivePromptMode(activeProfile?.config)
+  const isCompactPrompt = promptMode === 'compact'
   const matchedSkills = matchSkillsForContext(allSkills, {
     url: input.tabUrl,
     userText: input.userText,
     toolNames: webMcpTools.map((tool) => tool.name),
-    maxMatched: 3,
+    maxMatched: isCompactPrompt ? 2 : 3,
   })
-  const skillsPrompt = buildSkillsSystemPrompt(matchedSkills, 'full')
+  const skillsPrompt = buildSkillsSystemPrompt(matchedSkills, isCompactPrompt ? 'compact' : 'full')
   if (matchedSkills.length > 0) {
     emitStatus(
       input.onEvent,
@@ -423,12 +442,22 @@ export async function runAgentLoop(input: {
   const allTools: AgentToolDefinition[] = [...AGENT_EXTENSION_TOOLS, ...webMcpDefs]
   ensureExtensionLocalWorkers()
   const capabilityItems: CapabilityItem[] = [
-    ...allTools.map<CapabilityItem>((tool) => ({
-      id: `tool:${tool.function.name}`,
-      kind: 'tool',
-      name: tool.function.name,
-      description: tool.function.description || tool.function.name,
-    })),
+    ...allTools
+      .filter((tool) => {
+        if (!isCompactPrompt) return true
+        const meta = lookupToolCatalogEntry(tool.function.name)
+        return !meta || meta.tier === 'L1'
+      })
+      .map<CapabilityItem>((tool) => {
+        const meta = lookupToolCatalogEntry(tool.function.name)
+        return {
+          id: `tool:${tool.function.name}`,
+          kind: 'tool',
+          name: tool.function.name,
+          description: tool.function.description || tool.function.name,
+          ...(meta ? { aliases: meta.aliases, detail: `${meta.priority} ${meta.tier}` } : {}),
+        }
+      }),
     ...allSkills
       .filter((s) => s.enabled !== false)
       .map<CapabilityItem>((s) => ({
@@ -452,7 +481,7 @@ export async function runAgentLoop(input: {
   const retrieved = await rankCapabilitiesHybridAsync({
     query: input.userText,
     items: capabilityItems,
-    topK: 12,
+    topK: isCompactPrompt ? 6 : 12,
     deps: {
       embedTexts: embedTextsInCapabilityWorker,
     },
@@ -461,16 +490,18 @@ export async function runAgentLoop(input: {
     retrieved.items.length > 0
       ? [
           `## Relevant Capabilities (${retrieved.usedEmbedding ? 'BM25 + Embedding' : 'BM25'})`,
-          ...retrieved.items.map((item) => `- [${item.kind}] ${item.name}: ${item.description.slice(0, 140)}`),
+          ...retrieved.items.map((item) => `- [${item.kind}] ${item.name}: ${item.description.slice(0, isCompactPrompt ? 90 : 140)}`),
         ].join('\n')
       : ''
 
-  const baseSystemPrompt = buildAgentSystemPrompt(
-    input.tabUrl,
-    prefs.byHost?.[host],
-    webMcpTools.map((tool) => tool.name),
-    listed.pageToolsHint
-  )
+  const baseSystemPrompt = isCompactPrompt
+    ? [COMPACT_SYSTEM_PROMPT_BODY, `Current URL: ${input.tabUrl || 'unknown'}.`, listed.pageToolsHint || ''].filter(Boolean).join('\n')
+    : buildAgentSystemPrompt(
+        input.tabUrl,
+        prefs.byHost?.[host],
+        webMcpTools.map((tool) => tool.name),
+        listed.pageToolsHint
+      )
   const fullSystemPrompt = [baseSystemPrompt, capabilityBlock, skillsPrompt].filter(Boolean).join('\n\n')
   const messages: AgentChatMessage[] = [
     {
@@ -485,22 +516,36 @@ export async function runAgentLoop(input: {
   let traceAssistantText = ''
   let traceError: string | undefined
 
-  const turnGenerator = isBrowserLocal
+  const turnGenerator = isBrowserAi
     ? async (turnInput: { messages: AgentChatMessage[]; tools?: AgentToolDefinition[]; onDelta: (delta: string) => void; signal?: AbortSignal }) =>
-        generateBrowserLocalTurn({
-          modelId: activeProfile?.config.model,
+        generateBrowserAiTurn({
           messages: turnInput.messages,
           onDelta: turnInput.onDelta,
           signal: turnInput.signal,
-          onProgress: (p) => {
-            if (p.phase === 'downloading') {
-              emitStatus(input.onEvent, `Downloading local model (${p.percent ?? 0}%)…`, p.detail)
-            } else if (p.phase === 'preparing') {
-              emitStatus(input.onEvent, 'Preparing local model…', 'Initializing WebGPU / WASM runtime.')
+          onStatusChange: (status, percent) => {
+            if (status === 'downloading') {
+              emitStatus(input.onEvent, `Downloading Browser AI (${percent ?? 0}%)…`, 'Chrome Built-in Gemini Nano')
+            } else if (status === 'preparing') {
+              emitStatus(input.onEvent, 'Preparing Browser AI…', 'Initializing Chrome Built-in Gemini Nano.')
             }
           },
         })
-    : generateSidepanelTurn
+    : isBrowserLocal
+      ? async (turnInput: { messages: AgentChatMessage[]; tools?: AgentToolDefinition[]; onDelta: (delta: string) => void; signal?: AbortSignal }) =>
+          generateBrowserLocalTurn({
+            modelId: activeProfile?.config.model,
+            messages: turnInput.messages,
+            onDelta: turnInput.onDelta,
+            signal: turnInput.signal,
+            onProgress: (p) => {
+              if (p.phase === 'downloading') {
+                emitStatus(input.onEvent, `Downloading local model (${p.percent ?? 0}%)…`, p.detail)
+              } else if (p.phase === 'preparing') {
+                emitStatus(input.onEvent, 'Preparing local model…', 'Initializing WebGPU / WASM runtime.')
+              }
+            },
+          })
+      : generateSidepanelTurn
 
   await runUnifiedAgentLoop({
     messages,
@@ -512,7 +557,9 @@ export async function runAgentLoop(input: {
 
       // 1. Extension & Agent-maintained Web Script tools
       if (isExtensionAgentToolName(llmName)) {
-        if (prefs.global?.confirmBeforeWriteTools !== false && SENSITIVE_EXTENSION_TOOLS.has(llmName)) {
+        const needsConfirm =
+          SENSITIVE_EXTENSION_TOOLS.has(llmName) || (llmName === 'tabs_manage' && args.action === 'close') || (llmName === 'page_navigate' && args.action === 'goto')
+        if (prefs.global?.confirmBeforeWriteTools !== false && needsConfirm) {
           emitStatus(input.onEvent, 'Waiting for confirmation…', `Confirm whether to run “${llmName}”.`)
           const ok = await showCustomConfirm({
             title: t('common.confirm'),

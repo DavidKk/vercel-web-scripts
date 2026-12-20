@@ -1,5 +1,5 @@
 import { AGENT_PILL_ENABLED_STORAGE_KEY, loadWebAgentPillEnabled, saveWebAgentPillEnabled } from '@shared/agent/web-storage-client'
-import { autoLocalize, t } from '@shared/i18n'
+import { autoLocalize, subscribeLocale, t } from '@shared/i18n'
 
 import { subscribeAdminViewActivated } from '../admin/mm-admin-view-lifecycle'
 import { bindScrollIndicator } from '../mm-form-components/scroll-indicator'
@@ -26,6 +26,7 @@ export class MmInpageAgentConfig extends HTMLElement {
   private bound = false
   private unsubscribeActivated: (() => void) | undefined
   private unsubscribeAutoLocalize: (() => void) | undefined
+  private unsubscribeLocale: (() => void) | undefined
 
   connectedCallback(): void {
     if (!this.bound) {
@@ -38,6 +39,9 @@ export class MmInpageAgentConfig extends HTMLElement {
     }
 
     this.unsubscribeAutoLocalize = autoLocalize(this)
+    this.unsubscribeLocale = subscribeLocale(() => {
+      this.syncSelectLabels()
+    })
     this.unsubscribeActivated = subscribeAdminViewActivated('agents', (route) => {
       if (route.subview === 'inpage') {
         void this.loadConfig()
@@ -53,6 +57,25 @@ export class MmInpageAgentConfig extends HTMLElement {
     this.unsubscribeActivated = undefined
     this.unsubscribeAutoLocalize?.()
     this.unsubscribeAutoLocalize = undefined
+    this.unsubscribeLocale?.()
+    this.unsubscribeLocale = undefined
+  }
+
+  private syncSelectLabels(): void {
+    for (const ref of ['pill-position', 'pill-theme'] as const) {
+      const hidden = this.querySelector<HTMLInputElement>(`[data-ref="${ref}"]`)
+      const selectEl = hidden?.closest('mm-select')
+      if (!hidden || !selectEl) continue
+      const valEl = selectEl.querySelector('[data-ref="select-value"]')
+      const selectedOpt = selectEl.querySelector<HTMLElement>(`.mm-select-option[data-value="${hidden.value}"]`)
+      if (valEl && selectedOpt) {
+        const label = selectedOpt.querySelector('.mm-select-option-label')?.textContent?.trim() || selectedOpt.textContent?.trim() || hidden.value
+        valEl.textContent = label
+        selectEl.querySelectorAll<HTMLElement>('.mm-select-option').forEach((opt) => {
+          opt.setAttribute('aria-selected', String(opt === selectedOpt))
+        })
+      }
+    }
   }
 
   private async loadConfig(): Promise<void> {
@@ -99,28 +122,13 @@ export class MmInpageAgentConfig extends HTMLElement {
     const posInput = this.querySelector<HTMLInputElement>('[data-ref="pill-position"]')
     if (posInput) {
       posInput.value = config.position
-      const posSelect = posInput.closest('mm-select')
-      if (posSelect) {
-        const valEl = posSelect.querySelector('[data-ref="select-value"]')
-        const selectedOpt = posSelect.querySelector<HTMLElement>(`.mm-select-option[data-value="${config.position}"]`)
-        if (valEl && selectedOpt) {
-          valEl.textContent = selectedOpt.dataset.label || selectedOpt.textContent?.trim() || config.position
-        }
-      }
     }
 
     const themeInput = this.querySelector<HTMLInputElement>('[data-ref="pill-theme"]')
     if (themeInput) {
       themeInput.value = config.theme
-      const themeSelect = themeInput.closest('mm-select')
-      if (themeSelect) {
-        const valEl = themeSelect.querySelector('[data-ref="select-value"]')
-        const selectedOpt = themeSelect.querySelector<HTMLElement>(`.mm-select-option[data-value="${config.theme}"]`)
-        if (valEl && selectedOpt) {
-          valEl.textContent = selectedOpt.dataset.label || selectedOpt.textContent?.trim() || config.theme
-        }
-      }
     }
+    this.syncSelectLabels()
 
     const whitelistInput = this.querySelector<HTMLInputElement>('[data-ref="pill-whitelist"]')
     if (whitelistInput) {

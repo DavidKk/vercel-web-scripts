@@ -7,6 +7,7 @@ import type { Client } from '@libsql/client'
 import { randomUUID } from 'crypto'
 
 import { AGENT_PRESETS } from '@/shared/agent/presets'
+import { AUTO_SYSTEM_PROMPT_ID, PRESET_COMPACT_PROMPT_ID, PRESET_STANDARD_PROMPT_ID, type SystemPromptPresetId } from '@/shared/agent/system-prompt'
 import type { AgentProviderType } from '@/shared/agent/types'
 
 import { requireTursoClient } from './client'
@@ -23,6 +24,8 @@ export interface PublicAiChannel {
   hasApiKey: boolean
   syncKey: boolean
   isDeviceLocal: boolean
+  isSmallModel: boolean
+  systemPromptId: SystemPromptPresetId
   enabled: boolean
   sortOrder: number
   createdAt: number
@@ -41,6 +44,8 @@ export interface CreateAiChannelInput {
   defaultModel: string
   apiKey?: string
   syncKey?: boolean
+  isSmallModel?: boolean
+  systemPromptId?: SystemPromptPresetId
   enabled?: boolean
   sortOrder?: number
 }
@@ -56,14 +61,46 @@ export interface UpdateAiChannelInput {
   /** Explicitly erase the stored API key. */
   clearApiKey?: boolean
   syncKey?: boolean
+  isSmallModel?: boolean
+  systemPromptId?: SystemPromptPresetId
   enabled?: boolean
   sortOrder?: number
 }
 
 const VALID_PROVIDERS = new Set<string>(Object.keys(AGENT_PRESETS))
+const VALID_PROMPT_IDS = new Set<SystemPromptPresetId>([AUTO_SYSTEM_PROMPT_ID, PRESET_STANDARD_PROMPT_ID, PRESET_COMPACT_PROMPT_ID])
+const migratedClients = new WeakSet<Client>()
 
 function getDb(db?: Client): Client {
   return db ?? requireTursoClient()
+}
+
+function normalizePromptId(raw: unknown): SystemPromptPresetId {
+  if (typeof raw === 'string' && VALID_PROMPT_IDS.has(raw as SystemPromptPresetId)) {
+    return raw as SystemPromptPresetId
+  }
+  return AUTO_SYSTEM_PROMPT_ID
+}
+
+/**
+ * Safely ensure `is_small_model` and `system_prompt_id` columns exist on pre-existing Turso databases.
+ */
+async function ensureAiChannelsColumns(client: Client): Promise<void> {
+  if (migratedClients.has(client)) return
+  try {
+    const info = await client.execute('PRAGMA table_info(ai_channels)')
+    const cols = new Set(info.rows.map((r) => String((r as Record<string, unknown>).name)))
+    if (cols.size === 0) return
+    if (!cols.has('is_small_model')) {
+      await client.execute('ALTER TABLE ai_channels ADD COLUMN is_small_model INTEGER NOT NULL DEFAULT 0')
+    }
+    if (!cols.has('system_prompt_id')) {
+      await client.execute("ALTER TABLE ai_channels ADD COLUMN system_prompt_id TEXT NOT NULL DEFAULT 'auto'")
+    }
+    migratedClients.add(client)
+  } catch {
+    // Allow subsequent calls to retry cleanly if DB was temporarily unreachable.
+  }
 }
 
 function normalizeProvider(raw: unknown): AgentProviderType {
@@ -85,6 +122,8 @@ function mapPublicRow(row: Record<string, unknown>): PublicAiChannel {
     hasApiKey: Boolean(row.api_key_enc),
     syncKey: Boolean(Number(row.sync_key)),
     isDeviceLocal: Boolean(Number(row.is_device_local)),
+    isSmallModel: Boolean(Number(row.is_small_model ?? 0)),
+    systemPromptId: normalizePromptId(row.system_prompt_id),
     enabled: Boolean(Number(row.enabled)),
     sortOrder: Number(row.sort_order ?? 0),
     createdAt: Number(row.created_at),
@@ -94,9 +133,10 @@ function mapPublicRow(row: Record<string, unknown>): PublicAiChannel {
 
 export async function listAiChannels(db?: Client): Promise<PublicAiChannel[]> {
   const client = getDb(db)
+  await ensureAiChannelsColumns(client)
   const res = await client.execute({
     sql: `SELECT id, user_id, name, provider, base_url, models_endpoint, default_model,
-                 api_key_enc, sync_key, is_device_local, enabled, sort_order, created_at, updated_at
+                 api_key_enc, sync_key, is_device_local, is_small_model, system_prompt_id, enabled, sort_order, created_at, updated_at
           FROM ai_channels
           ORDER BY sort_order ASC, created_at ASC`,
     args: [],
@@ -106,9 +146,10 @@ export async function listAiChannels(db?: Client): Promise<PublicAiChannel[]> {
 
 export async function getPublicAiChannelById(id: string, db?: Client): Promise<PublicAiChannel | null> {
   const client = getDb(db)
+  await ensureAiChannelsColumns(client)
   const res = await client.execute({
     sql: `SELECT id, user_id, name, provider, base_url, models_endpoint, default_model,
-                 api_key_enc, sync_key, is_device_local, enabled, sort_order, created_at, updated_at
+                 api_key_enc, sync_key, is_device_local, is_small_model, system_prompt_id, enabled, sort_order, created_at, updated_at
           FROM ai_channels WHERE id = ? LIMIT 1`,
     args: [id],
   })
@@ -117,6 +158,7 @@ export async function getPublicAiChannelById(id: string, db?: Client): Promise<P
 
 export async function getResolvedAiChannelById(id: string, db?: Client): Promise<ResolvedAiChannel | null> {
   const client = getDb(db)
+  await ensureAiChannelsColumns(client)
   const res = await client.execute({
     sql: `SELECT * FROM ai_channels WHERE id = ? LIMIT 1`,
     args: [id],
@@ -134,6 +176,7 @@ export async function getResolvedAiChannelById(id: string, db?: Client): Promise
  */
 export async function getActiveResolvedAiChannel(db?: Client): Promise<ResolvedAiChannel | null> {
   const client = getDb(db)
+  await ensureAiChannelsColumns(client)
   const res = await client.execute({
     sql: `SELECT * FROM ai_channels WHERE enabled = 1 ORDER BY sort_order ASC, created_at ASC LIMIT 1`,
     args: [],
@@ -148,6 +191,7 @@ export async function getActiveResolvedAiChannel(db?: Client): Promise<ResolvedA
 
 export async function createAiChannel(actorUserId: string, input: CreateAiChannelInput, db?: Client): Promise<PublicAiChannel> {
   const client = getDb(db)
+  await ensureAiChannelsColumns(client)
   const baseUrl = input.baseUrl.trim()
   const defaultModel = input.defaultModel.trim()
   if (!baseUrl) {
@@ -163,6 +207,8 @@ export async function createAiChannel(actorUserId: string, input: CreateAiChanne
   const apiKeyEnc = input.apiKey?.trim() ? encryptSecret(input.apiKey.trim()) : null
   const syncKey = input.syncKey ? 1 : 0
   const isDeviceLocal = AGENT_PRESETS[provider]?.isLocal ? 1 : 0
+  const isSmallModel = input.isSmallModel ? 1 : 0
+  const systemPromptId = normalizePromptId(input.systemPromptId)
   const enabled = input.enabled === false ? 0 : 1
   const sortOrder = Number.isFinite(input.sortOrder) ? Math.floor(input.sortOrder!) : 0
   const now = Date.now()
@@ -173,9 +219,26 @@ export async function createAiChannel(actorUserId: string, input: CreateAiChanne
       {
         sql: `INSERT INTO ai_channels (
                 id, user_id, name, provider, base_url, models_endpoint, default_model,
-                api_key_enc, sync_key, is_device_local, enabled, sort_order, created_at, updated_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        args: [id, actorUserId, name, provider, baseUrl, modelsEndpoint, defaultModel, apiKeyEnc, syncKey, isDeviceLocal, enabled, sortOrder, now, now],
+                api_key_enc, sync_key, is_device_local, is_small_model, system_prompt_id, enabled, sort_order, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [
+          id,
+          actorUserId,
+          name,
+          provider,
+          baseUrl,
+          modelsEndpoint,
+          defaultModel,
+          apiKeyEnc,
+          syncKey,
+          isDeviceLocal,
+          isSmallModel,
+          systemPromptId,
+          enabled,
+          sortOrder,
+          now,
+          now,
+        ],
       },
       {
         sql: `INSERT INTO audit_logs (id, user_id, actor_kind, action, target_type, target_id, meta_json, created_at)
@@ -213,6 +276,8 @@ export async function updateAiChannel(actorUserId: string, id: string, patch: Up
   const nextName = patch.name !== undefined ? patch.name.trim() || nextDefaultModel : existing.name
   const nextModelsEndpoint = patch.modelsEndpoint !== undefined ? patch.modelsEndpoint?.trim() || null : existing.modelsEndpoint
   const nextSyncKey = patch.syncKey !== undefined ? (patch.syncKey ? 1 : 0) : existing.syncKey ? 1 : 0
+  const nextIsSmallModel = patch.isSmallModel !== undefined ? (patch.isSmallModel ? 1 : 0) : existing.isSmallModel ? 1 : 0
+  const nextSystemPromptId = patch.systemPromptId !== undefined ? normalizePromptId(patch.systemPromptId) : existing.systemPromptId
   const nextEnabled = patch.enabled !== undefined ? (patch.enabled ? 1 : 0) : existing.enabled ? 1 : 0
   const nextSortOrder = patch.sortOrder !== undefined && Number.isFinite(patch.sortOrder) ? Math.floor(patch.sortOrder) : existing.sortOrder
   const nextIsDeviceLocal = AGENT_PRESETS[nextProvider]?.isLocal ? 1 : 0
@@ -226,6 +291,8 @@ export async function updateAiChannel(actorUserId: string, id: string, patch: Up
     'default_model = ?',
     'sync_key = ?',
     'is_device_local = ?',
+    'is_small_model = ?',
+    'system_prompt_id = ?',
     'enabled = ?',
     'sort_order = ?',
     'updated_at = ?',
@@ -238,6 +305,8 @@ export async function updateAiChannel(actorUserId: string, id: string, patch: Up
     nextDefaultModel,
     nextSyncKey,
     nextIsDeviceLocal,
+    nextIsSmallModel,
+    nextSystemPromptId,
     nextEnabled,
     nextSortOrder,
     now,

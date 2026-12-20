@@ -39,6 +39,8 @@
     "build:extension:dev": "vite build --config extension/vite.config.ts --watch",
     "pack:extension": "pnpm run build:extension && node extension/scripts/pack-extension-zip.mjs",
     "test:extension:static-watch": "node extension/scripts/verify-static-watch.mjs",
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "check:i18n:strict": "node scripts/check-i18n.mjs --strict",
     "version:bump": "node scripts/bump-version-from-commits.mjs",
     "prepare": "husky"
   },

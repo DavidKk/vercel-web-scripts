@@ -39,7 +39,7 @@ describe('MmAdminTabs', () => {
     const links = tabs.querySelectorAll<HTMLAnchorElement>('.mm-admin-nav-link')
     expect(links.length).toBe(4)
     expect(links[0].textContent).toBe('Servers')
-    expect(links[1].textContent).toBe('Scripts')
+    expect(links[1].textContent).toBe('Capabilities')
     expect(links[2].textContent).toBe('Agents')
     expect(links[3].textContent).toBe('Logs')
   })
@@ -88,7 +88,7 @@ describe('MmAdminTabs', () => {
     // Tab links should now be translated
     const links = tabs.querySelectorAll<HTMLAnchorElement>('.mm-admin-nav-link')
     expect(links[0].textContent).toBe('服务')
-    expect(links[1].textContent).toBe('脚本')
+    expect(links[1].textContent).toBe('能力')
     expect(links[2].textContent).toBe('智能体')
     expect(links[3].textContent).toBe('日志')
 

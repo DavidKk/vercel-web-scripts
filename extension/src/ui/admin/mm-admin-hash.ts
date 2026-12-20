@@ -7,8 +7,8 @@ import { buildScriptsHash, parseScriptsHashSegment, type ScriptsHashRoute } from
 export { ADMIN_PAGE }
 
 export type AdminTab = 'servers' | 'scripts' | 'agents' | 'logs' | 'permissions' | 'rules' | 'models'
-export type ScriptsSubview = 'scripts' | 'permissions' | 'rules'
-export type AgentsSubview = 'models' | 'local' | 'skills' | 'inpage'
+export type ScriptsSubview = 'scripts' | 'skills' | 'permissions' | 'rules'
+export type AgentsSubview = 'models' | 'embedding' | 'inpage'
 export type LogsSubview = 'logs' | 'agent' | 'settings'
 
 const EMPTY_SCRIPTS_ROUTE: ScriptsHashRoute = { kind: 'empty' }
@@ -44,16 +44,19 @@ export function parseAdminHash(hash: string): AdminRoute {
     return { tab: 'logs', subview: 'settings', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
   }
 
+  // Skills live under Scripts (legacy #skills & #agents/skills redirect cleanly).
+  if (raw === 'skills' || raw === 'scripts/skills' || raw.startsWith('agents/skills')) {
+    return { tab: 'scripts', subview: 'skills', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
+  }
+
   // Agents module & subviews
-  if (raw === 'agents' || raw.startsWith('agents/') || raw === 'models' || raw === 'skills') {
+  if (raw === 'agents' || raw.startsWith('agents/') || raw === 'models') {
     let subview = 'models'
     if (raw === 'agents/inpage' || raw === 'agents/ui') {
       subview = 'inpage'
-    } else if (raw === 'agents/local' || raw === 'agents/embedding') {
-      subview = 'local'
-    } else if (raw === 'skills' || raw.startsWith('agents/skills')) {
-      subview = 'skills'
-    } else if (raw.startsWith('agents/models')) {
+    } else if (raw === 'agents/embedding') {
+      subview = 'embedding'
+    } else if (raw === 'agents/local' || raw.startsWith('agents/models')) {
       subview = 'models'
     }
     return { tab: 'agents', subview, rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
@@ -111,16 +114,16 @@ export function buildAdminHash(route: { tab: AdminTab; subview?: string; service
     if (route.subview === 'inpage') {
       return '#agents/inpage'
     }
-    if (route.subview === 'local') {
-      return '#agents/local'
-    }
-    if (route.subview === 'skills') {
-      return '#agents/skills'
+    if (route.subview === 'embedding') {
+      return '#agents/embedding'
     }
     return '#agents/models'
   }
   if (route.tab === 'scripts' || route.tab === 'permissions' || route.tab === 'rules') {
     const sub = route.subview || (route.tab === 'permissions' ? 'permissions' : route.tab === 'rules' ? 'rules' : 'scripts')
+    if (sub === 'skills') {
+      return '#scripts/skills'
+    }
     if (sub === 'permissions') {
       return '#scripts/permissions'
     }

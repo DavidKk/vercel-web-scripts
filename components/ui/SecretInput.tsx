@@ -1,14 +1,16 @@
 'use client'
 
 import { type CSSProperties, useState } from 'react'
-import { LuX } from 'react-icons/lu'
+import { LuEye, LuEyeOff } from 'react-icons/lu'
 
 import { Tooltip } from '@/components/Tooltip'
 
 export interface SecretInputProps {
   id?: string
-  /** Whether a secret is already persisted on the server (renders masked read-only dots until cleared). */
+  /** Whether a secret is already persisted on the server (renders masked fake dots with NO eye button). */
   configured?: boolean
+  /** Write-only guard: never displays pre-filled defaultValue in plaintext; treats non-empty as configured. */
+  defaultValue?: string
   value: string
   onChange: (value: string) => void
   onClear?: () => void
@@ -20,29 +22,30 @@ export interface SecretInputProps {
 }
 
 /**
- * Custom masked secret/API-key input WITHOUT `type="password"`, preventing browsers and
- * password managers (1Password / Bitwarden / LastPass) from showing save-password prompts.
- * Strictly write-only: saved values show fixed mask dots and cannot be revealed in plaintext.
- * Modeled after YGGIT `ConfiguredSecretInput`.
+ * Custom write-only secret/API-key input WITHOUT `type="password"` (modeled after YGGIT):
+ * - Sealed state (already saved): shows fixed fake mask dots (`••••••••`) with NO eye button and NO clear button.
+ * - Editing state (user types a new value): returns to input mode with an eye toggle (color-only hover)
+ *   to show/hide ONLY the newly entered value during this edit session.
  */
 export function SecretInput({
   id = 'custom-secret-input',
   configured = false,
+  defaultValue,
   value,
   onChange,
-  onClear,
   placeholder = 'sk-...',
-  clearLabel = 'Clear',
   disabled = false,
   ariaLabel = 'API Key',
   className = '',
 }: SecretInputProps) {
   const [editing, setEditing] = useState(false)
-  const sealed = configured && !editing && !value
-  const hasValue = sealed || Boolean(value)
+  const [revealed, setRevealed] = useState(false)
+  const effectiveConfigured = configured || Boolean(defaultValue?.trim())
+  const sealed = effectiveConfigured && !editing && !value
+  const showEye = Boolean(value) && !disabled
 
   const maskStyle: CSSProperties = {
-    WebkitTextSecurity: sealed || value ? 'disc' : 'none',
+    WebkitTextSecurity: sealed || (Boolean(value) && !revealed) ? 'disc' : 'none',
   } as CSSProperties
 
   return (
@@ -60,38 +63,39 @@ export function SecretInput({
         data-form-type="other"
         disabled={disabled}
         value={sealed ? '••••••••' : value}
-        placeholder={configured && editing ? '••••••••' : placeholder}
+        placeholder={effectiveConfigured && editing ? '••••••••' : placeholder}
         aria-label={ariaLabel}
         style={maskStyle}
         onFocus={() => {
-          if (!disabled) setEditing(true)
+          if (!disabled && !editing) setEditing(true)
         }}
         onBlur={() => {
-          if (!value.trim()) setEditing(false)
+          if (!value.trim()) {
+            setEditing(false)
+            setRevealed(false)
+          }
         }}
         onChange={(e) => {
           if (!editing) setEditing(true)
-          onChange(e.target.value)
+          const next = e.target.value
+          if (!next) setRevealed(false)
+          onChange(next)
         }}
         className={`box-border h-9 w-full rounded-md border border-[var(--mm-border)] bg-[var(--mm-input-bg)] px-3 font-mono text-xs text-[var(--mm-ink)] placeholder-[var(--mm-ink-subtle)] outline-none transition-colors hover:border-[var(--mm-border-hover)] focus:border-[var(--mm-accent)] disabled:cursor-not-allowed disabled:opacity-50 ${
-          hasValue && !disabled ? 'pr-9' : ''
+          showEye ? 'pr-9' : ''
         }`}
       />
 
-      {hasValue && !disabled ? (
+      {showEye ? (
         <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
-          <Tooltip content={clearLabel} placement="top">
+          <Tooltip content={revealed ? 'Hide' : 'Show'} placement="top">
             <button
               type="button"
-              aria-label={clearLabel}
-              onClick={() => {
-                onChange('')
-                onClear?.()
-                setEditing(true)
-              }}
-              className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--mm-ink-muted)] transition-colors hover:bg-[var(--mm-hover)] hover:text-[var(--mm-ink-strong)]"
+              aria-label={revealed ? 'Hide secret' : 'Show secret'}
+              onClick={() => setRevealed((prev) => !prev)}
+              className="inline-flex h-6 w-6 items-center justify-center rounded bg-transparent text-[var(--mm-ink-muted)] transition-colors hover:text-[var(--mm-ink-strong)]"
             >
-              <LuX className="h-3.5 w-3.5" aria-hidden="true" />
+              {revealed ? <LuEyeOff className="h-3.5 w-3.5" aria-hidden="true" /> : <LuEye className="h-3.5 w-3.5" aria-hidden="true" />}
             </button>
           </Tooltip>
         </div>

@@ -13,6 +13,7 @@
   mm-permissions-app,
   mm-rules-app,
   mm-models-app,
+  mm-embedding-app,
   mm-skills-app,
   mm-inpage-agent-config,
   mm-logs-app,
@@ -205,5 +206,12 @@
 
   .mm-admin-subnav-pane[hidden] {
     display: none !important;
+  }
+
+  /* Preflight is disabled in extension Tailwind; ensure divide-y renders crisp solid dividers. */
+  .divide-y > :not([hidden]) ~ :not([hidden]) {
+    border-top-style: solid;
+    border-top-width: 1px;
+    border-top-color: rgb(var(--mm-color-border-light) / 0.75);
   }
 }

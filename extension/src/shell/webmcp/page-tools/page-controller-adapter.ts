@@ -76,6 +76,7 @@ export interface PageControllerLike {
 }
 
 export interface PageControllerAdapter {
+  getDocument?(): Document
   snapshot(options?: { viewportOnly?: boolean }): Promise<PageSnapshotResult>
   outline(): Promise<PageOutlineResult>
   pageMeta(): PageMetaResult
@@ -162,6 +163,10 @@ export function createPageControllerAdapter(controller: PageControllerLike, doc:
   }
 
   return {
+    getDocument() {
+      return doc
+    },
+
     async snapshot() {
       ensurePageAgentHighlightsHidden(doc)
       try {

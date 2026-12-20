@@ -4,7 +4,7 @@ import { defineMmAdminTabs } from '@ext/ui/admin/mm-admin-tabs'
 import { initAdminPageFocusRefresh } from '@ext/ui/admin/mm-admin-view-lifecycle'
 import { defineMmInpageAgentConfig } from '@ext/ui/agent-config/mm-inpage-agent-config'
 import { defineMmGeneralApp } from '@ext/ui/general/mm-general-app'
-import { defineMmLocalModelsApp } from '@ext/ui/local-models/mm-local-models-app'
+import { defineMmEmbeddingApp } from '@ext/ui/local-models/mm-embedding-app'
 import { defineMmAgentLogsApp } from '@ext/ui/logs/mm-agent-logs-app'
 import { MmLogsApp } from '@ext/ui/logs/mm-logs-app'
 import { mountLogsDebugPanel } from '@ext/ui/logs/mm-logs-debug-panel'
@@ -12,6 +12,7 @@ import { defineMmFormComponents } from '@ext/ui/mm-form-components'
 import { hydrateMmIcons } from '@ext/ui/mm-icons'
 import { mountMmNotificationHost } from '@ext/ui/mm-notification'
 import { defineMmModelsApp } from '@ext/ui/models/mm-models-app'
+import { mountModelsDebugPanel } from '@ext/ui/models/mm-models-debug-panel'
 import { MmPermissionsApp } from '@ext/ui/permissions/mm-permissions-app'
 import { mountPermissionsDebugPanel } from '@ext/ui/permissions/mm-permissions-debug-panel'
 import { MmRulesApp } from '@ext/ui/rules/mm-rules-app'
@@ -29,7 +30,7 @@ defineMmTooltip()
 initMmTooltipDelegation(document.body)
 hydrateMmIcons(document.body)
 defineMmModelsApp()
-defineMmLocalModelsApp()
+defineMmEmbeddingApp()
 defineMmSkillsApp()
 defineMmInpageAgentConfig()
 defineMmGeneralApp()
@@ -54,6 +55,7 @@ if (!customElements.get('mm-logs-app')) {
 mountScriptsDebugPanel()
 mountLogsDebugPanel()
 mountPermissionsDebugPanel()
+mountModelsDebugPanel()
 mountMmNotificationHost()
 installPermissionModalListener()
 initAdminRouter()

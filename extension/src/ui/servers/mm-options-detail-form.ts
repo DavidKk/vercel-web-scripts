@@ -2,7 +2,6 @@ import type { PublicExtensionServiceAuthSession } from '@ext/shared/extension-au
 import {
   defaultDevelopModeForBaseUrl,
   defaultLabelFromBaseUrl,
-  formatScriptKeyMasked,
   getGmScopeForScriptKey,
   getPermissionModeForScriptKey,
   isValidScriptKeyFormat,
@@ -13,6 +12,7 @@ import { t } from '@shared/i18n'
 import type { ScriptPermissionMode } from '@shared/script-permission'
 import { showCustomConfirm } from '@shared/ui/confirm-dialog'
 
+import type { MmSecretInput } from '../mm-form-components/mm-secret-input'
 import { setIconSlotKey } from '../mm-icons'
 import { updateMmTooltip } from '../shared/mm-tooltip'
 import { type DetailFieldRef, type DetailFormBaseline, type DetailFormInput, type DetailMode, type ServiceTestState } from './mm-options-types'
@@ -343,79 +343,31 @@ export function setDetailMode(host: MmOptionsDetailFormHost, root: HTMLElement, 
   }
 }
 
-function getScriptKeyInput(root: HTMLElement): HTMLInputElement | null {
-  return root.querySelector('[data-ref="script-key"]') as HTMLInputElement | null
-}
-
-function shouldMaskScriptKey(host: MmOptionsDetailFormHost): boolean {
-  return !host.createMode && !host.scriptKeyRevealed
+function getScriptKeySecret(root: HTMLElement): MmSecretInput | null {
+  return root.querySelector('[data-ref="script-key"]') as MmSecretInput | null
 }
 
 function syncScriptKeyFieldDisplay(host: MmOptionsDetailFormHost, root: HTMLElement): void {
-  const input = getScriptKeyInput(root)
-  const toggleBtn = root.querySelector('[data-action="toggle-script-key"]') as HTMLButtonElement | null
-  if (!input) {
+  const secret = getScriptKeySecret(root)
+  if (!secret) {
     return
   }
-
-  const showToggle = !host.createMode
-  toggleBtn?.classList.toggle('hidden', !showToggle)
-
-  if (shouldMaskScriptKey(host)) {
-    input.readOnly = true
-    input.value = formatScriptKeyMasked(host.scriptKeyStored)
-  } else {
-    input.readOnly = false
-    input.value = host.scriptKeyStored
-  }
-
-  updateScriptKeyVisibilityUi(host, root)
-}
-
-function updateScriptKeyVisibilityUi(host: MmOptionsDetailFormHost, root: HTMLElement): void {
-  const icon = root.querySelector('[data-ref="script-key-visibility-icon"]') as HTMLElement | null
-  const btn = root.querySelector('[data-action="toggle-script-key"]') as HTMLButtonElement | null
-  if (!icon || !btn || btn.classList.contains('hidden')) {
-    return
-  }
-
-  const tooltip = host.scriptKeyRevealed ? 'Hide script key' : 'Show script key'
-  if (host.scriptKeyRevealed) {
-    setIconSlotKey(icon, 'eyeOff')
-    btn.setAttribute('aria-label', tooltip)
-    btn.setAttribute('data-mm-tooltip', tooltip)
-  } else {
-    setIconSlotKey(icon, 'eye')
-    btn.setAttribute('aria-label', tooltip)
-    btn.setAttribute('data-mm-tooltip', tooltip)
-  }
-  updateMmTooltip(btn, tooltip)
-}
-
-export function toggleScriptKeyVisibility(host: MmOptionsDetailFormHost, root: HTMLElement): void {
-  if (host.createMode) {
-    return
-  }
-  if (host.scriptKeyRevealed) {
-    host.scriptKeyStored = (getScriptKeyInput(root)?.value ?? '').trim()
-    host.scriptKeyRevealed = false
-  } else {
-    host.scriptKeyRevealed = true
-  }
-  syncScriptKeyFieldDisplay(host, root)
-  updateSuggestedServiceFields(host, root)
-  if (host.scriptKeyRevealed) {
-    const input = getScriptKeyInput(root)
-    input?.focus()
-    input?.setSelectionRange(input.value.length, input.value.length)
-  }
+  secret.reset(!host.createMode && Boolean(host.scriptKeyStored.trim()))
 }
 
 function readScriptKeyValue(host: MmOptionsDetailFormHost, root: HTMLElement): string {
-  if (shouldMaskScriptKey(host)) {
+  const secret = getScriptKeySecret(root)
+  if (!secret) {
     return host.scriptKeyStored.trim()
   }
-  return (getScriptKeyInput(root)?.value ?? '').trim()
+  const pending = secret.getPendingValue()
+  if (pending) {
+    return pending
+  }
+  if (secret.isCleared()) {
+    return ''
+  }
+  return host.createMode ? '' : host.scriptKeyStored.trim()
 }
 
 export function readFormInput(host: MmOptionsDetailFormHost, root: HTMLElement): DetailFormInput {
@@ -488,12 +440,12 @@ function setFieldError(root: HTMLElement, ref: DetailFieldRef, message: string):
   input?.setAttribute('aria-invalid', 'true')
 }
 
-function focusDetailField(host: MmOptionsDetailFormHost, root: HTMLElement, ref: DetailFieldRef): void {
-  if (ref === 'script-key' && shouldMaskScriptKey(host)) {
-    host.scriptKeyRevealed = true
-    syncScriptKeyFieldDisplay(host, root)
+function focusDetailField(_host: MmOptionsDetailFormHost, root: HTMLElement, ref: DetailFieldRef): void {
+  const control = getDetailFieldControl(root, ref)
+  if (!control) {
+    return
   }
-  const input = getDetailFieldControl(root, ref)
+  const input = (control.tagName.toLowerCase() === 'mm-secret-input' ? control.querySelector('input') : control) as HTMLInputElement | null
   if (!input) {
     return
   }
@@ -602,7 +554,14 @@ export function currentDetailModeForHost(host: MmOptionsDetailFormHost, root: HT
 }
 
 export function syncScriptKeyFieldOnInput(host: MmOptionsDetailFormHost, root: HTMLElement): void {
-  if (!shouldMaskScriptKey(host)) {
-    host.scriptKeyStored = getScriptKeyInput(root)?.value ?? ''
+  const secret = getScriptKeySecret(root)
+  if (!secret) return
+  if (secret.isCleared()) {
+    host.scriptKeyStored = ''
+    return
+  }
+  const pending = secret.getPendingValue()
+  if (pending) {
+    host.scriptKeyStored = pending
   }
 }

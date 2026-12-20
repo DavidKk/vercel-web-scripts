@@ -1528,9 +1528,10 @@ export class MmSidepanelApp extends HTMLElement {
 
     const effective = await loadAgentLlmConfig()
     const activeProfile = (await hasStoredExtensionModelProfiles()) ? getActiveModelProfile(await loadExtensionModelProfilesStore()) : null
+    const isBrowserAi = activeProfile?.config.provider === 'browser-ai'
     const isBrowserLocal = activeProfile?.config.provider === 'browser-local'
-    if (isBrowserLocal) {
-      // Browser-local ONNX runs inside sidepanel via Web Worker — no URL/API key needed.
+    if (isBrowserAi || isBrowserLocal) {
+      // Browser AI (Gemini Nano) & browser-local ONNX run directly in the sidepanel — no URL/API key needed.
     } else if (effective.provider === 'ollama') {
       const normalized = normalizeApiBaseUrl(effective.baseUrl) || getAgentLlmProviderMeta('ollama').defaultBaseUrl
       if (!isValidApiBaseUrl(normalized)) {

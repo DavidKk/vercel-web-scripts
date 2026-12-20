@@ -26,6 +26,7 @@ export interface CommonMessages {
   success: string
   ok: string
   clear: string
+  toggleSuggestions: string
   reset: string
   reload: string
   update: string
@@ -74,6 +75,7 @@ export interface PopupMessages {
 
 export interface NavMessages {
   servers: string
+  capabilities: string
   scripts: string
   permissions: string
   rules: string
@@ -449,6 +451,11 @@ export interface ModelsMessages {
   delete: string
   save: string
   deleteConfirm: string
+  draftBadge: string
+  discardConfirmTitle: string
+  discardDraftMessage: string
+  discardChangesMessage: string
+  discardConfirmBtn: string
   loading: string
   noneConfigured: string
   editChannel: string
@@ -457,6 +464,17 @@ export interface ModelsMessages {
   filterSection: string
   provider: string
   providerDesc: string
+  groupLocal: string
+  groupSelfHosted: string
+  groupOpenApi: string
+  promptSection: string
+  smallModelTitle: string
+  smallModelDesc: string
+  systemPromptLabel: string
+  systemPromptDesc: string
+  promptAuto: string
+  promptStandard: string
+  promptCompact: string
   channelName: string
   channelNameDesc: string
   baseUrl: string
@@ -468,6 +486,7 @@ export interface ModelsMessages {
   apiKey: string
   apiKeyHint: string
   fetchModels: string
+  fetchModelsTooltip: string
   fetchingModels: string
   fetchModelsSuccess: string
   fetchModelsFailed: string
@@ -587,6 +606,15 @@ export interface AgentsMessages {
   skillsNav: string
   skillsTitle: string
   skillsDesc: string
+  skillsListEmpty: string
+  skillsDetailTitle: string
+  skillsDetailDesc: string
+  skillsNoSelected: string
+  skillsSelectHint: string
+  skillsReadOnlyHint: string
+  skillsEnableTitle: string
+  skillsEnableDesc: string
+  skillsContentTitle: string
   skillDeleteConfirm: string
   inPageNav: string
   inPageTitle: string
@@ -594,6 +622,8 @@ export interface AgentsMessages {
   showPillTitle: string
   showPillHint: string
   showPillDesc: string
+  globalBadge: string
+  appearanceSectionTitle: string
   shortcutTitle: string
   shortcutDesc: string
   positionTitle: string
@@ -622,6 +652,18 @@ export interface AgentsMessages {
   localNav: string
   localTitle: string
   localDesc: string
+  embeddingNav: string
+  embeddingPageTitle: string
+  embeddingPageDesc: string
+  browserAiCardTitle: string
+  browserAiCardDesc: string
+  browserAiInitBtn: string
+  localRefreshStatus: string
+  browserAiStatusUnsupported: string
+  browserAiStatusUnavailable: string
+  browserAiStatusDownloadable: string
+  browserAiReadyToast: string
+  browserAiFailedToast: string
   localLlmCardTitle: string
   localLlmCardDesc: string
   localLlmModelLabel: string
@@ -651,6 +693,7 @@ export interface AgentsMessages {
   embeddingDownloadBtn: string
   embeddingClearBtn: string
   embeddingFallbackNote: string
+  embeddingMirrorDesc: string
   embeddingReadyToast: string
   embeddingFailedToast: string
   embeddingClearedToast: string

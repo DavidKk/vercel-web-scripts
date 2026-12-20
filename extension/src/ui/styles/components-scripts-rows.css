@@ -592,6 +592,14 @@
     @apply text-mm-accent;
   }
 
+  .mm-select-divider {
+    @apply my-1 border-0 border-t border-solid border-mm-border-light;
+  }
+
+  .mm-select-group-label {
+    @apply px-2.5 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-mm-text-muted;
+  }
+
   .mm-search-select-component {
     @apply relative block w-full min-w-0;
   }

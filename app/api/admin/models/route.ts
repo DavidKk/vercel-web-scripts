@@ -5,6 +5,7 @@ import { assertStaticSafeUrl, resolveModelOutboundPolicy, SsrfBlockedError } fro
 import { createAiChannel, listAiChannels } from '@/services/turso/aiChannels'
 import { getTursoClient } from '@/services/turso/client'
 import { getWorkspaceType } from '@/services/turso/workspace'
+import type { SystemPromptPresetId } from '@/shared/agent/system-prompt'
 import type { AgentProviderType } from '@/shared/agent/types'
 
 export const dynamic = 'force-dynamic'
@@ -39,6 +40,8 @@ export async function POST(request: Request) {
     defaultModel?: unknown
     apiKey?: unknown
     syncKey?: unknown
+    isSmallModel?: unknown
+    systemPromptId?: unknown
     enabled?: unknown
     sortOrder?: unknown
   } | null
@@ -64,6 +67,8 @@ export async function POST(request: Request) {
       defaultModel: body.defaultModel,
       apiKey: typeof body.apiKey === 'string' && body.apiKey.trim() ? body.apiKey : undefined,
       syncKey: body.syncKey === true,
+      isSmallModel: body.isSmallModel === true,
+      systemPromptId: typeof body.systemPromptId === 'string' ? (body.systemPromptId as SystemPromptPresetId) : undefined,
       enabled: body.enabled !== false,
       sortOrder: typeof body.sortOrder === 'number' ? body.sortOrder : 0,
     })

@@ -53,16 +53,31 @@
 
                 <div class="mm-servers-detail-form hidden" data-ref="detail-form">
                   <div class="mm-scroll-indicator-shell mm-servers-detail-scroll-shell flex-1 min-h-0 flex flex-col">
-                    <div class="mm-servers-detail-scroll mm-scroll-indicator-scroller">
+                    <div class="mm-servers-detail-scroll mm-scroll-indicator-scroller !pb-[40vh]">
                       <section class="mm-options-section" aria-labelledby="model-channel-title">
                       <div class="mm-options-section-head">
                         <h2 class="mm-options-section-title" data-i18n="models.channelSection">Channel Profile</h2>
                       </div>
-                      <div class="mm-options-field-grid">
-                        <mm-field class="mm-options-field">
-                          <label for="modelProviderSelect" class="mm-label" data-i18n="models.provider">Provider</label>
-                          <p class="mm-field-desc" data-i18n="models.providerDesc">Select LLM platform or custom endpoint.</p>
-                          <mm-select id="modelProviderSelect">
+                      <div class="mm-options-field-grid mm-options-field-grid-single">
+                        <mm-field class="mm-options-field mm-options-field-lr">
+                          <div class="mm-options-row-copy">
+                            <label for="modelNameInput" class="mm-label" data-i18n="models.channelName">Channel Name</label>
+                            <p class="mm-field-desc" data-i18n="models.channelNameDesc">Display label for this model connection.</p>
+                          </div>
+                          <div class="mm-options-row-control">
+                            <mm-input>
+                              <input id="modelNameInput" type="text" data-ref="name" placeholder="DeepSeek Official" autocomplete="off" />
+                            </mm-input>
+                          </div>
+                        </mm-field>
+
+                        <mm-field class="mm-options-field mm-options-field-lr">
+                          <div class="mm-options-row-copy">
+                            <label for="modelProviderSelect" class="mm-label" data-i18n="models.provider">Provider</label>
+                            <p class="mm-field-desc" data-i18n="models.providerDesc">Select LLM platform or custom endpoint.</p>
+                          </div>
+                          <div class="mm-options-row-control">
+                            <mm-select id="modelProviderSelect">
                             <input type="hidden" data-ref="provider" value="deepseek" />
                             <button type="button" class="mm-select-trigger" data-ref="select-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Provider">
                               <span class="mm-select-leading mm-icon-slot" data-ref="select-leading" data-icon="agent" aria-hidden="true"></span>
@@ -70,26 +85,18 @@
                               <%- include('../partials/mm-select-chevron') %>
                             </button>
                             <div class="mm-select-menu" role="listbox">
-                              <button type="button" class="mm-select-option" data-value="gpt" data-label="OpenAI GPT (OpenAPI)" aria-selected="false">
+                              <div class="mm-select-group-label" role="presentation" data-i18n="models.groupLocal">Local (Browser)</div>
+                              <button type="button" class="mm-select-option" data-value="browser-ai" data-label="Browser AI (Chrome Built-in)" aria-selected="false">
                                 <span class="mm-select-option-icon mm-icon-slot" data-icon="agent" aria-hidden="true"></span>
-                                <span class="mm-select-option-label">OpenAI GPT (OpenAPI)</span>
+                                <span class="mm-select-option-label">Browser AI (Chrome Built-in)</span>
                               </button>
-                              <button type="button" class="mm-select-option" data-value="deepseek" data-label="DeepSeek Official" aria-selected="true">
-                                <span class="mm-select-option-icon mm-icon-slot" data-icon="agent" aria-hidden="true"></span>
-                                <span class="mm-select-option-label">DeepSeek Official</span>
+                              <button type="button" class="mm-select-option" data-value="browser-local" data-label="Browser Local (WebGPU / WASM)" aria-selected="false">
+                                <span class="mm-select-option-icon mm-icon-slot" data-icon="refresh" aria-hidden="true"></span>
+                                <span class="mm-select-option-label">Browser Local (WebGPU / WASM)</span>
                               </button>
-                              <button type="button" class="mm-select-option" data-value="openai" data-label="OpenAI Official" aria-selected="false">
-                                <span class="mm-select-option-icon mm-icon-slot" data-icon="agent" aria-hidden="true"></span>
-                                <span class="mm-select-option-label">OpenAI Official</span>
-                              </button>
-                              <button type="button" class="mm-select-option" data-value="claude" data-label="Anthropic Claude" aria-selected="false">
-                                <span class="mm-select-option-icon mm-icon-slot" data-icon="agent" aria-hidden="true"></span>
-                                <span class="mm-select-option-label">Anthropic Claude</span>
-                              </button>
-                              <button type="button" class="mm-select-option" data-value="gemini" data-label="Google Gemini" aria-selected="false">
-                                <span class="mm-select-option-icon mm-icon-slot" data-icon="agent" aria-hidden="true"></span>
-                                <span class="mm-select-option-label">Google Gemini</span>
-                              </button>
+
+                              <div class="mm-select-divider" role="separator"></div>
+                              <div class="mm-select-group-label" role="presentation" data-i18n="models.groupSelfHosted">Self-hosted / Gateway</div>
                               <button type="button" class="mm-select-option" data-value="cpa" data-label="CPA (CLIProxyAPI)" aria-selected="false">
                                 <span class="mm-select-option-icon mm-icon-slot" data-icon="network" aria-hidden="true"></span>
                                 <span class="mm-select-option-label">CPA (CLIProxyAPI)</span>
@@ -106,6 +113,33 @@
                                 <span class="mm-select-option-icon mm-icon-slot" data-icon="network" aria-hidden="true"></span>
                                 <span class="mm-select-option-label">LM Studio / vLLM (Local)</span>
                               </button>
+                              <button type="button" class="mm-select-option" data-value="custom" data-label="Custom (OpenAI-compatible)" aria-selected="false">
+                                <span class="mm-select-option-icon mm-icon-slot" data-icon="network" aria-hidden="true"></span>
+                                <span class="mm-select-option-label">Custom (OpenAI-compatible)</span>
+                              </button>
+
+                              <div class="mm-select-divider" role="separator"></div>
+                              <div class="mm-select-group-label" role="presentation" data-i18n="models.groupOpenApi">OpenAPI / Cloud</div>
+                              <button type="button" class="mm-select-option" data-value="gpt" data-label="OpenAI GPT (OpenAPI)" aria-selected="false">
+                                <span class="mm-select-option-icon mm-icon-slot" data-icon="agent" aria-hidden="true"></span>
+                                <span class="mm-select-option-label">OpenAI GPT (OpenAPI)</span>
+                              </button>
+                              <button type="button" class="mm-select-option" data-value="openai" data-label="OpenAI Official" aria-selected="false">
+                                <span class="mm-select-option-icon mm-icon-slot" data-icon="agent" aria-hidden="true"></span>
+                                <span class="mm-select-option-label">OpenAI Official</span>
+                              </button>
+                              <button type="button" class="mm-select-option" data-value="claude" data-label="Anthropic Claude" aria-selected="false">
+                                <span class="mm-select-option-icon mm-icon-slot" data-icon="agent" aria-hidden="true"></span>
+                                <span class="mm-select-option-label">Anthropic Claude</span>
+                              </button>
+                              <button type="button" class="mm-select-option" data-value="gemini" data-label="Google Gemini" aria-selected="false">
+                                <span class="mm-select-option-icon mm-icon-slot" data-icon="agent" aria-hidden="true"></span>
+                                <span class="mm-select-option-label">Google Gemini</span>
+                              </button>
+                              <button type="button" class="mm-select-option" data-value="deepseek" data-label="DeepSeek Official" aria-selected="true">
+                                <span class="mm-select-option-icon mm-icon-slot" data-icon="agent" aria-hidden="true"></span>
+                                <span class="mm-select-option-label">DeepSeek Official</span>
+                              </button>
                               <button type="button" class="mm-select-option" data-value="vercel-free" data-label="Vercel AI Gateway (Free)" aria-selected="false">
                                 <span class="mm-select-option-icon mm-icon-slot" data-icon="network" aria-hidden="true"></span>
                                 <span class="mm-select-option-label">Vercel AI Gateway (Free)</span>
@@ -114,143 +148,262 @@
                                 <span class="mm-select-option-icon mm-icon-slot" data-icon="network" aria-hidden="true"></span>
                                 <span class="mm-select-option-label">Kilo AI Gateway (Free)</span>
                               </button>
-                              <button type="button" class="mm-select-option" data-value="browser-local" data-label="Browser Local (WebGPU / WASM)" aria-selected="false">
-                                <span class="mm-select-option-icon mm-icon-slot" data-icon="refresh" aria-hidden="true"></span>
-                                <span class="mm-select-option-label">Browser Local (WebGPU / WASM)</span>
-                              </button>
-                              <button type="button" class="mm-select-option" data-value="custom" data-label="Custom (OpenAI-compatible)" aria-selected="false">
-                                <span class="mm-select-option-icon mm-icon-slot" data-icon="network" aria-hidden="true"></span>
-                                <span class="mm-select-option-label">Custom (OpenAI-compatible)</span>
-                              </button>
                             </div>
-                          </mm-select>
+                            </mm-select>
+                          </div>
+                        </mm-field>
+                      </div>
+                    </section>
+
+                    <section class="mm-options-section">
+                      <div class="mm-options-section-head" data-role="api-only-field">
+                        <h2 class="mm-options-section-title" data-i18n="models.connectionSection">API Connection</h2>
+                      </div>
+                      <div class="mm-options-field-grid mm-options-field-grid-single">
+                        <mm-field class="mm-options-field mm-options-field-lr" data-role="api-only-field">
+                          <div class="mm-options-row-copy">
+                            <label for="modelBaseUrlInput" class="mm-label" data-i18n="models.baseUrl">Base URL (OpenAI-compatible)</label>
+                            <p class="mm-field-desc" data-i18n="models.baseUrlHint">OpenAI-compatible endpoint base (e.g. https://api.openai.com/v1, CPA http://localhost:8317/v1).</p>
+                          </div>
+                          <div class="mm-options-row-control">
+                            <div class="mm-base-url-input-suggestion-shell relative">
+                              <mm-input>
+                                <input id="modelBaseUrlInput" type="text" data-ref="base-url" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false" />
+                                <button
+                                  type="button"
+                                  class="mm-input-action"
+                                  data-action="toggle-base-url-suggestions"
+                                  aria-label="Toggle endpoint suggestions"
+                                  data-mm-tooltip="Toggle suggestions"
+                                  data-i18n-tooltip="common.toggleSuggestions"
+                                  data-mm-tooltip-placement="bottom"
+                                >
+                                  <span data-icon="chevronDown" class="mm-icon-slot" aria-hidden="true"></span>
+                                </button>
+                              </mm-input>
+                              <div class="mm-model-suggestions-menu hidden" data-ref="base-url-suggestions-menu" role="listbox"></div>
+                            </div>
+                          </div>
                         </mm-field>
 
-                        <mm-field class="mm-options-field">
-                          <label for="modelNameInput" class="mm-label" data-i18n="models.channelName">Channel Name</label>
-                          <p class="mm-field-desc" data-i18n="models.channelNameDesc">Display label for this model connection.</p>
-                          <mm-input>
-                            <input id="modelNameInput" type="text" data-ref="name" placeholder="DeepSeek Official" autocomplete="off" />
-                          </mm-input>
+                        <mm-field class="mm-options-field mm-options-field-lr" data-role="api-only-field">
+                          <div class="mm-options-row-copy">
+                            <label for="modelModelsEndpointInput" class="mm-label" data-i18n="models.modelsEndpoint">Models List Endpoint URL</label>
+                            <p class="mm-field-desc" data-i18n="models.modelsEndpointHint">Optional separate URL or path for fetching available models (defaults to /models).</p>
+                          </div>
+                          <div class="mm-options-row-control">
+                            <mm-input>
+                              <input id="modelModelsEndpointInput" type="text" data-ref="models-endpoint" placeholder="Default /models, or /v1/codex/models / full URL" autocomplete="off" spellcheck="false" />
+                            </mm-input>
+                          </div>
+                        </mm-field>
+
+                        <mm-field class="mm-options-field mm-options-field-lr" data-role="api-only-field">
+                          <div class="mm-options-row-copy">
+                            <label for="modelApiKeyInput" class="mm-label" data-i18n="models.apiKey">API Key</label>
+                            <p class="mm-field-desc" data-i18n="models.apiKeyHint">Encrypted locally; write-only and cannot be revealed after saving.</p>
+                          </div>
+                          <div class="mm-options-row-control">
+                            <mm-secret-input
+                              input-id="modelApiKeyInput"
+                              data-ref="api-key-secret"
+                              placeholder="sk-..."
+                              aria-label="API Key"
+                            ></mm-secret-input>
+                          </div>
+                        </mm-field>
+
+                        <mm-field class="mm-options-field mm-options-field-lr">
+                          <div class="mm-options-row-copy">
+                            <div class="mm-field-head-row flex items-center gap-2">
+                              <label for="modelModelIdInput" class="mm-label mb-0" data-i18n="models.modelId">Default Model</label>
+                              <span
+                                class="hidden rounded-full border border-solid border-mm-border-light bg-mm-muted px-2 py-0.5 text-[10px] font-medium leading-none text-mm-text-muted"
+                                data-ref="local-runtime-badge"
+                                data-role="browser-only-field"
+                              ></span>
+                            </div>
+                            <p class="mm-field-desc" data-ref="model-id-hint" data-i18n="models.modelIdHint">Type custom model ID or pick from dropdown. Click Fetch Models to load remote catalogue.</p>
+                            <p class="mm-field-desc hidden" data-ref="browser-model-hint" data-role="browser-only-field"></p>
+                          </div>
+                          <div class="mm-options-row-control">
+                            <div class="mm-model-input-suggestion-shell relative">
+                            <mm-input class="mm-input-combobox">
+                              <input id="modelModelIdInput" type="text" data-ref="model-id" placeholder="deepseek-chat" autocomplete="off" />
+                              <div class="mm-input-trailing-group">
+                                <button
+                                  type="button"
+                                  class="mm-input-inline-chevron"
+                                  data-action="toggle-model-suggestions"
+                                  aria-label="Toggle model suggestions"
+                                  data-mm-tooltip="Toggle suggestions"
+                                  data-i18n-tooltip="common.toggleSuggestions"
+                                  data-mm-tooltip-placement="bottom"
+                                >
+                                  <span data-icon="chevronDown" class="mm-icon-slot" aria-hidden="true"></span>
+                                </button>
+                                <span class="mm-input-inline-divider" data-role="api-only-field" aria-hidden="true"></span>
+                                <button
+                                  type="button"
+                                  class="mm-input-inline-btn"
+                                  data-action="fetch-models"
+                                  data-role="api-only-field"
+                                  data-mm-tooltip="Fetch available models from endpoint"
+                                  data-i18n-tooltip="models.fetchModelsTooltip"
+                                  data-mm-tooltip-placement="bottom"
+                                >
+                                  <span data-icon="sync" class="mm-icon-slot" data-ref="fetch-models-icon" aria-hidden="true"></span>
+                                  <span data-ref="fetch-models-text" data-i18n="models.fetchModels">Fetch</span>
+                                </button>
+                                <span class="mm-input-inline-divider hidden" data-role="browser-download-btn" aria-hidden="true"></span>
+                                <button
+                                  type="button"
+                                  class="mm-input-inline-btn hidden"
+                                  data-action="inline-local-download"
+                                  data-role="browser-download-btn"
+                                >
+                                  <span data-icon="sync" class="mm-icon-slot" data-ref="inline-local-download-icon" aria-hidden="true"></span>
+                                  <span data-ref="inline-local-download-text" data-i18n="agents.browserAiInitBtn">Download</span>
+                                </button>
+                              </div>
+                              <div class="mm-input-progress-track hidden" data-ref="inline-local-progress-track" aria-hidden="true">
+                                <div class="mm-input-progress-fill" data-ref="inline-local-progress-fill" style="width: 0%"></div>
+                              </div>
+                            </mm-input>
+                            <div class="mm-model-suggestions-menu hidden" data-ref="model-suggestions-menu" role="listbox"></div>
+                            </div>
+                          </div>
+                        </mm-field>
+
+                        <mm-field class="mm-options-field mm-options-field-lr hidden" data-role="browser-local-only-field">
+                          <div class="mm-options-row-copy">
+                            <label for="inlineLocalMirrorInput" class="mm-label mb-0" data-i18n="agents.localLlmMirrorLabel">Hugging Face Mirror (Optional)</label>
+                            <p class="mm-field-desc" data-i18n="agents.localLlmMirrorDesc">Optional mirror host (e.g. https://hf-mirror.com/) for faster downloads.</p>
+                          </div>
+                          <div class="mm-options-row-control">
+                            <div class="mm-mirror-input-suggestion-shell relative">
+                              <mm-input class="mm-input-combobox">
+                                <input
+                                  id="inlineLocalMirrorInput"
+                                  type="url"
+                                  data-ref="inline-local-llm-mirror"
+                                  placeholder="https://huggingface.co/"
+                                  autocomplete="off"
+                                  spellcheck="false"
+                                />
+                                <div class="mm-input-trailing-group">
+                                  <button
+                                    type="button"
+                                    class="mm-input-inline-chevron"
+                                    data-action="toggle-mirror-suggestions"
+                                    aria-label="Toggle mirror presets"
+                                    data-mm-tooltip="Toggle suggestions"
+                                    data-i18n-tooltip="common.toggleSuggestions"
+                                    data-mm-tooltip-placement="bottom"
+                                  >
+                                    <span data-icon="chevronDown" class="mm-icon-slot" aria-hidden="true"></span>
+                                  </button>
+                                  <span class="mm-input-inline-divider" aria-hidden="true"></span>
+                                  <button
+                                    type="button"
+                                    class="mm-input-inline-btn"
+                                    data-action="inline-local-clear"
+                                    data-mm-tooltip="Clear Cache"
+                                    data-i18n-tooltip="agents.localLlmClearBtn"
+                                    data-i18n-title="agents.localLlmClearBtn"
+                                    data-mm-tooltip-placement="bottom"
+                                    aria-label="Clear Cache"
+                                  >
+                                    <span data-icon="delete" class="mm-icon-slot" aria-hidden="true"></span>
+                                    <span data-i18n="common.clear">Clear</span>
+                                  </button>
+                                </div>
+                              </mm-input>
+                              <div class="mm-model-suggestions-menu hidden" data-ref="mirror-suggestions-menu" role="listbox"></div>
+                            </div>
+                          </div>
                         </mm-field>
                       </div>
                     </section>
 
                     <section class="mm-options-section">
                       <div class="mm-options-section-head">
-                        <h2 class="mm-options-section-title" data-i18n="models.connectionSection">API Connection</h2>
+                        <h2 class="mm-options-section-title" data-i18n="models.promptSection">Prompt &amp; Model Size</h2>
                       </div>
                       <div class="mm-options-field-grid mm-options-field-grid-single">
-                        <mm-field class="mm-options-field">
-                          <label for="modelBaseUrlInput" class="mm-label" data-i18n="models.baseUrl">Base URL (OpenAI-compatible)</label>
-                          <p class="mm-field-desc" data-i18n="models.baseUrlHint">OpenAI-compatible endpoint base (e.g. https://api.openai.com/v1, CPA http://localhost:8317/v1).</p>
-                          <div class="mm-base-url-input-suggestion-shell relative">
-                            <mm-input>
-                              <input id="modelBaseUrlInput" type="text" data-ref="base-url" placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false" />
-                              <button
-                                type="button"
-                                class="mm-input-action"
-                                data-action="toggle-base-url-suggestions"
-                                aria-label="Toggle endpoint suggestions"
-                                data-mm-tooltip="Toggle suggestions"
-                                data-mm-tooltip-placement="bottom"
-                              >
-                                <span data-icon="chevronDown" class="mm-icon-slot" aria-hidden="true"></span>
-                              </button>
-                            </mm-input>
-                            <div class="mm-model-suggestions-menu hidden" data-ref="base-url-suggestions-menu" role="listbox"></div>
+                        <mm-field class="mm-options-field mm-options-field-lr">
+                          <div class="mm-options-row-copy">
+                            <span class="mm-label" data-i18n="models.smallModelTitle">Small Model Profile</span>
+                            <p class="mm-field-desc" data-i18n="models.smallModelDesc">Use the compact system prompt and smaller context budget by default.</p>
+                          </div>
+                          <div class="mm-options-row-control-end">
+                            <label class="mm-switch-control">
+                              <input type="checkbox" class="mm-switch-input" data-ref="is-small-model" aria-label="Small Model Profile" />
+                              <span class="mm-switch-track" aria-hidden="true"></span>
+                              <span class="mm-switch-thumb" aria-hidden="true"></span>
+                            </label>
                           </div>
                         </mm-field>
 
-                        <mm-field class="mm-options-field">
-                          <label for="modelModelsEndpointInput" class="mm-label" data-i18n="models.modelsEndpoint">Models List Endpoint URL</label>
-                          <p class="mm-field-desc" data-i18n="models.modelsEndpointHint">Optional separate URL or path for fetching available models (defaults to /models).</p>
-                          <mm-input>
-                            <input id="modelModelsEndpointInput" type="text" data-ref="models-endpoint" placeholder="Default /models, or /v1/codex/models / full URL" autocomplete="off" spellcheck="false" />
-                          </mm-input>
-                        </mm-field>
-                      </div>
-
-                      <div class="mm-options-field-grid mm-options-field-grid-single">
-                        <mm-field class="mm-options-field">
-                          <label for="modelApiKeyInput" class="mm-label" data-i18n="models.apiKey">API Key</label>
-                          <p class="mm-field-desc" data-i18n="models.apiKeyHint">Stored securely in local storage; never sent to third-party tracking.</p>
-                          <mm-input>
-                            <input id="modelApiKeyInput" type="password" data-ref="api-key" placeholder="sk-..." autocomplete="off" spellcheck="false" />
-                            <button
-                              type="button"
-                              class="mm-input-action"
-                              data-action="toggle-api-key"
-                              data-mm-tooltip="Show or hide API key"
-                              data-mm-tooltip-placement="bottom"
-                              data-i18n-tooltip="models.toggleApiKey"
-                              data-i18n-title="models.toggleApiKey"
-                              aria-label="Show or hide API key"
-                            >
-                              <span data-ref="api-key-visibility-icon" data-icon="eye" class="mm-icon-slot" aria-hidden="true"></span>
-                            </button>
-                          </mm-input>
-                        </mm-field>
-                      </div>
-
-                      <div class="mm-options-field-grid mm-options-field-grid-single">
-                        <mm-field class="mm-options-field">
-                          <div class="mm-field-head-row flex items-center justify-between mb-1">
-                            <label for="modelModelIdInput" class="mm-label mb-0" data-i18n="models.modelId">Default Model</label>
-                            <button
-                              type="button"
-                              class="mm-fetch-models-btn"
-                              data-action="fetch-models"
-                              data-mm-tooltip="Fetch available models from endpoint"
-                              data-mm-tooltip-placement="left"
-                            >
-                              <span data-icon="sync" class="mm-icon-slot" data-ref="fetch-models-icon" aria-hidden="true"></span>
-                              <span data-ref="fetch-models-text" data-i18n="models.fetchModels">Fetch Models</span>
-                            </button>
+                        <mm-field class="mm-options-field mm-options-field-lr">
+                          <div class="mm-options-row-copy">
+                            <label for="modelSystemPromptSelect" class="mm-label" data-i18n="models.systemPromptLabel">System Prompt</label>
+                            <p class="mm-field-desc" data-i18n="models.systemPromptDesc">Auto-matched by model size, or pin Standard (large) / Compact (small) preset.</p>
                           </div>
-                          <p class="mm-field-desc" data-ref="model-id-hint" data-i18n="models.modelIdHint">Type custom model ID or pick from dropdown. Click Fetch Models to load remote catalogue.</p>
-                          <div class="mm-model-input-suggestion-shell relative">
-                            <mm-input>
-                              <input id="modelModelIdInput" type="text" data-ref="model-id" placeholder="deepseek-chat" autocomplete="off" />
-                              <button
-                                type="button"
-                                class="mm-input-action"
-                                data-action="toggle-model-suggestions"
-                                aria-label="Toggle model suggestions"
-                                data-mm-tooltip="Toggle suggestions"
-                                data-mm-tooltip-placement="bottom"
-                              >
-                                <span data-icon="chevronDown" class="mm-icon-slot" aria-hidden="true"></span>
+                          <div class="mm-options-row-control">
+                            <mm-select id="modelSystemPromptSelect">
+                              <input type="hidden" data-ref="system-prompt-id" value="auto" />
+                              <button type="button" class="mm-select-trigger" data-ref="select-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="System Prompt">
+                                <span class="mm-select-value" data-ref="select-value" data-i18n="models.promptAuto">Auto (Match model size)</span>
+                                <%- include('../partials/mm-select-chevron') %>
                               </button>
-                            </mm-input>
-                            <div class="mm-model-suggestions-menu hidden" data-ref="model-suggestions-menu" role="listbox"></div>
+                              <div class="mm-select-menu" role="listbox">
+                                <button type="button" class="mm-select-option" data-value="auto" aria-selected="true">
+                                  <span class="mm-select-option-label" data-i18n="models.promptAuto">Auto (Match model size)</span>
+                                </button>
+                                <button type="button" class="mm-select-option" data-value="preset:standard" aria-selected="false">
+                                  <span class="mm-select-option-label" data-i18n="models.promptStandard">Standard (Large model)</span>
+                                </button>
+                                <button type="button" class="mm-select-option" data-value="preset:compact" aria-selected="false">
+                                  <span class="mm-select-option-label" data-i18n="models.promptCompact">Compact (Small model)</span>
+                                </button>
+                              </div>
+                            </mm-select>
                           </div>
                         </mm-field>
                       </div>
                     </section>
 
-                    <section class="mm-options-section">
+                    <section class="mm-options-section" data-role="api-only-field">
                       <div class="mm-options-section-head">
                         <h2 class="mm-options-section-title" data-i18n="models.filterSection">Model Filtering & Routing</h2>
                       </div>
                       <div class="mm-options-field-grid mm-options-field-grid-single">
-                        <mm-field class="mm-options-field">
-                          <label for="modelWhitelistInput" class="mm-label" data-i18n="models.whitelist">Whitelist Models</label>
-                          <p class="mm-field-desc" data-i18n="models.whitelistHint">Press Enter or comma to add allowed models shown in the Agent menu.</p>
-                          <div class="mm-tag-input" data-tag-input="whitelist">
-                            <div class="mm-tag-input-list" data-ref="tag-list"></div>
-                            <input id="modelWhitelistInput" type="text" class="mm-tag-input-field" data-ref="tag-entry" placeholder="deepseek-chat" autocomplete="off" spellcheck="false" />
-                            <input type="hidden" data-ref="whitelist" />
+                        <mm-field class="mm-options-field mm-options-field-lr">
+                          <div class="mm-options-row-copy">
+                            <label for="modelWhitelistInput" class="mm-label" data-i18n="models.whitelist">Whitelist Models</label>
+                            <p class="mm-field-desc" data-i18n="models.whitelistHint">Press Enter or comma to add allowed models shown in the Agent menu.</p>
+                          </div>
+                          <div class="mm-options-row-control">
+                            <div class="mm-tag-input" data-tag-input="whitelist">
+                              <div class="mm-tag-input-list" data-ref="tag-list"></div>
+                              <input id="modelWhitelistInput" type="text" class="mm-tag-input-field" data-ref="tag-entry" placeholder="deepseek-chat" autocomplete="off" spellcheck="false" />
+                              <input type="hidden" data-ref="whitelist" />
+                            </div>
                           </div>
                         </mm-field>
 
-                        <mm-field class="mm-options-field">
-                          <label for="modelBlacklistInput" class="mm-label" data-i18n="models.blacklist">Blacklist Models</label>
-                          <p class="mm-field-desc" data-i18n="models.blacklistHint">Press Enter or comma to add excluded models hidden from the Agent menu.</p>
-                          <div class="mm-tag-input" data-tag-input="blacklist">
-                            <div class="mm-tag-input-list" data-ref="tag-list"></div>
-                            <input id="modelBlacklistInput" type="text" class="mm-tag-input-field" data-ref="tag-entry" placeholder="gpt-3.5-turbo" autocomplete="off" spellcheck="false" />
-                            <input type="hidden" data-ref="blacklist" />
+                        <mm-field class="mm-options-field mm-options-field-lr">
+                          <div class="mm-options-row-copy">
+                            <label for="modelBlacklistInput" class="mm-label" data-i18n="models.blacklist">Blacklist Models</label>
+                            <p class="mm-field-desc" data-i18n="models.blacklistHint">Press Enter or comma to add excluded models hidden from the Agent menu.</p>
+                          </div>
+                          <div class="mm-options-row-control">
+                            <div class="mm-tag-input" data-tag-input="blacklist">
+                              <div class="mm-tag-input-list" data-ref="tag-list"></div>
+                              <input id="modelBlacklistInput" type="text" class="mm-tag-input-field" data-ref="tag-entry" placeholder="gpt-3.5-turbo" autocomplete="off" spellcheck="false" />
+                              <input type="hidden" data-ref="blacklist" />
+                            </div>
                           </div>
                         </mm-field>
                       </div>
@@ -262,33 +415,33 @@
                 </div>
 
                 <div class="mm-servers-form-actions">
-                    <div class="mm-servers-form-actions-btns">
-                      <mm-button variant="secondary">
-                        <button type="button" data-action="test-model-connection">
-                          <span data-icon="test" class="mm-icon-slot"></span>
-                          <span data-ref="test-btn-text" data-i18n="models.testConnection">Test Connection</span>
-                        </button>
-                      </mm-button>
-                      <mm-button variant="secondary">
-                        <button type="button" data-action="set-active-model">
-                          <span data-icon="check" class="mm-icon-slot"></span>
-                          <span data-i18n="models.setActive">Set as Active</span>
-                        </button>
-                      </mm-button>
-                      <mm-button variant="danger">
-                        <button type="button" data-action="delete-model">
-                          <span data-icon="delete" class="mm-icon-slot"></span>
-                          <span data-i18n="common.delete">Delete</span>
-                        </button>
-                      </mm-button>
-                      <mm-button variant="primary">
-                        <button type="button" data-action="save-model">
-                          <span data-icon="check" class="mm-icon-slot"></span>
-                          <span data-i18n="common.save">Save</span>
-                        </button>
-                      </mm-button>
-                    </div>
+                  <div class="mm-servers-form-actions-btns">
+                    <mm-button variant="secondary" data-role="api-only-field">
+                      <button type="button" data-action="test-model-connection">
+                        <span data-icon="test" class="mm-icon-slot"></span>
+                        <span data-ref="test-btn-text" data-i18n="models.testConnection">Test Connection</span>
+                      </button>
+                    </mm-button>
+                    <mm-button variant="secondary" data-role="saved-only-action">
+                      <button type="button" data-action="set-active-model">
+                        <span data-icon="check" class="mm-icon-slot"></span>
+                        <span data-i18n="models.setActive">Set as Active</span>
+                      </button>
+                    </mm-button>
+                    <mm-button variant="danger">
+                      <button type="button" data-action="delete-model">
+                        <span data-icon="delete" class="mm-icon-slot"></span>
+                        <span data-i18n="common.delete">Delete</span>
+                      </button>
+                    </mm-button>
+                    <mm-button variant="primary">
+                      <button type="button" data-action="save-model">
+                        <span data-icon="check" class="mm-icon-slot"></span>
+                        <span data-i18n="common.save">Save</span>
+                      </button>
+                    </mm-button>
                   </div>
+                </div>
                 </div>
               </div>
             </div>

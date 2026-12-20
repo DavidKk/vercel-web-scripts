@@ -2,15 +2,27 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useMemo, useState } from 'react'
-import { LuArrowLeft, LuLoaderCircle, LuSave, LuTrash } from 'react-icons/lu'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { LuArrowLeft, LuDownload, LuLoaderCircle, LuSave, LuTrash, LuTrash2 } from 'react-icons/lu'
 
+import { ensureServiceLocalWorkers } from '@/components/agent/workspace-agent/localWorkers'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { useT } from '@/components/i18n/LocaleProvider'
 import { useNotification } from '@/components/Notification'
-import { Button, Combobox, ConnectionTestButton, type ConnectionTestState, Input, SecretInput, Select, Switch } from '@/components/ui'
+import { Button, Combobox, ComboboxActionButton, ConnectionTestButton, type ConnectionTestState, Input, SecretInput, Select, Switch } from '@/components/ui'
 import type { PublicAiChannel } from '@/services/turso/aiChannels'
-import { AGENT_PRESETS, OPENAPI_ENDPOINT_SUGGESTIONS } from '@/shared/agent/presets'
+import { type BrowserAiStatus, ensureBrowserAiSession, getBrowserAiAvailability } from '@/shared/agent/browser-ai-client'
+import { clearBrowserLocalModelStorage, ensureBrowserLocalModel } from '@/shared/agent/browser-local-client'
+import {
+  getLocalModelMirrorUrl,
+  getLocalModelSpec,
+  inspectLocalModelCache,
+  isLocalModelMarkedReady,
+  LOCAL_MODEL_MIRROR_PRESETS,
+  setLocalModelMirrorUrl,
+} from '@/shared/agent/local-models'
+import { AGENT_PRESETS, AGENT_PROVIDER_GROUPS, isBrowserResidentProvider, OPENAPI_ENDPOINT_SUGGESTIONS } from '@/shared/agent/presets'
+import { AUTO_SYSTEM_PROMPT_ID, isSmallModelConfig, PRESET_COMPACT_PROMPT_ID, PRESET_STANDARD_PROMPT_ID, type SystemPromptPresetId } from '@/shared/agent/system-prompt'
 import type { AgentProviderType } from '@/shared/agent/types'
 
 import { AdminPageFrame } from '../../_components/AdminPageFrame'
@@ -41,6 +53,17 @@ export function ModelChannelEditorForm({ mode, initialChannel, basePath = '/admi
   const [clearApiKey, setClearApiKey] = useState(false)
   const [enabled, setEnabled] = useState(initialChannel?.enabled ?? true)
   const [syncKey, setSyncKey] = useState(initialChannel?.syncKey ?? false)
+  const [isSmallModel, setIsSmallModel] = useState(
+    () => initialChannel?.isSmallModel ?? isSmallModelConfig({ provider: initialChannel?.provider ?? 'cpa', model: initialChannel?.defaultModel ?? '' })
+  )
+  const [systemPromptId, setSystemPromptId] = useState<SystemPromptPresetId>(initialChannel?.systemPromptId ?? AUTO_SYSTEM_PROMPT_ID)
+  const [browserAiStatus, setBrowserAiStatus] = useState<BrowserAiStatus>('unsupported')
+  const [browserAiPercent, setBrowserAiPercent] = useState<number | undefined>(undefined)
+  const [localReady, setLocalReady] = useState(false)
+  const [localStatus, setLocalStatus] = useState('')
+  const [localMirror, setLocalMirror] = useState('')
+  const [localBusy, setLocalBusy] = useState(false)
+  const [localProgress, setLocalProgress] = useState<number | null>(null)
   const [remoteModels, setRemoteModels] = useState<Array<{ id: string; name: string }>>([])
   const [fetchingModels, setFetchingModels] = useState(false)
   const [testState, setTestState] = useState<ConnectionTestState>('idle')
@@ -50,12 +73,16 @@ export function ModelChannelEditorForm({ mode, initialChannel, basePath = '/admi
 
   const providerOptions = useMemo(
     () =>
-      (Object.keys(AGENT_PRESETS) as AgentProviderType[]).map((key) => ({
-        value: key,
-        label: AGENT_PRESETS[key].name,
-        badge: AGENT_PRESETS[key].isLocal ? t('admin.modelLocalBadge') : undefined,
-        badgeTone: 'neutral' as const,
-      })),
+      AGENT_PROVIDER_GROUPS.flatMap((group, groupIdx) =>
+        group.providers.map((key, idx) => ({
+          value: key,
+          label: AGENT_PRESETS[key].name,
+          badge: AGENT_PRESETS[key].isLocal ? t('admin.modelLocalBadge') : undefined,
+          badgeTone: 'neutral' as const,
+          ...(groupIdx > 0 && idx === 0 ? { divider: true } : {}),
+          ...(idx === 0 ? { groupLabel: t(group.labelKey) } : {}),
+        }))
+      ),
     [t]
   )
 
@@ -70,16 +97,62 @@ export function ModelChannelEditorForm({ mode, initialChannel, basePath = '/admi
     []
   )
 
+  const isBrowser = isBrowserResidentProvider(provider)
+
+  const refreshLocalRuntime = useCallback(async () => {
+    if (!isBrowserResidentProvider(provider)) return
+    if (provider === 'browser-ai') {
+      const info = await getBrowserAiAvailability()
+      setBrowserAiStatus(info.status)
+      setBrowserAiPercent(info.percent)
+      return
+    }
+    const spec = getLocalModelSpec(defaultModel)
+    const info = await inspectLocalModelCache(spec.repository)
+    setLocalReady(isLocalModelMarkedReady(spec.id) || (info.fileCount > 0 && info.bytes >= spec.estimatedBytes * 0.7))
+  }, [defaultModel, provider])
+
+  useEffect(() => {
+    if (!isBrowser) return
+    ensureServiceLocalWorkers()
+    setLocalMirror(getLocalModelMirrorUrl())
+    void refreshLocalRuntime()
+    const onFocus = () => {
+      void refreshLocalRuntime()
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshLocalRuntime()
+      }
+    }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [isBrowser, refreshLocalRuntime])
+
+  const promptPresetOptions = useMemo(
+    () => [
+      { value: AUTO_SYSTEM_PROMPT_ID as SystemPromptPresetId, label: t('models.promptAuto') },
+      { value: PRESET_STANDARD_PROMPT_ID as SystemPromptPresetId, label: t('models.promptStandard') },
+      { value: PRESET_COMPACT_PROMPT_ID as SystemPromptPresetId, label: t('models.promptCompact') },
+    ],
+    [t]
+  )
+
   const modelOptions = useMemo(() => {
     const seen = new Set<string>()
     const merged: Array<{ value: string; label: string; badge?: string; badgeTone?: 'success' | 'neutral' }> = []
-    for (const m of remoteModels) {
+    const source = isBrowser ? AGENT_PRESETS[provider]?.models || [] : remoteModels
+    for (const m of source) {
       if (!m.id || seen.has(m.id)) continue
       seen.add(m.id)
-      merged.push({ value: m.id, label: m.id })
+      merged.push({ value: m.id, label: m.name || m.id })
     }
     return merged
-  }, [remoteModels])
+  }, [isBrowser, provider, remoteModels])
 
   if (!isCreate && !initialChannel) {
     return (
@@ -104,10 +177,68 @@ export function ModelChannelEditorForm({ mode, initialChannel, basePath = '/admi
     if (preset) {
       setBaseUrl(preset.baseUrl)
       setModelsEndpoint(preset.modelsEndpoint ?? '')
-      setDefaultModel('')
+      setDefaultModel(isBrowserResidentProvider(nextProvider) ? preset.defaultModel : '')
+      if (isBrowserResidentProvider(nextProvider)) {
+        setIsSmallModel(true)
+        setSystemPromptId(PRESET_COMPACT_PROMPT_ID)
+      }
       setRemoteModels([])
       setTestState('idle')
     }
+  }
+
+  async function handleInlineLocalDownload() {
+    if (!isBrowser || localBusy) return
+    setLocalBusy(true)
+    try {
+      if (provider === 'browser-ai') {
+        const session = await ensureBrowserAiSession({
+          onStatusChange: (status, percent) => {
+            setBrowserAiStatus(status)
+            setBrowserAiPercent(percent)
+          },
+        })
+        session.destroy?.()
+        notifySuccess(t('agents.browserAiReadyToast'))
+      } else {
+        const spec = getLocalModelSpec(defaultModel)
+        setLocalModelMirrorUrl(localMirror)
+        await ensureBrowserLocalModel({
+          modelId: spec.id,
+          mirrorUrl: localMirror,
+          onProgress: (p) => {
+            if (p.phase === 'downloading') {
+              const pct = p.percent ?? 0
+              setLocalProgress(pct)
+              setLocalStatus(t('agents.localLlmStatusDownloading', { percent: pct }))
+            } else if (p.phase === 'preparing') {
+              setLocalProgress(100)
+              setLocalStatus(t('agents.localLlmStatusPreparing'))
+            } else if (p.phase === 'ready') {
+              setLocalProgress(null)
+              setLocalStatus('')
+            } else if (p.phase === 'failed') {
+              setLocalProgress(null)
+              setLocalStatus(t('agents.localLlmStatusFailed'))
+            }
+          },
+        })
+        notifySuccess(t('agents.localLlmDownloadSuccessToast', { model: spec.name }))
+      }
+    } catch {
+      notifyError(provider === 'browser-ai' ? t('agents.browserAiFailedToast') : t('agents.localLlmDownloadFailedToast'))
+    } finally {
+      setLocalBusy(false)
+      setLocalProgress(null)
+      await refreshLocalRuntime()
+    }
+  }
+
+  async function handleInlineLocalClear() {
+    const spec = getLocalModelSpec(defaultModel)
+    const removed = await clearBrowserLocalModelStorage(spec.repository)
+    notifySuccess(t('agents.localLlmClearedToast', { count: removed }))
+    await refreshLocalRuntime()
   }
 
   function handleBaseUrlChange(nextUrl: string) {
@@ -163,7 +294,7 @@ export function ModelChannelEditorForm({ mode, initialChannel, basePath = '/admi
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (saving) return
-    if (!baseUrl.trim()) {
+    if (!isBrowser && !baseUrl.trim()) {
       notifyWarning(t('admin.modelBaseUrlRequired'))
       return
     }
@@ -177,12 +308,14 @@ export function ModelChannelEditorForm({ mode, initialChannel, basePath = '/admi
       const payload = {
         name: name.trim() || defaultModel.trim(),
         provider,
-        baseUrl: baseUrl.trim(),
-        modelsEndpoint: modelsEndpoint.trim() || null,
+        baseUrl: isBrowser ? AGENT_PRESETS[provider].baseUrl : baseUrl.trim(),
+        modelsEndpoint: isBrowser ? null : modelsEndpoint.trim() || null,
         defaultModel: defaultModel.trim(),
         enabled,
-        syncKey,
-        ...(clearApiKey ? { clearApiKey: true } : apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
+        syncKey: isBrowser ? false : syncKey,
+        isSmallModel,
+        systemPromptId,
+        ...(isBrowser ? { clearApiKey: true } : clearApiKey ? { clearApiKey: true } : apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
       }
       const res = isCreate
         ? await fetch(apiBasePath, {
@@ -270,7 +403,7 @@ export function ModelChannelEditorForm({ mode, initialChannel, basePath = '/admi
     }
   }
 
-  const missingRequired = !baseUrl.trim() || !defaultModel.trim()
+  const missingRequired = (!isBrowser && !baseUrl.trim()) || !defaultModel.trim()
 
   return (
     <AdminPageFrame
@@ -312,105 +445,228 @@ export function ModelChannelEditorForm({ mode, initialChannel, basePath = '/admi
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-3.5">
-            <div className="min-w-0">
-              <div className="text-xs font-medium text-[var(--mm-ink-strong)]">
-                {t('admin.modelBaseUrlLabel')} <span className="text-[var(--mm-danger-text)]">*</span>
+          {!isBrowser ? (
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-3.5">
+              <div className="min-w-0">
+                <div className="text-xs font-medium text-[var(--mm-ink-strong)]">
+                  {t('admin.modelBaseUrlLabel')} <span className="text-[var(--mm-danger-text)]">*</span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-[var(--mm-ink-muted)]">{t('admin.modelBaseUrlDesc')}</p>
               </div>
-              <p className="mt-0.5 text-[11px] text-[var(--mm-ink-muted)]">{t('admin.modelBaseUrlDesc')}</p>
+              <div className="w-full sm:w-80 shrink-0">
+                <Combobox
+                  value={baseUrl}
+                  ariaLabel={t('admin.modelBaseUrlLabel')}
+                  placeholder="https://api.openai.com/v1"
+                  suggestionsLabel={t('admin.modelSuggestionsLabel')}
+                  options={baseUrlOptions}
+                  onChange={handleBaseUrlChange}
+                />
+              </div>
             </div>
-            <div className="w-full sm:w-80 shrink-0">
-              <Combobox
-                value={baseUrl}
-                ariaLabel={t('admin.modelBaseUrlLabel')}
-                placeholder="https://api.openai.com/v1"
-                suggestionsLabel={t('admin.modelSuggestionsLabel')}
-                options={baseUrlOptions}
-                onChange={handleBaseUrlChange}
-              />
+          ) : null}
+
+          {!isBrowser ? (
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-3.5">
+              <div className="min-w-0">
+                <div className="text-xs font-medium text-[var(--mm-ink-strong)]">{t('admin.modelEndpointLabel')}</div>
+                <p className="mt-0.5 text-[11px] text-[var(--mm-ink-muted)]">{t('admin.modelEndpointDesc')}</p>
+              </div>
+              <div className="w-full sm:w-80 shrink-0">
+                <Input
+                  type="url"
+                  value={modelsEndpoint}
+                  onChange={(e) => setModelsEndpoint(e.target.value)}
+                  placeholder="http://127.0.0.1:3425/v1/codex/models"
+                  className="font-mono"
+                />
+              </div>
             </div>
-          </div>
+          ) : null}
 
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-3.5">
             <div className="min-w-0">
-              <div className="text-xs font-medium text-[var(--mm-ink-strong)]">{t('admin.modelEndpointLabel')}</div>
-              <p className="mt-0.5 text-[11px] text-[var(--mm-ink-muted)]">{t('admin.modelEndpointDesc')}</p>
-            </div>
-            <div className="w-full sm:w-80 shrink-0">
-              <Input
-                type="url"
-                value={modelsEndpoint}
-                onChange={(e) => setModelsEndpoint(e.target.value)}
-                placeholder="http://127.0.0.1:3425/v1/codex/models"
-                className="font-mono"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-3.5">
-            <div className="min-w-0">
-              <div className="text-xs font-medium text-[var(--mm-ink-strong)]">
-                {t('admin.modelDefaultLabel')} <span className="text-[var(--mm-danger-text)]">*</span>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[var(--mm-ink-strong)]">
+                <span>
+                  {t('admin.modelDefaultLabel')} <span className="text-[var(--mm-danger-text)]">*</span>
+                </span>
+                {isBrowser ? (
+                  <span
+                    className={`rounded-full border px-2 py-0.5 text-[10px] font-medium leading-none ${
+                      (provider === 'browser-ai' ? browserAiStatus === 'available' : localReady)
+                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        : 'border-[var(--mm-border)] bg-[var(--mm-surface-2)] text-[var(--mm-ink-muted)]'
+                    }`}
+                  >
+                    {provider === 'browser-ai'
+                      ? browserAiStatus === 'downloading'
+                        ? t('agents.localLlmStatusDownloading', { percent: browserAiPercent ?? 0 })
+                        : browserAiStatus === 'preparing'
+                          ? t('agents.localLlmStatusPreparing')
+                          : browserAiStatus === 'available'
+                            ? t('agents.localLlmStatusReady')
+                            : browserAiStatus === 'downloadable'
+                              ? t('agents.browserAiStatusDownloadable')
+                              : browserAiStatus === 'unavailable'
+                                ? t('agents.browserAiStatusUnavailable')
+                                : t('agents.browserAiStatusUnsupported')
+                      : localStatus || (localReady ? t('agents.localLlmStatusReady') : t('agents.localLlmStatusIdle'))}
+                  </span>
+                ) : null}
               </div>
-              <p className="mt-0.5 text-[11px] text-[var(--mm-ink-muted)]">{t('admin.modelDefaultDesc')}</p>
+              <p className="mt-0.5 text-[11px] text-[var(--mm-ink-muted)]">
+                {isBrowser ? (provider === 'browser-ai' ? t('agents.browserAiCardDesc') : t('agents.localLlmCardDesc')) : t('admin.modelDefaultDesc')}
+              </p>
             </div>
             <div className="w-full sm:w-80 shrink-0">
               <Combobox
                 value={defaultModel}
                 ariaLabel={t('admin.modelDefaultLabel')}
-                placeholder="gpt-4o-mini"
+                placeholder={isBrowser ? AGENT_PRESETS[provider].defaultModel : 'gpt-4o-mini'}
                 suggestionsLabel={fetchingModels ? t('admin.modelFetching') : t('admin.modelDefaultLabel')}
                 emptyText={fetchingModels ? t('admin.modelFetching') : t('admin.modelFetchEmpty')}
-                onRefresh={() => void handleFetchModels()}
                 refreshing={fetchingModels}
                 refreshLabel={t('admin.modelFetchBtn')}
                 createHintLabel={(val) => t('admin.modelUseCustomHint', { branch: val })}
                 options={modelOptions}
                 onChange={setDefaultModel}
+                progressPercent={
+                  isBrowser && (localBusy || (provider === 'browser-ai' && (browserAiStatus === 'downloading' || browserAiStatus === 'preparing')))
+                    ? provider === 'browser-ai'
+                      ? browserAiStatus === 'preparing'
+                        ? 100
+                        : (browserAiPercent ?? 0)
+                      : (localProgress ?? 0)
+                    : null
+                }
+                trailingSlot={
+                  isBrowser ? (
+                    !(provider === 'browser-ai' ? browserAiStatus === 'available' : localReady) ? (
+                      <ComboboxActionButton
+                        onClick={() => void handleInlineLocalDownload()}
+                        disabled={localBusy || (provider === 'browser-ai' && browserAiStatus !== 'downloadable')}
+                        icon={localBusy ? <LuLoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <LuDownload className="h-3.5 w-3.5" aria-hidden="true" />}
+                        label={
+                          localBusy
+                            ? `${Math.round(provider === 'browser-ai' ? (browserAiPercent ?? 0) : (localProgress ?? 0))}%`
+                            : provider === 'browser-ai'
+                              ? t('agents.browserAiInitBtn')
+                              : t('agents.localLlmDownloadBtn')
+                        }
+                      />
+                    ) : null
+                  ) : (
+                    <ComboboxActionButton
+                      onClick={() => void handleFetchModels()}
+                      disabled={fetchingModels}
+                      icon={fetchingModels ? <LuLoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <LuDownload className="h-3.5 w-3.5" aria-hidden="true" />}
+                      label={t('admin.modelFetchBtn')}
+                    />
+                  )
+                }
               />
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-3.5">
-            <div className="min-w-0">
-              <label htmlFor="model-api-key" className="text-xs font-medium text-[var(--mm-ink-strong)]">
-                {t('admin.modelApiKeyLabel')}
-              </label>
-              <p className="mt-0.5 text-[11px] text-[var(--mm-ink-muted)]">
-                {!isCreate && initialChannel?.hasApiKey && !clearApiKey ? t('admin.modelApiKeyKeepHint') : t('admin.modelApiKeyDesc')}
-              </p>
-            </div>
-            <div className="w-full sm:w-80 shrink-0">
-              <SecretInput
-                id="model-api-key"
-                configured={!isCreate && Boolean(initialChannel?.hasApiKey) && !clearApiKey}
-                value={apiKey}
-                ariaLabel={t('admin.modelApiKeyLabel')}
-                clearLabel={t('admin.modelClearApiKey')}
-                placeholder="sk-..."
-                onChange={(val) => {
-                  setApiKey(val)
-                  if (val) setClearApiKey(false)
-                }}
-                onClear={() => {
-                  setApiKey('')
-                  if (!isCreate && initialChannel?.hasApiKey) {
-                    setClearApiKey(true)
+          {provider === 'browser-local' ? (
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-3.5">
+              <div className="min-w-0">
+                <div className="text-xs font-medium text-[var(--mm-ink-strong)]">{t('agents.localLlmMirrorLabel')}</div>
+                <p className="mt-0.5 text-[11px] text-[var(--mm-ink-muted)]">{t('agents.localLlmMirrorDesc')}</p>
+              </div>
+              <div className="w-full sm:w-80 shrink-0">
+                <Combobox
+                  value={localMirror}
+                  ariaLabel={t('agents.localLlmMirrorLabel')}
+                  placeholder="https://huggingface.co/"
+                  options={LOCAL_MODEL_MIRROR_PRESETS.map((preset) => ({
+                    value: preset.url,
+                    label: preset.url,
+                    badge: preset.badge,
+                    badgeTone: 'neutral' as const,
+                  }))}
+                  onChange={(val) => {
+                    setLocalMirror(val)
+                    setLocalModelMirrorUrl(val)
+                  }}
+                  trailingSlot={
+                    <ComboboxActionButton
+                      onClick={() => void handleInlineLocalClear()}
+                      disabled={localBusy}
+                      ariaLabel={t('agents.localLlmClearBtn')}
+                      icon={<LuTrash2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                      label={t('common.clear')}
+                    />
                   }
-                }}
-              />
+                />
+              </div>
             </div>
-          </div>
+          ) : null}
 
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-3.5">
             <div className="min-w-0">
-              <div className="text-xs font-medium text-[var(--mm-ink-strong)]">{t('admin.modelSyncKeyLabel')}</div>
-              <p className="mt-0.5 text-[11px] text-[var(--mm-ink-muted)]">{t('admin.modelSyncKeyDesc')}</p>
+              <div className="text-xs font-medium text-[var(--mm-ink-strong)]">{t('models.smallModelTitle')}</div>
+              <p className="mt-0.5 text-[11px] text-[var(--mm-ink-muted)]">{t('models.smallModelDesc')}</p>
             </div>
             <div className="w-full sm:w-80 shrink-0 flex justify-start sm:justify-end">
-              <Switch checked={syncKey} onChange={setSyncKey} ariaLabel={t('admin.modelSyncKeyLabel')} />
+              <Switch checked={isSmallModel} onChange={setIsSmallModel} ariaLabel={t('models.smallModelTitle')} />
             </div>
           </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-3.5">
+            <div className="min-w-0">
+              <div className="text-xs font-medium text-[var(--mm-ink-strong)]">{t('models.systemPromptLabel')}</div>
+              <p className="mt-0.5 text-[11px] text-[var(--mm-ink-muted)]">{t('models.systemPromptDesc')}</p>
+            </div>
+            <div className="w-full sm:w-80 shrink-0">
+              <Select<SystemPromptPresetId> value={systemPromptId} ariaLabel={t('models.systemPromptLabel')} options={promptPresetOptions} onChange={setSystemPromptId} />
+            </div>
+          </div>
+
+          {!isBrowser ? (
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-3.5">
+              <div className="min-w-0">
+                <label htmlFor="model-api-key" className="text-xs font-medium text-[var(--mm-ink-strong)]">
+                  {t('admin.modelApiKeyLabel')}
+                </label>
+                <p className="mt-0.5 text-[11px] text-[var(--mm-ink-muted)]">
+                  {!isCreate && initialChannel?.hasApiKey && !clearApiKey ? t('admin.modelApiKeyKeepHint') : t('admin.modelApiKeyDesc')}
+                </p>
+              </div>
+              <div className="w-full sm:w-80 shrink-0">
+                <SecretInput
+                  id="model-api-key"
+                  configured={!isCreate && Boolean(initialChannel?.hasApiKey) && !clearApiKey}
+                  value={apiKey}
+                  ariaLabel={t('admin.modelApiKeyLabel')}
+                  clearLabel={t('admin.modelClearApiKey')}
+                  placeholder="sk-..."
+                  onChange={(val) => {
+                    setApiKey(val)
+                    if (val) setClearApiKey(false)
+                  }}
+                  onClear={() => {
+                    setApiKey('')
+                    if (!isCreate && initialChannel?.hasApiKey) {
+                      setClearApiKey(true)
+                    }
+                  }}
+                />
+              </div>
+            </div>
+          ) : null}
+
+          {!isBrowser ? (
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 py-3.5">
+              <div className="min-w-0">
+                <div className="text-xs font-medium text-[var(--mm-ink-strong)]">{t('admin.modelSyncKeyLabel')}</div>
+                <p className="mt-0.5 text-[11px] text-[var(--mm-ink-muted)]">{t('admin.modelSyncKeyDesc')}</p>
+              </div>
+              <div className="w-full sm:w-80 shrink-0 flex justify-start sm:justify-end">
+                <Switch checked={syncKey} onChange={setSyncKey} ariaLabel={t('admin.modelSyncKeyLabel')} />
+              </div>
+            </div>
+          ) : null}
 
           <div className="flex items-center justify-between gap-2.5 pt-4">
             <Link
@@ -422,16 +678,18 @@ export function ModelChannelEditorForm({ mode, initialChannel, basePath = '/admi
             </Link>
 
             <div className="flex items-center gap-2.5">
-              <ConnectionTestButton
-                state={testState}
-                label={t('admin.modelTestBtn')}
-                waitingTooltip={t('admin.modelTesting')}
-                disabled={saving || missingRequired}
-                disabledReason={
-                  saving ? t('admin.waitPending') : !baseUrl.trim() ? t('admin.modelBaseUrlRequired') : !defaultModel.trim() ? t('admin.modelDefaultRequired') : undefined
-                }
-                onClick={() => void handleTestConnection()}
-              />
+              {!isBrowser ? (
+                <ConnectionTestButton
+                  state={testState}
+                  label={t('admin.modelTestBtn')}
+                  waitingTooltip={t('admin.modelTesting')}
+                  disabled={saving || missingRequired}
+                  disabledReason={
+                    saving ? t('admin.waitPending') : !baseUrl.trim() ? t('admin.modelBaseUrlRequired') : !defaultModel.trim() ? t('admin.modelDefaultRequired') : undefined
+                  }
+                  onClick={() => void handleTestConnection()}
+                />
+              ) : null}
               {!isCreate ? (
                 <Button
                   variant="danger"

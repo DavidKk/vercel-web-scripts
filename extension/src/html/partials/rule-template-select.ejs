@@ -3,8 +3,14 @@
   const isField = typeof variant !== 'undefined' && variant === 'field';
 %>
 <% if (isField) { %>
-                        <mm-field class="mm-options-field">
-                          <label<% if (typeof id !== 'undefined' && id) { %> for="<%= id %>"<% } %> class="mm-label" data-i18n="rules.patternTemplate"><%= label || 'Pattern template' %></label>
+                        <mm-field class="mm-options-field mm-options-field-lr">
+                          <div class="mm-options-row-copy">
+                            <label<% if (typeof id !== 'undefined' && id) { %> for="<%= id %>"<% } %> class="mm-label" data-i18n="rules.patternTemplate"><%= label || 'Pattern template' %></label>
+                            <% if (typeof hint !== 'undefined' && hint) { %>
+                            <p class="mm-field-desc" data-i18n="rules.patternTemplateHint"><%= hint %></p>
+                            <% } %>
+                          </div>
+                          <div class="mm-options-row-control">
 <% } %>
                           <mm-select<% if (typeof id !== 'undefined' && id) { %> id="<%= id %>"<% } %>>
                             <input type="hidden" data-ref="<%= ref %>" value="host" />
@@ -19,7 +25,7 @@
                               <button type="button" class="mm-select-option" data-value="custom" aria-selected="false" data-i18n="rules.templateCustom">Custom</button>
                             </div>
                           </mm-select>
-<% if (isField && typeof hint !== 'undefined' && hint) { %>
-                          <p class="mm-hint" data-i18n="rules.patternTemplateHint"><%= hint %></p>
+<% if (isField) { %>
+                          </div>
                         </mm-field>
 <% } %>

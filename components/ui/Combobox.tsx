@@ -34,6 +34,10 @@ export interface ComboboxProps {
   onRefresh?: () => void
   refreshing?: boolean
   refreshLabel?: string
+  /** Optional inline action rendered inside the control box before the chevron (e.g. Fetch or Download). */
+  trailingSlot?: React.ReactNode
+  /** Optional download/loading progress percentage (0-100) rendered as a sleek bottom progress bar. */
+  progressPercent?: number | null
 }
 
 const SIZE_CLASSES: Record<'md' | 'sm', string> = {
@@ -61,6 +65,8 @@ export function Combobox({
   onRefresh,
   refreshing = false,
   refreshLabel = 'Refresh',
+  trailingSlot,
+  progressPercent = null,
 }: ComboboxProps) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -98,7 +104,7 @@ export function Combobox({
 
   const control = (
     <div
-      className={`box-border flex w-full items-center rounded-md border bg-[var(--mm-input-bg)] transition-colors ${SIZE_CLASSES[size]} ${
+      className={`relative box-border flex w-full items-center overflow-hidden rounded-md border bg-[var(--mm-input-bg)] transition-colors ${SIZE_CLASSES[size]} ${
         open ? 'border-[var(--mm-accent)]' : 'border-[var(--mm-border)] hover:border-[var(--mm-border-hover)]'
       } ${disabled ? 'opacity-50 cursor-not-allowed pointer-events-none' : ''}`}
     >
@@ -120,23 +126,36 @@ export function Combobox({
         }}
         className="h-full min-w-0 flex-1 bg-transparent pl-3 pr-1.5 text-xs text-[var(--mm-ink)] placeholder-[var(--mm-ink-subtle)] focus:outline-none disabled:cursor-not-allowed"
       />
-      <button
-        type="button"
-        tabIndex={-1}
-        disabled={disabled}
-        aria-label="Toggle suggestions"
-        onClick={() => {
-          if (disabled) return
-          setOpen((prev) => {
-            const next = !prev
-            if (next) inputRef.current?.focus()
-            return next
-          })
-        }}
-        className="flex h-full w-8 shrink-0 items-center justify-center text-[var(--mm-ink-muted)] hover:text-[var(--mm-ink-strong)] focus:outline-none"
-      >
-        <FiChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
-      </button>
+      <div className="flex h-full shrink-0 items-center gap-0.5 pr-1">
+        <button
+          type="button"
+          tabIndex={-1}
+          disabled={disabled}
+          aria-label="Toggle suggestions"
+          onClick={() => {
+            if (disabled) return
+            setOpen((prev) => {
+              const next = !prev
+              if (next) inputRef.current?.focus()
+              return next
+            })
+          }}
+          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--mm-ink-muted)] transition-colors hover:bg-[var(--mm-hover)] hover:text-[var(--mm-ink-strong)] focus:outline-none"
+        >
+          <FiChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </button>
+        {trailingSlot ? (
+          <>
+            <span className="mx-0.5 h-3.5 w-px shrink-0 bg-[var(--mm-border)]" aria-hidden="true" />
+            {trailingSlot}
+          </>
+        ) : null}
+      </div>
+      {typeof progressPercent === 'number' ? (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-[var(--mm-surface-2)]" aria-hidden="true">
+          <div className="h-full bg-emerald-500 transition-[width] duration-200 ease-out" style={{ width: `${Math.max(0, Math.min(100, Math.round(progressPercent)))}%` }} />
+        </div>
+      ) : null}
     </div>
   )
 
@@ -237,5 +256,32 @@ export function Combobox({
         </div>
       ) : null}
     </div>
+  )
+}
+
+export interface ComboboxActionButtonProps {
+  icon: React.ReactNode
+  label: React.ReactNode
+  disabled?: boolean
+  onClick: () => void
+  ariaLabel?: string
+}
+
+/**
+ * Shared inline action button rendered inside `Combobox.trailingSlot` (e.g. Fetch Models / Download).
+ * Enforces identical height, padding, hover background, and unified dark ink color across all uses.
+ */
+export function ComboboxActionButton({ icon, label, disabled = false, onClick, ariaLabel }: ComboboxActionButtonProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={ariaLabel}
+      className="inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded bg-transparent px-2 text-[11px] font-medium text-[var(--mm-ink)] transition-colors hover:bg-[var(--mm-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      {icon}
+      <span>{label}</span>
+    </button>
   )
 }

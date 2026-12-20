@@ -196,7 +196,31 @@
   }
 
   .mm-input-action {
-    @apply absolute right-1 top-1/2 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-mm-icon transition hover:bg-mm-muted hover:text-mm-secondary;
+    @apply absolute right-1.5 top-1/2 z-10 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded border-0 bg-transparent text-mm-icon transition-colors hover:text-mm-ink;
+  }
+
+  mm-secret-input,
+  .mm-secret-input-component {
+    @apply relative block w-full;
+  }
+
+  .mm-secret-input-field {
+    @apply box-border block h-8 w-full rounded border-0 bg-mm-surface px-2.5 font-mono text-xs leading-normal text-mm-ink placeholder:text-mm-text-muted;
+    outline: none;
+    box-shadow: 0 0 0 1px theme('colors.mm.border-light');
+  }
+
+  .mm-secret-input-field.has-trailing-action {
+    padding-right: 2.25rem;
+  }
+
+  .mm-secret-input-field:hover {
+    box-shadow: 0 0 0 1px rgb(37 99 235 / 0.4);
+  }
+
+  .mm-secret-input-field:focus {
+    @apply bg-mm-surface;
+    box-shadow: 0 0 0 1px theme('colors.mm.accent');
   }
 
   .mm-input-action .mm-icon-slot svg {
@@ -227,6 +251,60 @@
     @apply text-mm-accent;
   }
 
+  /* Unified combobox input: merges free-text input + inline action (fetch / download) + chevron into one control box. */
+  mm-input.mm-input-combobox {
+    @apply relative box-border flex h-8 w-full items-center overflow-hidden rounded bg-mm-surface;
+    box-shadow: 0 0 0 1px theme('colors.mm.border-light');
+  }
+
+  .mm-input-progress-track {
+    @apply pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-mm-muted;
+  }
+
+  .mm-input-progress-fill {
+    @apply h-full bg-emerald-500 transition-[width] duration-200 ease-out;
+  }
+
+  mm-input.mm-input-combobox:hover {
+    box-shadow: 0 0 0 1px rgb(37 99 235 / 0.4);
+  }
+
+  mm-input.mm-input-combobox:focus-within {
+    box-shadow: 0 0 0 1px theme('colors.mm.accent');
+  }
+
+  mm-input.mm-input-combobox > input,
+  .mm-options-field mm-input.mm-input-combobox > input,
+  .mm-servers-detail-form .mm-options-field mm-input.mm-input-combobox > input {
+    @apply h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-2.5 shadow-none;
+    box-shadow: none !important;
+  }
+
+  .mm-input-trailing-group {
+    @apply flex h-full shrink-0 items-center gap-0.5 pr-1;
+  }
+
+  .mm-input-inline-divider {
+    @apply mx-0.5 h-3.5 w-px shrink-0 bg-mm-border-light;
+  }
+
+  .mm-input-inline-btn {
+    @apply inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded border-0 bg-transparent px-2 text-[11px] font-medium text-mm-ink transition hover:bg-mm-muted disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .mm-input-inline-btn .mm-icon-slot,
+  .mm-input-inline-btn .mm-icon-slot svg {
+    @apply h-3.5 w-3.5 shrink-0 text-current;
+  }
+
+  .mm-input-inline-chevron {
+    @apply flex h-6 w-6 shrink-0 items-center justify-center rounded border-0 bg-transparent text-mm-icon transition hover:bg-mm-muted hover:text-mm-secondary;
+  }
+
+  .mm-input-inline-chevron .mm-icon-slot svg {
+    @apply h-4 w-4;
+  }
+
   mm-select,
   .mm-select-component {
     @apply relative block;
@@ -237,7 +315,11 @@
   }
 
   .mm-switch-control {
-    @apply relative inline-block h-5 w-9 shrink-0;
+    @apply relative inline-block h-5 w-9 shrink-0 cursor-pointer;
+  }
+
+  .mm-switch-control:has(.mm-switch-input:disabled) {
+    @apply cursor-not-allowed opacity-50;
   }
 
   .mm-switch-component .mm-switch-input {

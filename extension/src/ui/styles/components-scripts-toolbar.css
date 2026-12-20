@@ -583,7 +583,7 @@
   }
 
   .mm-options-toggle-card {
-    @apply flex cursor-pointer items-center justify-between gap-4 rounded-md border border-mm-border-light bg-mm-muted px-4 py-3 transition hover:border-mm-accent/30 hover:bg-mm-accent-soft;
+    @apply flex cursor-default items-center justify-between gap-4 border-0 bg-transparent px-0 py-1.5;
   }
 
   .mm-options-toggle-copy {
@@ -664,7 +664,7 @@
   }
 
   .mm-servers-drag-handle {
-    @apply flex h-7 w-6 shrink-0 cursor-grab touch-none items-center justify-center self-center rounded text-mm-icon outline-none transition hover:bg-mm-border-light/60 hover:text-mm-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-mm-accent/35 active:cursor-grabbing;
+    @apply ml-1.5 flex h-7 w-5 shrink-0 cursor-grab touch-none items-center justify-center self-center rounded text-mm-icon outline-none transition hover:bg-mm-border-light/60 hover:text-mm-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-mm-accent/35 active:cursor-grabbing;
   }
 
   .mm-servers-drag-handle .mm-icon-slot {
@@ -716,6 +716,10 @@
 
   .mm-options-service-item-body {
     @apply min-w-0 flex-1 cursor-pointer border-0 bg-transparent px-3 py-2.5 text-left outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-mm-accent/35 focus-visible:ring-inset;
+  }
+
+  .mm-options-service-card > .mm-servers-drag-handle + .mm-options-service-item-body {
+    @apply pl-1.5;
   }
 
   /* Row action icons: hidden until row hover; hover deepens icon color only (no fill). */

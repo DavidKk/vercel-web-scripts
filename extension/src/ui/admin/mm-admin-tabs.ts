@@ -27,6 +27,10 @@ const TAB_CONFIG: Array<{ key: AdminTabKey; hash: string }> = [
   { key: 'logs', hash: '#logs' },
 ]
 
+function tabLabelKey(tab: AdminTabKey): MessageKey {
+  return (tab === 'scripts' ? 'nav.capabilities' : `nav.${tab}`) as MessageKey
+}
+
 const GLOBE_SVG =
   '<svg class="mm-admin-nav-locale-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>'
 const CHECK_SVG =
@@ -174,7 +178,7 @@ export class MmAdminTabs extends HTMLElement {
       link.href = tab.hash
       link.className = 'mm-admin-nav-link'
       link.dataset.adminTab = tab.key
-      link.textContent = t(('nav.' + tab.key) as MessageKey)
+      link.textContent = t(tabLabelKey(tab.key))
       nav.appendChild(link)
     }
 
@@ -384,13 +388,13 @@ export class MmAdminTabs extends HTMLElement {
     for (const link of this.querySelectorAll<HTMLAnchorElement>('.mm-admin-nav-link[data-admin-tab]')) {
       const tabKey = link.dataset.adminTab as AdminTabKey | undefined
       if (tabKey) {
-        link.textContent = t(('nav.' + tabKey) as MessageKey)
+        link.textContent = t(tabLabelKey(tabKey))
       }
     }
 
     // 2. Document Title
     const current = this.getCurrentTab()
-    document.title = `Magky — ${t(('nav.' + current) as MessageKey)}`
+    document.title = `Magky — ${t(tabLabelKey(current))}`
 
     // 3. Locale Button & Menu
     const btn = this.querySelector<HTMLButtonElement>('.mm-admin-nav-locale-btn')

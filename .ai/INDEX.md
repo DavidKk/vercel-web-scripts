@@ -23,6 +23,9 @@ Purpose: task -> file routing. Do not read the full `.ai/**` tree by default.
 - **In-page Agent Pill（页面浮动 AGENT 小药丸与后台模型接入）**
   - Read: `specs/in-page-agent-pill.requirements.md`, `specs/in-page-agent-pill.md`, `tasks/active/current.md`
   - Reference: `/Users/davidjones/Develop/ops/apps/yggdrasil/components/git/agent/`
+- **Model Capability Tiers（大小模型能力分层与浏览器端侧底线目标）**
+  - Read: `specs/model-capability-tiers.md`
+  - Code: `shared/agent/system-prompt.ts`, `shared/agent/browser-ai-client.ts`, `shared/agent/browser-local-client.ts`, `shared/agent/capability-retrieval.ts`
 - **Agent chat panel** (script management Agent — backlog)
   - Read: `tasks/backlog/agent-chat-panel.md`
   - Related: `.cursor/skills/scripts-api-mcp/SKILL.md`, `public/docs/scripts-ai-skill.md`
@@ -112,3 +115,4 @@ Purpose: task -> file routing. Do not read the full `.ai/**` tree by default.
 | CSS logical properties         | `tasks/done/css-logical-properties-review.md`                                |
 | Gist script rollback           | `tasks/backlog/gist-script-rollback.md`                                      |
 | Project overview               | `context/summary.md`                                                         |
+| Model capability tiers         | `specs/model-capability-tiers.md`                                            |

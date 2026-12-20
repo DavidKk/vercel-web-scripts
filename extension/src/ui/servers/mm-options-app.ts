@@ -44,7 +44,6 @@ import {
   setDetailMode,
   setPermissionModeValue,
   syncScriptKeyFieldOnInput,
-  toggleScriptKeyVisibility,
   updateAuthSectionState,
   updateScriptKeyHint,
   updateSuggestedServiceFields,
@@ -206,16 +205,13 @@ export class MmOptionsApp extends HTMLElement {
     this.querySelector('[data-action="test-connection"]')?.addEventListener('click', () => {
       void runDetailConnectionTest(this, this)
     })
-    this.querySelector('[data-action="toggle-script-key"]')?.addEventListener('click', () => {
-      toggleScriptKeyVisibility(this, this)
-    })
 
     const listEl = this.querySelector('[data-ref="service-list"]') as HTMLUListElement | null
     if (listEl) {
       bindListDragReorder(this, listEl)
     }
 
-    this.querySelector('[data-ref="script-key"]')?.addEventListener('input', () => {
+    this.querySelector('[data-ref="script-key"]')?.addEventListener('change', () => {
       clearFieldError(this, 'script-key')
       syncScriptKeyFieldOnInput(this, this)
       updateScriptKeyHint(this, this)

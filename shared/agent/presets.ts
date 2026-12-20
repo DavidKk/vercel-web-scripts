@@ -197,6 +197,16 @@ export const AGENT_PRESETS: Record<AgentProviderType, ModelPresetDefinition> = {
     requiresKey: false,
     description: 'Kilo AI Gateway free tier (OpenAI-compatible).',
   },
+  'browser-ai': {
+    name: 'Browser AI (Chrome Built-in)',
+    provider: 'browser-ai',
+    baseUrl: 'browser://language-model',
+    defaultModel: 'gemini-nano',
+    models: [{ id: 'gemini-nano', name: 'Gemini Nano (Browser Built-in)' }],
+    requiresKey: false,
+    isLocal: true,
+    description: 'Chrome built-in Prompt API (LanguageModel / Gemini Nano). Shares browser-managed weights with zero API key.',
+  },
   'browser-local': {
     name: 'Browser Local (WebGPU / WASM)',
     provider: 'browser-local',
@@ -229,3 +239,41 @@ export const AGENT_PRESETS: Record<AgentProviderType, ModelPresetDefinition> = {
 export function getModelPreset(provider: AgentProviderType): ModelPresetDefinition {
   return AGENT_PRESETS[provider] ?? AGENT_PRESETS.custom
 }
+
+/**
+ * Returns true when a provider executes entirely inside the browser runtime
+ * (`browser-ai` / `browser-local`) and does not use HTTP endpoints, API keys, or model allow/deny filters.
+ */
+export function isBrowserResidentProvider(provider: AgentProviderType | string | undefined): boolean {
+  return provider === 'browser-ai' || provider === 'browser-local'
+}
+
+export interface AgentProviderGroup {
+  id: 'local' | 'self-hosted' | 'openapi'
+  labelKey: 'models.groupLocal' | 'models.groupSelfHosted' | 'models.groupOpenApi'
+  providers: readonly AgentProviderType[]
+}
+
+/**
+ * Canonical 3-group provider taxonomy shared across Service & Extension:
+ *   1. Local / Browser on-device models (`browser-ai`, `browser-local`)
+ *   2. Self-hosted / Gateway endpoints (`cpa`, `magpie`, `ollama`, `lm-studio`, `custom`)
+ *   3. OpenAPI / Cloud services (`gpt`, `openai`, `claude`, `gemini`, `deepseek`, `vercel-free`, `kilo-free`)
+ */
+export const AGENT_PROVIDER_GROUPS: readonly AgentProviderGroup[] = [
+  {
+    id: 'local',
+    labelKey: 'models.groupLocal',
+    providers: ['browser-ai', 'browser-local'],
+  },
+  {
+    id: 'self-hosted',
+    labelKey: 'models.groupSelfHosted',
+    providers: ['cpa', 'magpie', 'ollama', 'lm-studio', 'custom'],
+  },
+  {
+    id: 'openapi',
+    labelKey: 'models.groupOpenApi',
+    providers: ['gpt', 'openai', 'claude', 'gemini', 'deepseek', 'vercel-free', 'kilo-free'],
+  },
+] as const

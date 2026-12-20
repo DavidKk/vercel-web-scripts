@@ -115,6 +115,8 @@ CREATE TABLE IF NOT EXISTS ai_channels (
   api_key_enc TEXT,
   sync_key INTEGER NOT NULL DEFAULT 0,
   is_device_local INTEGER NOT NULL DEFAULT 0,
+  is_small_model INTEGER NOT NULL DEFAULT 0,
+  system_prompt_id TEXT NOT NULL DEFAULT 'auto',
   enabled INTEGER NOT NULL DEFAULT 1,
   sort_order INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,

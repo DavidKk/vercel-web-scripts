@@ -1,4 +1,5 @@
 import { hasStoredExtensionModelProfiles, loadExtensionModelProfilesStore } from '@ext/shared/model-profiles-vault'
+import { BROWSER_AI_MODEL_ID, BROWSER_AI_MODEL_NAME } from '@shared/agent/browser-ai-client'
 import { LOCAL_BROWSER_MODELS } from '@shared/agent/local-models'
 import { getActiveModelProfile } from '@shared/agent/model-profiles'
 import { fetchRemoteModels } from '@shared/agent/openapi-client'
@@ -287,6 +288,14 @@ async function loadActiveModelProfile(): Promise<AgentModelProfile | null> {
 export async function listAgentLlmModels(overrides?: AgentLlmListModelsOverrides): Promise<AgentLlmModelInfo[]> {
   const activeProfile = await loadActiveModelProfile()
   if (activeProfile) {
+    if (activeProfile.config.provider === 'browser-ai') {
+      return [
+        {
+          id: BROWSER_AI_MODEL_ID,
+          displayName: BROWSER_AI_MODEL_NAME,
+        },
+      ]
+    }
     if (activeProfile.config.provider === 'browser-local') {
       return LOCAL_BROWSER_MODELS.map((m) => ({
         id: m.id,

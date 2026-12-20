@@ -247,7 +247,20 @@
 
   .mm-options-section-title,
   .mm-servers-detail-form .mm-options-section-title {
-    @apply text-xs font-semibold;
+    @apply relative inline-flex items-center text-xs font-semibold;
+  }
+
+  .mm-options-section-title::before,
+  .mm-servers-detail-form .mm-options-section-title::before {
+    content: '';
+    position: absolute;
+    left: -0.5rem;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 3px;
+    height: 0.75rem;
+    border-radius: 9999px;
+    background-color: rgb(var(--mm-color-accent));
   }
 
   .mm-options-section-meta,
@@ -283,6 +296,11 @@
     box-shadow: 0 0 0 1px theme('colors.mm.border-light');
   }
 
+  .mm-options-field mm-input:has(.mm-input-action) > input,
+  .mm-servers-detail-form .mm-options-field mm-input:has(.mm-input-action) > input {
+    padding-right: 2.25rem;
+  }
+
   .mm-options-field mm-input > input.mm-input-script-key,
   .mm-servers-detail-form .mm-options-field mm-input > input.mm-input-script-key {
     @apply font-mono tracking-tight;
@@ -305,9 +323,55 @@
     display: none;
   }
 
+  .mm-options-field-lr,
+  .mm-servers-detail-form .mm-options-field-lr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+    padding-block: 0.625rem;
+  }
+
+  .mm-options-field-grid:has(> .mm-options-field-lr),
+  .mm-servers-detail-form .mm-options-field-grid:has(> .mm-options-field-lr) {
+    @apply gap-2;
+  }
+
+  .mm-options-section:not(.hidden) ~ .mm-options-section:not(.hidden),
+  .mm-servers-detail-form .mm-options-section:not(.hidden) ~ .mm-options-section:not(.hidden) {
+    border-top-style: solid;
+    border-top-width: 1px;
+    border-top-color: rgb(var(--mm-color-border-light) / 0.75);
+  }
+
+  @media (min-width: 640px) {
+    .mm-options-field-lr,
+    .mm-servers-detail-form .mm-options-field-lr {
+      grid-template-columns: minmax(0, 1fr) 20rem;
+      align-items: center;
+      gap: 1rem;
+    }
+  }
+
+  .mm-options-row-copy {
+    @apply flex min-w-0 flex-col gap-0.5;
+  }
+
+  .mm-options-field-lr .mm-field-desc,
+  .mm-servers-detail-form .mm-options-field-lr .mm-field-desc {
+    @apply mt-0;
+  }
+
+  .mm-options-row-control {
+    @apply w-full min-w-0;
+  }
+
+  .mm-options-row-control-end {
+    @apply flex w-full items-center sm:justify-end;
+  }
+
   .mm-options-toggle-card,
   .mm-servers-detail-form .mm-options-toggle-card {
-    @apply gap-3 border-mm-border-light bg-mm-muted px-3 py-2.5 hover:border-mm-accent/30 hover:bg-mm-accent-soft;
+    @apply cursor-default gap-4 border-0 bg-transparent px-0 py-1.5;
   }
 
   .mm-options-toggle-title,
@@ -439,7 +503,7 @@
   }
 
   .mm-fetch-models-btn {
-    @apply inline-flex items-center gap-1.5 rounded border border-mm-border-light bg-mm-surface px-2.5 py-1 text-xs font-medium text-mm-secondary transition hover:bg-mm-accent-soft hover:text-mm-accent hover:border-mm-accent/40 active:brightness-95 disabled:pointer-events-none disabled:opacity-50;
+    @apply inline-flex items-center gap-1.5 rounded border border-solid border-mm-border-light bg-mm-surface px-2.5 py-1 text-xs font-medium text-mm-secondary transition hover:bg-mm-accent-soft hover:text-mm-accent hover:border-mm-accent/40 active:brightness-95 disabled:pointer-events-none disabled:opacity-50;
   }
 
   .mm-fetch-models-btn .mm-icon-slot {

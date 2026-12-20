@@ -5,6 +5,7 @@ import { assertStaticSafeUrl, resolveModelOutboundPolicy, SsrfBlockedError } fro
 import { deleteAiChannel, getPublicAiChannelById, updateAiChannel } from '@/services/turso/aiChannels'
 import { getTursoClient } from '@/services/turso/client'
 import { getWorkspaceType } from '@/services/turso/workspace'
+import type { SystemPromptPresetId } from '@/shared/agent/system-prompt'
 import type { AgentProviderType } from '@/shared/agent/types'
 
 export const dynamic = 'force-dynamic'
@@ -45,6 +46,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     apiKey?: unknown
     clearApiKey?: unknown
     syncKey?: unknown
+    isSmallModel?: unknown
+    systemPromptId?: unknown
     enabled?: unknown
     sortOrder?: unknown
   } | null
@@ -73,6 +76,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       apiKey: typeof body.apiKey === 'string' && body.apiKey.trim() ? body.apiKey : undefined,
       clearApiKey: body.clearApiKey === true,
       syncKey: typeof body.syncKey === 'boolean' ? body.syncKey : undefined,
+      isSmallModel: typeof body.isSmallModel === 'boolean' ? body.isSmallModel : undefined,
+      systemPromptId: typeof body.systemPromptId === 'string' ? (body.systemPromptId as SystemPromptPresetId) : undefined,
       enabled: typeof body.enabled === 'boolean' ? body.enabled : undefined,
       sortOrder: typeof body.sortOrder === 'number' ? body.sortOrder : undefined,
     })

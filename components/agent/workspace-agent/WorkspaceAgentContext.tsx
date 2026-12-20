@@ -3,6 +3,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
 import { executeLivePageTool, getLivePageTools } from '@/initializer/webmcp'
+import { BROWSER_AI_MODEL_ID, BROWSER_AI_MODEL_NAME, generateBrowserAiTurn } from '@/shared/agent/browser-ai-client'
 import { generateBrowserLocalTurn } from '@/shared/agent/browser-local-client'
 import { embedTextsInCapabilityWorker } from '@/shared/agent/capability-embedding-client'
 import { rankCapabilitiesHybridAsync } from '@/shared/agent/capability-retrieval'
@@ -17,15 +18,26 @@ import type { AgentTraceToolExecution } from '@/shared/logging/types'
 import { ensureServiceLocalWorkers } from './localWorkers'
 import { createAgentId, deriveSessionTitle } from './telemetry'
 
+const BROWSER_AI_CHANNEL_ID = 'browser-ai'
 const BROWSER_LOCAL_CHANNEL_ID = 'browser-local'
-const BROWSER_LOCAL_OPTIONS: WorkspaceAgentModelOption[] = LOCAL_BROWSER_MODELS.map((m) => ({
-  channelId: BROWSER_LOCAL_CHANNEL_ID,
-  channelName: 'Web Local',
-  provider: 'browser-local',
-  id: m.id,
-  name: m.name,
-  isDefault: false,
-}))
+const BROWSER_LOCAL_OPTIONS: WorkspaceAgentModelOption[] = [
+  {
+    channelId: BROWSER_AI_CHANNEL_ID,
+    channelName: 'Browser AI',
+    provider: 'browser-ai',
+    id: BROWSER_AI_MODEL_ID,
+    name: BROWSER_AI_MODEL_NAME,
+    isDefault: false,
+  },
+  ...LOCAL_BROWSER_MODELS.map((m) => ({
+    channelId: BROWSER_LOCAL_CHANNEL_ID,
+    channelName: 'Web Local',
+    provider: 'browser-local',
+    id: m.id,
+    name: m.name,
+    isDefault: false,
+  })),
+]
 
 const MAX_PAGE_TOOL_ROUNDS = 6
 const MAX_TOOL_RESULT_CHARS = 8_000
@@ -454,7 +466,8 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
         let finalReply = ''
         const toolExecutions: AgentTraceToolExecution[] = []
 
-        if (selectedChannelIdRef.current === BROWSER_LOCAL_CHANNEL_ID) {
+        if (selectedChannelIdRef.current === BROWSER_AI_CHANNEL_ID || selectedChannelIdRef.current === BROWSER_LOCAL_CHANNEL_ID) {
+          const isBrowserAi = selectedChannelIdRef.current === BROWSER_AI_CHANNEL_ID
           ensureServiceLocalWorkers()
           const activePathname = typeof window !== 'undefined' ? window.location.pathname : pathname || '/'
           const liveTools = buildClientPageToolDefinitions()
@@ -470,20 +483,27 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
             deps: { embedTexts: embedTextsInCapabilityWorker },
           })
           const sysContent = [
-            'You are Kiki, a concise AI assistant running locally in the browser inside Magky.',
+            isBrowserAi
+              ? 'You are Kiki, a concise AI assistant running on-device via Chrome Built-in AI inside Magky.'
+              : 'You are Kiki, a concise AI assistant running locally in the browser inside Magky.',
             `Current page: ${activePathname}.`,
             retrieved.items.length > 0
               ? `Relevant page capabilities (${retrieved.usedEmbedding ? 'BM25 + Embedding' : 'BM25'}):\n${retrieved.items.map((item) => `- [${item.kind}] ${item.name}: ${item.description}`).join('\n')}`
               : 'No page capabilities discovered for this page.',
           ].join('\n\n')
           const localMessages: AgentChatMessage[] = [{ role: 'system', content: sysContent }, ...turnMessages]
-          const localRes = await generateBrowserLocalTurn({
-            modelId: selectedModelRef.current || LOCAL_BROWSER_MODELS[0].id,
-            messages: localMessages,
-            signal: controller.signal,
-          })
-          modelLabel = selectedModelRef.current || LOCAL_BROWSER_MODELS[0].id
-          providerLabel = 'browser-local'
+          const localRes = isBrowserAi
+            ? await generateBrowserAiTurn({
+                messages: localMessages,
+                signal: controller.signal,
+              })
+            : await generateBrowserLocalTurn({
+                modelId: selectedModelRef.current || LOCAL_BROWSER_MODELS[0].id,
+                messages: localMessages,
+                signal: controller.signal,
+              })
+          modelLabel = isBrowserAi ? BROWSER_AI_MODEL_ID : selectedModelRef.current || LOCAL_BROWSER_MODELS[0].id
+          providerLabel = isBrowserAi ? 'browser-ai' : 'browser-local'
           finalReply = localRes.text?.trim() || '(Empty response)'
           const durationMs = Math.max(0, Date.now() - startedAt)
           recordAgentTrace({

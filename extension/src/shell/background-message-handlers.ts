@@ -66,6 +66,7 @@ import {
 } from './agent-skill-tools'
 import { getProbeDiagnostics, handleAgentWakeRequest, recordAgentProbeNote, resetWakeCooldown } from './agent-wake-store'
 import { enrichDebugLogFromSender, handleBridgeXhr, handleCaptureVisibleTab, handleWebConnect } from './background-bridge'
+import { executeBackgroundBrowserTool } from './background-browser-tools'
 import { handleDebugClearTabSessionPermissions, handleDebugPermissionPrompt, handleDebugRunGmPermissionTest } from './background-debug-permission'
 import { buildStatus, refreshAllBadges, updateBadgeForTab } from './background-status'
 import { getActiveTab, isReloadableTabUrl, reloadAllReloadableTabs, reloadTab } from './background-tab-utils'
@@ -418,6 +419,10 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
       const page = typeof (message as { page?: unknown }).page === 'string' && (message as { page?: string }).page ? (message as { page: string }).page : 'admin.html#agents/inpage'
       await focusOrOpenExtensionPage(page)
       return { ok: true }
+    }
+    case 'AGENT_BROWSER_CONTROL': {
+      const m = message as { tool?: string; details?: Record<string, unknown>; tabId?: number }
+      return await executeBackgroundBrowserTool(m.tool ?? '', m.details ?? {}, m.tabId ?? sender.tab?.id, focusOrOpenExtensionPage)
     }
     case 'RELOAD_ACTIVE_TAB': {
       const tab = await getActiveTab()

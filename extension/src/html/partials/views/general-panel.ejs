@@ -8,69 +8,76 @@
 
           <div class="min-h-0 flex-1 overflow-y-auto bg-mm-canvas p-4">
             <section class="max-w-5xl rounded-lg border border-solid border-mm-border-light bg-mm-surface p-5">
-              <div class="mb-4 border-0 border-b border-solid border-mm-border-light/60 pb-3">
+              <div class="border-0 border-b border-solid border-mm-border-light/75 pb-3">
                 <h3 class="m-0 text-xs font-bold text-mm-ink" data-i18n="logs.retentionCardTitle">Storage &amp; Retention</h3>
                 <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="logs.retentionCardDesc">Control retention duration, total capacity, and per-entry size caps for extension Operation Logs and Agent Logs.</p>
               </div>
-              <div class="divide-y divide-mm-border-light/60">
-                <div class="pb-1 pt-0 text-[11px] font-semibold uppercase tracking-wide text-mm-text-muted" data-i18n="logs.tabOperations">Operation Logs</div>
-                <div class="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                  <div class="min-w-0">
-                    <div class="text-xs font-medium text-mm-ink" data-i18n="logs.retentionMaxAge">Max age</div>
-                    <p class="mt-0.5 text-[11px] text-mm-text-muted" data-i18n="logs.retentionAgeDesc">Entries older than this duration are pruned automatically.</p>
+              <div class="divide-y divide-mm-border-light/75">
+                <!-- Group 1: Operation Logs -->
+                <div class="flex flex-col gap-3.5 py-4">
+                  <div class="text-[11px] font-semibold uppercase tracking-wide text-mm-text-muted" data-i18n="logs.tabOperations">Operation Logs</div>
+                  <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="min-w-0">
+                      <div class="text-xs font-medium text-mm-ink" data-i18n="logs.retentionMaxAge">Max age</div>
+                      <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="logs.retentionAgeDesc">Entries older than this duration are pruned automatically.</p>
+                    </div>
+                    <div class="w-full shrink-0 sm:w-44">
+                      <mm-search-select data-ref="general-retention-max-age" placeholder="Max age"></mm-search-select>
+                    </div>
                   </div>
-                  <div class="w-full shrink-0 sm:w-44">
-                    <mm-search-select data-ref="general-retention-max-age" placeholder="Max age"></mm-search-select>
+                  <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="min-w-0">
+                      <div class="text-xs font-medium text-mm-ink" data-i18n="logs.retentionMaxTotal">Max total capacity</div>
+                      <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="logs.retentionTotalDesc">Oldest entries are evicted when total size exceeds this limit.</p>
+                    </div>
+                    <div class="w-full shrink-0 sm:w-44">
+                      <mm-search-select data-ref="general-retention-max-total" placeholder="Max size"></mm-search-select>
+                    </div>
                   </div>
-                </div>
-                <div class="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                  <div class="min-w-0">
-                    <div class="text-xs font-medium text-mm-ink" data-i18n="logs.retentionMaxTotal">Max total capacity</div>
-                    <p class="mt-0.5 text-[11px] text-mm-text-muted" data-i18n="logs.retentionTotalDesc">Oldest entries are evicted when total size exceeds this limit.</p>
-                  </div>
-                  <div class="w-full shrink-0 sm:w-44">
-                    <mm-search-select data-ref="general-retention-max-total" placeholder="Max size"></mm-search-select>
-                  </div>
-                </div>
-                <div class="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                  <div class="min-w-0">
-                    <div class="text-xs font-medium text-mm-ink" data-i18n="logs.retentionMaxEntry">Max entry size</div>
-                    <p class="mt-0.5 text-[11px] text-mm-text-muted" data-i18n="logs.retentionEntryDesc">Oversized entries are truncated before saving.</p>
-                  </div>
-                  <div class="w-full shrink-0 sm:w-44">
-                    <mm-search-select data-ref="general-retention-max-entry" placeholder="Entry limit"></mm-search-select>
-                  </div>
-                </div>
-
-                <div class="pb-1 pt-5 text-[11px] font-semibold uppercase tracking-wide text-mm-text-muted" data-i18n="logs.tabAgent">Agent Logs</div>
-                <div class="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                  <div class="min-w-0">
-                    <div class="text-xs font-medium text-mm-ink" data-i18n="logs.retentionMaxAge">Max age</div>
-                    <p class="mt-0.5 text-[11px] text-mm-text-muted" data-i18n="logs.retentionAgeDesc">Entries older than this duration are pruned automatically.</p>
-                  </div>
-                  <div class="w-full shrink-0 sm:w-44">
-                    <mm-search-select data-ref="general-agent-retention-max-age" placeholder="Max age"></mm-search-select>
-                  </div>
-                </div>
-                <div class="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                  <div class="min-w-0">
-                    <div class="text-xs font-medium text-mm-ink" data-i18n="logs.retentionMaxTotal">Max total capacity</div>
-                    <p class="mt-0.5 text-[11px] text-mm-text-muted" data-i18n="logs.retentionTotalDesc">Oldest entries are evicted when total size exceeds this limit.</p>
-                  </div>
-                  <div class="w-full shrink-0 sm:w-44">
-                    <mm-search-select data-ref="general-agent-retention-max-total" placeholder="Max size"></mm-search-select>
-                  </div>
-                </div>
-                <div class="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                  <div class="min-w-0">
-                    <div class="text-xs font-medium text-mm-ink" data-i18n="logs.retentionMaxEntry">Max entry size</div>
-                    <p class="mt-0.5 text-[11px] text-mm-text-muted" data-i18n="logs.retentionEntryDesc">Oversized entries are truncated before saving.</p>
-                  </div>
-                  <div class="w-full shrink-0 sm:w-44">
-                    <mm-search-select data-ref="general-agent-retention-max-entry" placeholder="Entry limit"></mm-search-select>
+                  <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="min-w-0">
+                      <div class="text-xs font-medium text-mm-ink" data-i18n="logs.retentionMaxEntry">Max entry size</div>
+                      <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="logs.retentionEntryDesc">Oversized entries are truncated before saving.</p>
+                    </div>
+                    <div class="w-full shrink-0 sm:w-44">
+                      <mm-search-select data-ref="general-retention-max-entry" placeholder="Entry limit"></mm-search-select>
+                    </div>
                   </div>
                 </div>
 
+                <!-- Group 2: Agent Logs -->
+                <div class="flex flex-col gap-3.5 py-4">
+                  <div class="text-[11px] font-semibold uppercase tracking-wide text-mm-text-muted" data-i18n="logs.tabAgent">Agent Logs</div>
+                  <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="min-w-0">
+                      <div class="text-xs font-medium text-mm-ink" data-i18n="logs.retentionMaxAge">Max age</div>
+                      <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="logs.retentionAgeDesc">Entries older than this duration are pruned automatically.</p>
+                    </div>
+                    <div class="w-full shrink-0 sm:w-44">
+                      <mm-search-select data-ref="general-agent-retention-max-age" placeholder="Max age"></mm-search-select>
+                    </div>
+                  </div>
+                  <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="min-w-0">
+                      <div class="text-xs font-medium text-mm-ink" data-i18n="logs.retentionMaxTotal">Max total capacity</div>
+                      <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="logs.retentionTotalDesc">Oldest entries are evicted when total size exceeds this limit.</p>
+                    </div>
+                    <div class="w-full shrink-0 sm:w-44">
+                      <mm-search-select data-ref="general-agent-retention-max-total" placeholder="Max size"></mm-search-select>
+                    </div>
+                  </div>
+                  <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="min-w-0">
+                      <div class="text-xs font-medium text-mm-ink" data-i18n="logs.retentionMaxEntry">Max entry size</div>
+                      <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="logs.retentionEntryDesc">Oversized entries are truncated before saving.</p>
+                    </div>
+                    <div class="w-full shrink-0 sm:w-44">
+                      <mm-search-select data-ref="general-agent-retention-max-entry" placeholder="Entry limit"></mm-search-select>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Footer Actions -->
                 <div class="flex items-center justify-end gap-2.5 pt-4">
                   <mm-button variant="secondary">
                     <button type="button" data-action="reset-all-retention" data-i18n="logs.resetDefault">Reset</button>

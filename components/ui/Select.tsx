@@ -13,6 +13,10 @@ export interface SelectOption<T extends string = string> {
   description?: string
   badge?: string
   badgeTone?: 'success' | 'warning' | 'neutral'
+  /** Render a subtle horizontal divider above this option (used for grouped menus). */
+  divider?: boolean
+  /** Render a small non-selectable group header above this option. */
+  groupLabel?: string
 }
 
 export interface SelectProps<T extends string = string> {
@@ -186,38 +190,46 @@ export function Select<T extends string = string>({
                 {filteredOptions.map((opt) => {
                   const isSelected = opt.value === value
                   return (
-                    <li key={opt.value} role="option" aria-selected={isSelected}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onChange(opt.value)
-                          setOpen(false)
-                        }}
-                        className={`flex w-full items-center justify-between gap-2 rounded px-2.5 py-2 text-left text-xs transition-colors ${
-                          isSelected ? 'bg-[var(--mm-accent-soft)] text-[var(--mm-accent-text)]' : 'text-[var(--mm-ink)] hover:bg-[var(--mm-hover)]'
-                        }`}
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className="flex items-center gap-1.5 min-w-0">
-                            <span className="truncate font-medium">{opt.label}</span>
-                            {opt.badge ? (
-                              <span
-                                className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium leading-none"
-                                style={{
-                                  backgroundColor:
-                                    opt.badgeTone === 'warning' ? 'var(--mm-warning-bg)' : opt.badgeTone === 'success' ? 'var(--mm-success-bg)' : 'var(--mm-surface-2)',
-                                  color: opt.badgeTone === 'warning' ? 'var(--mm-warning-text)' : opt.badgeTone === 'success' ? 'var(--mm-success-text)' : 'var(--mm-ink-muted)',
-                                }}
-                              >
-                                {opt.badge}
-                              </span>
-                            ) : null}
+                    <React.Fragment key={opt.value}>
+                      {opt.divider ? <li role="separator" className="my-1 border-t border-[var(--mm-border-subtle)]" /> : null}
+                      {opt.groupLabel ? (
+                        <li role="presentation" className="px-2.5 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--mm-ink-subtle)]">
+                          {opt.groupLabel}
+                        </li>
+                      ) : null}
+                      <li role="option" aria-selected={isSelected}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onChange(opt.value)
+                            setOpen(false)
+                          }}
+                          className={`flex w-full items-center justify-between gap-2 rounded px-2.5 py-2 text-left text-xs transition-colors ${
+                            isSelected ? 'bg-[var(--mm-accent-soft)] text-[var(--mm-accent-text)]' : 'text-[var(--mm-ink)] hover:bg-[var(--mm-hover)]'
+                          }`}
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center gap-1.5 min-w-0">
+                              <span className="truncate font-medium">{opt.label}</span>
+                              {opt.badge ? (
+                                <span
+                                  className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium leading-none"
+                                  style={{
+                                    backgroundColor:
+                                      opt.badgeTone === 'warning' ? 'var(--mm-warning-bg)' : opt.badgeTone === 'success' ? 'var(--mm-success-bg)' : 'var(--mm-surface-2)',
+                                    color: opt.badgeTone === 'warning' ? 'var(--mm-warning-text)' : opt.badgeTone === 'success' ? 'var(--mm-success-text)' : 'var(--mm-ink-muted)',
+                                  }}
+                                >
+                                  {opt.badge}
+                                </span>
+                              ) : null}
+                            </span>
+                            {opt.description ? <span className="block truncate text-[10px] text-[var(--mm-ink-muted)] mt-0.5">{opt.description}</span> : null}
                           </span>
-                          {opt.description ? <span className="block truncate text-[10px] text-[var(--mm-ink-muted)] mt-0.5">{opt.description}</span> : null}
-                        </span>
-                        {isSelected ? <FiCheck className="h-3.5 w-3.5 shrink-0 text-[var(--mm-accent-text)]" aria-hidden="true" /> : null}
-                      </button>
-                    </li>
+                          {isSelected ? <FiCheck className="h-3.5 w-3.5 shrink-0 text-[var(--mm-accent-text)]" aria-hidden="true" /> : null}
+                        </button>
+                      </li>
+                    </React.Fragment>
                   )
                 })}
               </ul>

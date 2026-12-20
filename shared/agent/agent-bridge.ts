@@ -303,6 +303,19 @@ export async function handleAgentToolMessage(event: MessageEvent, data: AgentToo
         })) as typeof response
         break
       }
+      case 'app_set_theme':
+      case 'app_navigate':
+      case 'page_navigate':
+      case 'page_screenshot':
+      case 'tabs_manage':
+      case 'page_vision_analyze': {
+        response = (await chrome.runtime.sendMessage({
+          type: 'AGENT_BROWSER_CONTROL',
+          tool,
+          details: params,
+        })) as typeof response
+        break
+      }
       default:
         throw new Error(`Unknown extension tool: ${tool}`)
     }
