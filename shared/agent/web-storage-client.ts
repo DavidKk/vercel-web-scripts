@@ -10,7 +10,9 @@ const WEB_RESPONSE_SOURCE = 'MAGICKMONKEY_EXTENSION'
 const PROFILES_CHANGED_EVENT = 'vws-model-profiles-changed'
 
 export const AGENT_PILL_ENABLED_STORAGE_KEY = 'vws.agent.pill.enabled'
+export const AGENT_INJECTED_DRAWER_STORAGE_KEY = 'vws.agent.drawer.injectedEnabled'
 const PILL_ENABLED_CHANGED_EVENT = 'vws-agent-pill-enabled-changed'
+const INJECTED_DRAWER_CHANGED_EVENT = 'vws-agent-injected-drawer-changed'
 
 /**
  * Ask the Chrome extension bridge to open the native Agent Side Panel.
@@ -252,6 +254,7 @@ export interface ExtensionPillStatus {
   installed: boolean
   shellEnabled: boolean
   pillEnabled: boolean
+  injectedDrawerEnabled: boolean
 }
 
 /**
@@ -284,7 +287,7 @@ export async function fetchExtensionPillStatus(timeoutMs = 350): Promise<Extensi
         source?: string
         type?: string
         requestId?: string
-        payload?: { ok?: boolean; installed?: boolean; enabled?: boolean; shellEnabled?: boolean }
+        payload?: { ok?: boolean; installed?: boolean; enabled?: boolean; shellEnabled?: boolean; injectedDrawerEnabled?: boolean }
       }
 
       if (data.source === WEB_RESPONSE_SOURCE && data.type === 'MAGICKMONKEY_GET_PILL_CONFIG_PONG' && data.requestId === requestId) {
@@ -296,6 +299,7 @@ export async function fetchExtensionPillStatus(timeoutMs = 350): Promise<Extensi
           installed: true,
           shellEnabled: data.payload.shellEnabled !== false,
           pillEnabled: data.payload.enabled !== false,
+          injectedDrawerEnabled: data.payload.injectedDrawerEnabled === true,
         })
       }
     }
@@ -467,6 +471,94 @@ export function subscribeWebAgentPillEnabled(callback: (enabled: boolean) => voi
 
   return () => {
     window.removeEventListener(PILL_ENABLED_CHANGED_EVENT, handleCustomEvent)
+    window.removeEventListener('storage', handleStorageEvent)
+    window.removeEventListener('message', handleMessageEvent)
+  }
+}
+
+/**
+ * Synchronously read whether the debug injected in-page drawer (<vws-agent-drawer>) is enabled.
+ * Defaults to `false` (use Chrome's native Side Panel by default).
+ */
+export function getStoredInjectedDrawerEnabled(): boolean {
+  if (typeof window === 'undefined') {
+    return false
+  }
+  try {
+    return window.localStorage.getItem(AGENT_INJECTED_DRAWER_STORAGE_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Load the debug injected drawer flag from extension storage (preferred) or localStorage.
+ * Defaults to `false`.
+ */
+export async function loadWebInjectedDrawerEnabled(): Promise<boolean> {
+  if (typeof window === 'undefined') {
+    return false
+  }
+  const status = await fetchExtensionPillStatus(200)
+  if (status) {
+    try {
+      window.localStorage.setItem(AGENT_INJECTED_DRAWER_STORAGE_KEY, String(status.injectedDrawerEnabled))
+    } catch {
+      // Ignore quota
+    }
+    return status.injectedDrawerEnabled
+  }
+  return getStoredInjectedDrawerEnabled()
+}
+
+/**
+ * Save the debug injected drawer flag to localStorage and notify listeners.
+ */
+export function saveWebInjectedDrawerEnabled(enabled: boolean): void {
+  if (typeof window === 'undefined') {
+    return
+  }
+  try {
+    window.localStorage.setItem(AGENT_INJECTED_DRAWER_STORAGE_KEY, String(enabled))
+  } catch {
+    // Ignore quota
+  }
+  window.dispatchEvent(new CustomEvent(INJECTED_DRAWER_CHANGED_EVENT, { detail: enabled }))
+}
+
+/**
+ * Subscribe to debug injected drawer flag changes across storage, custom events, and extension messages.
+ */
+export function subscribeWebInjectedDrawerEnabled(callback: (enabled: boolean) => void): () => void {
+  if (typeof window === 'undefined') {
+    return () => {}
+  }
+
+  function handleCustomEvent(event: Event): void {
+    const custom = event as CustomEvent<boolean>
+    if (typeof custom.detail === 'boolean') {
+      callback(custom.detail)
+    }
+  }
+
+  function handleStorageEvent(event: StorageEvent): void {
+    if (event.key === AGENT_INJECTED_DRAWER_STORAGE_KEY && event.newValue !== null) {
+      callback(event.newValue === 'true')
+    }
+  }
+
+  function handleMessageEvent(event: MessageEvent): void {
+    if (event.data?.type === 'MAGICKMONKEY_PILL_CONFIG_CHANGED' && typeof event.data.payload?.injectedDrawerEnabled === 'boolean') {
+      callback(event.data.payload.injectedDrawerEnabled)
+    }
+  }
+
+  window.addEventListener(INJECTED_DRAWER_CHANGED_EVENT, handleCustomEvent)
+  window.addEventListener('storage', handleStorageEvent)
+  window.addEventListener('message', handleMessageEvent)
+
+  return () => {
+    window.removeEventListener(INJECTED_DRAWER_CHANGED_EVENT, handleCustomEvent)
     window.removeEventListener('storage', handleStorageEvent)
     window.removeEventListener('message', handleMessageEvent)
   }

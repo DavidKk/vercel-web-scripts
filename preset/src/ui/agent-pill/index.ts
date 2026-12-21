@@ -3,8 +3,10 @@
  * Mounts <vws-agent-pill> into the target page DOM.
  */
 
+import { defineVwsAgentDrawer, openInjectedAgentDrawer } from './agent-drawer-element'
 import { defineVwsAgentPill } from './agent-pill-element'
 
+export { defineVwsAgentDrawer, openInjectedAgentDrawer } from './agent-drawer-element'
 export { defineVwsAgentPill } from './agent-pill-element'
 export { executeInPageSandbox, undoSandboxModifications } from './live-code-runner'
 
@@ -42,6 +44,8 @@ export function initAgentPill(options?: { force?: boolean }): void {
   }
 
   defineVwsAgentPill()
+  defineVwsAgentDrawer()
+  ;(globalThis as Record<string, unknown>).GME_openAgentDrawer = openInjectedAgentDrawer
 
   if (!document.querySelector('vws-agent-pill')) {
     const pill = document.createElement('vws-agent-pill')

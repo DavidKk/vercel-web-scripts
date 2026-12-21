@@ -222,6 +222,22 @@ export async function runUnifiedAgentLoop(options: RunUnifiedAgentLoopOptions): 
 
     const plannedSignature = fingerprintToolRound(parsedCalls.map((item) => ({ name: item.call.function.name, args: item.args })))
     if (hasRepeatingToolCycle([...roundSignatures, plannedSignature])) {
+      // When a small model repeats an already-succeeded tool call, ask it once for a direct text-only
+      // answer using the existing tool results instead of discarding valid data with a hard cycle error.
+      if (lastToolSummaries.length > 0 && !emptyAnswerNudgeUsed) {
+        emptyAnswerNudgeUsed = true
+        preferTextOnly = true
+        onEvent({
+          type: 'status',
+          text: 'Summarizing tool result…',
+          detail: 'Prevented a repeated tool call; asking the model to answer directly from the existing result.',
+        })
+        history.push({
+          role: 'user',
+          content: 'You already ran that tool and received the result above. Do NOT call any more tools. Answer the user directly using the returned data now.',
+        })
+        continue
+      }
       onEvent({
         type: 'status',
         text: 'Stopping…',

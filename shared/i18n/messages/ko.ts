@@ -597,6 +597,8 @@ export const ko: MessageTree = {
     showPillDesc: '웹 페이지에 에이전트 캡슐을 기본적으로 표시합니다 (숨긴 경우 ⌘J 또는 Ctrl+J로 호출).',
     globalBadge: '전역',
     appearanceSectionTitle: '위치 및 외관',
+    injectedDrawerTitle: '페이지 내 사이드바 사용(디버그용)',
+    injectedDrawerDesc: '기본값은 꺼짐(Chrome 기본 사이드 패널 사용). 테스트 및 자동 디버깅 시 켜면 페이지 내 Shadow DOM 사이드바를 엽니다.',
     shortcutTitle: '호출 단축키',
     shortcutDesc: '어느 웹 페이지에서나 이 단축키를 눌러 페이지 내 에이전트 캡슐을 즉시 호출하거나 숨깁니다.',
     positionTitle: '기본 화면 위치',

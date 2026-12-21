@@ -597,6 +597,8 @@ export const cht: MessageTree = {
     showPillDesc: '預設在網頁上顯示 Agent 膠囊（隱藏時可按 ⌘J 或 Ctrl+J 喚起）。',
     globalBadge: '全域',
     appearanceSectionTitle: '位置與外觀',
+    injectedDrawerTitle: '啟用頁內注入側欄（除錯用）',
+    injectedDrawerDesc: '預設關閉（使用 Chrome 原生側欄）。測試或自動化除錯時開啟，改為開啟頁內 Shadow DOM 側欄。',
     shortcutTitle: '喚起快捷鍵',
     shortcutDesc: '在任何網頁按下此快捷鍵，即可立即喚起或隱藏網頁內 Agent 膠囊。',
     positionTitle: '預設螢幕位置',

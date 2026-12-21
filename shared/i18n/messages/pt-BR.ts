@@ -597,6 +597,8 @@ export const ptBR: MessageTree = {
     showPillDesc: 'Exibir a pílula do Agente nas páginas web por padrão (pressione ⌘J ou Ctrl+J para chamar quando oculta).',
     globalBadge: 'Global',
     appearanceSectionTitle: 'Posição e Aparência',
+    injectedDrawerTitle: 'Usar gaveta injetada na página (depuração)',
+    injectedDrawerDesc: 'Desativado por padrão (usa o painel lateral do Chrome). Ative para testes ou depuração automatizada com a gaveta Shadow DOM na página.',
     shortcutTitle: 'Atalho para Chamar',
     shortcutDesc: 'Pressione este atalho em qualquer página web para mostrar ou ocultar imediatamente a pílula do Agente.',
     positionTitle: 'Posição Padrão na Tela',

@@ -64,7 +64,7 @@ describe('End-to-end browser-ai & browser-local L1 tool loop', () => {
     expect(finalAssistant).toBe(finalReply)
     expect(finishReason).toBe('stop')
     expect(captured).toHaveLength(2)
-    expect(captured[1].prompt).toContain(`[tool ${toolName}]`)
+    expect(captured[1].prompt).toContain(`Tool result (${toolName}):`)
   })
 
   it('S5: blocks hallucinated tool names and executes real popup_dismiss', async () => {
@@ -146,7 +146,7 @@ describe('End-to-end browser-ai & browser-local L1 tool loop', () => {
       expect(res.toolCalls).toHaveLength(1)
       expect(res.toolCalls?.[0].function.name).toBe('app_set_theme')
       expect(JSON.parse(res.toolCalls?.[0].function.arguments ?? '{}')).toEqual({ mode: 'light' })
-      expect(sentPayloads[0].messages.some((m) => m.role === 'user' && m.content.includes('[tool app_set_theme]'))).toBe(true)
+      expect(sentPayloads[0].messages.some((m) => m.role === 'user' && m.content.includes('Tool result (app_set_theme):'))).toBe(true)
     } finally {
       if (prevWorker === undefined) delete (globalThis as Record<string, unknown>).Worker
       else (globalThis as Record<string, unknown>).Worker = prevWorker

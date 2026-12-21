@@ -42,6 +42,9 @@ if (isCloudflareChallengeRtTkUrl(pageUrl)) {
     if (message?.type === 'MAGICKMONKEY_OPEN_AGENT_PILL') {
       window.dispatchEvent(new CustomEvent('vws:agent_open'))
       window.postMessage({ source: 'MAGICKMONKEY_EXTENSION', type: 'MAGICKMONKEY_OPEN_AGENT_PILL' }, '*')
+    } else if (message?.type === 'MAGICKMONKEY_OPEN_AGENT_DRAWER') {
+      window.dispatchEvent(new CustomEvent('vws:agent_drawer_open'))
+      window.postMessage({ source: 'MAGICKMONKEY_EXTENSION', type: 'MAGICKMONKEY_OPEN_AGENT_DRAWER' }, '*')
     } else if (message?.type === 'MAGICKMONKEY_PILL_CONFIG_CHANGED') {
       window.postMessage(
         {

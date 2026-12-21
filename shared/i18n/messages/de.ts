@@ -599,6 +599,8 @@ export const de: MessageTree = {
     showPillDesc: 'Agent-Pill standardmäßig auf Webseiten anzeigen (bei Ausblendung mit ⌘J oder Ctrl+J aufrufen).',
     globalBadge: 'Global',
     appearanceSectionTitle: 'Position & Erscheinungsbild',
+    injectedDrawerTitle: 'Seiten-Drawer verwenden (Debug)',
+    injectedDrawerDesc: 'Standardmäßig aus (nutzt die Chrome-Seitenleiste). Zum Testen oder automatisierten Debuggen aktivieren, um den Shadow-DOM-Drawer auf der Seite zu öffnen.',
     shortcutTitle: 'Aufruf-Tastenkürzel',
     shortcutDesc: 'Drücke dieses Kürzel auf einer beliebigen Webseite, um die Agent-Pill sofort ein- oder auszublenden.',
     positionTitle: 'Standardposition auf dem Bildschirm',

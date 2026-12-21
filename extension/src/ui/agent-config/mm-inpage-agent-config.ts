@@ -1,4 +1,11 @@
-import { AGENT_PILL_ENABLED_STORAGE_KEY, loadWebAgentPillEnabled, saveWebAgentPillEnabled } from '@shared/agent/web-storage-client'
+import {
+  AGENT_INJECTED_DRAWER_STORAGE_KEY,
+  AGENT_PILL_ENABLED_STORAGE_KEY,
+  loadWebAgentPillEnabled,
+  loadWebInjectedDrawerEnabled,
+  saveWebAgentPillEnabled,
+  saveWebInjectedDrawerEnabled,
+} from '@shared/agent/web-storage-client'
 import { autoLocalize, subscribeLocale, t } from '@shared/i18n'
 
 import { subscribeAdminViewActivated } from '../admin/mm-admin-view-lifecycle'
@@ -16,6 +23,7 @@ export type PillTheme = 'auto' | 'light' | 'dark'
 
 export interface InPageAgentConfig {
   enabled: boolean
+  injectedDrawerEnabled: boolean
   position: PillPosition
   theme: PillTheme
   whitelist: string
@@ -81,6 +89,7 @@ export class MmInpageAgentConfig extends HTMLElement {
   private async loadConfig(): Promise<void> {
     try {
       let enabled = true
+      let injectedDrawerEnabled = false
       let position: PillPosition = 'bottom-right'
       let theme: PillTheme = 'auto'
       let whitelist = ''
@@ -89,25 +98,28 @@ export class MmInpageAgentConfig extends HTMLElement {
       if (typeof chrome !== 'undefined' && chrome?.storage?.local) {
         const data = await chrome.storage.local.get([
           AGENT_PILL_ENABLED_STORAGE_KEY,
+          AGENT_INJECTED_DRAWER_STORAGE_KEY,
           AGENT_PILL_POSITION_STORAGE_KEY,
           AGENT_PILL_THEME_STORAGE_KEY,
           AGENT_PILL_WHITELIST_STORAGE_KEY,
           AGENT_PILL_BLACKLIST_STORAGE_KEY,
         ])
         enabled = data[AGENT_PILL_ENABLED_STORAGE_KEY] !== false
+        injectedDrawerEnabled = data[AGENT_INJECTED_DRAWER_STORAGE_KEY] === true
         position = (data[AGENT_PILL_POSITION_STORAGE_KEY] as PillPosition) || 'bottom-right'
         theme = (data[AGENT_PILL_THEME_STORAGE_KEY] as PillTheme) || 'auto'
         whitelist = (data[AGENT_PILL_WHITELIST_STORAGE_KEY] as string) || ''
         blacklist = (data[AGENT_PILL_BLACKLIST_STORAGE_KEY] as string) || ''
       } else {
         enabled = await loadWebAgentPillEnabled()
+        injectedDrawerEnabled = await loadWebInjectedDrawerEnabled()
         position = (localStorage.getItem(AGENT_PILL_POSITION_STORAGE_KEY) as PillPosition) || 'bottom-right'
         theme = (localStorage.getItem(AGENT_PILL_THEME_STORAGE_KEY) as PillTheme) || 'auto'
         whitelist = localStorage.getItem(AGENT_PILL_WHITELIST_STORAGE_KEY) || ''
         blacklist = localStorage.getItem(AGENT_PILL_BLACKLIST_STORAGE_KEY) || ''
       }
 
-      this.populateForm({ enabled, position, theme, whitelist, blacklist })
+      this.populateForm({ enabled, injectedDrawerEnabled, position, theme, whitelist, blacklist })
     } catch {
       // Ignore load error
     }
@@ -117,6 +129,11 @@ export class MmInpageAgentConfig extends HTMLElement {
     const enabledInput = this.querySelector<HTMLInputElement>('[data-ref="pill-enabled"]')
     if (enabledInput) {
       enabledInput.checked = config.enabled
+    }
+
+    const injectedDrawerInput = this.querySelector<HTMLInputElement>('[data-ref="injected-drawer-enabled"]')
+    if (injectedDrawerInput) {
+      injectedDrawerInput.checked = config.injectedDrawerEnabled
     }
 
     const posInput = this.querySelector<HTMLInputElement>('[data-ref="pill-position"]')
@@ -251,12 +268,14 @@ export class MmInpageAgentConfig extends HTMLElement {
     this.commitTagEntry('pill-whitelist')
     this.commitTagEntry('pill-blacklist')
     const enabledInput = this.querySelector<HTMLInputElement>('[data-ref="pill-enabled"]')
+    const injectedDrawerInput = this.querySelector<HTMLInputElement>('[data-ref="injected-drawer-enabled"]')
     const posInput = this.querySelector<HTMLInputElement>('[data-ref="pill-position"]')
     const themeInput = this.querySelector<HTMLInputElement>('[data-ref="pill-theme"]')
     const whitelistInput = this.querySelector<HTMLInputElement>('[data-ref="pill-whitelist"]')
     const blacklistInput = this.querySelector<HTMLInputElement>('[data-ref="pill-blacklist"]')
 
     const enabled = enabledInput?.checked ?? true
+    const injectedDrawerEnabled = injectedDrawerInput?.checked === true
     const position = (posInput?.value as PillPosition) || 'bottom-right'
     const theme = (themeInput?.value as PillTheme) || 'auto'
     const whitelist = (whitelistInput?.value ?? '').trim()
@@ -266,6 +285,7 @@ export class MmInpageAgentConfig extends HTMLElement {
       if (typeof chrome !== 'undefined' && chrome?.storage?.local) {
         await chrome.storage.local.set({
           [AGENT_PILL_ENABLED_STORAGE_KEY]: enabled,
+          [AGENT_INJECTED_DRAWER_STORAGE_KEY]: injectedDrawerEnabled,
           [AGENT_PILL_POSITION_STORAGE_KEY]: position,
           [AGENT_PILL_THEME_STORAGE_KEY]: theme,
           [AGENT_PILL_WHITELIST_STORAGE_KEY]: whitelist,
@@ -274,6 +294,7 @@ export class MmInpageAgentConfig extends HTMLElement {
       }
 
       await saveWebAgentPillEnabled(enabled)
+      saveWebInjectedDrawerEnabled(injectedDrawerEnabled)
       try {
         localStorage.setItem(AGENT_PILL_POSITION_STORAGE_KEY, position)
         localStorage.setItem(AGENT_PILL_THEME_STORAGE_KEY, theme)
@@ -292,7 +313,7 @@ export class MmInpageAgentConfig extends HTMLElement {
                 chrome.tabs
                   .sendMessage(tab.id, {
                     type: 'MAGICKMONKEY_PILL_CONFIG_CHANGED',
-                    payload: { enabled, position, theme },
+                    payload: { enabled, injectedDrawerEnabled, position, theme },
                   })
                   .catch(() => undefined)
               }
@@ -315,6 +336,10 @@ export class MmInpageAgentConfig extends HTMLElement {
     })
 
     this.querySelector('[data-ref="pill-enabled"]')?.addEventListener('change', () => {
+      void this.saveConfig()
+    })
+
+    this.querySelector('[data-ref="injected-drawer-enabled"]')?.addEventListener('change', () => {
       void this.saveConfig()
     })
   }

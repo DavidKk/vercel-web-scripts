@@ -624,6 +624,8 @@ export interface AgentsMessages {
   showPillDesc: string
   globalBadge: string
   appearanceSectionTitle: string
+  injectedDrawerTitle: string
+  injectedDrawerDesc: string
   shortcutTitle: string
   shortcutDesc: string
   positionTitle: string

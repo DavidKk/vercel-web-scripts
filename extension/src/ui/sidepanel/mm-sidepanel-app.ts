@@ -67,6 +67,7 @@ export class MmSidepanelApp extends HTMLElement {
   private thinkingStartedAt = 0
   private chatScrollRefresh: (() => void) | null = null
   private storageListener: ((changes: Record<string, chrome.storage.StorageChange>, area: string) => void) | undefined
+  private presencePort: chrome.runtime.Port | null = null
   /** Polls WebMCP listTools so late script registration is visible in the empty state. */
   private webMcpToolsWatchTimer: ReturnType<typeof setInterval> | null = null
   /** Bumped on each status probe so stale in-flight results cannot clobber newer UI. */
@@ -130,6 +131,11 @@ export class MmSidepanelApp extends HTMLElement {
       }
       chrome.storage.onChanged.addListener(this.storageListener)
     }
+    try {
+      this.presencePort = chrome.runtime.connect({ name: 'magky-sidepanel-presence' })
+    } catch {
+      this.presencePort = null
+    }
     void this.bootstrap()
   }
 
@@ -160,6 +166,14 @@ export class MmSidepanelApp extends HTMLElement {
     if (this.storageListener && typeof chrome !== 'undefined' && chrome?.storage?.onChanged) {
       chrome.storage.onChanged.removeListener(this.storageListener)
       this.storageListener = undefined
+    }
+    if (this.presencePort) {
+      try {
+        this.presencePort.disconnect()
+      } catch {
+        // ignore
+      }
+      this.presencePort = null
     }
     if (this.webMcpToolsWatchTimer) {
       clearInterval(this.webMcpToolsWatchTimer)

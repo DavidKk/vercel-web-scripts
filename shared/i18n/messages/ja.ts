@@ -599,6 +599,8 @@ export const ja: MessageTree = {
     showPillDesc: 'デフォルトで Web ページにエージェントピルを表示します（非表示時は ⌘J または Ctrl+J で呼び出し）。',
     globalBadge: 'グローバル',
     appearanceSectionTitle: '位置と外観',
+    injectedDrawerTitle: 'ページ内ドロワーを使用（デバッグ用）',
+    injectedDrawerDesc: '既定はオフ（Chrome 標準サイドパネルを使用）。テストや自動デバッグ時に有効にすると、Shadow DOM 製のページ内ドロワーを開きます。',
     shortcutTitle: '呼び出しショートカット',
     shortcutDesc: '任意の Web ページでこのホットキーを押すと、ページ内エージェントピルを即座に表示/非表示にできます。',
     positionTitle: 'デフォルトの表示位置',

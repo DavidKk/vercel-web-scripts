@@ -597,6 +597,8 @@ export const zh: MessageTree = {
     showPillDesc: '在网页中默认展示智能体浮标（隐藏时可按 ⌘J 或 Ctrl+J 快速唤起）。',
     globalBadge: '全局',
     appearanceSectionTitle: '位置与外观',
+    injectedDrawerTitle: '启用页内注入侧栏（调试用）',
+    injectedDrawerDesc: '默认关闭（使用 Chrome 原生侧栏）。测试或用 /browser 自动调试时开启，改为打开页内 Shadow DOM 侧栏。',
     shortcutTitle: '唤起快捷键',
     shortcutDesc: '在任意网页按下此快捷键即可立即唤出或隐藏智能体浮标。',
     positionTitle: '默认停靠位置',

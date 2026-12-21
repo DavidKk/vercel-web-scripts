@@ -1,5 +1,5 @@
 import { MODEL_PROFILES_STORAGE_KEY } from '@shared/agent/model-profiles'
-import { AGENT_PILL_ENABLED_STORAGE_KEY } from '@shared/agent/web-storage-client'
+import { AGENT_INJECTED_DRAWER_STORAGE_KEY, AGENT_PILL_ENABLED_STORAGE_KEY } from '@shared/agent/web-storage-client'
 
 import { ensureExtensionServicesState, getShellGloballyEnabled } from '../shared/extension-storage'
 import type { ShellResponse } from '../shared/messages'
@@ -42,7 +42,7 @@ type WebInstallMessage =
       source: typeof WEB_MESSAGE_SOURCE
       type: 'MAGICKMONKEY_SAVE_PILL_CONFIG'
       requestId?: string
-      payload?: { enabled?: boolean }
+      payload?: { enabled?: boolean; injectedDrawerEnabled?: boolean }
     }
   | {
       source: typeof WEB_MESSAGE_SOURCE
@@ -141,12 +141,14 @@ export async function handleWebInstallMessage(event: MessageEvent, data: WebInst
     }
 
     if (data.type === 'MAGICKMONKEY_GET_PILL_CONFIG') {
-      const [result, shellEnabled] = await Promise.all([chrome.storage.local.get(AGENT_PILL_ENABLED_STORAGE_KEY), getShellGloballyEnabled()])
+      const [result, shellEnabled] = await Promise.all([chrome.storage.local.get([AGENT_PILL_ENABLED_STORAGE_KEY, AGENT_INJECTED_DRAWER_STORAGE_KEY]), getShellGloballyEnabled()])
       const enabled = result[AGENT_PILL_ENABLED_STORAGE_KEY] !== false
+      const injectedDrawerEnabled = result[AGENT_INJECTED_DRAWER_STORAGE_KEY] === true
       postWebResponse(event, 'MAGICKMONKEY_GET_PILL_CONFIG_PONG', data.requestId, {
         ok: true,
         installed: true,
         enabled,
+        injectedDrawerEnabled,
         shellEnabled,
         extensionVersion,
       })
@@ -154,8 +156,16 @@ export async function handleWebInstallMessage(event: MessageEvent, data: WebInst
     }
 
     if (data.type === 'MAGICKMONKEY_SAVE_PILL_CONFIG') {
-      const enabled = data.payload?.enabled !== false
-      await chrome.storage.local.set({ [AGENT_PILL_ENABLED_STORAGE_KEY]: enabled })
+      const patch: Record<string, unknown> = {}
+      if (typeof data.payload?.enabled === 'boolean') {
+        patch[AGENT_PILL_ENABLED_STORAGE_KEY] = data.payload.enabled
+      }
+      if (typeof data.payload?.injectedDrawerEnabled === 'boolean') {
+        patch[AGENT_INJECTED_DRAWER_STORAGE_KEY] = data.payload.injectedDrawerEnabled
+      }
+      if (Object.keys(patch).length > 0) {
+        await chrome.storage.local.set(patch)
+      }
       postWebResponse(event, 'MAGICKMONKEY_SAVE_PILL_CONFIG_RESULT', data.requestId, {
         ok: true,
         installed: true,

@@ -1,3 +1,4 @@
+import { AGENT_INJECTED_DRAWER_STORAGE_KEY } from '@shared/agent/web-storage-client'
 import {
   currentLocale,
   currentLocalePreference,
@@ -284,6 +285,18 @@ export class MmAdminTabs extends HTMLElement {
       e.stopPropagation()
       this.closeLocaleMenu()
       this.closeThemeMenu()
+      const useInjected = (() => {
+        try {
+          return window.localStorage.getItem(AGENT_INJECTED_DRAWER_STORAGE_KEY) === 'true'
+        } catch {
+          return false
+        }
+      })()
+      const openInjected = (globalThis as Record<string, unknown>).GME_openAgentDrawer
+      if (useInjected && typeof openInjected === 'function') {
+        ;(openInjected as (mode?: 'open' | 'close' | 'toggle') => void)('toggle')
+        return
+      }
       void openAgentSidePanelFromUserGesture().catch((error: unknown) => {
         void chrome.runtime.sendMessage({ type: 'OPEN_SIDE_PANEL' }).catch(() => {
           const message = error instanceof Error ? error.message : t('popup.openAgentFailedToast')

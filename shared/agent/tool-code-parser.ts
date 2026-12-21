@@ -101,11 +101,17 @@ export function parseToolCodeCalls(
 /**
  * Friendly fallback when an on-device L1 model tries to invoke a disallowed/L2 tool and emits no prose.
  */
-export function buildDisallowedToolFallbackMessage(userText: string): string {
+export function buildDisallowedToolFallbackMessage(userText: string, rejectedToolNames: readonly string[] = []): string {
   const isZh = /[\u3400-\u9fff]/.test(userText || '')
-  return isZh
-    ? '当前端侧小模型暂不支持该复杂操作（例如编写脚本或 Skill），请在模型选择器中切换至高阶大模型后重试。'
-    : 'This on-device model does not support that advanced action (such as authoring scripts or Skills). Please switch to a higher-capability model and try again.'
+  const isAuthoring = rejectedToolNames.some((n) => /upsert|execute_script|create_file|apply_patch|apply_buffer|ai_rewrite/i.test(n))
+  if (isZh) {
+    return isAuthoring
+      ? '当前端侧小模型暂不支持编写代码/脚本或 Skill，请在模型选择器中切换至高阶大模型后重试。'
+      : `当前端侧小模型暂无法调用所需工具（${rejectedToolNames.join(', ') || '未知'}），请重试或切换至高阶大模型。`
+  }
+  return isAuthoring
+    ? 'This on-device model does not support authoring code, scripts, or Skills. Please switch to a higher-capability model and try again.'
+    : `This on-device model cannot invoke the requested tool (${rejectedToolNames.join(', ') || 'unknown'}). Please retry or switch to a higher-capability model.`
 }
 
 const TOOL_CODE_OPEN_PREFIX_RE = /^```(?:tool_code|tool-call|tool_call)(?:\s|$)/i

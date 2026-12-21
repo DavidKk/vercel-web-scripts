@@ -1,0 +1,810 @@
+/**
+ * Injected dock-right Kiki Agent drawer (<vws-agent-drawer>).
+ * Shares its UI shell, Markdown renderer, Thinking card, empty state, and CSS design tokens
+ * with Chrome's native Side Panel via `@shared/agent/sidebar-view`, running inside Shadow DOM
+ * so automated `/browser` Agents can inspect and debug Kiki when the debug setting is enabled.
+ */
+
+import { runUnifiedAgentLoop } from '@shared/agent/agent-loop'
+import { BROWSER_AI_MODEL_ID, BROWSER_AI_MODEL_NAME, generateBrowserAiTurn } from '@shared/agent/browser-ai-client'
+import { generateBrowserLocalTurn } from '@shared/agent/browser-local-client'
+import { AGENT_EXTENSION_TOOLS, AGENT_MAINTENANCE_PRINCIPLE, isBuiltinAgentToolName } from '@shared/agent/extension-tools'
+import { LOCAL_BROWSER_MODELS } from '@shared/agent/local-models'
+import { getActiveModelProfile } from '@shared/agent/model-profiles'
+import { streamOpenApiChat } from '@shared/agent/openapi-client'
+import { appendSharedAgentMessage, readSharedAgentSessions, type SharedAgentSession, subscribeSharedAgentSessions } from '@shared/agent/shared-sessions'
+import {
+  type AgentThinkingOutcome,
+  buildInjectedDrawerShellHtml,
+  createSidebarMessageElement,
+  createSidebarThinkingCard,
+  finalizeSidebarThinkingCard,
+  updateSidebarThinkingCard,
+} from '@shared/agent/sidebar-view'
+import sidebarStyles from '@shared/agent/sidebar-view/sidebar.css?raw'
+import { COMPACT_SYSTEM_PROMPT_BODY, resolveEffectivePromptMode } from '@shared/agent/system-prompt'
+import { lookupToolCatalogEntry } from '@shared/agent/tool-catalog'
+import { formatCompactToolSignature } from '@shared/agent/tool-code-parser'
+import { executeMagkyDiscoverTools, MAGKY_DISCOVER_TOOL_DEFINITION, MAGKY_DISCOVER_TOOL_NAME } from '@shared/agent/tool-discovery'
+import { selectActiveToolsAsync } from '@shared/agent/tool-pruning'
+import type { AgentChatMessage, AgentToolDefinition, ModelChannelStore } from '@shared/agent/types'
+import { loadWebModelProfiles, subscribeWebModelProfiles } from '@shared/agent/web-storage-client'
+import { t } from '@shared/i18n'
+import { recordAgentTrace } from '@shared/logging/agentTraceStore'
+import type { AgentTraceToolExecution } from '@shared/logging/types'
+
+import { applyShadowStyles, GME_setInnerHTML } from '../../helpers/safe-inner-html'
+import {
+  callAgentTool,
+  executeDirectPageWebMcpTool,
+  executePageWebMcpToolViaBridge,
+  type ListedPageWebMcpTool,
+  listPageWebMcpToolsViaBridge,
+  streamAgentTurnViaBridge,
+} from './agent-bridge-client'
+import { KIKI_IDLE_SPRITE_DATA_URL, KIKI_WORKING_SPRITE_DATA_URL } from './kiki-sprites'
+
+const DRAWER_TAG = 'vws-agent-drawer'
+const WIDTH_KEY = 'magickmonkey.injectedDrawerWidth'
+const BROWSER_AI_OPTION_ID = 'browser-ai::gemini-nano'
+
+interface DrawerMessage {
+  id: string
+  role: 'user' | 'assistant' | 'error'
+  content: string
+}
+
+interface ModelOption {
+  value: string
+  label: string
+  provider: string
+  model: string
+  channelId?: string
+}
+
+function readDrawerWidth(): number {
+  try {
+    const raw = Number(window.localStorage.getItem(WIDTH_KEY))
+    if (Number.isFinite(raw) && raw >= 320 && raw <= 680) return raw
+  } catch {
+    // ignore
+  }
+  return 390
+}
+
+function saveDrawerWidth(width: number): void {
+  try {
+    window.localStorage.setItem(WIDTH_KEY, String(Math.round(width)))
+  } catch {
+    // ignore
+  }
+}
+
+function detectTheme(): 'light' | 'dark' {
+  if (typeof document === 'undefined') return 'light'
+  const attr = document.documentElement.dataset.theme
+  if (attr === 'dark' || attr === 'light') return attr
+  if (document.documentElement.classList.contains('dark')) return 'dark'
+  return window.matchMedia?.('(prefers-color-scheme: dark)')?.matches ? 'dark' : 'light'
+}
+
+function resolveQuickPromptText(promptKey: string): string {
+  if (promptKey === 'sidepanel.quickAnalyzePrompt') return t('sidepanel.quickAnalyzePrompt')
+  if (promptKey === 'sidepanel.quickToolsPrompt') return t('sidepanel.quickToolsPrompt')
+  if (promptKey === 'sidepanel.quickRulesPrompt') return t('sidepanel.quickRulesPrompt')
+  return promptKey
+}
+
+export class VwsAgentDrawerElement extends HTMLElement {
+  private shadow: ShadowRoot
+  private drawerEl: HTMLElement | null = null
+  private chatStageEl: HTMLElement | null = null
+  private chatLogEl: HTMLElement | null = null
+  private emptyAvatarEl: HTMLImageElement | null = null
+  private inputEl: HTMLTextAreaElement | null = null
+  private statusEl: HTMLElement | null = null
+  private sendBtnEl: HTMLButtonElement | null = null
+  private stopBtnEl: HTMLButtonElement | null = null
+  private sessionPickerEl: HTMLElement | null = null
+  private sessionTriggerEl: HTMLButtonElement | null = null
+  private sessionMenuEl: HTMLElement | null = null
+  private modelPickerEl: HTMLElement | null = null
+  private modelTriggerEl: HTMLButtonElement | null = null
+  private modelLabelEl: HTMLElement | null = null
+  private modelMenuEl: HTMLElement | null = null
+
+  private isOpen = false
+  private isRunning = false
+  private abortController: AbortController | null = null
+  private store: ModelChannelStore | null = null
+  private options: ModelOption[] = []
+  private selectedValue = BROWSER_AI_OPTION_ID
+  private sessionId = `drawer_${Date.now()}`
+  private sessions: SharedAgentSession[] = []
+  private messages: DrawerMessage[] = []
+  private unsubscribeSessions: (() => void) | null = null
+  private unsubscribeModels: (() => void) | null = null
+  private themeObserver: MutationObserver | null = null
+  private outsideClickListener: ((event: MouseEvent) => void) | null = null
+  private thinkingCardEl: HTMLElement | null = null
+  private thinkingStartedAt = 0
+  private suppressSessionSyncUntil = 0
+
+  constructor() {
+    super()
+    this.shadow = this.attachShadow({ mode: 'open' })
+  }
+
+  connectedCallback(): void {
+    this.renderShell()
+    this.syncTheme()
+    this.bindEvents()
+    this.hydrateSessions()
+    void this.loadModels()
+    this.syncComposerSendState()
+
+    this.themeObserver = new MutationObserver(() => this.syncTheme())
+    this.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] })
+
+    this.unsubscribeSessions = subscribeSharedAgentSessions((snapshot) => {
+      if (!snapshot) return
+      this.sessions = snapshot.sessions
+      this.renderSessionMenu()
+      const active = snapshot.sessions.find((s) => s.sessionId === this.sessionId)
+      if (!active || this.isRunning || Date.now() < this.suppressSessionSyncUntil) return
+      if (active.messages.length === this.messages.length && active.messages.every((m, i) => m.id === this.messages[i]?.id && m.content === this.messages[i]?.content)) {
+        return
+      }
+      this.messages = active.messages.map((m) => ({ id: m.id, role: m.role, content: m.content }))
+      this.renderMessages()
+    })
+
+    this.unsubscribeModels = subscribeWebModelProfiles((store) => {
+      this.store = store
+      this.rebuildModelOptions()
+    })
+
+    this.outsideClickListener = (event: MouseEvent) => {
+      const path = event.composedPath()
+      if (this.sessionPickerEl && !path.includes(this.sessionPickerEl)) {
+        this.setSessionMenuOpen(false)
+      }
+      if (this.modelPickerEl && !path.includes(this.modelPickerEl)) {
+        this.setModelMenuOpen(false)
+      }
+    }
+    this.shadow.addEventListener('click', this.outsideClickListener as EventListener)
+  }
+
+  disconnectedCallback(): void {
+    this.abortController?.abort()
+    this.unsubscribeSessions?.()
+    this.unsubscribeModels?.()
+    this.themeObserver?.disconnect()
+    if (this.outsideClickListener) {
+      this.shadow.removeEventListener('click', this.outsideClickListener as EventListener)
+      this.outsideClickListener = null
+    }
+  }
+
+  open(): void {
+    this.isOpen = true
+    this.hidden = false
+    this.syncTheme()
+    if (this.drawerEl) {
+      this.drawerEl.style.width = `${readDrawerWidth()}px`
+      requestAnimationFrame(() => this.drawerEl?.classList.add('is-open'))
+    }
+    this.notifyPillVisibility(true)
+    setTimeout(() => this.inputEl?.focus(), 60)
+  }
+
+  close(): void {
+    this.isOpen = false
+    this.setSessionMenuOpen(false)
+    this.setModelMenuOpen(false)
+    this.drawerEl?.classList.remove('is-open')
+    setTimeout(() => {
+      if (!this.isOpen) this.hidden = true
+    }, 180)
+    this.notifyPillVisibility(false)
+  }
+
+  toggle(): void {
+    if (this.isOpen) this.close()
+    else this.open()
+  }
+
+  getIsOpen(): boolean {
+    return this.isOpen
+  }
+
+  private notifyPillVisibility(drawerOpen: boolean): void {
+    window.dispatchEvent(new CustomEvent('vws:drawer_state', { detail: { open: drawerOpen } }))
+    const pill = document.querySelector('vws-agent-pill') as HTMLElement | null
+    if (pill) {
+      pill.style.display = drawerOpen ? 'none' : ''
+    }
+  }
+
+  private syncTheme(): void {
+    this.setAttribute('data-theme', detectTheme())
+  }
+
+  private renderShell(): void {
+    applyShadowStyles(this.shadow, sidebarStyles)
+    GME_setInnerHTML(this.shadow, buildInjectedDrawerShellHtml(KIKI_IDLE_SPRITE_DATA_URL))
+    this.drawerEl = this.shadow.querySelector('.drawer')
+    this.chatStageEl = this.shadow.querySelector('[data-ref="chat-stage"]')
+    this.chatLogEl = this.shadow.querySelector('[data-ref="chat-log"]')
+    this.emptyAvatarEl = this.shadow.querySelector('.mm-sidepanel-empty-avatar')
+    this.inputEl = this.shadow.querySelector('[data-ref="chat-input"]')
+    this.statusEl = this.shadow.querySelector('[data-ref="chat-status"]')
+    this.sendBtnEl = this.shadow.querySelector('[data-action="send-chat"]')
+    this.stopBtnEl = this.shadow.querySelector('[data-action="stop-chat"]')
+    this.sessionPickerEl = this.shadow.querySelector('[data-ref="session-picker"]')
+    this.sessionTriggerEl = this.shadow.querySelector('[data-ref="session-trigger"]')
+    this.sessionMenuEl = this.shadow.querySelector('[data-ref="session-menu"]')
+    this.modelPickerEl = this.shadow.querySelector('[data-ref="model-picker"]')
+    this.modelTriggerEl = this.shadow.querySelector('[data-ref="model-trigger"]')
+    this.modelLabelEl = this.shadow.querySelector('[data-ref="model-label"]')
+    this.modelMenuEl = this.shadow.querySelector('[data-ref="model-menu"]')
+    this.hidden = true
+  }
+
+  private setSessionMenuOpen(open: boolean): void {
+    if (!this.sessionPickerEl || !this.sessionTriggerEl || !this.sessionMenuEl) return
+    if (open) {
+      this.sessionPickerEl.setAttribute('open', '')
+      this.sessionTriggerEl.setAttribute('aria-expanded', 'true')
+      this.sessionMenuEl.hidden = false
+      this.setModelMenuOpen(false)
+    } else {
+      this.sessionPickerEl.removeAttribute('open')
+      this.sessionTriggerEl.setAttribute('aria-expanded', 'false')
+      this.sessionMenuEl.hidden = true
+    }
+  }
+
+  private setModelMenuOpen(open: boolean): void {
+    if (!this.modelPickerEl || !this.modelTriggerEl || !this.modelMenuEl) return
+    if (open) {
+      this.modelPickerEl.setAttribute('open', '')
+      this.modelTriggerEl.setAttribute('aria-expanded', 'true')
+      this.modelMenuEl.hidden = false
+      this.setSessionMenuOpen(false)
+    } else {
+      this.modelPickerEl.removeAttribute('open')
+      this.modelTriggerEl.setAttribute('aria-expanded', 'false')
+      this.modelMenuEl.hidden = true
+    }
+  }
+
+  private syncComposerSendState(): void {
+    if (!this.sendBtnEl) return
+    const hasText = Boolean(this.inputEl?.value.trim())
+    this.sendBtnEl.disabled = this.isRunning || !hasText
+  }
+
+  private openSettings(): void {
+    const page = 'admin.html#agents/models'
+    window.dispatchEvent(new CustomEvent('vws:open_admin_page', { detail: { page } }))
+    window.postMessage({ source: 'MAGICKMONKEY_PAGE_AGENT', type: 'MAGICKMONKEY_OPEN_ADMIN', payload: { page } }, '*')
+    if (window.location.protocol === 'chrome-extension:') {
+      window.location.hash = '#agents/models'
+    }
+  }
+
+  private bindEvents(): void {
+    this.shadow.querySelector('[data-action="close"]')?.addEventListener('click', () => this.close())
+    this.shadow.querySelector('[data-action="new-session"]')?.addEventListener('click', () => {
+      if (this.isRunning) return
+      this.sessionId = `drawer_${Date.now()}`
+      this.messages = []
+      this.setSessionMenuOpen(false)
+      this.renderMessages()
+      this.inputEl?.focus()
+    })
+    this.shadow.querySelector('[data-action="open-settings"]')?.addEventListener('click', () => this.openSettings())
+    this.shadow.querySelector('[data-action="native-panel"]')?.addEventListener('click', () => {
+      const openFn = (globalThis as Record<string, unknown>).GME_openAgentSidePanel
+      if (typeof openFn === 'function') {
+        this.close()
+        void (openFn as () => Promise<void>)().catch(() => undefined)
+      }
+    })
+
+    this.sessionTriggerEl?.addEventListener('click', (e) => {
+      e.stopPropagation()
+      this.setSessionMenuOpen(this.sessionMenuEl?.hidden ?? true)
+    })
+
+    this.modelTriggerEl?.addEventListener('click', (e) => {
+      e.stopPropagation()
+      this.setModelMenuOpen(this.modelMenuEl?.hidden ?? true)
+    })
+
+    this.shadow.querySelectorAll<HTMLButtonElement>('[data-action="quick-prompt"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (this.isRunning || !this.inputEl) return
+        const key = btn.dataset.promptKey ?? ''
+        this.inputEl.value = resolveQuickPromptText(key)
+        this.syncComposerSendState()
+        void this.sendCurrent()
+      })
+    })
+
+    this.sendBtnEl?.addEventListener('click', () => {
+      if (!this.isRunning) void this.sendCurrent()
+    })
+    this.stopBtnEl?.addEventListener('click', () => {
+      this.abortController?.abort()
+    })
+
+    this.inputEl?.addEventListener('input', () => {
+      this.syncComposerSendState()
+    })
+    this.inputEl?.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault()
+        if (!this.isRunning) void this.sendCurrent()
+      }
+    })
+
+    const handle = this.shadow.querySelector('[data-ref="resize"]') as HTMLElement | null
+    if (handle && this.drawerEl) {
+      let dragging = false
+      let startX = 0
+      let startW = 390
+      handle.addEventListener('pointerdown', (e: PointerEvent) => {
+        dragging = true
+        startX = e.clientX
+        startW = this.drawerEl?.getBoundingClientRect().width || 390
+        handle.setPointerCapture(e.pointerId)
+      })
+      handle.addEventListener('pointermove', (e: PointerEvent) => {
+        if (!dragging || !this.drawerEl) return
+        const next = Math.min(680, Math.max(320, startW + (startX - e.clientX)))
+        this.drawerEl.style.width = `${next}px`
+      })
+      const end = (e: PointerEvent) => {
+        if (!dragging) return
+        dragging = false
+        if (handle.hasPointerCapture(e.pointerId)) handle.releasePointerCapture(e.pointerId)
+        if (this.drawerEl) saveDrawerWidth(this.drawerEl.getBoundingClientRect().width)
+      }
+      handle.addEventListener('pointerup', end)
+      handle.addEventListener('pointercancel', end)
+    }
+  }
+
+  private hydrateSessions(): void {
+    const snap = readSharedAgentSessions()
+    if (snap && snap.sessions.length > 0) {
+      this.sessions = snap.sessions
+      const target = snap.sessions.find((s) => s.sessionId === snap.activeSessionId) ?? snap.sessions[0]
+      this.sessionId = target.sessionId
+      this.messages = target.messages.map((m) => ({ id: m.id, role: m.role, content: m.content }))
+    }
+    this.renderSessionMenu()
+    this.renderMessages()
+  }
+
+  private renderSessionMenu(): void {
+    if (!this.sessionMenuEl) return
+    this.sessionMenuEl.replaceChildren()
+    if (this.sessions.length === 0) {
+      const empty = document.createElement('div')
+      empty.className = 'mm-sidepanel-session-empty'
+      empty.textContent = t('sidepanel.noChats')
+      this.sessionMenuEl.appendChild(empty)
+      return
+    }
+    for (const s of this.sessions) {
+      const item = document.createElement('div')
+      item.className = 'mm-sidepanel-session-item'
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'mm-sidepanel-session-option'
+      btn.setAttribute('aria-current', s.sessionId === this.sessionId ? 'true' : 'false')
+      const label = document.createElement('span')
+      label.className = 'mm-sidepanel-session-option-label'
+      label.textContent = s.title || s.messages[0]?.content?.slice(0, 42) || t('sidepanel.newChat')
+      btn.appendChild(label)
+      btn.addEventListener('click', () => {
+        if (this.isRunning) return
+        this.sessionId = s.sessionId
+        this.messages = s.messages.map((m) => ({ id: m.id, role: m.role, content: m.content }))
+        this.setSessionMenuOpen(false)
+        this.renderSessionMenu()
+        this.renderMessages()
+      })
+      item.appendChild(btn)
+      this.sessionMenuEl.appendChild(item)
+    }
+  }
+
+  private async loadModels(): Promise<void> {
+    try {
+      this.store = await loadWebModelProfiles()
+    } catch {
+      this.store = null
+    }
+    this.rebuildModelOptions()
+  }
+
+  private rebuildModelOptions(): void {
+    const opts: ModelOption[] = [
+      { value: BROWSER_AI_OPTION_ID, label: BROWSER_AI_MODEL_NAME, provider: 'browser-ai', model: BROWSER_AI_MODEL_ID },
+      ...LOCAL_BROWSER_MODELS.map((m) => ({
+        value: `browser-local::${m.id}`,
+        label: `${m.name} (Local)`,
+        provider: 'browser-local',
+        model: m.id,
+      })),
+    ]
+    if (this.store?.profiles?.length) {
+      for (const p of this.store.profiles) {
+        if (p.config.provider === 'browser-ai' || p.config.provider === 'browser-local') continue
+        opts.push({
+          value: `profile::${p.id}`,
+          label: `${p.name} · ${p.config.model || p.config.provider}`,
+          provider: p.config.provider,
+          model: p.config.model || '',
+          channelId: p.id,
+        })
+      }
+      const active = getActiveModelProfile(this.store)
+      if (active.config.provider === 'browser-ai') {
+        this.selectedValue = BROWSER_AI_OPTION_ID
+      } else if (active.config.provider === 'browser-local') {
+        this.selectedValue = `browser-local::${active.config.model || LOCAL_BROWSER_MODELS[0].id}`
+      } else {
+        this.selectedValue = `profile::${active.id}`
+      }
+    }
+    this.options = opts
+    if (!opts.some((o) => o.value === this.selectedValue)) {
+      this.selectedValue = opts[0].value
+    }
+    this.renderModelMenu()
+  }
+
+  private renderModelMenu(): void {
+    const selected = this.options.find((o) => o.value === this.selectedValue) ?? this.options[0]
+    if (this.modelLabelEl && selected) {
+      this.modelLabelEl.textContent = selected.label
+    }
+    if (!this.modelMenuEl) return
+    this.modelMenuEl.replaceChildren()
+    for (const opt of this.options) {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'mm-sidepanel-model-option'
+      btn.setAttribute('role', 'option')
+      btn.setAttribute('aria-selected', String(opt.value === this.selectedValue))
+      btn.textContent = opt.label
+      btn.addEventListener('click', () => {
+        this.selectedValue = opt.value
+        this.renderModelMenu()
+        this.setModelMenuOpen(false)
+      })
+      this.modelMenuEl.appendChild(btn)
+    }
+  }
+
+  private renderMessages(): void {
+    if (!this.chatLogEl) return
+    this.chatLogEl.replaceChildren()
+    const isEmpty = this.messages.length === 0
+    if (this.chatStageEl) {
+      this.chatStageEl.dataset.empty = isEmpty ? 'true' : 'false'
+    }
+    if (isEmpty) return
+    for (const msg of this.messages) {
+      this.appendMessageNode(msg)
+    }
+    this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight
+  }
+
+  private appendMessageNode(msg: DrawerMessage): void {
+    if (!this.chatLogEl) return
+    if (this.chatStageEl) {
+      this.chatStageEl.dataset.empty = 'false'
+    }
+    const el = createSidebarMessageElement(msg.role, msg.content, (text) => {
+      void navigator.clipboard?.writeText(text).catch(() => undefined)
+    })
+    el.dataset.messageId = msg.id
+    this.chatLogEl.appendChild(el)
+    this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight
+  }
+
+  private startThinkingCard(): void {
+    if (!this.chatLogEl) return
+    if (this.chatStageEl) {
+      this.chatStageEl.dataset.empty = 'false'
+    }
+    this.thinkingStartedAt = Date.now()
+    this.thinkingCardEl = createSidebarThinkingCard()
+    this.chatLogEl.appendChild(this.thinkingCardEl)
+    this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight
+  }
+
+  private pushThinkingLine(line: string): void {
+    if (!line || !this.thinkingCardEl) return
+    updateSidebarThinkingCard(this.thinkingCardEl, line)
+    if (this.chatLogEl) {
+      this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight
+    }
+  }
+
+  private finishThinking(outcome: AgentThinkingOutcome): void {
+    if (this.thinkingCardEl) {
+      finalizeSidebarThinkingCard(this.thinkingCardEl, outcome, this.thinkingStartedAt, Date.now())
+      this.thinkingCardEl = null
+    }
+  }
+
+  private setRunning(running: boolean): void {
+    this.isRunning = running
+    if (this.sendBtnEl) {
+      this.sendBtnEl.hidden = running
+    }
+    if (this.stopBtnEl) {
+      this.stopBtnEl.hidden = !running
+    }
+    if (this.emptyAvatarEl) {
+      this.emptyAvatarEl.src = running ? KIKI_WORKING_SPRITE_DATA_URL : KIKI_IDLE_SPRITE_DATA_URL
+    }
+    if (this.inputEl) {
+      this.inputEl.setAttribute('aria-busy', running ? 'true' : 'false')
+    }
+    if (this.statusEl) {
+      this.statusEl.textContent = running ? 'Thinking…' : ''
+    }
+    this.syncComposerSendState()
+  }
+
+  private async sendCurrent(): Promise<void> {
+    const text = this.inputEl?.value.trim() ?? ''
+    if (!text || this.isRunning) return
+    if (this.inputEl) this.inputEl.value = ''
+
+    const userMsg: DrawerMessage = { id: `u_${Date.now()}`, role: 'user', content: text }
+    this.messages.push(userMsg)
+    this.appendMessageNode(userMsg)
+    appendSharedAgentMessage({
+      id: userMsg.id,
+      sessionId: this.sessionId,
+      role: 'user',
+      content: userMsg.content,
+      createdAt: Date.now(),
+    })
+
+    const selected = this.options.find((o) => o.value === this.selectedValue) ?? this.options[0]
+    const isBrowserAi = selected?.provider === 'browser-ai'
+    const isBrowserLocal = selected?.provider === 'browser-local'
+    const isCompact = isBrowserAi || isBrowserLocal
+    const startedAt = Date.now()
+    const runId = `run_${Date.now().toString(36)}`
+    const traceId = `tr_${Date.now().toString(36)}`
+    const toolExecutions: AgentTraceToolExecution[] = []
+
+    this.abortController = new AbortController()
+    this.setRunning(true)
+    this.startThinkingCard()
+
+    let finalReply = ''
+    let outcome: AgentThinkingOutcome = 'done'
+
+    try {
+      const webMcpListed: ListedPageWebMcpTool[] = await listPageWebMcpToolsViaBridge().catch(() => [])
+      const webMcpMeta = new Map(webMcpListed.map((tool) => [tool.name, tool]))
+      const pageDefs: AgentToolDefinition[] = webMcpListed.map((tool) => ({
+        type: 'function',
+        function: {
+          name: tool.name,
+          description: tool.description || tool.name,
+          parameters: tool.inputSchema ?? { type: 'object', properties: {} },
+        },
+      }))
+      const allDefs: AgentToolDefinition[] = [...AGENT_EXTENSION_TOOLS, ...pageDefs, MAGKY_DISCOVER_TOOL_DEFINITION]
+      const effectiveDefs = isCompact
+        ? allDefs.filter((tool) => {
+            const meta = lookupToolCatalogEntry(tool.function.name)
+            return !meta || meta.tier === 'L1'
+          })
+        : allDefs
+      const defByName = new Map(effectiveDefs.map((tool) => [tool.function.name, tool]))
+      const discovered = new Set<string>()
+      const selection = await selectActiveToolsAsync({
+        query: text,
+        availableTools: effectiveDefs,
+        isCompactModel: isCompact,
+        discoveredToolNames: discovered,
+      })
+      const activeList = selection.tools
+      const capBlock = activeList
+        .map((tool) => `- [tool] ${isCompact ? formatCompactToolSignature(tool) : tool.function.name}: ${(tool.function.description || '').slice(0, isCompact ? 90 : 140)}`)
+        .join('\n')
+
+      const promptMode = resolveEffectivePromptMode({ isSmallModel: isCompact })
+      const sysPrompt = [
+        promptMode === 'compact' ? COMPACT_SYSTEM_PROMPT_BODY : `You are Kiki, Magky's in-page AI assistant.\n\n${AGENT_MAINTENANCE_PRINCIPLE}`,
+        `Current URL: ${window.location.href}`,
+        capBlock ? `## Available Tools\n${capBlock}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n')
+
+      const history: AgentChatMessage[] = [
+        { role: 'system', content: sysPrompt },
+        ...this.messages
+          .filter((m): m is DrawerMessage & { role: 'user' | 'assistant' } => m.role === 'user' || m.role === 'assistant')
+          .slice(-10)
+          .map((m) => ({ role: m.role, content: m.content })),
+      ]
+
+      const getTools = () => {
+        const out = [...activeList]
+        const present = new Set(out.map((tool) => tool.function.name))
+        for (const name of discovered) {
+          if (present.has(name)) continue
+          const d = defByName.get(name)
+          if (d) {
+            out.push(d)
+            present.add(name)
+          }
+        }
+        return out
+      }
+
+      await runUnifiedAgentLoop({
+        messages: history,
+        tools: activeList,
+        getTools,
+        signal: this.abortController.signal,
+        generateTurn: async (turnInput) => {
+          if (isBrowserAi) {
+            return generateBrowserAiTurn({ messages: turnInput.messages, tools: turnInput.tools, onDelta: turnInput.onDelta, signal: turnInput.signal })
+          }
+          if (isBrowserLocal) {
+            return generateBrowserLocalTurn({
+              modelId: selected?.model,
+              messages: turnInput.messages,
+              tools: turnInput.tools,
+              onDelta: turnInput.onDelta,
+              signal: turnInput.signal,
+            })
+          }
+          if (this.store && selected?.channelId) {
+            const prof = this.store.profiles.find((p) => p.id === selected.channelId)
+            if (prof && (prof.config.provider === 'ollama' || prof.config.apiKey?.trim())) {
+              return streamOpenApiChat({ config: prof.config, messages: turnInput.messages, tools: turnInput.tools, onDelta: turnInput.onDelta, signal: turnInput.signal })
+            }
+          }
+          const bridged = await streamAgentTurnViaBridge({ messages: turnInput.messages, tools: turnInput.tools, onDelta: turnInput.onDelta, signal: turnInput.signal })
+          if (bridged.available) {
+            return bridged.response
+          }
+          throw new Error('No active model channel configured. Switch to Browser AI (Gemini Nano) or configure a cloud model.')
+        },
+        executeTool: async (call, args) => {
+          const name = call.function.name
+          const t0 = Date.now()
+          if (name === MAGKY_DISCOVER_TOOL_NAME) {
+            const res = executeMagkyDiscoverTools(args, effectiveDefs)
+            if (res.ok) {
+              for (const n of res.discoveredToolNames) discovered.add(n)
+              toolExecutions.push({ name, args, ok: true, durationMs: Date.now() - t0 })
+              return { ok: true, result: res }
+            }
+            toolExecutions.push({ name, args, ok: false, durationMs: Date.now() - t0 })
+            return { ok: false, error: res.error }
+          }
+          const meta = webMcpMeta.get(name)
+          if (meta) {
+            const res =
+              meta.source === 'direct'
+                ? await executeDirectPageWebMcpTool(meta.name, args)
+                : await executePageWebMcpToolViaBridge(meta.name, args).catch(() => executeDirectPageWebMcpTool(meta.name, args))
+            const ok = !(res && typeof res === 'object' && 'ok' in res && (res as { ok?: unknown }).ok === false)
+            toolExecutions.push({ name, args, ok, outputPreview: JSON.stringify(res).slice(0, 300), durationMs: Date.now() - t0 })
+            return ok ? { ok: true, result: res } : { ok: false, error: JSON.stringify(res).slice(0, 200), result: res }
+          }
+          if (isBuiltinAgentToolName(name)) {
+            if (name === 'app_set_theme' && webMcpMeta.has('mm_ui_set_theme') && typeof args.mode === 'string') {
+              await executeDirectPageWebMcpTool('mm_ui_set_theme', { preference: args.mode }).catch(() => undefined)
+            }
+            const res = await callAgentTool(name, args, false)
+            toolExecutions.push({ name, args, ok: res.ok, outputPreview: JSON.stringify(res).slice(0, 300), durationMs: Date.now() - t0 })
+            return res
+          }
+          toolExecutions.push({ name, args, ok: false, durationMs: Date.now() - t0 })
+          return { ok: false, error: `Unknown tool: ${name}` }
+        },
+        onEvent: (event) => {
+          if (event.type === 'status') this.pushThinkingLine(event.text)
+          else if (event.type === 'assistant' && event.text.trim()) finalReply = event.text.trim()
+          else if (event.type === 'error' && !finalReply) {
+            outcome = 'error'
+            finalReply = event.message
+          }
+        },
+      })
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        outcome = 'stopped'
+        finalReply = finalReply || 'Stopped.'
+      } else {
+        outcome = 'error'
+        finalReply = err instanceof Error ? err.message : String(err)
+      }
+    } finally {
+      this.finishThinking(outcome)
+      this.setRunning(false)
+      this.abortController = null
+    }
+
+    const assistantMsg: DrawerMessage = {
+      id: `a_${Date.now()}`,
+      role: outcome === 'error' ? 'error' : 'assistant',
+      content: finalReply || '(Empty response)',
+    }
+    this.messages.push(assistantMsg)
+    this.appendMessageNode(assistantMsg)
+    this.suppressSessionSyncUntil = Date.now() + 800
+    appendSharedAgentMessage({
+      id: assistantMsg.id,
+      sessionId: this.sessionId,
+      role: assistantMsg.role,
+      content: assistantMsg.content,
+      model: selected?.model,
+      runId,
+      traceId,
+      durationMs: Math.max(0, Date.now() - startedAt),
+      createdAt: Date.now(),
+    })
+
+    recordAgentTrace({
+      domain: window.location.protocol === 'chrome-extension:' ? 'extension' : 'service',
+      source: window.location.protocol === 'chrome-extension:' ? 'extension-sidepanel' : 'extension-pill',
+      status: outcome === 'error' ? 'error' : 'success',
+      durationMs: Math.max(0, Date.now() - startedAt),
+      sessionId: this.sessionId,
+      runId,
+      traceId,
+      provider: selected?.provider ?? null,
+      model: selected?.model ?? null,
+      pathname: window.location.pathname,
+      userPrompt: text,
+      matchedSkills: [],
+      toolNames: toolExecutions.map((tool) => tool.name),
+      toolExecutions,
+      visibleContent: assistantMsg.content,
+    })
+  }
+}
+
+export function defineVwsAgentDrawer(): void {
+  if (typeof customElements !== 'undefined' && !customElements.get(DRAWER_TAG)) {
+    customElements.define(DRAWER_TAG, VwsAgentDrawerElement)
+  }
+}
+
+/**
+ * Mount (if needed) and open/toggle the injected dock-right Kiki drawer.
+ */
+export function openInjectedAgentDrawer(mode: 'open' | 'close' | 'toggle' = 'open'): void {
+  if (typeof document === 'undefined') return
+  defineVwsAgentDrawer()
+  let el = document.querySelector(DRAWER_TAG) as VwsAgentDrawerElement | null
+  if (!el) {
+    el = document.createElement(DRAWER_TAG) as VwsAgentDrawerElement
+    ;(document.body || document.documentElement).appendChild(el)
+  }
+  if (mode === 'open') el.open()
+  else if (mode === 'close') el.close()
+  else el.toggle()
+}

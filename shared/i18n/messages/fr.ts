@@ -602,6 +602,8 @@ export const fr: MessageTree = {
     showPillDesc: "Afficher la pastille de l'Agent par défaut sur les pages web (appuyez sur ⌘J ou Ctrl+J pour l'invoquer si elle est masquée).",
     globalBadge: 'Global',
     appearanceSectionTitle: 'Position et apparence',
+    injectedDrawerTitle: 'Utiliser le tiroir intégré à la page (débogage)',
+    injectedDrawerDesc: 'Désactivé par défaut (utilise le panneau latéral Chrome). Activez-le pour les tests ou le débogage automatisé avec le tiroir Shadow DOM intégré.',
     shortcutTitle: "Raccourci d'invocation",
     shortcutDesc: "Appuyez sur ce raccourci sur n'importe quelle page web pour afficher ou masquer immédiatement la pastille de l'Agent.",
     positionTitle: "Position par défaut à l'écran",

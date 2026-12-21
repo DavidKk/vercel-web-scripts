@@ -210,17 +210,14 @@ export async function generateBrowserLocalTurn(input: {
       continue
     }
     if (m.role === 'assistant') {
-      let content = maskSensitiveTokens((m.content || '').trim())
-      if (!content && Array.isArray(m.tool_calls) && m.tool_calls.length > 0) {
-        content = `[calling ${m.tool_calls.map((tc) => tc.function.name).join(', ')}]`
-      }
+      const content = maskSensitiveTokens((m.content || '').trim())
       if (content) safeMessages.push({ role: 'assistant', content })
       continue
     }
     if (m.role === 'tool') {
       const content = maskSensitiveTokens((m.content || '').trim())
       if (content) {
-        safeMessages.push({ role: 'user', content: `[tool ${m.name || 'tool'}] ${content.slice(0, 1_500)}` })
+        safeMessages.push({ role: 'user', content: `Tool result (${m.name || 'tool'}): ${content.slice(0, 1_500)}` })
       }
     }
   }
@@ -274,7 +271,15 @@ export async function generateBrowserLocalTurn(input: {
         const allowedNames = input.tools && input.tools.length > 0 ? new Set(input.tools.map((t) => t.function.name)) : undefined
         const parsed = parseToolCodeCalls(masked, allowedNames)
         const lastUserText = [...input.messages].reverse().find((m) => m.role === 'user')?.content || ''
-        const cleanText = !parsed.text && parsed.toolCalls.length === 0 && parsed.rejectedToolNames.length > 0 ? buildDisallowedToolFallbackMessage(lastUserText) : parsed.text
+        const sanitizedText = parsed.text
+          .replace(/^(?:Assistant|Kiki)\s*[:：]\s*/i, '')
+          .replace(/\[calling\s+[^\]]+\]/gi, '')
+          .replace(/\[tool\s+[^\]]+\]\s*:\s*\{[\s\S]*?\}/gi, '')
+          .trim()
+        const cleanText =
+          !sanitizedText && parsed.toolCalls.length === 0 && parsed.rejectedToolNames.length > 0
+            ? buildDisallowedToolFallbackMessage(lastUserText, parsed.rejectedToolNames)
+            : sanitizedText
         resolve({
           text: cleanText,
           ...(parsed.toolCalls.length > 0 ? { toolCalls: parsed.toolCalls } : {}),

@@ -13,7 +13,17 @@ import { getActiveModelProfile } from '@shared/agent/model-profiles'
 import { streamOpenApiChat } from '@shared/agent/openapi-client'
 import { appendSharedAgentMessage, readSharedAgentSessions, subscribeSharedAgentSessions } from '@shared/agent/shared-sessions'
 import type { AgentChatMessage, AgentToolDefinition, ModelChannelStore } from '@shared/agent/types'
-import { getStoredAgentPillEnabled, loadWebAgentPillEnabled, loadWebModelProfiles, subscribeWebAgentPillEnabled, subscribeWebModelProfiles } from '@shared/agent/web-storage-client'
+import {
+  getStoredAgentPillEnabled,
+  getStoredInjectedDrawerEnabled,
+  loadWebAgentPillEnabled,
+  loadWebInjectedDrawerEnabled,
+  loadWebModelProfiles,
+  subscribeWebAgentPillEnabled,
+  subscribeWebInjectedDrawerEnabled,
+  subscribeWebModelProfiles,
+  tryOpenExtensionAgentSidePanel,
+} from '@shared/agent/web-storage-client'
 import { currentLocale, setLocale, subscribeLocale, t } from '@shared/i18n'
 import { recordAgentTrace } from '@shared/logging/agentTraceStore'
 import { recordLocalLog } from '@shared/logging/localLogStore'
@@ -36,6 +46,7 @@ import {
   sendPermissionDecision,
   streamAgentTurnViaBridge,
 } from './agent-bridge-client'
+import { openInjectedAgentDrawer } from './agent-drawer-element'
 import pillStyles from './agent-pill.css?raw'
 import { computeSafePosition, getDefaultBottomCenterPosition, loadPillPosition, PILL_WIDTH, type PillPosition, savePillPosition, shouldSnapToBottomCenter } from './agent-pill-drag'
 import { AgentQuickCardController } from './agent-quick-card'
@@ -196,6 +207,9 @@ export class VwsAgentPillElement extends HTMLElement {
   private unsubscribeLocale: (() => void) | undefined
   private keydownListener: ((e: KeyboardEvent) => void) | undefined
   private customOpenListener: ((e: Event) => void) | undefined
+  private customDrawerOpenListener: ((e: Event) => void) | undefined
+  private injectedDrawerEnabled = false
+  private unsubscribeInjectedDrawer: (() => void) | null = null
   private windowMessageListener: ((e: MessageEvent) => void) | undefined
   private pointerDownListener: ((e: PointerEvent) => void) | undefined
   private resizeListener: (() => void) | undefined
@@ -339,6 +353,12 @@ export class VwsAgentPillElement extends HTMLElement {
     if (this.customOpenListener) {
       window.removeEventListener('vws:agent_open', this.customOpenListener)
     }
+    if (this.customDrawerOpenListener) {
+      window.removeEventListener('vws:agent_drawer_open', this.customDrawerOpenListener)
+      this.customDrawerOpenListener = undefined
+    }
+    this.unsubscribeInjectedDrawer?.()
+    this.unsubscribeInjectedDrawer = null
     if (this.windowMessageListener) {
       window.removeEventListener('message', this.windowMessageListener)
     }
@@ -961,9 +981,28 @@ export class VwsAgentPillElement extends HTMLElement {
     }
     window.addEventListener('vws:agent_open', this.customOpenListener)
 
+    this.customDrawerOpenListener = () => {
+      this.quickCardCtrl?.hide()
+      this.closeBar()
+      openInjectedAgentDrawer('open')
+    }
+    window.addEventListener('vws:agent_drawer_open', this.customDrawerOpenListener)
+
+    this.injectedDrawerEnabled = getStoredInjectedDrawerEnabled()
+    void loadWebInjectedDrawerEnabled().then((enabled) => {
+      this.injectedDrawerEnabled = enabled
+    })
+    this.unsubscribeInjectedDrawer = subscribeWebInjectedDrawerEnabled((enabled) => {
+      this.injectedDrawerEnabled = enabled
+    })
+
     this.windowMessageListener = (event: MessageEvent) => {
       if (event.data?.type === 'MAGICKMONKEY_OPEN_AGENT_PILL') {
         this.revealAndOpenBar()
+      } else if (event.data?.type === 'MAGICKMONKEY_OPEN_AGENT_DRAWER') {
+        this.quickCardCtrl?.hide()
+        this.closeBar()
+        openInjectedAgentDrawer('open')
       } else if (event.data?.type === 'MAGICKMONKEY_LOCALE_CHANGED' && event.data.payload?.locale) {
         setLocale(event.data.payload.locale)
       } else if (event.data?.type === 'MAGICKMONKEY_PILL_CONFIG_CHANGED' && event.data.payload) {
@@ -1982,33 +2021,34 @@ export class VwsAgentPillElement extends HTMLElement {
   /**
    * Open the Kiki sidebar:
    * - On Magky Server pages, opens the right-hand workspace drawer via `mm_agent_drawer`.
-   * - On third-party pages, opens the Chrome extension side panel via `GME_openAgentSidePanel`.
+   * - When the debug setting "Use In-Page Drawer (Debug)" is enabled (`true`), opens the
+   *   injected Shadow DOM `<vws-agent-drawer>` so `/browser` Agents can inspect and debug Kiki.
+   * - By default (`false`), opens Chrome's native Side Panel (`GME_openAgentSidePanel` on admin pages
+   *   or `tryOpenExtensionAgentSidePanel()` on web pages).
    */
   openSidebar(): void {
+    this.quickCardCtrl?.hide()
+    this.closeBar()
     if (this.isServerAgentOwned()) {
-      this.quickCardCtrl?.hide()
-      this.closeBar()
       void executeDirectPageWebMcpTool('mm_agent_drawer', { action: 'open' })
       return
     }
-    const hosts: Array<Record<string, unknown> | undefined> = []
-    try {
-      const g = globalThis as { __GLOBAL__?: Record<string, unknown> }
-      if (g.__GLOBAL__ && typeof g.__GLOBAL__ === 'object') hosts.push(g.__GLOBAL__)
-    } catch {
-      // ignore
+    if (this.injectedDrawerEnabled || getStoredInjectedDrawerEnabled()) {
+      openInjectedAgentDrawer('open')
+      return
     }
-    hosts.push(globalThis as unknown as Record<string, unknown>)
-    if (typeof window !== 'undefined') hosts.push(window as unknown as Record<string, unknown>)
-    for (const host of hosts) {
-      const openFn = host?.GME_openAgentSidePanel
-      if (typeof openFn === 'function') {
-        this.quickCardCtrl?.hide()
-        this.closeBar()
-        void (openFn as () => Promise<void>)().catch(() => undefined)
-        return
+    const openNative = (globalThis as Record<string, unknown>).GME_openAgentSidePanel
+    if (typeof openNative === 'function') {
+      void (openNative as () => Promise<void>)().catch(() => {
+        openInjectedAgentDrawer('open')
+      })
+      return
+    }
+    void tryOpenExtensionAgentSidePanel().then((ok) => {
+      if (!ok) {
+        openInjectedAgentDrawer('open')
       }
-    }
+    })
   }
 
   /**

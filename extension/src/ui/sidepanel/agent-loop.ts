@@ -462,6 +462,15 @@ export async function runAgentLoop(input: {
   const getActiveTurnTools = (): AgentToolDefinition[] => {
     const out = [...prunedSelection.tools]
     const present = new Set(out.map((t) => t.function.name))
+    // Ensure every tool advertised in capabilityBlock is always callable on Turn 1.
+    for (const item of retrieved.items) {
+      if (item.kind !== 'tool' || present.has(item.name)) continue
+      const def = effectiveToolByName.get(item.name)
+      if (def) {
+        out.push(def)
+        present.add(item.name)
+      }
+    }
     for (const name of discoveredToolNames) {
       if (present.has(name)) continue
       const def = effectiveToolByName.get(name)

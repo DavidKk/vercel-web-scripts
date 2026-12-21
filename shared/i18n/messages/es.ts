@@ -597,6 +597,8 @@ export const es: MessageTree = {
     showPillDesc: 'Muestra la cápsula del agente en las páginas web por defecto (pulsa ⌘J o Ctrl+J para invocarla cuando esté oculta).',
     globalBadge: 'Global',
     appearanceSectionTitle: 'Posición y apariencia',
+    injectedDrawerTitle: 'Usar panel inyectado en la página (depuración)',
+    injectedDrawerDesc: 'Desactivado por defecto (usa el panel lateral de Chrome). Actívalo para pruebas o depuración automatizada con el panel Shadow DOM en la página.',
     shortcutTitle: 'Atajo de invocación',
     shortcutDesc: 'Pulsa este atajo en cualquier página web para invocar u ocultar al instante la cápsula del agente.',
     positionTitle: 'Posición predeterminada en pantalla',

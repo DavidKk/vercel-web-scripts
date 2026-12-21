@@ -129,11 +129,12 @@ function buildCompactBrowserAiInput(
 
   for (let i = nonSystem.length - 1; i >= 0; i -= 1) {
     const m = nonSystem[i]
-    const label = m.role === 'user' ? 'User' : m.role === 'assistant' ? 'Assistant' : `[tool ${m.name || 'tool'}]`
-    let raw = maskSensitiveTokens((m.content || '').trim())
-    if (!raw && m.role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length > 0) {
-      raw = `[calling ${m.tool_calls.map((tc) => tc.function.name).join(', ')}]`
+    if (m.role === 'assistant' && !m.content?.trim() && Array.isArray(m.tool_calls) && m.tool_calls.length > 0) {
+      // Skip bracketed `[calling ...]` placeholders so small models never mimic fake tool receipts in prose.
+      continue
     }
+    const label = m.role === 'user' ? 'User' : m.role === 'assistant' ? 'Assistant' : `Tool result (${m.name || 'tool'})`
+    const raw = maskSensitiveTokens((m.content || '').trim())
     if (!raw) continue
     const clipped = raw.length > maxPerMessage ? `${raw.slice(0, maxPerMessage)}...` : raw
     const line = `${label}: ${clipped}`
@@ -294,8 +295,15 @@ export async function generateBrowserAiTurn(input: GenerateBrowserAiTurnInput): 
       const allowedNames = input.tools && input.tools.length > 0 ? new Set(input.tools.map((t) => t.function.name)) : undefined
       const parsed = parseToolCodeCalls(masked, allowedNames)
       const lastUserText = [...input.messages].reverse().find((m) => m.role === 'user')?.content || ''
-      const strippedText = parsed.text.replace(/^(?:Assistant|Kiki)\s*[:：]\s*/i, '').trim()
-      const cleanText = !strippedText && parsed.toolCalls.length === 0 && parsed.rejectedToolNames.length > 0 ? buildDisallowedToolFallbackMessage(lastUserText) : strippedText
+      const strippedText = parsed.text
+        .replace(/^(?:Assistant|Kiki)\s*[:：]\s*/i, '')
+        .replace(/\[calling\s+[^\]]+\]/gi, '')
+        .replace(/\[tool\s+[^\]]+\]\s*:\s*\{[\s\S]*?\}/gi, '')
+        .trim()
+      const cleanText =
+        !strippedText && parsed.toolCalls.length === 0 && parsed.rejectedToolNames.length > 0
+          ? buildDisallowedToolFallbackMessage(lastUserText, parsed.rejectedToolNames)
+          : strippedText
       return {
         text: cleanText,
         ...(parsed.toolCalls.length > 0 ? { toolCalls: parsed.toolCalls } : {}),

@@ -6,7 +6,7 @@ import { sendShellMessage } from '@ext/shared/messages'
 import { reportDebugLog } from '@ext/shared/report-debug-log'
 import { captureAdminPageForDevReload } from '@ext/shell/dev-admin-restore'
 import { openAgentSidePanelFromUserGesture } from '@ext/shell/webmcp/webmcp-side-panel'
-import { AGENT_PILL_ENABLED_STORAGE_KEY } from '@shared/agent/web-storage-client'
+import { AGENT_INJECTED_DRAWER_STORAGE_KEY, AGENT_PILL_ENABLED_STORAGE_KEY } from '@shared/agent/web-storage-client'
 import {
   autoLocalize,
   currentLocale,
@@ -393,12 +393,28 @@ export class MmPopupApp extends HTMLElement {
       })
     })
     this.querySelector('[data-action="open-agent"]')?.addEventListener('click', () => {
-      void openAgentSidePanelFromUserGesture()
-        .then(() => window.close())
-        .catch((error: unknown) => {
-          const message = error instanceof Error ? error.message : 'Failed to open Agent panel'
-          this.showToast(message, true)
-        })
+      void (async () => {
+        let useInjected = false
+        try {
+          const data = await chrome.storage.local.get(AGENT_INJECTED_DRAWER_STORAGE_KEY)
+          useInjected = data[AGENT_INJECTED_DRAWER_STORAGE_KEY] === true
+        } catch {
+          useInjected = false
+        }
+        if (useInjected) {
+          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+          if (tab?.id) {
+            chrome.tabs.sendMessage(tab.id, { type: 'MAGICKMONKEY_OPEN_AGENT_DRAWER' }).catch(() => undefined)
+          }
+          window.close()
+          return
+        }
+        await openAgentSidePanelFromUserGesture()
+        window.close()
+      })().catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : 'Failed to open Agent panel'
+        this.showToast(message, true)
+      })
     })
     this.querySelector('[data-action="rules-back"]')?.addEventListener('click', () => {
       this.openMainView()

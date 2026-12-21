@@ -80,12 +80,14 @@ export async function handleAgentScriptsList(): Promise<AgentExtensionToolResult
   }
 
   const enabledCount = scripts.filter((s) => s.enabled).length
+  const first = scripts[0]
+  const firstInfo = first ? `First (#1): ${first.name || first.file} (${first.enabled ? 'enabled' : 'disabled'}).` : ''
   const preview = scripts
     .slice(0, 12)
-    .map((s) => `${s.name || s.file}${s.enabled ? '' : ' (disabled)'}`)
+    .map((s, i) => `${i + 1}. ${s.name || s.file} (${s.enabled ? 'enabled' : 'disabled'})`)
     .join(', ')
   const extra = scripts.length > 12 ? ` (+${scripts.length - 12} more)` : ''
-  const summary = scripts.length > 0 ? `${scripts.length} script(s) (${enabledCount} enabled): ${preview}${extra}.` : '0 scripts.'
+  const summary = scripts.length > 0 ? `${scripts.length} script(s) (${enabledCount} enabled). ${firstInfo} ${preview}${extra}.` : '0 scripts.'
   return { ok: true, data: { count: scripts.length, summary, scripts } }
 }
 

@@ -597,6 +597,8 @@ export const en: MessageTree = {
     showPillDesc: 'Display Agent pill on web pages by default (press ⌘J or Ctrl+J to summon when hidden).',
     globalBadge: 'Global',
     appearanceSectionTitle: 'Position & Appearance',
+    injectedDrawerTitle: 'Use In-Page Drawer (Debug)',
+    injectedDrawerDesc: 'Off by default (uses Chrome Side Panel). Enable for testing or automated browser debugging with the injected Shadow DOM drawer.',
     shortcutTitle: 'Summon Shortcut',
     shortcutDesc: 'Press this hotkey on any web page to immediately summon or hide the in-page Agent pill.',
     positionTitle: 'Default Screen Position',

@@ -179,6 +179,21 @@ chrome.runtime.onMessage.addListener((message: ShellMessage, sender, sendRespons
 initDevExtensionReload()
 initExtensionAuthTabListener()
 registerWebMcpSidePanelCommandListener()
+
+// Track live Side Panel presence so `<vws-agent-pill>` hides while the sidebar is open (matching Server).
+const SIDEPANEL_OPEN_SESSION_KEY = 'magickmonkey.sidePanelOpen'
+const activeSidePanelPorts = new Set<chrome.runtime.Port>()
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== 'magky-sidepanel-presence') return
+  activeSidePanelPorts.add(port)
+  void chrome.storage.session?.set?.({ [SIDEPANEL_OPEN_SESSION_KEY]: true })
+  port.onDisconnect.addListener(() => {
+    activeSidePanelPorts.delete(port)
+    void chrome.storage.session?.set?.({ [SIDEPANEL_OPEN_SESSION_KEY]: activeSidePanelPorts.size > 0 })
+  })
+})
+void chrome.storage.session?.set?.({ [SIDEPANEL_OPEN_SESSION_KEY]: false })
+
 void restoreAdminPageAfterDevReload()
 installPassiveOtaListener()
 bindExtensionSyncStorageListener()

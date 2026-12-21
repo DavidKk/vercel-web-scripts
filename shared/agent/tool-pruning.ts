@@ -25,6 +25,8 @@ export const CORE_ANCHOR_TOOLS = new Set<string>([
   MAGKY_DISCOVER_TOOL_NAME,
   'app_navigate',
   'app_set_theme',
+  'tabs_manage',
+  'page_navigate',
   'mm_nav_get_state',
   'mm_nav_goto',
   'mm_ui_set_theme',
@@ -109,7 +111,7 @@ export async function selectActiveToolsAsync(params: {
   embedTexts?: (texts: string[]) => Promise<number[][] | null>
 }): Promise<SelectActiveToolsResult> {
   const { query, availableTools, isCompactModel = false, history, pinnedToolNames, discoveredToolNames, embedTexts } = params
-  const maxTools = params.maxTools ?? (isCompactModel ? 8 : TOOL_PRUNING_THRESHOLD)
+  const maxTools = params.maxTools ?? (isCompactModel ? 10 : TOOL_PRUNING_THRESHOLD)
 
   if (!isCompactModel && availableTools.length <= TOOL_PRUNING_THRESHOLD) {
     return {
