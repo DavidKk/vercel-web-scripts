@@ -1,5 +1,5 @@
 import { sendShellMessage } from '@ext/shared/messages'
-import { hasStoredExtensionModelProfiles, loadExtensionModelProfilesStore } from '@ext/shared/model-profiles-vault'
+import { hasStoredExtensionModelProfiles, loadExtensionModelProfilesStore, saveExtensionModelProfilesStore } from '@ext/shared/model-profiles-vault'
 import { isValidApiBaseUrl, normalizeApiBaseUrl } from '@ext/shell/webmcp/agent-llm-api-root'
 import { agentLlmProviderNeedsApiKey, getAgentLlmProviderMeta } from '@ext/shell/webmcp/agent-llm-providers'
 import { type AgentLlmModelInfo } from '@ext/shell/webmcp/agent-types'
@@ -9,7 +9,9 @@ import { showMmNotification } from '@ext/ui/mm-notification'
 import { updateMmTooltip } from '@ext/ui/shared/mm-tooltip'
 import { BROWSER_AI_MODEL_ID, BROWSER_AI_MODEL_NAME } from '@shared/agent/browser-ai-client'
 import { LOCAL_BROWSER_MODELS } from '@shared/agent/local-models'
-import { getActiveModelProfile, MODEL_PROFILES_STORAGE_KEY } from '@shared/agent/model-profiles'
+import { getActiveModelProfile, MODEL_PROFILES_STORAGE_KEY, setActiveModelProfile } from '@shared/agent/model-profiles'
+import { mountUpgradeCountdownBanner, type UpgradeBannerHandle } from '@shared/agent/sidebar-view/sidebar-upgrade-banner'
+import { shouldSuggestModelUpgrade } from '@shared/agent/task-complexity'
 import { formatAbsoluteTime24h, formatRelativeTime } from '@shared/format-relative-time'
 import { autoLocalize, t } from '@shared/i18n'
 import { currentThemePreference, setTheme, subscribeTheme, themeIconSvg, type ThemePreference } from '@shared/theme'
@@ -65,6 +67,7 @@ export class MmSidepanelApp extends HTMLElement {
   private modelsRefreshGeneration = 0
   private thinkingCard: HTMLElement | null = null
   private thinkingStartedAt = 0
+  private activeUpgradeBanner: UpgradeBannerHandle | null = null
   private chatScrollRefresh: (() => void) | null = null
   private storageListener: ((changes: Record<string, chrome.storage.StorageChange>, area: string) => void) | undefined
   private presencePort: chrome.runtime.Port | null = null
@@ -158,6 +161,8 @@ export class MmSidepanelApp extends HTMLElement {
     this.unsubscribeAutoLocalize = undefined
     this.unsubscribeTheme?.()
     this.unsubscribeTheme = undefined
+    this.activeUpgradeBanner?.cancel()
+    this.activeUpgradeBanner = null
     this.chatAbort?.abort()
     chrome.tabs.onActivated.removeListener(this.onTabActivated)
     chrome.tabs.onUpdated.removeListener(this.onTabUpdated)
@@ -204,6 +209,7 @@ export class MmSidepanelApp extends HTMLElement {
       void this.sendChat()
     })
     this.querySelector('[data-action="stop-chat"]')?.addEventListener('click', () => {
+      this.activeUpgradeBanner?.cancel()
       this.chatAbort?.abort()
     })
     this.querySelector('[data-action="new-session"]')?.addEventListener('click', () => {
@@ -1572,13 +1578,53 @@ export class MmSidepanelApp extends HTMLElement {
       return
     }
 
+    let profilesStore = (await hasStoredExtensionModelProfiles()) ? await loadExtensionModelProfilesStore() : null
+    let activeProfile = profilesStore ? getActiveModelProfile(profilesStore) : null
+    if (profilesStore && activeProfile) {
+      const suggestion = shouldSuggestModelUpgrade({
+        prompt: text,
+        currentProvider: activeProfile.config.provider,
+        candidates: profilesStore.profiles.map((p) => ({
+          id: p.id,
+          provider: p.config.provider,
+          model: p.config.model,
+          label: `${p.name} · ${p.config.model || p.config.provider}`,
+          hasCredentials: p.config.provider === 'ollama' || Boolean(p.config.apiKey?.trim()),
+        })),
+      })
+      const composer = this.querySelector('.mm-sidepanel-composer') as HTMLElement | null
+      const chatMain = this.querySelector('[data-ref="chat-main"]') as HTMLElement | null
+      if (suggestion && chatMain) {
+        this.activeUpgradeBanner?.cancel()
+        const banner = mountUpgradeCountdownBanner(chatMain, {
+          targetLabel: suggestion.targetModel.label,
+          level: suggestion.assessment.level,
+          countdownSeconds: 10,
+        })
+        if (composer) {
+          chatMain.insertBefore(banner.element, composer)
+        }
+        this.activeUpgradeBanner = banner
+        const decision = await banner.promise
+        this.activeUpgradeBanner = null
+        if (decision === 'cancelled') {
+          return
+        }
+        if (decision === 'switch') {
+          profilesStore = setActiveModelProfile(profilesStore, suggestion.targetModel.id)
+          await saveExtensionModelProfilesStore(profilesStore)
+          activeProfile = getActiveModelProfile(profilesStore)
+          await this.syncFromModelChannels()
+        }
+      }
+    }
+
     const llm = await loadAgentLlmConfig()
     if (this.preferredModelId.trim() && this.preferredModelId.trim() !== llm.model.trim()) {
       await updateActiveModelId(this.preferredModelId.trim())
     }
 
     const effective = await loadAgentLlmConfig()
-    const activeProfile = (await hasStoredExtensionModelProfiles()) ? getActiveModelProfile(await loadExtensionModelProfilesStore()) : null
     const isBrowserAi = activeProfile?.config.provider === 'browser-ai'
     const isBrowserLocal = activeProfile?.config.provider === 'browser-local'
     if (isBrowserAi || isBrowserLocal) {

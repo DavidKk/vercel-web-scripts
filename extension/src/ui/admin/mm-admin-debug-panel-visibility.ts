@@ -9,7 +9,7 @@ function matchesDebugPanelRoute(route: AdminRoute, tab: AdminTab): boolean {
   if (route.tab === tab) {
     return true
   }
-  if (tab === 'models' && route.tab === 'agents' && (!route.subview || route.subview === 'models')) {
+  if (tab === 'models' && route.tab === 'agents' && (!route.subview || route.subview === 'models' || route.subview === 'inpage')) {
     return true
   }
   return false

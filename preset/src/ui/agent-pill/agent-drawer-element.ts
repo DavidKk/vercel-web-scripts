@@ -19,10 +19,13 @@ import {
   createSidebarMessageElement,
   createSidebarThinkingCard,
   finalizeSidebarThinkingCard,
+  mountUpgradeCountdownBanner,
   updateSidebarThinkingCard,
+  type UpgradeBannerHandle,
 } from '@shared/agent/sidebar-view'
 import sidebarStyles from '@shared/agent/sidebar-view/sidebar.css?raw'
 import { COMPACT_SYSTEM_PROMPT_BODY, resolveEffectivePromptMode } from '@shared/agent/system-prompt'
+import { shouldSuggestModelUpgrade, type TaskComplexityLevel } from '@shared/agent/task-complexity'
 import { lookupToolCatalogEntry } from '@shared/agent/tool-catalog'
 import { formatCompactToolSignature } from '@shared/agent/tool-code-parser'
 import { executeMagkyDiscoverTools, MAGKY_DISCOVER_TOOL_DEFINITION, MAGKY_DISCOVER_TOOL_NAME } from '@shared/agent/tool-discovery'
@@ -60,6 +63,7 @@ interface ModelOption {
   provider: string
   model: string
   channelId?: string
+  serverBacked?: boolean
 }
 
 function readDrawerWidth(): number {
@@ -118,7 +122,9 @@ export class VwsAgentDrawerElement extends HTMLElement {
   private abortController: AbortController | null = null
   private store: ModelChannelStore | null = null
   private options: ModelOption[] = []
+  private serverModels: ModelOption[] = []
   private selectedValue = BROWSER_AI_OPTION_ID
+  private userSelectedModel = false
   private sessionId = `drawer_${Date.now()}`
   private sessions: SharedAgentSession[] = []
   private messages: DrawerMessage[] = []
@@ -129,6 +135,7 @@ export class VwsAgentDrawerElement extends HTMLElement {
   private thinkingCardEl: HTMLElement | null = null
   private thinkingStartedAt = 0
   private suppressSessionSyncUntil = 0
+  private activeUpgradeBanner: UpgradeBannerHandle | null = null
 
   constructor() {
     super()
@@ -177,6 +184,8 @@ export class VwsAgentDrawerElement extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    this.activeUpgradeBanner?.cancel()
+    this.activeUpgradeBanner = null
     this.abortController?.abort()
     this.unsubscribeSessions?.()
     this.unsubscribeModels?.()
@@ -217,6 +226,121 @@ export class VwsAgentDrawerElement extends HTMLElement {
 
   getIsOpen(): boolean {
     return this.isOpen
+  }
+
+  /**
+   * Debug preview helper for inspecting the upgrade countdown banner styles inside the drawer.
+   */
+  previewUpgradeBanner(level: TaskComplexityLevel = 'complex', countdownSeconds = 10): void {
+    this.open()
+    if (!this.chatLogEl) return
+    if (this.chatStageEl) {
+      this.chatStageEl.dataset.empty = 'false'
+    }
+    this.activeUpgradeBanner?.cancel()
+    const target = this.serverModels[0]?.label || this.options.find((o) => o.provider !== 'browser-ai' && o.provider !== 'browser-local')?.label || 'DeepSeek · deepseek-chat'
+    const banner = mountUpgradeCountdownBanner(this.chatLogEl, {
+      targetLabel: target,
+      level,
+      countdownSeconds,
+    })
+    this.activeUpgradeBanner = banner
+    this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight
+    void banner.promise.then(() => {
+      if (this.activeUpgradeBanner === banner) {
+        this.activeUpgradeBanner = null
+      }
+      if (this.messages.length === 0 && this.chatStageEl && !this.isRunning && this.chatLogEl && this.chatLogEl.children.length === 0) {
+        this.chatStageEl.dataset.empty = 'true'
+      }
+    })
+  }
+
+  clearUpgradeBannerPreview(): void {
+    this.activeUpgradeBanner?.cancel()
+    this.activeUpgradeBanner = null
+    if (this.messages.length === 0 && this.chatStageEl && !this.isRunning) {
+      this.chatStageEl.dataset.empty = 'true'
+    }
+  }
+
+  /**
+   * Instant zero-LLM UI debug presets for inspecting every sidebar state without invoking an Agent.
+   */
+  applyUiDebugPreset(preset: DrawerUiDebugPreset): void {
+    this.open()
+    this.activeUpgradeBanner?.cancel()
+    this.activeUpgradeBanner = null
+    this.thinkingCardEl = null
+
+    if (preset === 'clear' || preset === 'empty') {
+      this.messages = []
+      this.renderMessages()
+      return
+    }
+    if (preset === 'upgrade-multi') {
+      this.previewUpgradeBanner('multi_step', 10)
+      return
+    }
+    if (preset === 'upgrade-complex') {
+      this.previewUpgradeBanner('complex', 10)
+      return
+    }
+    if (preset === 'thinking-running') {
+      this.messages = [{ id: 'dbg_u1', role: 'user', content: '检查当前页面的标签页和可用工具' }]
+      this.renderMessages()
+      this.startThinkingCard()
+      this.pushThinkingLine('Listing open tabs…')
+      this.pushThinkingLine('Discovering WebMCP tools (38)…')
+      return
+    }
+    if (preset === 'thinking-done') {
+      this.messages = [{ id: 'dbg_u1', role: 'user', content: '把页面切到深色主题' }]
+      this.renderMessages()
+      const card = createSidebarThinkingCard()
+      updateSidebarThinkingCard(card, 'Running app_set_theme…')
+      updateSidebarThinkingCard(card, 'app_set_theme done')
+      finalizeSidebarThinkingCard(card, 'done', Date.now() - 4200, Date.now())
+      this.chatLogEl?.appendChild(card)
+      this.appendMessageNode({ id: 'dbg_a1', role: 'assistant', content: '好的，已切换到深色主题。' })
+      return
+    }
+    if (preset === 'thinking-error') {
+      this.messages = [{ id: 'dbg_u1', role: 'user', content: '调用未配置的云端模型' }]
+      this.renderMessages()
+      const card = createSidebarThinkingCard()
+      updateSidebarThinkingCard(card, 'Connecting to model…')
+      updateSidebarThinkingCard(card, '401 Unauthorized: API key missing')
+      finalizeSidebarThinkingCard(card, 'error', Date.now() - 1300, Date.now())
+      this.chatLogEl?.appendChild(card)
+      this.appendMessageNode({ id: 'dbg_e1', role: 'error', content: '模型鉴权失败，请检查模型渠道配置。' })
+      return
+    }
+    if (preset === 'markdown-sample') {
+      this.messages = [
+        { id: 'dbg_u1', role: 'user', content: '总结一下当前页面支持的能力' },
+        {
+          id: 'dbg_a1',
+          role: 'assistant',
+          content: [
+            '### 当前可用能力',
+            '',
+            '- **DOM 操作**：查找节点、读取文本、关闭弹窗',
+            '- **标签页管理**：列出 / 切换 / 新建标签页',
+            '',
+            '```js',
+            "GME_info('WebScript ok!')",
+            '```',
+            '',
+            '| 工具 | 优先级 | 说明 |',
+            '| --- | --- | --- |',
+            '| `dom_find` | P0 | 按选择器查找元素 |',
+            '| `tabs_manage` | P1 | 管理浏览器标签页 |',
+          ].join('\n'),
+        },
+      ]
+      this.renderMessages()
+    }
   }
 
   private notifyPillVisibility(drawerOpen: boolean): void {
@@ -338,6 +462,7 @@ export class VwsAgentDrawerElement extends HTMLElement {
       if (!this.isRunning) void this.sendCurrent()
     })
     this.stopBtnEl?.addEventListener('click', () => {
+      this.activeUpgradeBanner?.cancel()
       this.abortController?.abort()
     })
 
@@ -430,6 +555,28 @@ export class VwsAgentDrawerElement extends HTMLElement {
     } catch {
       this.store = null
     }
+    if (typeof document !== 'undefined' && document.documentElement?.dataset?.magkyServerAgent === '1') {
+      try {
+        const res = await fetch('/api/ai/models', { credentials: 'include' })
+        if (res.ok) {
+          const json = (await res.json()) as {
+            code?: number
+            data?: { models?: Array<{ channelId: string; channelName: string; provider: string; id: string; name: string; isDefault?: boolean }> }
+          }
+          const list = json?.data?.models ?? []
+          this.serverModels = list.slice(0, 12).map((m) => ({
+            value: `server::${m.channelId}::${m.id}`,
+            label: `${m.channelName} · ${m.name || m.id}`,
+            provider: m.provider || 'magpie',
+            model: m.id,
+            channelId: m.channelId,
+            serverBacked: true,
+          }))
+        }
+      } catch {
+        this.serverModels = []
+      }
+    }
     this.rebuildModelOptions()
   }
 
@@ -454,13 +601,20 @@ export class VwsAgentDrawerElement extends HTMLElement {
           channelId: p.id,
         })
       }
-      const active = getActiveModelProfile(this.store)
-      if (active.config.provider === 'browser-ai') {
-        this.selectedValue = BROWSER_AI_OPTION_ID
-      } else if (active.config.provider === 'browser-local') {
-        this.selectedValue = `browser-local::${active.config.model || LOCAL_BROWSER_MODELS[0].id}`
-      } else {
-        this.selectedValue = `profile::${active.id}`
+      if (!this.userSelectedModel) {
+        const active = getActiveModelProfile(this.store)
+        if (active.config.provider === 'browser-ai') {
+          this.selectedValue = BROWSER_AI_OPTION_ID
+        } else if (active.config.provider === 'browser-local') {
+          this.selectedValue = `browser-local::${active.config.model || LOCAL_BROWSER_MODELS[0].id}`
+        } else {
+          this.selectedValue = `profile::${active.id}`
+        }
+      }
+    }
+    for (const sm of this.serverModels) {
+      if (!opts.some((o) => o.value === sm.value)) {
+        opts.push(sm)
       }
     }
     this.options = opts
@@ -486,6 +640,7 @@ export class VwsAgentDrawerElement extends HTMLElement {
       btn.textContent = opt.label
       btn.addEventListener('click', () => {
         this.selectedValue = opt.value
+        this.userSelectedModel = true
         this.renderModelMenu()
         this.setModelMenuOpen(false)
       })
@@ -582,7 +737,39 @@ export class VwsAgentDrawerElement extends HTMLElement {
       createdAt: Date.now(),
     })
 
-    const selected = this.options.find((o) => o.value === this.selectedValue) ?? this.options[0]
+    let selected = this.options.find((o) => o.value === this.selectedValue) ?? this.options[0]
+    const upgradeCandidates = this.options.map((opt) => {
+      const prof = opt.channelId ? this.store?.profiles.find((p) => p.id === opt.channelId) : undefined
+      const hasCredentials =
+        Boolean(opt.serverBacked) || opt.provider === 'browser-ai' || opt.provider === 'browser-local' || opt.provider === 'ollama' || Boolean(prof?.config.apiKey?.trim())
+      return { ...opt, hasCredentials }
+    })
+    const suggestion = shouldSuggestModelUpgrade({
+      prompt: text,
+      currentProvider: selected?.provider,
+      candidates: upgradeCandidates,
+    })
+    if (suggestion && this.chatLogEl) {
+      this.activeUpgradeBanner?.cancel()
+      const banner = mountUpgradeCountdownBanner(this.chatLogEl, {
+        targetLabel: suggestion.targetModel.label,
+        level: suggestion.assessment.level,
+        countdownSeconds: 10,
+      })
+      this.activeUpgradeBanner = banner
+      this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight
+      const decision = await banner.promise
+      this.activeUpgradeBanner = null
+      if (decision === 'cancelled') {
+        return
+      }
+      if (decision === 'switch') {
+        this.selectedValue = suggestion.targetModel.value
+        this.renderModelMenu()
+        selected = this.options.find((o) => o.value === this.selectedValue) ?? selected
+      }
+    }
+
     const isBrowserAi = selected?.provider === 'browser-ai'
     const isBrowserLocal = selected?.provider === 'browser-local'
     const isCompact = isBrowserAi || isBrowserLocal
@@ -677,6 +864,35 @@ export class VwsAgentDrawerElement extends HTMLElement {
               onDelta: turnInput.onDelta,
               signal: turnInput.signal,
             })
+          }
+          if (selected?.serverBacked) {
+            const resp = await fetch('/api/ai/chat', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' },
+              signal: turnInput.signal,
+              body: JSON.stringify({
+                messages: turnInput.messages.filter((m) => m.role !== 'system'),
+                tools: turnInput.tools,
+                channelId: selected.channelId,
+                model: selected.model,
+                pathname: window.location.pathname,
+                sessionId: this.sessionId,
+                runId,
+                traceId,
+              }),
+            })
+            const json = (await resp.json()) as {
+              code?: number
+              message?: string
+              data?: { reply?: string; toolCalls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }> }
+            }
+            if (!resp.ok || (json.code && json.code !== 0)) {
+              throw new Error(json.message || `Server AI chat failed (${resp.status})`)
+            }
+            const replyText = json.data?.reply ?? ''
+            if (replyText && turnInput.onDelta) turnInput.onDelta(replyText)
+            return { text: replyText, toolCalls: json.data?.toolCalls ?? [] }
           }
           if (this.store && selected?.channelId) {
             const prof = this.store.profiles.find((p) => p.id === selected.channelId)
@@ -807,4 +1023,38 @@ export function openInjectedAgentDrawer(mode: 'open' | 'close' | 'toggle' = 'ope
   if (mode === 'open') el.open()
   else if (mode === 'close') el.close()
   else el.toggle()
+}
+
+export type DrawerUiDebugPreset = 'empty' | 'upgrade-multi' | 'upgrade-complex' | 'thinking-running' | 'thinking-done' | 'thinking-error' | 'markdown-sample' | 'clear'
+
+/**
+ * Debug helper to preview or clear the upgrade countdown banner inside `<vws-agent-drawer>`.
+ */
+export function previewInjectedDrawerUpgradeBanner(level: TaskComplexityLevel | 'clear' = 'complex', countdownSeconds = 10): void {
+  if (typeof document === 'undefined') return
+  defineVwsAgentDrawer()
+  let el = document.querySelector(DRAWER_TAG) as VwsAgentDrawerElement | null
+  if (!el) {
+    el = document.createElement(DRAWER_TAG) as VwsAgentDrawerElement
+    ;(document.body || document.documentElement).appendChild(el)
+  }
+  if (level === 'clear') {
+    el.clearUpgradeBannerPreview()
+  } else {
+    el.previewUpgradeBanner(level, countdownSeconds)
+  }
+}
+
+/**
+ * Debug helper to render any sidebar UI state immediately with zero Agent/LLM calls.
+ */
+export function debugInjectedDrawerUi(preset: DrawerUiDebugPreset): void {
+  if (typeof document === 'undefined') return
+  defineVwsAgentDrawer()
+  let el = document.querySelector(DRAWER_TAG) as VwsAgentDrawerElement | null
+  if (!el) {
+    el = document.createElement(DRAWER_TAG) as VwsAgentDrawerElement
+    ;(document.body || document.documentElement).appendChild(el)
+  }
+  el.applyUiDebugPreset(preset)
 }

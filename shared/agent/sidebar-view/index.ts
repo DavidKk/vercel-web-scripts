@@ -9,3 +9,4 @@ export {
   type SidebarThinkingCardHooks,
   updateSidebarThinkingCard,
 } from './sidebar-thinking-card'
+export { mountUpgradeCountdownBanner, type UpgradeBannerDecision, type UpgradeBannerHandle, type UpgradeBannerOptions } from './sidebar-upgrade-banner'

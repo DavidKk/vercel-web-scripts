@@ -85,6 +85,17 @@ export class MmModelsDebugPanel extends HTMLElement {
           <div class="mm-debug-panel-section-label">Progress: <span data-ref="percent-label">42%</span></div>
           <input type="range" min="0" max="100" step="1" value="42" class="w-full accent-mm-accent" data-ref="download-percent" aria-label="Download progress percent" />
           <button type="button" class="mm-debug-panel-action mm-debug-panel-action-primary" data-ref="simulate-flow">Simulate download flow</button>
+          <div class="mm-debug-panel-section-label">UI Debug (No Agent)</div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" class="mm-debug-panel-action" data-ref="ui-dbg-empty">Empty</button>
+            <button type="button" class="mm-debug-panel-action" data-ref="ui-dbg-markdown">Markdown</button>
+            <button type="button" class="mm-debug-panel-action" data-ref="ui-dbg-upgrade-multi">Upgrade: Multi</button>
+            <button type="button" class="mm-debug-panel-action" data-ref="ui-dbg-upgrade-complex">Upgrade: Complex</button>
+            <button type="button" class="mm-debug-panel-action" data-ref="ui-dbg-think-run">Think: Running</button>
+            <button type="button" class="mm-debug-panel-action" data-ref="ui-dbg-think-done">Think: Done</button>
+            <button type="button" class="mm-debug-panel-action" data-ref="ui-dbg-think-error">Think: Error</button>
+            <button type="button" class="mm-debug-panel-action" data-ref="ui-dbg-clear">Clear UI</button>
+          </div>
           <button type="button" class="mm-debug-panel-reset" data-ref="reset">Reset overrides</button>
         </div>
         <button type="button" class="mm-debug-panel-trigger" data-ref="trigger" aria-label="Debug panel" aria-expanded="false">
@@ -146,6 +157,21 @@ export class MmModelsDebugPanel extends HTMLElement {
     this.querySelector<HTMLButtonElement>('[data-ref="simulate-flow"]')?.addEventListener('click', () => {
       this.runSimulatedFlow()
     })
+
+    const runUiDebug = (preset: string) => {
+      const fn = (globalThis as Record<string, unknown>).GME_debugDrawerUi
+      if (typeof fn === 'function') {
+        ;(fn as (p: string) => void)(preset)
+      }
+    }
+    this.querySelector<HTMLButtonElement>('[data-ref="ui-dbg-empty"]')?.addEventListener('click', () => runUiDebug('empty'))
+    this.querySelector<HTMLButtonElement>('[data-ref="ui-dbg-markdown"]')?.addEventListener('click', () => runUiDebug('markdown-sample'))
+    this.querySelector<HTMLButtonElement>('[data-ref="ui-dbg-upgrade-multi"]')?.addEventListener('click', () => runUiDebug('upgrade-multi'))
+    this.querySelector<HTMLButtonElement>('[data-ref="ui-dbg-upgrade-complex"]')?.addEventListener('click', () => runUiDebug('upgrade-complex'))
+    this.querySelector<HTMLButtonElement>('[data-ref="ui-dbg-think-run"]')?.addEventListener('click', () => runUiDebug('thinking-running'))
+    this.querySelector<HTMLButtonElement>('[data-ref="ui-dbg-think-done"]')?.addEventListener('click', () => runUiDebug('thinking-done'))
+    this.querySelector<HTMLButtonElement>('[data-ref="ui-dbg-think-error"]')?.addEventListener('click', () => runUiDebug('thinking-error'))
+    this.querySelector<HTMLButtonElement>('[data-ref="ui-dbg-clear"]')?.addEventListener('click', () => runUiDebug('clear'))
 
     this.querySelector<HTMLButtonElement>('[data-ref="reset"]')?.addEventListener('click', () => {
       this.stopSimulation()

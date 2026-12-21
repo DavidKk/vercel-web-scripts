@@ -573,6 +573,11 @@ export interface SidepanelMessages {
   configProxyBaseUrlToast: string
   configApiKeyToast: string
   selectModelToast: string
+  upgradeLevelMultiStep: string
+  upgradeLevelComplex: string
+  upgradeBannerDesc: string
+  upgradeSwitchNow: string
+  upgradeContinueCurrent: string
   quickAnalyzeTitle: string
   quickAnalyzeDesc: string
   quickAnalyzePrompt: string
