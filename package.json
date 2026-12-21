@@ -52,7 +52,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vercel/analytics": "^1.5.0",
-    "@vercel/speed-insights": "^1.2.0",
+    "@vercel/speed-insights": "^2.1.1",
     "ahooks": "^3.11.0",
     "cookie": "^2.0.2",
     "dompurify": "^3.5.0",
