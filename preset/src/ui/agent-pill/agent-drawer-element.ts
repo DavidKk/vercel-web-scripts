@@ -136,6 +136,8 @@ export class VwsAgentDrawerElement extends HTMLElement {
   private thinkingStartedAt = 0
   private suppressSessionSyncUntil = 0
   private activeUpgradeBanner: UpgradeBannerHandle | null = null
+  private savedHtmlMarginRight: string | null = null
+  private savedHtmlTransition: string | null = null
 
   constructor() {
     super()
@@ -186,6 +188,7 @@ export class VwsAgentDrawerElement extends HTMLElement {
   disconnectedCallback(): void {
     this.activeUpgradeBanner?.cancel()
     this.activeUpgradeBanner = null
+    this.restoreHostLayoutPush()
     this.abortController?.abort()
     this.unsubscribeSessions?.()
     this.unsubscribeModels?.()
@@ -196,14 +199,43 @@ export class VwsAgentDrawerElement extends HTMLElement {
     }
   }
 
+  private applyHostLayoutPush(width: number, immediate = false): void {
+    if (typeof document === 'undefined' || !document.documentElement) return
+    const root = document.documentElement
+    if (this.savedHtmlMarginRight === null) {
+      this.savedHtmlMarginRight = root.style.marginRight
+      this.savedHtmlTransition = root.style.transition
+    }
+    root.style.transition = immediate ? 'none' : 'margin-right 0.2s cubic-bezier(0.22, 1, 0.36, 1)'
+    root.style.marginRight = `${Math.round(width)}px`
+  }
+
+  private restoreHostLayoutPush(): void {
+    if (typeof document === 'undefined' || !document.documentElement) return
+    if (this.savedHtmlMarginRight === null) return
+    const root = document.documentElement
+    root.style.transition = 'margin-right 0.2s cubic-bezier(0.22, 1, 0.36, 1)'
+    root.style.marginRight = this.savedHtmlMarginRight
+    const savedTransition = this.savedHtmlTransition ?? ''
+    setTimeout(() => {
+      if (!this.isOpen) {
+        root.style.transition = savedTransition
+      }
+    }, 220)
+    this.savedHtmlMarginRight = null
+    this.savedHtmlTransition = null
+  }
+
   open(): void {
     this.isOpen = true
     this.hidden = false
     this.syncTheme()
+    const width = readDrawerWidth()
     if (this.drawerEl) {
-      this.drawerEl.style.width = `${readDrawerWidth()}px`
+      this.drawerEl.style.width = `${width}px`
       requestAnimationFrame(() => this.drawerEl?.classList.add('is-open'))
     }
+    this.applyHostLayoutPush(width)
     this.notifyPillVisibility(true)
     setTimeout(() => this.inputEl?.focus(), 60)
   }
@@ -213,6 +245,7 @@ export class VwsAgentDrawerElement extends HTMLElement {
     this.setSessionMenuOpen(false)
     this.setModelMenuOpen(false)
     this.drawerEl?.classList.remove('is-open')
+    this.restoreHostLayoutPush()
     setTimeout(() => {
       if (!this.isOpen) this.hidden = true
     }, 180)
@@ -491,12 +524,17 @@ export class VwsAgentDrawerElement extends HTMLElement {
         if (!dragging || !this.drawerEl) return
         const next = Math.min(680, Math.max(320, startW + (startX - e.clientX)))
         this.drawerEl.style.width = `${next}px`
+        this.applyHostLayoutPush(next, true)
       })
       const end = (e: PointerEvent) => {
         if (!dragging) return
         dragging = false
         if (handle.hasPointerCapture(e.pointerId)) handle.releasePointerCapture(e.pointerId)
-        if (this.drawerEl) saveDrawerWidth(this.drawerEl.getBoundingClientRect().width)
+        if (this.drawerEl) {
+          const finalW = this.drawerEl.getBoundingClientRect().width
+          saveDrawerWidth(finalW)
+          this.applyHostLayoutPush(finalW)
+        }
       }
       handle.addEventListener('pointerup', end)
       handle.addEventListener('pointercancel', end)
@@ -1009,11 +1047,21 @@ export function defineVwsAgentDrawer(): void {
   }
 }
 
+function isServerAgentOwnedDocument(): boolean {
+  if (typeof document === 'undefined') return false
+  return document.documentElement?.dataset?.magkyServerAgent === '1' || Boolean(document.querySelector('meta[name="magky-server-agent"]'))
+}
+
 /**
  * Mount (if needed) and open/toggle the injected dock-right Kiki drawer.
+ * On Magky Server pages, delegates strictly to the native `WorkspaceAgentDrawer` so two sidebars never appear.
  */
 export function openInjectedAgentDrawer(mode: 'open' | 'close' | 'toggle' = 'open'): void {
   if (typeof document === 'undefined') return
+  if (isServerAgentOwnedDocument()) {
+    void executeDirectPageWebMcpTool('mm_agent_drawer', { action: mode })
+    return
+  }
   defineVwsAgentDrawer()
   let el = document.querySelector(DRAWER_TAG) as VwsAgentDrawerElement | null
   if (!el) {
@@ -1028,10 +1076,18 @@ export function openInjectedAgentDrawer(mode: 'open' | 'close' | 'toggle' = 'ope
 export type DrawerUiDebugPreset = 'empty' | 'upgrade-multi' | 'upgrade-complex' | 'thinking-running' | 'thinking-done' | 'thinking-error' | 'markdown-sample' | 'clear'
 
 /**
- * Debug helper to preview or clear the upgrade countdown banner inside `<vws-agent-drawer>`.
+ * Debug helper to preview or clear the upgrade countdown banner inside the active sidebar.
  */
 export function previewInjectedDrawerUpgradeBanner(level: TaskComplexityLevel | 'clear' = 'complex', countdownSeconds = 10): void {
   if (typeof document === 'undefined') return
+  if (isServerAgentOwnedDocument()) {
+    const preset: DrawerUiDebugPreset = level === 'clear' ? 'clear' : level === 'multi_step' ? 'upgrade-multi' : 'upgrade-complex'
+    if (preset !== 'clear') {
+      void executeDirectPageWebMcpTool('mm_agent_drawer', { action: 'open' })
+    }
+    window.dispatchEvent(new CustomEvent('mm:kiki_ui_debug', { detail: preset }))
+    return
+  }
   defineVwsAgentDrawer()
   let el = document.querySelector(DRAWER_TAG) as VwsAgentDrawerElement | null
   if (!el) {
@@ -1050,6 +1106,13 @@ export function previewInjectedDrawerUpgradeBanner(level: TaskComplexityLevel | 
  */
 export function debugInjectedDrawerUi(preset: DrawerUiDebugPreset): void {
   if (typeof document === 'undefined') return
+  if (isServerAgentOwnedDocument()) {
+    if (preset !== 'clear') {
+      void executeDirectPageWebMcpTool('mm_agent_drawer', { action: 'open' })
+    }
+    window.dispatchEvent(new CustomEvent('mm:kiki_ui_debug', { detail: preset }))
+    return
+  }
   defineVwsAgentDrawer()
   let el = document.querySelector(DRAWER_TAG) as VwsAgentDrawerElement | null
   if (!el) {

@@ -19,6 +19,7 @@ export const AGENT_WAKE_RESULT_TYPE = 'MAGICKMONKEY_REQUEST_AGENT_WAKE_RESULT'
 export const PROBE_NOTE_MESSAGE_TYPE = 'MAGICKMONKEY_REPORT_PROBE_NOTE'
 
 export type AgentWakeIntentMode = 'materialize' | 'always_agent'
+export type AgentWakeModelTier = 'auto' | 'small' | 'large'
 
 export interface AgentWakeRequest {
   /** Optional target Skill name or ID to invoke when woken up. */
@@ -33,6 +34,12 @@ export interface AgentWakeRequest {
    * - `always_agent` (Pattern 4): recurring live LLM reasoning — defaults to `ask` unless explicitly opted into `silent`.
    */
   mode?: AgentWakeIntentMode
+  /** Preferred model tier (`auto`, `small`, or `large`). */
+  modelTier?: AgentWakeModelTier
+  /** When true, prioritize a configured L2 large model; fall back if `allowFallback !== false`. */
+  requireLarge?: boolean
+  /** Allow graceful fallback to a compact on-device model when no large model is available (default: true). */
+  allowFallback?: boolean
   /** Optional lightweight page summary (redacted & size-capped automatically). */
   context?: Record<string, unknown>
   /** Optional cooldown override in milliseconds (clamped between 5s and 24h). */
@@ -45,6 +52,10 @@ export interface AgentWakeResult {
   key?: string
   wakeId?: string
   retryAfterMs?: number
+  actualTier?: 'large' | 'small'
+  actualModel?: string
+  fallbackUsed?: boolean
+  notice?: string
   message?: string
 }
 
@@ -67,6 +78,11 @@ export interface PendingAgentWakeRecord {
   skill?: string
   reason: string
   intentMode?: AgentWakeIntentMode
+  requestedTier?: AgentWakeModelTier
+  actualTier?: 'large' | 'small'
+  actualModel?: string
+  fallbackUsed?: boolean
+  notice?: string
   context?: Record<string, unknown>
   mode: 'ask' | 'silent'
   createdAt: number
@@ -150,4 +166,60 @@ export function appendProbeNoteBounded(existing: readonly AgentWakeProbeNote[], 
   })
   const next = [...filtered, incoming]
   return next.length > MAX_PROBE_NOTES ? next.slice(-MAX_PROBE_NOTES) : next
+}
+
+export interface WakeModelDecision {
+  allowed: boolean
+  requestedTier: AgentWakeModelTier
+  actualTier?: 'large' | 'small'
+  actualModel?: string
+  fallbackUsed: boolean
+  notice?: string
+}
+
+/**
+ * Resolve which model tier (`large` vs `small`) fulfills a script wake request,
+ * honoring `requireLarge` with optional graceful fallback and an explicit user-facing notice.
+ */
+export function resolveWakeModelDecision(input: {
+  modelTier?: AgentWakeModelTier
+  requireLarge?: boolean
+  allowFallback?: boolean
+  largeModelLabel?: string | null
+  smallModelLabel?: string | null
+}): WakeModelDecision {
+  const wantsLarge = input.requireLarge === true || input.modelTier === 'large'
+  const requestedTier: AgentWakeModelTier = wantsLarge ? 'large' : input.modelTier === 'small' ? 'small' : 'auto'
+  const hasLarge = Boolean(input.largeModelLabel?.trim())
+  const allowFallback = input.allowFallback !== false
+  const smallLabel = input.smallModelLabel?.trim() || 'Gemini Nano'
+
+  if (requestedTier === 'small') {
+    return { allowed: true, requestedTier, actualTier: 'small', actualModel: smallLabel, fallbackUsed: false }
+  }
+
+  if (hasLarge) {
+    return { allowed: true, requestedTier, actualTier: 'large', actualModel: input.largeModelLabel!.trim(), fallbackUsed: false }
+  }
+
+  if (wantsLarge) {
+    if (!allowFallback) {
+      return {
+        allowed: false,
+        requestedTier,
+        fallbackUsed: false,
+        notice: 'Script requires a large model, but no configured L2 model is available.',
+      }
+    }
+    return {
+      allowed: true,
+      requestedTier,
+      actualTier: 'small',
+      actualModel: smallLabel,
+      fallbackUsed: true,
+      notice: `Script requested a large model, but none is available; fell back to on-device small model (${smallLabel}).`,
+    }
+  }
+
+  return { allowed: true, requestedTier, actualTier: 'small', actualModel: smallLabel, fallbackUsed: false }
 }

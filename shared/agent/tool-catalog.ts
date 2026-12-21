@@ -208,6 +208,13 @@ export const BUILTIN_TOOL_CATALOG: readonly ToolCatalogEntry[] = [
   { name: 'editor_close_tab', tier: 'L1', priority: 'P1', readOnly: false, aliases: ['关闭文件', '关闭标签', 'close tab'] },
   { name: 'editor_toggle_ai_panel', tier: 'L1', priority: 'P1', readOnly: false, aliases: ['打开ai面板', '关闭ai面板', 'toggle ai panel'] },
   { name: 'editor_toggle_rules_panel', tier: 'L1', priority: 'P1', readOnly: false, aliases: ['打开规则面板', '关闭规则面板', 'toggle rules panel'] },
+  {
+    name: 'editor_get_rules_for_script',
+    tier: 'L1',
+    priority: 'P1',
+    readOnly: true,
+    aliases: ['脚本规则', '当前脚本有哪些规则', '查看规则', '获取规则', 'rules for script', 'list script rules', 'get rules'],
+  },
   // Heavy / destructive / AI-panel-gated editor tools -> L2 only
   { name: 'editor_get_file_buffer', tier: 'L2', priority: 'P1', readOnly: true, aliases: ['读取指定文件'] },
   { name: 'editor_apply_buffer', tier: 'L2', priority: 'P1', readOnly: false, aliases: ['覆盖文件内容'] },

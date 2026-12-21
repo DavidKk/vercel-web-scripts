@@ -10,6 +10,8 @@ import { useLocale } from '@/components/i18n/LocaleProvider'
 import { Tooltip } from '@/components/Tooltip'
 import { PanelSplitter, ScrollArea } from '@/components/ui'
 import { useWorkspaceType } from '@/components/workspace/WorkspaceProvider'
+import type { DrawerUiDebugPreset } from '@/preset/src/ui/agent-pill/agent-drawer-element'
+import { mountUpgradeCountdownBanner, type UpgradeBannerHandle } from '@/shared/agent/sidebar-view/sidebar-upgrade-banner'
 
 import { KikiAvatar } from './KikiAvatar'
 import { KikiModelSwitcher } from './KikiModelSwitcher'
@@ -61,6 +63,9 @@ export function WorkspaceAgentDrawer() {
   const [quote, setQuote] = useState<QuoteDraft | null>(null)
   const [isResizing, setIsResizing] = useState(false)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const [uiDebugPreset, setUiDebugPreset] = useState<DrawerUiDebugPreset | null>(null)
+  const uiDebugBannerHostRef = useRef<HTMLDivElement>(null)
+  const activeDebugBannerRef = useRef<UpgradeBannerHandle | null>(null)
   const asideRef = useRef<HTMLElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const endRef = useRef<HTMLDivElement>(null)
@@ -93,6 +98,39 @@ export function WorkspaceAgentDrawer() {
     if (!open) return
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages.length, sending, open])
+
+  useEffect(() => {
+    const onUiDebug = (event: Event) => {
+      const preset = (event as CustomEvent<DrawerUiDebugPreset>).detail
+      if (!preset) return
+      setUiDebugPreset(preset === 'clear' ? null : preset)
+    }
+    window.addEventListener('mm:kiki_ui_debug', onUiDebug)
+    return () => window.removeEventListener('mm:kiki_ui_debug', onUiDebug)
+  }, [])
+
+  useEffect(() => {
+    activeDebugBannerRef.current?.cancel()
+    activeDebugBannerRef.current = null
+    if ((uiDebugPreset === 'upgrade-multi' || uiDebugPreset === 'upgrade-complex') && uiDebugBannerHostRef.current) {
+      const handle = mountUpgradeCountdownBanner(uiDebugBannerHostRef.current, {
+        targetLabel: 'Hy4 flash (FREE) · WorkBuddy',
+        level: uiDebugPreset === 'upgrade-complex' ? 'complex' : 'multi_step',
+        countdownSeconds: 10,
+      })
+      activeDebugBannerRef.current = handle
+      void handle.promise.then(() => {
+        if (activeDebugBannerRef.current === handle) {
+          activeDebugBannerRef.current = null
+          setUiDebugPreset(null)
+        }
+      })
+    }
+    return () => {
+      activeDebugBannerRef.current?.cancel()
+      activeDebugBannerRef.current = null
+    }
+  }, [uiDebugPreset])
 
   const quickPrompts = isZh
     ? [
@@ -225,7 +263,77 @@ export function WorkspaceAgentDrawer() {
 
           {/* Message stream */}
           <ScrollArea className="min-h-0 flex-1 px-3 py-3">
-            {messages.length === 0 ? (
+            {uiDebugPreset ? (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between rounded-md border border-dashed border-[var(--mm-border)] bg-[var(--mm-surface-2)]/40 px-2.5 py-1.5 text-[10px] font-medium text-[var(--mm-ink-muted)]">
+                  <span>UI DEBUG · {uiDebugPreset}</span>
+                  <button type="button" onClick={() => setUiDebugPreset(null)} className="text-[var(--mm-accent-text)] hover:underline">
+                    {isZh ? '退出预览' : 'Clear'}
+                  </button>
+                </div>
+                {uiDebugPreset === 'empty' ? (
+                  <div className="flex flex-col items-center py-8 text-center">
+                    <KikiAvatar state="idle" size={76} className="mb-1.5" />
+                    <h3 className="text-sm font-semibold text-[var(--mm-ink-strong)]">Kiki</h3>
+                    <p className="mt-1 max-w-[320px] text-[11px] leading-relaxed text-[var(--mm-ink-muted)]">
+                      {isZh ? '协助编写脚本、管理 Skills、配置 URL 规则与排查问题。' : 'Get help authoring scripts, managing Skills, URL rules, and workspace workflows.'}
+                    </p>
+                  </div>
+                ) : uiDebugPreset === 'upgrade-multi' || uiDebugPreset === 'upgrade-complex' ? (
+                  <>
+                    <div className="flex justify-end">
+                      <div className="max-w-[85%] rounded-xl bg-[var(--mm-accent)] px-3 py-2 text-xs text-white">
+                        {uiDebugPreset === 'upgrade-complex' ? '帮我写一个监控视频播放 15 分钟后自动点赞的脚本' : '找出第 1 条规则并打开它的编辑页'}
+                      </div>
+                    </div>
+                    <div ref={uiDebugBannerHostRef} className="-mx-3" />
+                  </>
+                ) : uiDebugPreset === 'thinking-running' || uiDebugPreset === 'thinking-done' || uiDebugPreset === 'thinking-error' ? (
+                  <>
+                    <div className="flex justify-end">
+                      <div className="max-w-[85%] rounded-xl bg-[var(--mm-accent)] px-3 py-2 text-xs text-white">
+                        {uiDebugPreset === 'thinking-error' ? '调用未配置的云端模型' : '把页面切到深色主题'}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-dashed border-[var(--mm-border)] bg-[var(--mm-canvas)]/75 px-3 py-2 text-xs">
+                      <div className="flex items-center gap-2 font-semibold text-[var(--mm-ink)]">
+                        {uiDebugPreset === 'thinking-running' ? <LuLoaderCircle className="h-3.5 w-3.5 animate-spin text-[var(--mm-accent-text)]" /> : null}
+                        <span>
+                          {uiDebugPreset === 'thinking-running' ? 'Thinking…' : uiDebugPreset === 'thinking-done' ? 'Thought for 4.2s · Done' : 'Interrupted after 1.3s · Error'}
+                        </span>
+                      </div>
+                    </div>
+                    {uiDebugPreset === 'thinking-done' ? (
+                      <div className="max-w-[92%] rounded-xl border border-[var(--mm-border-subtle)] bg-[var(--mm-surface-2)]/50 px-3 py-2.5 text-xs text-[var(--mm-ink)]">
+                        好的，已切换到深色主题。
+                      </div>
+                    ) : uiDebugPreset === 'thinking-error' ? (
+                      <div
+                        className="max-w-[92%] rounded-lg border px-3 py-2 text-xs"
+                        style={{ borderColor: 'var(--mm-danger-border)', backgroundColor: 'var(--mm-danger-bg)', color: 'var(--mm-danger-text)' }}
+                      >
+                        模型鉴权失败，请检查模型渠道配置。
+                      </div>
+                    ) : null}
+                  </>
+                ) : uiDebugPreset === 'markdown-sample' ? (
+                  <div className="max-w-[92%] rounded-xl border border-[var(--mm-border-subtle)] bg-[var(--mm-surface-2)]/50 px-3 py-2.5">
+                    <AssistantMarkdown
+                      content={[
+                        '### 当前可用能力',
+                        '',
+                        '- **DOM 操作**：查找节点、读取文本、关闭弹窗',
+                        '- **标签页管理**：列出 / 切换 / 新建标签页',
+                        '',
+                        '```js',
+                        "GME_info('WebScript ok!')",
+                        '```',
+                      ].join('\n')}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : messages.length === 0 ? (
               <div className="flex h-full flex-col justify-center gap-4 py-6">
                 <div className="flex flex-col items-center text-center">
                   <KikiAvatar state={sending ? 'working' : 'idle'} size={76} className="mb-1.5" />

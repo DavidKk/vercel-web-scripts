@@ -513,6 +513,10 @@ export class VwsAgentPillElement extends HTMLElement {
         <div class="quick-card-approval hidden"></div>
         <div class="quick-card-tools hidden"></div>
         <div class="quick-card-stream-text"></div>
+        <button type="button" class="quick-card-open-sidebar hidden" data-action="open-full-sidebar">
+          ${SVG_SIDEBAR}
+          <span>${currentLocale() === 'zh' ? '在侧栏查看全部' : 'Open full reply in sidebar'}</span>
+        </button>
         <div class="live-code-box hidden">
           <div class="live-code-head">
             <span>${t('agent.liveCodeTitle')}</span>
@@ -531,6 +535,9 @@ export class VwsAgentPillElement extends HTMLElement {
     this.quickCardSpinner = cardEl.querySelector('.quick-card-spinner')
 
     this.quickCardCtrl = new AgentQuickCardController(cardEl, {
+      onOpenSidebar: () => {
+        this.openSidebar()
+      },
       onClose: () => {
         this.closeBar()
       },
@@ -1549,6 +1556,10 @@ export class VwsAgentPillElement extends HTMLElement {
     const sidebarLabel = currentLocale() === 'zh' ? '打开侧栏' : 'Open sidebar'
     this.quickCardSidebarBtn?.setAttribute('title', sidebarLabel)
     this.quickCardSidebarBtn?.setAttribute('aria-label', sidebarLabel)
+    const overflowSidebarSpan = this.quickCardEl?.querySelector<HTMLElement>('[data-action="open-full-sidebar"] span')
+    if (overflowSidebarSpan) {
+      overflowSidebarSpan.textContent = currentLocale() === 'zh' ? '在侧栏查看全部' : 'Open full reply in sidebar'
+    }
 
     this.sendBtn?.setAttribute('aria-label', t('agent.send'))
 

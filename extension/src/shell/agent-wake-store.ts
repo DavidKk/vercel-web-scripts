@@ -16,12 +16,15 @@ import {
   normalizeWakeCooldownMs,
   normalizeWakeKey,
   type PendingAgentWakeRecord,
+  resolveWakeModelDecision,
   sanitizeWakePayload,
 } from '@shared/agent/agent-wake'
+import { isCompactAgentProvider } from '@shared/agent/task-complexity'
 import { maskSensitiveTokens } from '@shared/security/secret-rules'
 import { resolveSkillInvocationPolicy } from '@shared/skills/matcher'
 
 import { loadMergedSkills } from '../shared/extension-storage/skills-cache'
+import { hasStoredExtensionModelProfiles, loadExtensionModelProfilesStore } from '../shared/model-profiles-vault'
 import { appendDebugLog, initDebugLogStore } from './debug-log-store'
 
 export const WAKE_COOLDOWNS_KEY = 'vws_agent_wake_cooldowns'
@@ -161,6 +164,36 @@ export async function handleAgentWakeRequest(request: AgentWakeRequest, sender?:
     return { ok: false, decision: 'cooldown', key, retryAfterMs: check.retryAfterMs, message: 'Wake request skipped due to cooldown.' }
   }
 
+  let largeModelLabel: string | null = null
+  try {
+    if (await hasStoredExtensionModelProfiles()) {
+      const store = await loadExtensionModelProfilesStore()
+      const candidate = store.profiles.find((p) => !isCompactAgentProvider(p.config.provider) && (p.config.provider === 'ollama' || Boolean(p.config.apiKey?.trim())))
+      if (candidate) {
+        largeModelLabel = `${candidate.name} · ${candidate.config.model || candidate.config.provider}`
+      }
+    }
+  } catch {
+    largeModelLabel = null
+  }
+  const modelDecision = resolveWakeModelDecision({
+    modelTier: request.modelTier,
+    requireLarge: request.requireLarge,
+    allowFallback: request.allowFallback,
+    largeModelLabel,
+  })
+  if (!modelDecision.allowed) {
+    await logWakeDiagnostic('warn', `wake:large-required-unavailable key=${key} reason=${reason}`, sender?.url, sender?.tabId)
+    return {
+      ok: false,
+      decision: 'error',
+      key,
+      fallbackUsed: false,
+      notice: modelDecision.notice,
+      message: modelDecision.notice,
+    }
+  }
+
   const wakeId = `wake_${now.toString(36)}_${Math.random().toString(16).slice(2, 6)}`
   const intentMode = request.mode === 'always_agent' ? 'always_agent' : 'materialize'
   const pending: PendingAgentWakeRecord = {
@@ -172,6 +205,11 @@ export async function handleAgentWakeRequest(request: AgentWakeRequest, sender?:
     ...(request.skill?.trim() ? { skill: request.skill.trim().slice(0, 80) } : {}),
     reason,
     intentMode,
+    requestedTier: modelDecision.requestedTier,
+    ...(modelDecision.actualTier ? { actualTier: modelDecision.actualTier } : {}),
+    ...(modelDecision.actualModel ? { actualModel: modelDecision.actualModel } : {}),
+    fallbackUsed: modelDecision.fallbackUsed,
+    ...(modelDecision.notice ? { notice: modelDecision.notice } : {}),
     ...(request.context ? { context: sanitizeWakePayload(request.context) } : {}),
     mode,
     createdAt: now,
@@ -184,8 +222,22 @@ export async function handleAgentWakeRequest(request: AgentWakeRequest, sender?:
     await chrome.storage.local.set({ [PENDING_WAKE_KEY]: pending }).catch(() => undefined)
   }
 
-  await logWakeDiagnostic('info', `wake:allowed key=${key} intent=${intentMode} mode=${mode} reason=${reason}`, sender?.url, sender?.tabId)
-  return { ok: true, decision: 'allowed', key, wakeId }
+  await logWakeDiagnostic(
+    modelDecision.fallbackUsed ? 'warn' : 'info',
+    `wake:allowed key=${key} intent=${intentMode} tier=${modelDecision.actualTier ?? 'auto'} fallback=${modelDecision.fallbackUsed} reason=${reason}`,
+    sender?.url,
+    sender?.tabId
+  )
+  return {
+    ok: true,
+    decision: 'allowed',
+    key,
+    wakeId,
+    ...(modelDecision.actualTier ? { actualTier: modelDecision.actualTier } : {}),
+    ...(modelDecision.actualModel ? { actualModel: modelDecision.actualModel } : {}),
+    fallbackUsed: modelDecision.fallbackUsed,
+    ...(modelDecision.notice ? { notice: modelDecision.notice } : {}),
+  }
 }
 
 /**

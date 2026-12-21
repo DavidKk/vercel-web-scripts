@@ -855,6 +855,33 @@
   word-break: break-word;
 }
 
+.quick-card-open-sidebar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  border: 1px solid var(--vws-card-border);
+  border-radius: 9999px;
+  background: transparent;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--vws-pill-accent);
+  cursor: pointer;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.quick-card-open-sidebar:hover {
+  background: var(--vws-pill-hover-bg);
+  border-color: var(--vws-pill-border-hover);
+}
+
+.quick-card-open-sidebar.hidden {
+  display: none !important;
+}
+
 /* Live Code Box */
 .live-code-box {
   margin-top: 12px;

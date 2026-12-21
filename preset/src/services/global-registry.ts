@@ -124,8 +124,9 @@ export function registerGlobals(): void {
     // Queue registrations if command-palette UI hasn't loaded yet.
     GME_registerCommandPaletteCommand: registerCommandPaletteCommand,
     GME_registerWebMcpTool,
-    GME_requestAgent,
-    GME_reportProbeStatus,
+    GME_requestAgent: typeof (globalThis as Record<string, unknown>).GME_requestAgent === 'function' ? (globalThis as Record<string, unknown>).GME_requestAgent : GME_requestAgent,
+    GME_reportProbeStatus:
+      typeof (globalThis as Record<string, unknown>).GME_reportProbeStatus === 'function' ? (globalThis as Record<string, unknown>).GME_reportProbeStatus : GME_reportProbeStatus,
     GME_registerMenuCommand,
     GME_updateMenuCommand,
     GME_registerNodeToolbar: createUiUnavailable('node toolbar'),

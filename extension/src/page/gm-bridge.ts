@@ -604,5 +604,16 @@ export function installGmApiOnPage(): GMApi {
     await sendRequest('openSidePanel', [])
   }
 
+  /**
+   * Authenticated `GME_requestAgent` / `GME_reportProbeStatus` backed by the per-page private `bridgeToken`
+   * so arbitrary same-origin page JS cannot spoof `window.postMessage` wake signals.
+   */
+  g.GME_requestAgent = async (request: Record<string, unknown>): Promise<unknown> => {
+    return sendRequest('requestAgentWake', [request])
+  }
+  g.GME_reportProbeStatus = (reason: string, detail?: Record<string, unknown>, script?: string): void => {
+    void sendRequest('reportProbeNote', [reason, detail, script]).catch(() => undefined)
+  }
+
   return api
 }

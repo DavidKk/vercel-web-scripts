@@ -163,6 +163,30 @@ export function handleBridgeRequest(value: unknown): void {
         respond(id, true)
         return
       }
+      if (method === 'requestAgentWake') {
+        const [details] = args as [Record<string, unknown>]
+        const response = (await chrome.runtime.sendMessage({
+          type: 'REQUEST_AGENT_WAKE',
+          details: details ?? { reason: '' },
+        })) as { ok?: boolean; data?: unknown; error?: string }
+        if (!response?.ok) {
+          respond(id, { ok: false, decision: 'error', message: response?.error ?? 'Wake request failed.' })
+          return
+        }
+        respond(id, response.data)
+        return
+      }
+      if (method === 'reportProbeNote') {
+        const [reason, detail, script] = args as [string, Record<string, unknown> | undefined, string | undefined]
+        await chrome.runtime
+          .sendMessage({
+            type: 'RECORD_PROBE_NOTE',
+            details: { reason, detail, script },
+          })
+          .catch(() => undefined)
+        respond(id, true)
+        return
+      }
       respond(id, undefined, `Unknown method: ${method}`)
     } catch (e) {
       respond(id, undefined, e instanceof Error ? e.message : String(e))

@@ -12,6 +12,7 @@ export interface QuickCardOptions {
   onClose?: () => void
   onMinimize?: () => void
   onCollapse?: (mode: 'pill' | 'close') => void
+  onOpenSidebar?: () => void
   onSaveScript?: (code: string) => void
   onVisibilityChange?: (visible: boolean) => void
 }
@@ -27,6 +28,7 @@ export class AgentQuickCardController {
   private approvalEl: HTMLElement | null = null
   private codeBox: HTMLElement
   private codePreview: HTMLElement
+  private overflowSidebarBtn: HTMLButtonElement | null = null
   private bodyEl: HTMLElement | null = null
   private currentCode = ''
   private options: QuickCardOptions
@@ -50,6 +52,7 @@ export class AgentQuickCardController {
     this.approvalEl = this.element.querySelector('.quick-card-approval') as HTMLElement | null
     this.codeBox = this.element.querySelector('.live-code-box') || document.createElement('div')
     this.codePreview = this.element.querySelector('.live-code-content') || document.createElement('pre')
+    this.overflowSidebarBtn = this.element.querySelector<HTMLButtonElement>('[data-action="open-full-sidebar"]')
 
     if (this.bodyEl) {
       ensureScrollIndicator(this.bodyEl, { classPrefix: 'vws' })
@@ -85,6 +88,11 @@ export class AgentQuickCardController {
       if (this.currentCode) {
         this.options.onSaveScript?.(this.currentCode)
       }
+    })
+
+    this.overflowSidebarBtn?.addEventListener('click', (e) => {
+      e.stopPropagation()
+      this.options.onOpenSidebar?.()
     })
   }
 
@@ -169,6 +177,7 @@ export class AgentQuickCardController {
     this.clearTools()
     this.resolvePendingApproval(false)
     this.codeBox.classList.add('hidden')
+    this.overflowSidebarBtn?.classList.add('hidden')
     this.currentCode = ''
   }
 
@@ -290,6 +299,10 @@ export class AgentQuickCardController {
    */
   updateStream(fullText: string): void {
     this.streamContainer.textContent = fullText
+    if (this.overflowSidebarBtn) {
+      const isLong = fullText.length >= 220 || fullText.split('\n').length >= 6
+      this.overflowSidebarBtn.classList.toggle('hidden', !isLong)
+    }
 
     // Check for code blocks
     const codeMatch = /```(?:javascript|js)?\s*([\s\S]*?)```/i.exec(fullText)

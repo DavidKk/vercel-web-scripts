@@ -11,6 +11,7 @@ import {
   MIN_WAKE_COOLDOWN_MS,
   normalizeWakeCooldownMs,
   normalizeWakeKey,
+  resolveWakeModelDecision,
   sanitizeWakePayload,
 } from '@/shared/agent/agent-wake'
 
@@ -60,5 +61,29 @@ describe('shared/agent/agent-wake', () => {
       many = appendProbeNoteBounded(many, { id: `n${i}`, host: `h${i}.com`, reason: 'no_video', ts: 100_000 + i })
     }
     expect(many).toHaveLength(MAX_PROBE_NOTES)
+  })
+
+  it('resolves model tier preference with large-first fallback and explicit notices', () => {
+    expect(resolveWakeModelDecision({ requireLarge: true, largeModelLabel: 'DeepSeek · deepseek-chat' })).toEqual({
+      allowed: true,
+      requestedTier: 'large',
+      actualTier: 'large',
+      actualModel: 'DeepSeek · deepseek-chat',
+      fallbackUsed: false,
+    })
+
+    const fallback = resolveWakeModelDecision({ requireLarge: true, largeModelLabel: null, smallModelLabel: 'Gemini Nano' })
+    expect(fallback).toMatchObject({
+      allowed: true,
+      requestedTier: 'large',
+      actualTier: 'small',
+      actualModel: 'Gemini Nano',
+      fallbackUsed: true,
+    })
+    expect(fallback.notice).toContain('fell back')
+
+    const strict = resolveWakeModelDecision({ requireLarge: true, allowFallback: false, largeModelLabel: null })
+    expect(strict.allowed).toBe(false)
+    expect(strict.fallbackUsed).toBe(false)
   })
 })
