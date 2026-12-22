@@ -12,6 +12,7 @@ describe('createMcpSkillResourceProvider', () => {
       'skill://magickmonkey/scripts-ui-skill.md',
       'skill://magickmonkey/scripts-ai-skill.md',
       'skill://magickmonkey/gme-webmcp-skill.md',
+      'skill://magickmonkey/capability-design-sop-skill.md',
     ])
   })
 
