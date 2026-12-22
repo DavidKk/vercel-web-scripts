@@ -1,0 +1,158 @@
+        <div class="mm-servers-main">
+          <div class="mm-logs-page-head">
+            <div class="mm-logs-head-copy">
+              <h2 class="mm-servers-pane-title" data-i18n="agents.inPageTitle">In-Page Agent UI</h2>
+              <p class="mm-servers-pane-desc" data-i18n="agents.inPageDesc">Configure in-page floating pill, hotkey shortcuts, and interaction behavior.</p>
+            </div>
+          </div>
+
+          <div class="min-h-0 flex-1 overflow-y-auto bg-mm-canvas p-4">
+            <section class="max-w-5xl rounded-lg border border-solid border-mm-border-light bg-mm-surface p-5">
+              <div class="flex items-start justify-between gap-4 border-0 border-b border-solid border-mm-border-light/75 pb-3">
+                <div class="min-w-0">
+                  <h3 class="m-0 text-xs font-bold text-mm-ink" data-i18n="agents.showPillTitle">Floating Pill Activation</h3>
+                  <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="agents.inPageDesc">Configure in-page floating pill, hotkey shortcuts, and interaction behavior.</p>
+                </div>
+                <span class="shrink-0 rounded-full border border-solid border-mm-border-light bg-mm-muted px-2 py-0.5 text-[10px] font-medium leading-none text-mm-text-muted" data-i18n="agents.globalBadge">Global</span>
+              </div>
+
+              <div class="divide-y divide-mm-border-light/75">
+                <!-- Group 1: Activation -->
+                <div class="flex flex-col gap-3.5 py-4">
+                  <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="min-w-0">
+                      <div class="text-xs font-medium text-mm-ink" data-i18n="agents.showPillTitle">Show Floating Pill</div>
+                      <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="agents.showPillDesc">Display Agent pill on web pages by default (press ⌘J to summon when hidden).</p>
+                    </div>
+                    <div class="shrink-0">
+                      <label class="mm-switch-control">
+                        <input type="checkbox" class="mm-switch-input" data-ref="pill-enabled" checked />
+                        <span class="mm-switch-track" aria-hidden="true"></span>
+                        <span class="mm-switch-thumb" aria-hidden="true"></span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="min-w-0">
+                      <div class="text-xs font-medium text-mm-ink" data-i18n="agents.injectedDrawerTitle">Use In-Page Drawer (Debug)</div>
+                      <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="agents.injectedDrawerDesc">Off by default (uses Chrome Side Panel). Enable for testing or automated browser debugging with the injected Shadow DOM drawer.</p>
+                    </div>
+                    <div class="shrink-0">
+                      <label class="mm-switch-control">
+                        <input type="checkbox" class="mm-switch-input" data-ref="injected-drawer-enabled" />
+                        <span class="mm-switch-track" aria-hidden="true"></span>
+                        <span class="mm-switch-thumb" aria-hidden="true"></span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="min-w-0">
+                      <div class="text-xs font-medium text-mm-ink" data-i18n="agents.shortcutTitle">Summon Shortcut</div>
+                      <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="agents.shortcutDesc">Press this hotkey on any web page to immediately summon or hide the in-page Agent pill.</p>
+                    </div>
+                    <kbd class="shrink-0 rounded border border-solid border-mm-border-light bg-mm-canvas px-2 py-0.5 font-mono text-xs font-medium text-mm-ink shadow-sm">⌘J / Ctrl+J</kbd>
+                  </div>
+                </div>
+
+                <!-- Group 2: Position & Appearance -->
+                <div class="flex flex-col gap-3.5 py-4">
+                  <div class="text-[11px] font-semibold uppercase tracking-wide text-mm-text-muted" data-i18n="agents.appearanceSectionTitle">Position &amp; Appearance</div>
+
+                  <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="min-w-0">
+                      <label for="inpageAgentPositionSelect" class="text-xs font-medium text-mm-ink" data-i18n="agents.positionTitle">Default Screen Position</label>
+                      <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="agents.positionDesc">Where the floating pill docks on web pages.</p>
+                    </div>
+                    <div class="w-full shrink-0 sm:w-56">
+                      <mm-select id="inpageAgentPositionSelect" class="w-full">
+                        <input type="hidden" data-ref="pill-position" value="bottom-right" />
+                        <button type="button" class="mm-select-trigger w-full" data-ref="select-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Default Screen Position">
+                          <span class="mm-select-value" data-ref="select-value" data-i18n="agents.posBottomRight">Bottom Right</span>
+                          <%- include('../mm-select-chevron') %>
+                        </button>
+                        <div class="mm-select-menu" role="listbox">
+                          <button type="button" class="mm-select-option" data-value="bottom-right" aria-selected="true">
+                            <span class="mm-select-option-label" data-i18n="agents.posBottomRight">Bottom Right</span>
+                          </button>
+                          <button type="button" class="mm-select-option" data-value="bottom-left" aria-selected="false">
+                            <span class="mm-select-option-label" data-i18n="agents.posBottomLeft">Bottom Left</span>
+                          </button>
+                          <button type="button" class="mm-select-option" data-value="top-right" aria-selected="false">
+                            <span class="mm-select-option-label" data-i18n="agents.posTopRight">Top Right</span>
+                          </button>
+                          <button type="button" class="mm-select-option" data-value="top-left" aria-selected="false">
+                            <span class="mm-select-option-label" data-i18n="agents.posTopLeft">Top Left</span>
+                          </button>
+                        </div>
+                      </mm-select>
+                    </div>
+                  </div>
+
+                  <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="min-w-0">
+                      <label for="inpageAgentThemeSelect" class="text-xs font-medium text-mm-ink" data-i18n="agents.themeTitle">Appearance Mode</label>
+                      <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="agents.themeDesc">Theme mode applied to the in-page floating pill and card.</p>
+                    </div>
+                    <div class="w-full shrink-0 sm:w-56">
+                      <mm-select id="inpageAgentThemeSelect" class="w-full">
+                        <input type="hidden" data-ref="pill-theme" value="auto" />
+                        <button type="button" class="mm-select-trigger w-full" data-ref="select-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Appearance Mode">
+                          <span class="mm-select-value" data-ref="select-value" data-i18n="theme.auto">System</span>
+                          <%- include('../mm-select-chevron') %>
+                        </button>
+                        <div class="mm-select-menu" role="listbox">
+                          <button type="button" class="mm-select-option" data-value="auto" aria-selected="true">
+                            <span class="mm-select-option-label" data-i18n="theme.auto">System</span>
+                          </button>
+                          <button type="button" class="mm-select-option" data-value="light" aria-selected="false">
+                            <span class="mm-select-option-label" data-i18n="theme.light">Light</span>
+                          </button>
+                          <button type="button" class="mm-select-option" data-value="dark" aria-selected="false">
+                            <span class="mm-select-option-label" data-i18n="theme.dark">Dark</span>
+                          </button>
+                        </div>
+                      </mm-select>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Group 3: Domain Filters -->
+                <div class="flex flex-col gap-3.5 py-4">
+                  <div class="text-[11px] font-semibold uppercase tracking-wide text-mm-text-muted" data-i18n="agents.domainFiltersTitle">Domain Filters</div>
+
+                  <div class="flex flex-col gap-1.5">
+                    <label for="inpageWhitelistInput" class="text-xs font-medium text-mm-ink" data-i18n="agents.whitelistTitle">Domain Whitelist</label>
+                    <p class="m-0 text-[11px] text-mm-text-muted" data-i18n="agents.whitelistDesc">Press Enter or comma to add domains where the in-page Agent pill is enabled.</p>
+                    <div class="mm-tag-input" data-tag-input="pill-whitelist">
+                      <div class="mm-tag-input-list" data-ref="tag-list"></div>
+                      <input id="inpageWhitelistInput" type="text" class="mm-tag-input-field" data-ref="tag-entry" placeholder="github.com" autocomplete="off" spellcheck="false" />
+                      <input type="hidden" data-ref="pill-whitelist" />
+                    </div>
+                  </div>
+
+                  <div class="flex flex-col gap-1.5">
+                    <label for="inpageBlacklistInput" class="text-xs font-medium text-mm-ink" data-i18n="agents.blacklistTitle">Domain Blacklist</label>
+                    <p class="m-0 text-[11px] text-mm-text-muted" data-i18n="agents.blacklistDesc">Press Enter or comma to add domains where the in-page Agent pill is disabled.</p>
+                    <div class="mm-tag-input" data-tag-input="pill-blacklist">
+                      <div class="mm-tag-input-list" data-ref="tag-list"></div>
+                      <input id="inpageBlacklistInput" type="text" class="mm-tag-input-field" data-ref="tag-entry" placeholder="bank.com" autocomplete="off" spellcheck="false" />
+                      <input type="hidden" data-ref="pill-blacklist" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Footer Actions -->
+                <div class="flex items-center justify-end gap-2.5 pt-4">
+                  <mm-button variant="primary">
+                    <button type="button" data-action="save-inpage-config">
+                      <span data-icon="check" class="mm-icon-slot"></span>
+                      <span data-i18n="common.save">Save</span>
+                    </button>
+                  </mm-button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>

@@ -2,6 +2,8 @@ import { gmStorageKey, removeShellDisabledTabId, SHELL_DISABLED_TAB_IDS_STORAGE_
 import type { ShellMessage, ShellResponse } from '@ext/shared/messages'
 import { invalidateTabMatchCache, shouldInvalidateTabMatchCache } from '@ext/shared/tab-match-cache'
 import { clearTabTriggerState, ensureTabTriggerHydrated } from '@ext/shared/tab-trigger-badge'
+import { AGENT_LLM_STREAM_PORT } from '@shared/agent/agent-bridge'
+import { detectBrowserLocale, isLocale, LOCALE_STORAGE_KEY, setLocale, t } from '@shared/i18n'
 import { SHELL_INCOGNITO_LOG_COLLECTION_KEY, SHELL_LOG_OUTPUT_MODE_KEY, shouldLogToMemoryForMode } from '@shared/shell-log-output'
 
 import { DEV_BUILD_STAMP } from '../dev-build-stamp'
@@ -9,6 +11,7 @@ import { installPassiveOtaListener } from '../runtime/passive-ota-listener'
 import { DEBUG_LOG_PORT_NAME } from '../shared/debug-log-types'
 import { extensionLogger } from '../shared/logger'
 import { getCachedIncognitoLogCollection, getCachedShellLogOutputMode, refreshIncognitoLogCollectionCache, refreshShellLogOutputModeCache } from '../shared/shell-log-output-cache'
+import { bindExtensionSyncStorageListener, pullAndMergeExtensionSettings } from '../shared/sync/extension-sync-client'
 import { handleShellMessage } from './background-message-handlers'
 import { initBackgroundDefaults, initExtensionInstall, refreshAllBadges, updateBadgeForTab } from './background-status'
 import { clearBadgeTimersForTab, scheduleInitializingIdleFallback } from './badge-controller'
@@ -16,8 +19,10 @@ import { initBadgeNavigationListeners } from './badge-navigation'
 import { attachDebugLogPort, initDebugLogStore, setDebugLogCollectionGate, setIncognitoLogCollectionGate } from './debug-log-store'
 import { restoreAdminPageAfterDevReload } from './dev-admin-restore'
 import { initDevExtensionReload } from './dev-extension-reload'
+import { initExtensionAuthTabListener } from './extension-auth-flow'
 import { clearSessionPermissionsForTab } from './permission-manager'
 import { ensureOllamaOriginBypassRules } from './webmcp/agent-llm-ollama-origin-bypass'
+import { attachAgentLlmStreamPort } from './webmcp/agent-llm-stream'
 import { registerWebMcpSidePanelCommandListener } from './webmcp/webmcp-side-panel'
 
 void DEV_BUILD_STAMP
@@ -32,6 +37,10 @@ setDebugLogCollectionGate(() => shouldLogToMemoryForMode(getCachedShellLogOutput
 setIncognitoLogCollectionGate(() => getCachedIncognitoLogCollection())
 
 chrome.runtime.onConnect.addListener((port) => {
+  if (port.name === AGENT_LLM_STREAM_PORT) {
+    attachAgentLlmStreamPort(port)
+    return
+  }
   if (port.name !== DEBUG_LOG_PORT_NAME) {
     return
   }
@@ -40,18 +49,53 @@ chrome.runtime.onConnect.addListener((port) => {
   })
 })
 
+function initAgentContextMenu(): void {
+  try {
+    if (chrome.contextMenus) {
+      chrome.contextMenus.remove('vws-open-agent-pill', () => {
+        void chrome.runtime.lastError
+        chrome.contextMenus.create(
+          {
+            id: 'vws-open-agent-pill',
+            title: t('agent.contextMenuOpen'),
+            contexts: ['all'],
+          },
+          () => {
+            void chrome.runtime.lastError
+          }
+        )
+      })
+    }
+  } catch {
+    // Ignore
+  }
+}
+
 chrome.runtime.onInstalled.addListener(() => {
   void initExtensionInstall()
+  initAgentContextMenu()
   void ensureOllamaOriginBypassRules().catch((error) => {
     extensionLogger.warn('Ollama Origin bypass DNR install failed onInstalled', error)
   })
 })
 chrome.runtime.onStartup.addListener(() => {
   void initDebugLogStore().then(() => initBackgroundDefaults())
+  initAgentContextMenu()
   void ensureOllamaOriginBypassRules().catch((error) => {
     extensionLogger.warn('Ollama Origin bypass DNR install failed onStartup', error)
   })
+  void pullAndMergeExtensionSettings().catch((error) => {
+    extensionLogger.warn('Extension settings sync failed onStartup', error)
+  })
 })
+
+if (chrome.contextMenus?.onClicked) {
+  chrome.contextMenus.onClicked.addListener((info, tab) => {
+    if (info.menuItemId === 'vws-open-agent-pill' && tab?.id) {
+      chrome.tabs.sendMessage(tab.id, { type: 'MAGICKMONKEY_OPEN_AGENT_PILL' }).catch(() => undefined)
+    }
+  })
+}
 
 chrome.tabs.onActivated.addListener(({ tabId }) => {
   void chrome.tabs.get(tabId).then((tab) => updateBadgeForTab(tabId, tab.url))
@@ -81,6 +125,24 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local') {
+    if (changes[LOCALE_STORAGE_KEY]) {
+      const rawLocale = changes[LOCALE_STORAGE_KEY].newValue
+      const effectiveLocale = isLocale(rawLocale) ? rawLocale : detectBrowserLocale()
+      setLocale(effectiveLocale)
+      initAgentContextMenu()
+      void chrome.tabs.query({}).then((tabs) => {
+        for (const tab of tabs) {
+          if (tab.id) {
+            chrome.tabs
+              .sendMessage(tab.id, {
+                type: 'MAGICKMONKEY_LOCALE_CHANGED',
+                payload: { locale: effectiveLocale },
+              })
+              .catch(() => undefined)
+          }
+        }
+      })
+    }
     if (changes[SHELL_MASTER_ENABLED_STORAGE_KEY]) {
       void refreshAllBadges()
     }
@@ -115,6 +177,26 @@ chrome.runtime.onMessage.addListener((message: ShellMessage, sender, sendRespons
 })
 
 initDevExtensionReload()
+initExtensionAuthTabListener()
 registerWebMcpSidePanelCommandListener()
+
+// Track live Side Panel presence so `<vws-agent-pill>` hides while the sidebar is open (matching Server).
+const SIDEPANEL_OPEN_SESSION_KEY = 'magickmonkey.sidePanelOpen'
+const activeSidePanelPorts = new Set<chrome.runtime.Port>()
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== 'magky-sidepanel-presence') return
+  activeSidePanelPorts.add(port)
+  void chrome.storage.session?.set?.({ [SIDEPANEL_OPEN_SESSION_KEY]: true })
+  port.onDisconnect.addListener(() => {
+    activeSidePanelPorts.delete(port)
+    void chrome.storage.session?.set?.({ [SIDEPANEL_OPEN_SESSION_KEY]: activeSidePanelPorts.size > 0 })
+  })
+})
+void chrome.storage.session?.set?.({ [SIDEPANEL_OPEN_SESSION_KEY]: false })
+
 void restoreAdminPageAfterDevReload()
 installPassiveOtaListener()
+bindExtensionSyncStorageListener()
+void pullAndMergeExtensionSettings().catch((error) => {
+  extensionLogger.warn('Extension settings sync failed on SW start', error)
+})

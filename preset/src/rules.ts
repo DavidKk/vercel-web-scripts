@@ -70,15 +70,28 @@ export function getGlobalRulesSnapshot(): Array<{ wildcard?: string; script?: st
 }
 
 /**
- * Return matchRule function for GIST scripts (matches script name and URL wildcard).
+ * Return whether global RULES define at least one script rule for `name` (excludes `skill` rules).
+ */
+export function getHasScriptRule(): (name: string) => boolean {
+  return function hasScriptRule(name: string): boolean {
+    return globalRules.some((rule) => {
+      const r = rule as { script?: string; wildcard?: string; targetType?: string }
+      return r.script === name && r.targetType !== 'skill' && Boolean(r.wildcard)
+    })
+  }
+}
+
+/**
+ * Return matchRule function for scripts (matches script name and URL wildcard; excludes `skill` rules).
  * Must be assigned to (g as any).matchRule so dynamically compiled scripts can resolve it.
  * @returns matchRule(name, url?) => boolean
  */
 export function getMatchRule(): (name: string, url?: string) => boolean {
   return function matchRule(name: string, url: string = window.location.href): boolean {
-    return globalRules.some(({ wildcard, script }) => {
-      if (script !== name) return false
-      return !!(wildcard && matchUrl(wildcard, url))
+    return globalRules.some((rule) => {
+      const r = rule as { wildcard?: string; script?: string; targetType?: string }
+      if (r.script !== name || r.targetType === 'skill') return false
+      return !!(r.wildcard && matchUrl(r.wildcard, url))
     })
   }
 }

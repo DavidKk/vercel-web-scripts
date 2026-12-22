@@ -1,3 +1,5 @@
+import type { AgentWakeRequest } from '@shared/agent/agent-wake'
+import type { AgentRunTrace, LogPruneResult, LogRetentionConfig } from '@shared/logging/types'
 import type {
   ScriptPermissionAdminPolicy,
   ScriptPermissionCapability,
@@ -14,6 +16,7 @@ import type { PermissionModalResultPayload } from '../shell/permission-manager'
 import type { AgentLlmGenerateResult, AgentLlmMessage, AgentLlmModelInfo, AgentLlmToolDefinition } from '../shell/webmcp/agent-types'
 import type { WebMcpProxyResult } from '../shell/webmcp/webmcp-types'
 import type { DebugLogAppendInput, DebugLogEntry } from './debug-log-types'
+import type { PublicExtensionServiceAuthSession } from './extension-auth'
 
 /** Background ↔ popup/content message types (MVP). */
 export interface BridgeXhrDetails {
@@ -68,6 +71,7 @@ export type ShellMessage =
   | { type: 'OPEN_SCRIPTS_PAGE' }
   | { type: 'OPEN_RULES_PAGE' }
   | { type: 'OPEN_OPTIONS' }
+  | { type: 'OPEN_ADMIN_PAGE'; page?: string }
   | { type: 'RELOAD_ACTIVE_TAB' }
   | { type: 'SYNC_RULES' }
   | { type: 'GET_QUICK_ADD_RULE_CONTEXT' }
@@ -99,11 +103,6 @@ export type ShellMessage =
         decision: ScriptPermissionDecision
         policy?: ScriptPermissionAdminPolicy
       }>
-    }
-  | {
-      type: 'SCRIPT_PERMISSION_SEED_CONNECTS'
-      context: ScriptPermissionContext
-      connects: string[]
     }
   | {
       type: 'SCRIPT_PERMISSION_SEED_TRUST_TIER1'
@@ -144,6 +143,9 @@ export type ShellMessage =
       permission?: ScriptPermissionRequest
     }
   | { type: 'WEB_CONNECT_EXTENSION'; details: WebConnectDetails }
+  | { type: 'EXT_AUTH_STATUS'; serviceId: string }
+  | { type: 'EXT_AUTH_LOGIN'; serviceId: string; baseUrl: string; label?: string }
+  | { type: 'EXT_AUTH_LOGOUT'; serviceId: string; baseUrl: string }
   | { type: 'TAB_PAGE_LOAD'; details: { url: string } }
   | { type: 'PAGE_BOOTSTRAP_READY'; details: { url: string } }
   | { type: 'PAGE_BOOTSTRAP_SKIPPED'; details: { url: string; reason: 'no-config' | 'non-html' } }
@@ -151,6 +153,13 @@ export type ShellMessage =
   | { type: 'SCRIPT_FAILED'; details: ScriptTriggeredDetails }
   | { type: 'APPEND_DEBUG_LOG'; details: DebugLogAppendInput | { entries: DebugLogAppendInput[] } }
   | { type: 'GET_DEBUG_LOGS' }
+  | { type: 'GET_DEBUG_LOG_RETENTION' }
+  | { type: 'SET_DEBUG_LOG_RETENTION'; retention: Partial<LogRetentionConfig> }
+  | { type: 'APPEND_AGENT_TRACE'; trace: Omit<AgentRunTrace, 'id' | 'timestamp'> }
+  | { type: 'GET_AGENT_TRACES' }
+  | { type: 'CLEAR_AGENT_TRACES' }
+  | { type: 'GET_AGENT_TRACE_RETENTION' }
+  | { type: 'SET_AGENT_TRACE_RETENTION'; retention: Partial<LogRetentionConfig> }
   | { type: 'GET_INCOGNITO_LOG_COLLECTION' }
   | { type: 'SET_INCOGNITO_LOG_COLLECTION'; enabled: boolean }
   | { type: 'CLEAR_DEBUG_LOGS' }
@@ -169,6 +178,7 @@ export type ShellMessage =
           developMode: boolean
           enabledScripts: Record<string, boolean>
           acceptAlphaByFile?: Record<string, boolean>
+          autoUpgradeByFile?: Record<string, boolean>
           acceptAlpha?: boolean
           contentHashByFile?: Record<string, string>
         }>
@@ -176,9 +186,29 @@ export type ShellMessage =
     }
   | { type: 'OPEN_SIDE_PANEL' }
   | { type: 'WEBMCP_GET_SUPPORT'; tabId: number }
-  | { type: 'WEBMCP_LIST_TOOLS'; tabId: number }
-  | { type: 'WEBMCP_EXECUTE_TOOL'; tabId: number; name: string; args: Record<string, unknown> }
+  | { type: 'WEBMCP_LIST_TOOLS'; tabId?: number }
+  | { type: 'WEBMCP_EXECUTE_TOOL'; tabId?: number; name: string; args: Record<string, unknown> }
   | { type: 'WEBMCP_LIST_CANDIDATE_TABS' }
+  | { type: 'AGENT_SCRIPTS_LIST' }
+  | { type: 'AGENT_SCRIPTS_GET'; details: { scriptKey?: string; file?: string } }
+  | { type: 'AGENT_SCRIPTS_TOGGLE'; details: { scriptKey?: string; file?: string; enabled?: boolean } }
+  | { type: 'AGENT_SCRIPTS_UPSERT'; details: { scriptKey?: string; file?: string; content?: string } }
+  | { type: 'AGENT_CONFIG_UPDATE'; details: { key?: string; value?: string } }
+  | { type: 'AGENT_BROWSER_CONTROL'; tool: string; details: Record<string, unknown>; tabId?: number }
+  | { type: 'AGENT_SKILLS_LIST' }
+  | { type: 'AGENT_SKILLS_GET'; details: { id?: string; filename?: string } }
+  | { type: 'AGENT_SKILLS_TOGGLE'; details: { id?: string; enabled?: boolean } }
+  | { type: 'AGENT_SKILLS_UPSERT'; details: { id?: string; scriptKey?: string; filename?: string; content?: string; target?: 'remote' | 'local' } }
+  | { type: 'AGENT_SKILLS_DELETE'; details: { id?: string; scriptKey?: string; filename?: string } }
+  | { type: 'AGENT_SKILLS_SYNC' }
+  | {
+      type: 'AGENT_SKILLS_MATCH'
+      details: { url?: string; userText?: string; toolNames?: string[]; mode?: 'full' | 'compact'; maxMatched?: number; intent?: 'agent' | 'manual' | 'auto' }
+    }
+  | { type: 'REQUEST_AGENT_WAKE'; details: AgentWakeRequest }
+  | { type: 'RECORD_PROBE_NOTE'; details: { reason: string; script?: string; detail?: Record<string, unknown> } }
+  | { type: 'GET_PROBE_DIAGNOSTICS'; details?: { host?: string; tabId?: number } }
+  | { type: 'RESET_WAKE_COOLDOWN'; details?: { key?: string } }
   | {
       type: 'AGENT_LLM_GENERATE'
       requestId: string
@@ -251,8 +281,10 @@ export type ShellResponse =
   | { ok: true; xhr: BridgeXhrResponse }
   | { ok: true; dataUrl: string }
   | { ok: true; quickAddRuleContext?: { activeTabUrl: string; items: QuickAddRuleContextItem[] } }
-  | { ok: true; shellEnabled?: boolean }
+  | { ok: true; shellEnabled?: boolean; incognito?: boolean }
   | { ok: true; debugLogs?: DebugLogEntry[] }
+  | { ok: true; debugLogRetention?: LogRetentionConfig; debugLogPruneResult?: LogPruneResult }
+  | { ok: true; agentTraces?: AgentRunTrace[]; agentTraceRetention?: LogRetentionConfig; agentTracePruneResult?: LogPruneResult }
   | { ok: true; incognitoLogCollection?: boolean }
   | { ok: true; allowed?: boolean }
   | { ok: true; permissionAllowKeys?: string[] }
@@ -286,6 +318,8 @@ export type ShellResponse =
   | { ok: true; webmcp?: WebMcpProxyResult<unknown> }
   | { ok: true; agentLlm?: AgentLlmGenerateResult }
   | { ok: true; agentLlmModels?: AgentLlmModelInfo[] }
+  | { ok: true; extAuthSession?: PublicExtensionServiceAuthSession | null }
+  | { ok: true; data?: unknown }
   | { ok: false; error: string }
 
 export async function sendShellMessage(message: ShellMessage): Promise<ShellResponse> {

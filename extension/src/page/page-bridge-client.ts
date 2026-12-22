@@ -23,7 +23,7 @@ const bridgePending = new Map<
 >()
 
 function isPermissionBridgeMethod(method: string): boolean {
-  return method === 'permission' || method === 'seedConnects' || method === 'seedTrustTier1'
+  return method === 'permission' || method === 'seedTrustTier1'
 }
 
 function summarizePermissionArgs(method: string, args: unknown[]): Record<string, unknown> {
@@ -37,15 +37,6 @@ function summarizePermissionArgs(method: string, args: unknown[]): Record<string
       capability: request.capability,
       resource: request.resource,
       scriptKey: request.scriptKey,
-    }
-  }
-  if (method === 'seedConnects') {
-    const context = args[0] as ScriptPermissionRequest | undefined
-    const connects = args[1]
-    return {
-      file: context?.file,
-      scriptKey: context?.scriptKey,
-      connectCount: Array.isArray(connects) ? connects.length : 0,
     }
   }
   return {}

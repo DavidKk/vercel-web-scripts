@@ -9,7 +9,7 @@ export interface MmOptionsListRenderHost {
   activeServiceId: string | null
   listDragRowId: string | null
   dragServiceId: string | null
-  confirmDiscardDetailChanges(): boolean
+  confirmDiscardDetailChanges(): Promise<boolean>
   selectService(serviceId: string): Promise<void>
   deselectService(): Promise<void>
 }
@@ -87,49 +87,91 @@ export function renderServiceList(host: MmOptionsListRenderHost, root: HTMLEleme
     const badges = document.createElement('span')
     badges.className = 'mm-options-service-item-badges'
 
+    const badgeItems: Array<{ text: string; isShared?: boolean; tooltip?: string }> = []
+
+    if (service.workspaceType === 'team') {
+      badgeItems.push({
+        text: 'Team',
+        isShared: true,
+        tooltip: 'Team workspace (read-only lock enabled by default; cannot be used as personal sync target)',
+      })
+    } else if (service.workspaceType === 'personal') {
+      badgeItems.push({
+        text: 'Personal',
+        tooltip: 'Personal workspace (isolated instance eligible for settings sync)',
+      })
+    }
+
+    if (service.syncRole === 'primary' && service.workspaceType !== 'team' && service.enabled) {
+      badgeItems.push({
+        text: 'Sync primary',
+        tooltip: 'Primary target for cross-device personal settings sync',
+      })
+    }
+
     if ((scriptKeyCounts.get(service.scriptKey.trim()) ?? 0) > 1) {
-      const sharedBadge = document.createElement('span')
-      sharedBadge.className = 'mm-options-service-badge is-shared'
-      sharedBadge.textContent = 'Same script key'
-      badges.appendChild(sharedBadge)
+      badgeItems.push({
+        text: 'Same script key',
+        isShared: true,
+      })
     }
 
     if (service.developMode) {
-      const devBadge = document.createElement('span')
-      devBadge.className = 'mm-options-service-badge'
-      devBadge.textContent = 'Auto-reload'
-      devBadge.setAttribute('data-mm-tooltip', 'Extension auto-reload enabled for this service')
-      badges.appendChild(devBadge)
+      badgeItems.push({
+        text: 'Auto-reload',
+        tooltip: 'Extension auto-reload enabled for this service',
+      })
     }
 
     const otaService = resolveOtaEndpoint(service.scriptKey, host.services)
     if (otaService?.id === service.id && service.enabled) {
-      const otaBadge = document.createElement('span')
-      otaBadge.className = 'mm-options-service-badge'
-      otaBadge.textContent = 'OTA primary'
-      badges.appendChild(otaBadge)
+      badgeItems.push({ text: 'OTA primary' })
     } else if (otaService && service.enabled) {
-      const otaRefBadge = document.createElement('span')
-      otaRefBadge.className = 'mm-options-service-badge is-shared'
       const otaLabel = otaService.label.trim() || otaService.baseUrl
-      otaRefBadge.textContent = `OTA: ${otaLabel}`
-      otaRefBadge.setAttribute('data-mm-tooltip', 'Pages load scripts from this server (first enabled row for the script key). Reload tabs after changing order or enablement.')
-      badges.appendChild(otaRefBadge)
+      badgeItems.push({
+        text: `OTA: ${otaLabel}`,
+        isShared: true,
+        tooltip: 'Pages load scripts from this server (first enabled row for the script key). Reload tabs after changing order or enablement.',
+      })
+    }
+
+    const MAX_VISIBLE_BADGES = 3
+    const visibleBadges = badgeItems.slice(0, MAX_VISIBLE_BADGES)
+    const overflowBadges = badgeItems.slice(MAX_VISIBLE_BADGES)
+
+    for (const entry of visibleBadges) {
+      const badgeEl = document.createElement('span')
+      badgeEl.className = `mm-options-service-badge${entry.isShared ? ' is-shared' : ''}`
+      badgeEl.textContent = entry.text
+      if (entry.tooltip) {
+        badgeEl.setAttribute('data-mm-tooltip', entry.tooltip)
+      }
+      badges.appendChild(badgeEl)
+    }
+
+    if (overflowBadges.length > 0) {
+      const moreEl = document.createElement('span')
+      moreEl.className = 'mm-options-service-badge'
+      moreEl.textContent = `+${overflowBadges.length}`
+      moreEl.setAttribute('data-mm-tooltip', overflowBadges.map((b) => b.text).join(' · '))
+      badges.appendChild(moreEl)
     }
 
     body.append(label, meta, badges)
     body.addEventListener('click', () => {
-      if (!host.createMode && host.activeServiceId === service.id) {
-        if (!host.confirmDiscardDetailChanges()) {
+      void (async () => {
+        if (!host.createMode && host.activeServiceId === service.id) {
+          if (!(await host.confirmDiscardDetailChanges())) {
+            return
+          }
+          void host.deselectService()
           return
         }
-        void host.deselectService()
-        return
-      }
-      if (!host.confirmDiscardDetailChanges()) {
-        return
-      }
-      void host.selectService(service.id)
+        if (!(await host.confirmDiscardDetailChanges())) {
+          return
+        }
+        void host.selectService(service.id)
+      })()
     })
 
     const enableBtn = document.createElement('button')
@@ -169,8 +211,8 @@ export function renderServiceList(host: MmOptionsListRenderHost, root: HTMLEleme
     deleteIcon.dataset.icon = 'delete'
     deleteBtn.appendChild(deleteIcon)
 
-    card.append(body, enableBtn, testBtn, deleteBtn)
-    item.append(dragHandle, card)
+    card.append(dragHandle, body, enableBtn, testBtn, deleteBtn)
+    item.append(card)
     listEl.appendChild(item)
   }
 

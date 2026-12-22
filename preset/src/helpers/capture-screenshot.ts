@@ -31,7 +31,7 @@ function resolveGmApi<T extends (...args: never[]) => unknown>(name: string): T 
  */
 export async function GME_captureScreenshot(options?: CaptureScreenshotOptions): Promise<Blob> {
   if (!isExtensionPageContext()) {
-    throw new Error('GME_captureScreenshot requires MagickMonkey Chrome extension')
+    throw new Error('GME_captureScreenshot requires Magky Chrome extension')
   }
 
   const capture = resolveGmApi<(opts?: CaptureScreenshotOptions) => Promise<Blob>>('GM_captureVisibleTab')

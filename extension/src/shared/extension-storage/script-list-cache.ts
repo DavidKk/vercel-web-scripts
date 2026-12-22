@@ -5,6 +5,7 @@ import type { ExtensionConfig, PageBootstrapConfig } from '../../types'
 import { buildScriptKeyBootstrapEntriesFromState, scriptKeyListCacheStorageKey } from '../extension-multi-service-pure'
 import { getEnabledScriptKeys, getPermissionModeForScriptKey, normalizeScriptKey, resolveOtaEndpoint, serviceEndpointKey } from '../extension-services'
 import { readAcceptAlphaMapForScriptKey } from './accept-alpha'
+import { readAutoUpgradeMapForScriptKey } from './auto-upgrade'
 import { SCRIPT_LIST_CACHE_KEY, SCRIPT_LIST_STORAGE_KEY } from './constants'
 import {
   fallbackScriptListFromEnabledKeys,
@@ -386,7 +387,7 @@ export async function countEnabledScriptsForEnabledScriptKeys(options?: ScriptEn
  * @param extensionVersion Extension manifest version
  * @returns Bootstrap config or null when no enabled scriptKey
  */
-export async function buildPageBootstrapConfig(extensionVersion: string, options?: ScriptEnabledContextOptions): Promise<PageBootstrapConfig | null> {
+export async function buildPageBootstrapConfig(extensionVersion: string, options?: ScriptEnabledContextOptions & { storageKeys?: string[] }): Promise<PageBootstrapConfig | null> {
   const state = await ensureExtensionServicesState()
   const enabledKeys = getEnabledScriptKeys(state.services)
   if (enabledKeys.length === 0) {
@@ -396,9 +397,15 @@ export async function buildPageBootstrapConfig(extensionVersion: string, options
   const incognito = options?.incognito === true
   const listsByScriptKey: Record<
     string,
-    { files: string[]; enabledByFile: Record<string, boolean>; contentHashByFile?: Record<string, string>; acceptAlphaByFile?: Record<string, boolean> }
+    {
+      files: string[]
+      enabledByFile: Record<string, boolean>
+      contentHashByFile?: Record<string, string>
+      acceptAlphaByFile?: Record<string, boolean>
+      autoUpgradeByFile?: Record<string, boolean>
+    }
   > = {}
-  const allStorageKeys = Object.keys(await chrome.storage.local.get(null))
+  const allStorageKeys = options?.storageKeys ?? Object.keys(await chrome.storage.local.get(null))
   for (const scriptKey of enabledKeys) {
     const normalized = normalizeScriptKey(scriptKey)
     const scripts = await loadManagedScriptListFromCacheForScriptKey(normalized)
@@ -428,11 +435,22 @@ export async function buildPageBootstrapConfig(extensionVersion: string, options
     for (const [file, value] of acceptAlphaMap) {
       acceptAlphaByFile[file] = value
     }
+    const autoUpgradeByFile: Record<string, boolean> = {}
+    const autoUpgradeMap = await readAutoUpgradeMapForScriptKey(
+      normalized,
+      scripts.map((row) => row.file)
+    )
+    for (const [file, value] of autoUpgradeMap) {
+      if (value === false) {
+        autoUpgradeByFile[file] = false
+      }
+    }
     listsByScriptKey[normalized] = {
       files: scripts.map((row) => row.file),
       enabledByFile,
       ...(Object.keys(contentHashByFile).length > 0 ? { contentHashByFile } : {}),
       acceptAlphaByFile,
+      ...(Object.keys(autoUpgradeByFile).length > 0 ? { autoUpgradeByFile } : {}),
     }
   }
 

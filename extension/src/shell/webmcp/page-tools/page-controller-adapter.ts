@@ -1,3 +1,5 @@
+import { sanitizeString } from '@shared/agent/sensitive-filter'
+
 import { ensurePageAgentHighlightsHidden, removePageAgentHighlightDom } from './page-agent-highlights'
 
 /** Truncation / fill limits for builtin page tools (spec §5.3). */
@@ -74,6 +76,7 @@ export interface PageControllerLike {
 }
 
 export interface PageControllerAdapter {
+  getDocument?(): Document
   snapshot(options?: { viewportOnly?: boolean }): Promise<PageSnapshotResult>
   outline(): Promise<PageOutlineResult>
   pageMeta(): PageMetaResult
@@ -160,10 +163,15 @@ export function createPageControllerAdapter(controller: PageControllerLike, doc:
   }
 
   return {
+    getDocument() {
+      return doc
+    },
+
     async snapshot() {
       ensurePageAgentHighlightsHidden(doc)
       try {
-        const simplifiedHtml = await controller.updateTree()
+        const rawSimplifiedHtml = await controller.updateTree()
+        const simplifiedHtml = sanitizeString(rawSimplifiedHtml)
         const { text, truncated } = truncateForPageTool(simplifiedHtml, PAGE_SNAPSHOT_MAX_CHARS)
         return {
           ok: true,
@@ -183,7 +191,7 @@ export function createPageControllerAdapter(controller: PageControllerLike, doc:
       try {
         await controller.updateTree()
         const headings = collectHeadingsFromDocument(doc)
-        const raw = buildOutlineMarkdown(headings)
+        const raw = sanitizeString(buildOutlineMarkdown(headings))
         const { text, truncated } = truncateForPageTool(raw, PAGE_OUTLINE_MAX_CHARS)
         return {
           ok: true,

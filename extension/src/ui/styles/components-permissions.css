@@ -4,11 +4,19 @@
   }
 
   .mm-permissions-head {
-    @apply flex shrink-0 items-center justify-between gap-3 border-0 border-b border-solid border-mm-border-light px-4 py-3;
+    @apply flex shrink-0 items-center justify-between gap-2.5 border-0 border-b border-solid border-mm-border-light px-3 py-2;
   }
 
   .mm-permissions-head-copy {
     @apply flex min-w-0 flex-1 flex-col gap-0.5;
+  }
+
+  .mm-permissions-clear-filters-btn {
+    @apply h-[var(--mm-panel-toolbar-h,1.75rem)] w-[var(--mm-panel-toolbar-h,1.75rem)] shrink-0 border border-solid border-mm-border-light bg-mm-surface text-mm-icon hover:border-mm-border hover:bg-mm-accent-soft/60 hover:text-mm-secondary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-mm-border-light disabled:hover:bg-mm-surface disabled:hover:text-mm-icon;
+  }
+
+  .mm-permissions-toolbar-divider {
+    @apply mx-0.5 h-4 w-px shrink-0 bg-mm-border-light;
   }
 
   .mm-permissions-body {
@@ -24,7 +32,7 @@
   }
 
   .mm-permissions-cards {
-    @apply flex flex-col gap-2 px-4 py-2;
+    @apply flex flex-col gap-1.5 px-3 py-2;
   }
 
   .mm-permissions-card {
@@ -37,11 +45,11 @@
   }
 
   .mm-permissions-card-head {
-    @apply flex items-start gap-3 border-0 border-b border-solid border-mm-border-light/60 bg-mm-muted/15 px-3 py-3.5;
+    @apply flex items-center gap-2 border-0 border-b border-solid border-mm-border-light/60 bg-mm-muted/15 px-2.5 py-2;
   }
 
   .mm-permissions-card-head-main {
-    @apply flex min-w-0 flex-1 items-start gap-2.5;
+    @apply flex min-w-0 flex-1 items-center gap-2;
   }
 
   .mm-permissions-card-head-policy {
@@ -58,18 +66,19 @@
     display: grid;
     width: 100%;
     align-items: center;
-    column-gap: 0.625rem;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.95fr) minmax(4.5rem, 5.5rem) minmax(7.5rem, 9rem);
-    min-height: 2.75rem;
-    @apply py-3 px-3;
+    column-gap: 0.5rem;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.95fr) minmax(4.5rem, 5.5rem) minmax(7rem, 8.5rem);
+    @apply px-2.5;
   }
 
   .mm-permissions-item-head {
-    @apply shrink-0 border-0 border-b border-solid border-mm-border-light/40 text-[10px] font-medium uppercase leading-none tracking-wide text-mm-text-muted;
+    min-height: 1.625rem;
+    @apply shrink-0 border-0 border-b border-solid border-mm-border-light/40 py-1 text-[10px] font-medium uppercase leading-none tracking-wide text-mm-text-muted;
   }
 
   .mm-permissions-item {
-    @apply border-0 border-b border-solid border-mm-border-light/35 text-[12px] leading-snug text-mm-secondary transition-colors last:border-b-0;
+    min-height: 1.875rem;
+    @apply border-0 border-b border-solid border-mm-border-light/35 py-1 text-[12px] leading-snug text-mm-secondary transition-colors last:border-b-0;
   }
 
   .mm-permissions-card:hover .mm-permissions-item {
@@ -109,11 +118,11 @@
   }
 
   .mm-permissions-script-name {
-    @apply max-w-full truncate text-[13px] font-semibold leading-snug text-mm-secondary;
+    @apply max-w-full truncate text-[12px] font-semibold leading-tight text-mm-secondary;
   }
 
   .mm-permissions-index {
-    @apply mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-mm-muted/60 text-[11px] font-medium leading-none text-mm-label;
+    @apply inline-flex h-6 w-6 shrink-0 items-center justify-center rounded bg-mm-muted/60 text-[11px] font-medium leading-none text-mm-label;
   }
 
   .mm-permissions-script-cell {
@@ -121,11 +130,11 @@
   }
 
   .mm-permissions-script-file {
-    @apply inline-flex max-w-full cursor-pointer truncate border-0 bg-transparent p-0 font-mono text-[11px] leading-snug text-mm-text-muted underline-offset-2 hover:text-mm-accent hover:underline;
+    @apply inline-flex max-w-full cursor-pointer truncate border-0 bg-transparent p-0 font-mono text-[12px] font-normal leading-tight text-mm-text-muted underline-offset-2 hover:text-mm-accent hover:underline;
   }
 
   .mm-permissions-script-file--primary {
-    @apply font-sans text-[12px] font-medium text-mm-secondary;
+    @apply font-sans text-[12px] font-semibold text-mm-secondary;
   }
 
   .mm-permissions-script-file--static {
@@ -149,6 +158,6 @@
   }
 
   .mm-permissions-footer {
-    @apply shrink-0 border-0 border-t border-solid border-mm-border-light bg-mm-muted/20 px-4 py-2 text-[11px] leading-snug text-mm-text-muted;
+    @apply shrink-0 border-0 border-t border-solid border-mm-border-light bg-mm-muted/20 px-3 py-1.5 text-[11px] leading-snug text-mm-text-muted;
   }
 }

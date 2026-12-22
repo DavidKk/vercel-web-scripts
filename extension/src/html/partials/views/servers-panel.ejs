@@ -3,8 +3,8 @@
             <aside class="mm-servers-list-pane" aria-label="Services">
               <div class="mm-servers-pane-head">
                 <div class="mm-servers-pane-head-copy">
-                  <h2 class="mm-servers-pane-title">Servers</h2>
-                  <p class="mm-servers-pane-desc">Manage MagickMonkey connections. Top row wins OTA for the same script key.</p>
+                  <h2 class="mm-servers-pane-title" data-i18n="servers.title">Servers</h2>
+                  <p class="mm-servers-pane-desc" data-i18n="servers.desc">Manage Magky connections. Top row wins OTA for the same script key.</p>
                 </div>
                 <div class="mm-servers-pane-head-actions">
                   <button
@@ -13,29 +13,48 @@
                     class="mm-icon-btn"
                     data-mm-tooltip="Test all connections"
                     data-mm-tooltip-placement="bottom"
+                    data-i18n-tooltip="servers.testAll"
+                    data-i18n-title="servers.testAll"
                     aria-label="Test all connections"
                   >
                     <span data-ref="test-all-icon" data-icon="testAll" class="mm-icon-slot"></span>
                   </button>
-                  <button type="button" data-action="add-service" class="mm-icon-btn" data-mm-tooltip="Add service" data-mm-tooltip-placement="bottom" aria-label="Add service">
+                  <button type="button" data-action="add-service" class="mm-icon-btn" data-mm-tooltip="Add service" data-i18n-tooltip="servers.addServer" data-i18n-title="servers.addServer" data-mm-tooltip-placement="bottom" aria-label="Add service">
                     <span data-icon="plus" class="mm-icon-slot"></span>
                   </button>
                 </div>
               </div>
-              <div class="mm-servers-list-scroll is-empty" data-ref="list-scroll">
-                <ul class="mm-options-service-items hidden" data-ref="service-list" role="listbox" aria-label="Service list"></ul>
-                <p class="mm-nodata-line" data-ref="service-list-empty">
-                  No services. Use <strong class="font-medium text-mm-secondary">+</strong> above to add, or connect from the web editor.
-                </p>
+              <div class="mm-scroll-indicator-shell flex-1 min-h-0 flex flex-col">
+                <div class="mm-servers-list-scroll mm-scroll-indicator-scroller is-empty" data-ref="list-scroll">
+                  <ul class="mm-options-service-items hidden" data-ref="service-list" role="listbox" aria-label="Service list"></ul>
+                  <p class="mm-nodata-line" data-ref="service-list-empty" data-i18n-html="servers.noServers">
+                    No services. Use <strong class="font-medium text-mm-secondary">+</strong> above to add, or connect from the web editor.
+                  </p>
+                </div>
+                <div class="mm-scroll-indicator-track" aria-hidden="true">
+                  <span class="mm-scroll-indicator-thumb"></span>
+                </div>
               </div>
             </aside>
 
             <div class="mm-servers-detail-pane" data-ref="service-detail">
               <div class="mm-servers-pane-head">
                 <div class="mm-servers-pane-head-copy">
-                  <h2 id="service-title" class="mm-servers-pane-title" data-ref="detail-pane-title">Server Editor</h2>
-                  <p class="mm-servers-pane-desc" data-ref="detail-pane-desc">Configure connection details for the selected server.</p>
-                  <p class="mm-hint mm-servers-ota-hint" data-ref="ota-hint" hidden></p>
+                  <h2 id="service-title" class="mm-servers-pane-title" data-ref="detail-pane-title" data-i18n="servers.editorTitle">Server Editor</h2>
+                  <p class="mm-servers-pane-desc" data-ref="detail-pane-desc" data-i18n="servers.editorDesc">Configure connection details for the selected server.</p>
+                </div>
+                <div class="mm-servers-pane-head-actions">
+                  <span
+                    class="mm-servers-ota-hint"
+                    data-ref="ota-hint"
+                    data-mm-tooltip=""
+                    data-mm-tooltip-placement="bottom"
+                    tabindex="0"
+                    role="status"
+                    hidden
+                  >
+                    <span data-icon="alertCircle" class="mm-icon-slot" aria-hidden="true"></span>
+                  </span>
                 </div>
               </div>
 
@@ -44,31 +63,41 @@
   dataRef: 'detail-empty',
   title: 'No server selected',
   hint: 'Select a server from the list, or use <strong class="font-medium text-mm-secondary">+</strong> to add a connection.',
+  i18nTitleKey: 'servers.noServerSelected',
+  i18nHintKey: 'servers.noServerHint',
 }) %>
 
                 <div class="mm-servers-detail-form hidden" data-ref="detail-form">
-                  <div class="mm-servers-detail-scroll">
-                    <section class="mm-options-section" aria-labelledby="service-title">
+                  <div class="mm-scroll-indicator-shell mm-servers-detail-scroll-shell flex-1 min-h-0 flex flex-col">
+                    <div class="mm-servers-detail-scroll mm-scroll-indicator-scroller !pb-[40vh]">
+                      <section class="mm-options-section" aria-labelledby="service-title">
                       <div class="mm-options-field-grid mm-options-field-grid-single">
-                        <mm-field class="mm-options-field">
-                          <label for="serviceLabel" class="mm-label">Label</label>
-                          <mm-input>
-                            <input id="serviceLabel" type="text" data-ref="label" placeholder="Production" autocomplete="off" />
-                          </mm-input>
+                        <mm-field class="mm-options-field mm-options-field-lr">
+                          <div class="mm-options-row-copy">
+                            <label for="serviceLabel" class="mm-label" data-i18n="servers.label">Label</label>
+                            <p class="mm-field-desc" data-i18n="servers.labelDesc">Name for this server connection.</p>
+                          </div>
+                          <div class="mm-options-row-control">
+                            <mm-input>
+                              <input id="serviceLabel" type="text" data-ref="label" placeholder="Production" data-i18n-placeholder="servers.labelPlaceholder" autocomplete="off" />
+                            </mm-input>
+                          </div>
+                        </mm-field>
+
+                        <mm-field class="mm-options-field mm-options-field-lr">
+                          <div class="mm-options-row-copy">
+                            <span class="mm-label" data-i18n="common.enabled">Enabled</span>
+                            <p class="mm-field-desc" data-i18n="servers.enabledDesc">Disabled services are skipped for OTA and editor defaults. Changes here apply after Save.</p>
+                          </div>
+                          <div class="mm-options-row-control-end">
+                            <label class="mm-switch-control">
+                              <input type="checkbox" class="mm-switch-input" data-ref="enabled" checked />
+                              <span class="mm-switch-track" aria-hidden="true"></span>
+                              <span class="mm-switch-thumb" aria-hidden="true"></span>
+                            </label>
+                          </div>
                         </mm-field>
                       </div>
-
-                      <label class="mm-options-toggle-card">
-                        <span class="mm-options-toggle-copy">
-                          <span class="mm-options-toggle-title">Enabled</span>
-                          <span class="mm-options-toggle-text">Disabled services are skipped for OTA and editor defaults. Changes here apply after Save.</span>
-                        </span>
-                        <span class="mm-switch-control">
-                          <input type="checkbox" class="mm-switch-input" data-ref="enabled" checked />
-                          <span class="mm-switch-track" aria-hidden="true"></span>
-                          <span class="mm-switch-thumb" aria-hidden="true"></span>
-                        </span>
-                      </label>
                     </section>
 
                     <section class="mm-options-section" aria-labelledby="connection-title">
@@ -76,11 +105,15 @@
   headingId: 'connection-title',
   title: 'Connection',
   meta: 'Required',
+  i18nTitleKey: 'servers.sectionConnection',
+  i18nMetaKey: 'servers.metaRequired',
   trailing: `<button
                           type="button"
                           data-action="test-connection"
                           class="mm-icon-btn mm-servers-connection-test-btn"
                           data-mm-tooltip="Test connection (optional)"
+                          data-i18n-tooltip="servers.testConnection"
+                          data-i18n-title="servers.testConnection"
                           data-mm-tooltip-placement="bottom"
                           aria-label="Test connection (optional)"
                         >
@@ -88,123 +121,177 @@
                         </button>`,
 }) %>
 
-                      <div class="mm-options-field-grid">
-                        <mm-field class="mm-options-field">
-                          <label for="baseUrl" class="mm-label">Server URL</label>
-                          <mm-input>
-                            <input id="baseUrl" type="url" data-ref="base-url" placeholder="https://your-app.vercel.app" autocomplete="url" aria-describedby="baseUrlHint baseUrlError" />
-                          </mm-input>
-                          <p id="baseUrlHint" class="mm-hint">Editor origin, e.g. <code>http://localhost:3000</code>.</p>
-                          <p id="baseUrlError" class="mm-field-error" data-ref="base-url-error" role="alert" hidden></p>
+                      <div class="mm-options-field-grid mm-options-field-grid-single">
+                        <mm-field class="mm-options-field mm-options-field-lr">
+                          <div class="mm-options-row-copy">
+                            <label for="baseUrl" class="mm-label" data-i18n="servers.serverUrl">Server URL</label>
+                            <p id="baseUrlHint" class="mm-field-desc" data-i18n="servers.serverUrlDesc">Web editor origin (e.g. https://your-app.vercel.app).</p>
+                          </div>
+                          <div class="mm-options-row-control">
+                            <mm-input>
+                              <input id="baseUrl" type="url" data-ref="base-url" placeholder="https://your-app.vercel.app" autocomplete="url" aria-describedby="baseUrlHint baseUrlError" />
+                            </mm-input>
+                            <p id="baseUrlError" class="mm-field-error" data-ref="base-url-error" role="alert" hidden></p>
+                          </div>
                         </mm-field>
 
-                        <mm-field class="mm-options-field">
-                          <label for="scriptKey" class="mm-label">Script key</label>
-                          <mm-input>
-                            <input
-                              id="scriptKey"
-                              type="text"
-                              class="mm-input-script-key"
+                        <mm-field class="mm-options-field mm-options-field-lr">
+                          <div class="mm-options-row-copy">
+                            <label for="scriptKey" class="mm-label" data-i18n="servers.scriptKey">Script key</label>
+                            <p class="mm-field-desc" data-i18n="servers.scriptKeyDesc">64-character SHA-256 hex identifier for OTA matching.</p>
+                            <p id="scriptKeyHint" class="mm-hint" data-ref="script-key-hint">Matches <code>/static/[key]/</code>.</p>
+                          </div>
+                          <div class="mm-options-row-control">
+                            <mm-secret-input
+                              input-id="scriptKey"
                               data-ref="script-key"
                               placeholder="64-char SHA-256 hex"
-                              autocomplete="off"
-                              spellcheck="false"
-                              aria-describedby="scriptKeyHint scriptKeyError"
-                            />
-                            <button
-                              type="button"
-                              class="mm-input-action hidden"
-                              data-action="toggle-script-key"
-                              data-mm-tooltip="Show script key"
-                              data-mm-tooltip-placement="bottom"
-                              aria-label="Show script key"
-                            >
-                              <span data-ref="script-key-visibility-icon" data-icon="eye" class="mm-icon-slot" aria-hidden="true"></span>
-                            </button>
-                          </mm-input>
-                          <p id="scriptKeyHint" class="mm-hint" data-ref="script-key-hint">Matches <code>/static/[key]/</code>.</p>
-                          <p id="scriptKeyError" class="mm-field-error" data-ref="script-key-error" role="alert" hidden></p>
+                              aria-label="Script key"
+                            ></mm-secret-input>
+                            <p id="scriptKeyError" class="mm-field-error" data-ref="script-key-error" role="alert" hidden></p>
+                          </div>
                         </mm-field>
                       </div>
                     </section>
 
                     <section class="mm-options-section" aria-labelledby="capability-title">
                       <div class="mm-options-section-head">
-                        <h2 id="capability-title" class="mm-options-section-title">Script key scope</h2>
-                        <span class="mm-options-section-meta">Shared</span>
+                        <h2 id="capability-title" class="mm-options-section-title" data-i18n="servers.sectionScriptKeyScope">Script key scope</h2>
+                        <span class="mm-options-section-meta" data-i18n="servers.metaShared">Shared</span>
                       </div>
 
                       <div class="mm-options-field-grid mm-options-field-grid-single">
-                        <mm-field class="mm-options-field">
-                          <label for="gmScope" class="mm-label">GM scope</label>
-                          <mm-input>
-                            <input id="gmScope" type="text" data-ref="gm-scope" placeholder="A" autocomplete="off" spellcheck="false" />
-                          </mm-input>
-                          <p class="mm-hint">Prefix for GM storage keys, e.g. <code>A_A</code>. Auto-filled from label or server URL; same script key shares one scope.</p>
+                        <mm-field class="mm-options-field mm-options-field-lr">
+                          <div class="mm-options-row-copy">
+                            <label for="gmScope" class="mm-label" data-i18n="servers.gmScope">GM scope</label>
+                            <p class="mm-field-desc" data-i18n="servers.gmScopeDesc">Prefix namespace for GM storage keys.</p>
+                          </div>
+                          <div class="mm-options-row-control">
+                            <mm-input>
+                              <input id="gmScope" type="text" data-ref="gm-scope" placeholder="A" autocomplete="off" spellcheck="false" />
+                            </mm-input>
+                          </div>
                         </mm-field>
 
-                        <mm-field class="mm-options-field">
-                          <label for="permissionMode" class="mm-label">Permission mode</label>
-                          <mm-select id="permissionMode">
-                            <input type="hidden" data-ref="permission-mode" value="ask" aria-label="Permission mode" />
-                            <button type="button" class="mm-select-trigger" data-ref="select-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Permission mode">
-                              <span class="mm-select-leading mm-icon-slot" data-ref="select-leading" data-icon="permissionAsk" aria-hidden="true"></span>
-                              <span class="mm-select-value" data-ref="select-value">Ask each time</span>
-                              <%- include('../partials/mm-select-chevron') %>
-                            </button>
-                            <div class="mm-select-menu" role="listbox">
-                              <button type="button" class="mm-select-option" data-value="ask" data-label="Ask each time" aria-selected="true">
-                                <span class="mm-select-option-icon mm-icon-slot" data-icon="permissionAsk" aria-hidden="true"></span>
-                                <span class="mm-select-option-label">Ask each time</span>
+                        <mm-field class="mm-options-field mm-options-field-lr">
+                          <div class="mm-options-row-copy">
+                            <label for="permissionMode" class="mm-label" data-i18n="servers.permissionMode">Permission mode</label>
+                            <p class="mm-field-desc" data-i18n="servers.permissionModeDesc">Prompt frequency for sensitive script capabilities.</p>
+                          </div>
+                          <div class="mm-options-row-control">
+                            <mm-select id="permissionMode">
+                              <input type="hidden" data-ref="permission-mode" value="ask" aria-label="Permission mode" />
+                              <button type="button" class="mm-select-trigger" data-ref="select-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Permission mode">
+                                <span class="mm-select-leading mm-icon-slot" data-ref="select-leading" data-icon="permissionAsk" aria-hidden="true"></span>
+                                <span class="mm-select-value" data-ref="select-value" data-i18n="servers.permissionAsk">Ask each time</span>
+                                <%- include('../partials/mm-select-chevron') %>
                               </button>
-                              <button type="button" class="mm-select-option" data-value="trust" data-label="Full trust" aria-selected="false">
-                                <span class="mm-select-option-icon mm-icon-slot" data-icon="permissionAllow" aria-hidden="true"></span>
-                                <span class="mm-select-option-label">Full trust</span>
-                              </button>
-                            </div>
-                          </mm-select>
-                          <p class="mm-hint">Full trust auto-allows gated APIs without prompts; used permissions still appear under <strong>Permissions</strong>.</p>
+                              <div class="mm-select-menu" role="listbox">
+                                <button type="button" class="mm-select-option" data-value="ask" aria-selected="true">
+                                  <span class="mm-select-option-icon mm-icon-slot" data-icon="permissionAsk" aria-hidden="true"></span>
+                                  <span class="mm-select-option-label" data-i18n="servers.permissionAsk">Ask each time</span>
+                                </button>
+                                <button type="button" class="mm-select-option" data-value="trust" aria-selected="false">
+                                  <span class="mm-select-option-icon mm-icon-slot" data-icon="permissionAllow" aria-hidden="true"></span>
+                                  <span class="mm-select-option-label" data-i18n="servers.permissionTrust">Full trust</span>
+                                </button>
+                              </div>
+                            </mm-select>
+                          </div>
                         </mm-field>
+                      </div>
+                    </section>
+
+                    <section class="mm-options-section" aria-labelledby="sync-title">
+                      <div class="mm-options-section-head">
+                        <h2 id="sync-title" class="mm-options-section-title" data-i18n="servers.sectionSync">Settings sync</h2>
+                        <span class="mm-options-section-meta" data-ref="workspace-type-badge" data-i18n="servers.syncWorkspaceUnprobed">Unprobed</span>
+                      </div>
+
+                      <div class="mm-options-toggle-card" data-ref="auth-session-card">
+                        <div class="mm-options-toggle-copy">
+                          <span class="mm-options-toggle-title" data-i18n="servers.authTitle">Account session</span>
+                          <span class="mm-options-toggle-text" data-i18n="servers.authDesc">Uses PKCE OAuth login to issue a revocable short-lived session for sensitive APIs.</span>
+                          <span class="mm-hint mm-options-toggle-hint" data-ref="auth-status" data-i18n="servers.authNotSignedIn">Not signed in</span>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                          <mm-button variant="primary" data-ref="auth-sign-in-wrap">
+                            <button type="button" data-action="auth-sign-in" data-i18n="servers.authSignIn">Sign in</button>
+                          </mm-button>
+                          <mm-button variant="secondary" class="hidden" data-ref="auth-sign-out-wrap">
+                            <button type="button" data-action="auth-sign-out" data-i18n="servers.authSignOut">Sign out</button>
+                          </mm-button>
+                        </div>
+                      </div>
+
+                      <div class="mm-options-toggle-card" data-ref="sync-primary-card">
+                        <div class="mm-options-toggle-copy">
+                          <span class="mm-options-toggle-title" data-i18n="servers.syncPrimaryTitle">Primary personal sync target</span>
+                          <span class="mm-options-toggle-text" data-ref="sync-primary-desc" data-i18n="servers.syncPrimaryDesc">Sync URL rules, Agent preferences, Pill settings, UI theme/locale, and script states with this personal server.</span>
+                          <span class="mm-hint mm-options-toggle-hint" data-ref="sync-status" data-i18n="servers.syncNotSynced">Not synced yet.</span>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            data-action="sync-now"
+                            class="mm-icon-btn"
+                            data-mm-tooltip="Sync settings now"
+                            data-i18n-tooltip="servers.syncNowTip"
+                            data-i18n-aria="servers.syncNowTip"
+                            data-mm-tooltip-placement="bottom"
+                            aria-label="Sync settings now"
+                          >
+                            <span data-icon="sync" class="mm-icon-slot" aria-hidden="true"></span>
+                          </button>
+                          <label class="mm-switch-control" data-ref="sync-primary-switch-wrap">
+                            <input id="syncPrimary" type="checkbox" class="mm-switch-input" data-ref="sync-primary" />
+                            <span class="mm-switch-track" aria-hidden="true"></span>
+                            <span class="mm-switch-thumb" aria-hidden="true"></span>
+                          </label>
+                        </div>
                       </div>
                     </section>
 
                     <section class="mm-options-section" aria-labelledby="runtime-title">
                       <div class="mm-options-section-head">
-                        <h2 id="runtime-title" class="mm-options-section-title">Development</h2>
-                        <span class="mm-options-section-meta">Per service</span>
+                        <h2 id="runtime-title" class="mm-options-section-title" data-i18n="servers.sectionDevelopment">Development</h2>
+                        <span class="mm-options-section-meta" data-i18n="servers.metaPerService">Per service</span>
                       </div>
 
-                      <label class="mm-options-toggle-card">
+                      <div class="mm-options-toggle-card">
                         <span class="mm-options-toggle-copy">
-                          <span class="mm-options-toggle-title">Extension auto-reload</span>
-                          <span class="mm-hint mm-options-toggle-hint">When off, the list no longer shows the Auto-reload badge. Click Save to persist.</span>
-                          <span class="mm-options-toggle-text"
-                            >When using <code>pnpm run build:extension:dev</code>, reload the unpacked extension after rebuild. First enabled service with this flag wins.</span
+                          <span class="mm-options-toggle-title" data-i18n="servers.devAutoReloadTitle">Extension auto-reload</span>
+                          <span class="mm-hint mm-options-toggle-hint" data-i18n="servers.devAutoReloadHint">When off, the list no longer shows the Auto-reload badge. Click Save to persist.</span>
+                          <span class="mm-options-toggle-text" data-i18n="servers.devAutoReloadDesc"
+                            >When using pnpm run build:extension:dev, reload the unpacked extension after rebuild. First enabled service with this flag wins.</span
                           >
                         </span>
-                        <span class="mm-switch-control">
+                        <label class="mm-switch-control">
                           <input type="checkbox" class="mm-switch-input" data-ref="develop-mode" />
                           <span class="mm-switch-track" aria-hidden="true"></span>
                           <span class="mm-switch-thumb" aria-hidden="true"></span>
-                        </span>
-                      </label>
+                        </label>
+                      </div>
                     </section>
                   </div>
-
-                  <div class="mm-servers-form-actions">
-                    <span data-ref="status" class="mm-servers-status"></span>
-                    <div class="mm-servers-form-actions-btns">
-                      <mm-button variant="danger">
-                        <button type="button" data-action="delete-service">Delete</button>
-                      </mm-button>
-                      <mm-button variant="warn">
-                        <button type="button" data-action="reset">Reset</button>
-                      </mm-button>
-                      <mm-button variant="primary">
-                        <button type="button" data-action="save">Save</button>
-                      </mm-button>
-                    </div>
+                  <div class="mm-scroll-indicator-track" aria-hidden="true">
+                    <span class="mm-scroll-indicator-thumb"></span>
                   </div>
+                </div>
+
+                <div class="mm-servers-form-actions">
+                  <div class="mm-servers-form-actions-btns">
+                    <mm-button variant="danger">
+                      <button type="button" data-action="delete-service" data-i18n="common.delete">Delete</button>
+                    </mm-button>
+                    <mm-button variant="warn">
+                      <button type="button" data-action="reset" data-i18n="common.reset">Reset</button>
+                    </mm-button>
+                    <mm-button variant="primary">
+                      <button type="button" data-action="save" data-i18n="common.save">Save</button>
+                    </mm-button>
+                  </div>
+                </div>
                 </div>
               </div>
             </div>

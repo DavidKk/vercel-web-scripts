@@ -1,8 +1,10 @@
 import type { ServiceProfile } from '@ext/types'
+import { t } from '@shared/i18n'
 
 import { setIconSlotKey, setIconSlotLoading } from '../mm-icons'
+import { showMmNotification } from '../mm-notification'
 import { updateMmTooltip } from '../shared/mm-tooltip'
-import { type MmOptionsDetailFormHost, readFormInput, setStatus, validateRequiredDetailFields } from './mm-options-detail-form'
+import { type MmOptionsDetailFormHost, readFormInput, validateRequiredDetailFields } from './mm-options-detail-form'
 import { DETAIL_TEST_TOOLTIPS, SERVICE_TEST_OK_DISPLAY_MS, SERVICE_TEST_RESULT_FADE_MS, type ServiceTestState } from './mm-options-types'
 
 export interface MmOptionsConnectionTestHost extends MmOptionsDetailFormHost {
@@ -270,11 +272,12 @@ function beginDetailTestOkDismiss(host: MmOptionsConnectionTestHost, root: HTMLE
 
   btn.classList.add('is-test-feedback-exit')
   host.detailTestTimer = setTimeout(() => {
-    btn.classList.remove('is-ok', 'is-test-feedback-exit')
+    btn.classList.remove('is-ok', 'is-error', 'is-test-feedback-exit')
     setIconSlotKey(icon, 'test')
     if (!host.testAllRunning) {
       btn.disabled = false
     }
+    applyDetailTestTooltip(root, 'idle')
     host.detailTestTimer = undefined
   }, SERVICE_TEST_RESULT_FADE_MS)
 }
@@ -322,19 +325,16 @@ export function setDetailTestState(host: MmOptionsConnectionTestHost, root: HTML
 
   if (state === 'ok') {
     btn.classList.add('is-ok')
+    btn.disabled = true
     setIconSlotKey(icon, 'check')
-    if (!host.testAllRunning) {
-      btn.disabled = false
-    }
     scheduleDetailTestOkDismiss(host, root)
     return
   }
 
   btn.classList.add('is-error')
+  btn.disabled = true
   setIconSlotKey(icon, 'close')
-  if (!host.testAllRunning) {
-    btn.disabled = false
-  }
+  scheduleDetailTestOkDismiss(host, root)
 }
 
 export async function runDetailConnectionTest(host: MmOptionsConnectionTestHost, root: HTMLElement): Promise<void> {
@@ -350,17 +350,17 @@ export async function runDetailConnectionTest(host: MmOptionsConnectionTestHost,
   }
 
   setDetailTestState(host, root, 'loading')
-  setStatus(root, 'Testing connection…', 'idle')
+  showMmNotification(t('servers.testingConnectionToast'), 'info')
   try {
     const ok = await pingEndpoint(input.baseUrl, input.scriptKey)
     setDetailTestState(host, root, ok ? 'ok' : 'error')
-    setStatus(root, ok ? 'Connection OK.' : 'Could not reach server. Check URL and script key.', ok ? 'ok' : 'error')
+    showMmNotification(t(ok ? 'servers.connectionOkToast' : 'servers.connectionFailedToast'), ok ? 'success' : 'error')
     if (host.activeServiceId) {
       setServiceTestState(host, root, host.activeServiceId, ok ? 'ok' : 'error')
     }
   } catch {
     setDetailTestState(host, root, 'error')
-    setStatus(root, 'Could not reach server. Check URL and script key.', 'error')
+    showMmNotification(t('servers.connectionFailedToast'), 'error')
     if (host.activeServiceId) {
       setServiceTestState(host, root, host.activeServiceId, 'error')
     }
@@ -432,10 +432,10 @@ export async function runAllServiceTests(host: MmOptionsConnectionTestHost, root
   const passed = results.filter(Boolean).length
   const total = serviceIds.length
   if (passed === total) {
-    setStatus(root, `All ${total} connection(s) OK.`, 'ok')
+    showMmNotification(t('servers.allConnectionsOkToast', { total }), 'success')
     return
   }
-  setStatus(root, `${passed}/${total} connection(s) OK.`, passed > 0 ? 'idle' : 'error')
+  showMmNotification(t('servers.someConnectionsOkToast', { passed, total }), passed > 0 ? 'warn' : 'error')
 }
 
 export async function runServiceTestById(host: MmOptionsConnectionTestHost, root: HTMLElement, serviceId: string): Promise<void> {

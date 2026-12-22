@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import { buildRuntimeModuleManifest, buildRuntimeModuleManifestEtag } from '@/services/runtime/moduleManifest'
-import { getTampermonkeyScriptKey } from '@/services/tampermonkey/createBanner'
+import { getTampermonkeyScriptKey } from '@/services/runtime/scriptKey'
 
 interface Params {
   key: string

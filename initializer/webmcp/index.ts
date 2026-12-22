@@ -1,3 +1,4 @@
+export { executeLivePageTool, getLivePageTools, publishLivePageTools } from './livePageTools'
 export type { DocumentModelContext, WebMcpRegisteredToolInfo, WebMcpSupportReport, WebMcpToolDefinition } from './modelContext'
 export { getDocumentModelContext, getWebMcpSupportReport, isWebMcpSupported } from './modelContext'
 export type { CreatePageHandleContextOptions, PageHandleBuildArgs, PageHandleContextValue } from './pageHandle/createPageHandleContext'

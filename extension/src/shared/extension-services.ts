@@ -1,4 +1,5 @@
 import { DEFAULT_SCRIPT_PERMISSION_MODE, type ScriptPermissionMode } from '@shared/script-permission'
+import type { WorkspaceType } from '@shared/sync/extension-settings'
 
 import type { ExtensionServicesState, ScriptKeyMeta, ServiceProfile } from '../types'
 
@@ -393,10 +394,41 @@ export function normalizeExtensionServicesState(raw: unknown): ExtensionServices
     return { services: [], scriptKeyMeta: [] }
   }
   const value = raw as ExtensionServicesState
-  const services = Array.isArray(value.services) ? value.services.filter(isValidServiceProfile) : []
+  const rawServices = Array.isArray(value.services) ? value.services.filter(isValidServiceProfile) : []
+  let primaryAssigned = false
+  const services: ServiceProfile[] = rawServices.map((service) => {
+    const workspaceType: WorkspaceType | undefined = service.workspaceType === 'team' ? 'team' : service.workspaceType === 'personal' ? 'personal' : undefined
+    const readOnly = workspaceType === 'team' ? service.readOnly !== false : service.readOnly
+    let syncRole: 'primary' | null | undefined = service.syncRole
+    // Team instances can never serve as the personal settings sync target.
+    if (workspaceType === 'team' && syncRole === 'primary') {
+      syncRole = null
+    }
+    // Enforce at most one primary sync service across the entire extension.
+    if (syncRole === 'primary') {
+      if (primaryAssigned) {
+        syncRole = null
+      } else {
+        primaryAssigned = true
+      }
+    }
+    return {
+      ...service,
+      ...(workspaceType ? { workspaceType } : {}),
+      ...(readOnly !== undefined ? { readOnly } : {}),
+      ...(syncRole !== undefined ? { syncRole } : {}),
+    }
+  })
   const scriptKeyMeta = Array.isArray(value.scriptKeyMeta) ? value.scriptKeyMeta.filter(isValidScriptKeyMeta) : []
   const activeServiceId = typeof value.activeServiceId === 'string' && services.some((s) => s.id === value.activeServiceId) ? value.activeServiceId : undefined
   return { services, scriptKeyMeta, activeServiceId }
+}
+
+/**
+ * Resolve the single enabled `personal` service designated as primary settings sync target.
+ */
+export function resolvePrimarySyncService(services: readonly ServiceProfile[]): ServiceProfile | null {
+  return services.find((s) => s.enabled && s.syncRole === 'primary' && s.workspaceType !== 'team') ?? null
 }
 
 function isValidServiceProfile(value: unknown): value is ServiceProfile {

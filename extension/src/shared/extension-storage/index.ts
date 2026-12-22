@@ -18,6 +18,8 @@ export {
   scriptKeyRulesStorageKey,
 } from '../extension-multi-service-pure'
 export { countServiceRefs, getEnabledScriptKeys, isValidScriptKeyFormat, resolveActiveServiceForUi, resolveDevelopService, resolveOtaEndpoint } from '../extension-services'
+export * from './accept-alpha'
+export * from './auto-upgrade'
 export * from './constants'
 export * from './extension-rules'
 export { applyExtensionServiceConfig, isSameExtensionService, loadExtensionConfig, resolveEditorServiceConfig } from './legacy-config'

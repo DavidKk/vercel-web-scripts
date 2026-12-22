@@ -4,32 +4,27 @@ import type { WebMcpToolDefinition } from './modelContext'
 import { getDocumentModelContext } from './modelContext'
 
 const registeredToolNames = new Set<string>()
-let activePageRegistrationId: string | null = null
+const activePageRegistrations = new Set<string>()
 
 /**
- * Assert that only one page WebMCP registrar is active (dev guard).
+ * Track active WebMCP registrar scopes (multi-scope enabled, matching YGGIT so global shell
+ * tools and page-specific tools can coexist cleanly).
  * @param pageId Page registration id
  */
 export function assertPageLevelWebMcpRegistration(pageId: string): void {
-  if (process.env.NODE_ENV !== 'development') {
-    return
-  }
-
-  if (activePageRegistrationId && activePageRegistrationId !== pageId) {
-    throw new Error(`[WebMCP] Only one page registrar allowed; active="${activePageRegistrationId}", attempted="${pageId}"`)
-  }
-
-  activePageRegistrationId = pageId
+  activePageRegistrations.add(pageId)
 }
 
 /**
- * Release the page-level WebMCP registration lock.
+ * Release a WebMCP registrar scope.
  * @param pageId Page registration id
  */
 export function releasePageLevelWebMcpRegistration(pageId: string): void {
-  if (activePageRegistrationId === pageId) {
-    activePageRegistrationId = null
-  }
+  activePageRegistrations.delete(pageId)
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && (error.name === 'AbortError' || (error.name === 'DOMException' && /abort/i.test(error.message)))
 }
 
 /**
@@ -39,6 +34,9 @@ export function releasePageLevelWebMcpRegistration(pageId: string): void {
  * @param signal Abort signal that unregisters the tool
  */
 export async function registerPageTool(pageId: string, definition: WebMcpToolDefinition, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) {
+    return
+  }
   if (registeredToolNames.has(definition.name)) {
     throw new Error(`[WebMCP] duplicate tool on page "${pageId}": ${definition.name}`)
   }
@@ -60,7 +58,14 @@ export async function registerPageTool(pageId: string, definition: WebMcpToolDef
   // Chromium listTools often drops annotations; stash readOnlyHint for the extension Agent.
   rememberVwsWebMcpPageToolHint(definition.name, definition.annotations?.readOnlyHint === true, signal)
 
-  await modelContext.registerTool(definition, { signal })
+  try {
+    await modelContext.registerTool(definition, { signal })
+  } catch (error) {
+    if (signal.aborted && isAbortError(error)) {
+      return
+    }
+    throw error
+  }
 }
 
 /**

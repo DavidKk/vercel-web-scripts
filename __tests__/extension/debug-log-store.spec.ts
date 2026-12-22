@@ -1,8 +1,19 @@
-import { appendDebugLog, clearDebugLogs, getDebugLogSnapshot, setDebugLogCollectionGate, setIncognitoLogCollectionGate } from '@ext/shell/debug-log-store'
+import {
+  appendDebugLog,
+  clearDebugLogs,
+  getDebugLogRetention,
+  getDebugLogSnapshot,
+  resetDebugLogRetentionForTest,
+  setDebugLogCollectionGate,
+  setDebugLogRetention,
+  setIncognitoLogCollectionGate,
+} from '@ext/shell/debug-log-store'
+import { DAY_MS } from '@shared/logging/types'
 
 describe('debug-log-store', () => {
   beforeEach(() => {
     clearDebugLogs()
+    resetDebugLogRetentionForTest()
     setDebugLogCollectionGate(() => true)
     setIncognitoLogCollectionGate(() => false)
   })
@@ -52,5 +63,32 @@ describe('debug-log-store', () => {
     appendDebugLog({ source: 'admin', scope: 'Admin', level: 'warn', message: 'private', meta: { incognito: true } })
     clearDebugLogs()
     expect(getDebugLogSnapshot()).toHaveLength(0)
+  })
+
+  it('should prune oldest entries when retention maxEntries is lowered', async () => {
+    for (let i = 0; i < 150; i++) {
+      appendDebugLog({ source: 'background', scope: 'Extension', level: 'info', message: `row-${i}` })
+    }
+    const result = await setDebugLogRetention({ maxAgeMs: 3 * DAY_MS, maxEntries: 100 })
+    expect(result.deletedCount).toBe(50)
+    expect(result.remainingCount).toBe(100)
+    expect(getDebugLogRetention()).toMatchObject({ maxAgeMs: 3 * DAY_MS, maxEntries: 100 })
+    expect(getDebugLogSnapshot()[0].message).toBe('row-50')
+  })
+
+  it('should expire entries older than maxAgeMs', async () => {
+    const nowSpy = jest.spyOn(Date, 'now')
+    const base = 1_700_000_000_000
+    // Within default 3-day retention so it survives append, then pruned when lowered to 1 day.
+    nowSpy.mockReturnValue(base - 2 * DAY_MS)
+    appendDebugLog({ source: 'background', scope: 'Extension', level: 'info', message: 'stale' })
+    nowSpy.mockReturnValue(base)
+    appendDebugLog({ source: 'background', scope: 'Extension', level: 'info', message: 'fresh' })
+
+    const result = await setDebugLogRetention({ maxAgeMs: 1 * DAY_MS, maxEntries: 1000 })
+    nowSpy.mockRestore()
+
+    expect(result.deletedCount).toBe(1)
+    expect(getDebugLogSnapshot().map((entry) => entry.message)).toEqual(['fresh'])
   })
 })

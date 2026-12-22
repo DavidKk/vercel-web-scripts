@@ -1,5 +1,9 @@
-import { ensureExtensionServicesState } from '../shared/extension-storage'
+import { MODEL_PROFILES_STORAGE_KEY } from '@shared/agent/model-profiles'
+import { AGENT_INJECTED_DRAWER_STORAGE_KEY, AGENT_PILL_ENABLED_STORAGE_KEY } from '@shared/agent/web-storage-client'
+
+import { ensureExtensionServicesState, getShellGloballyEnabled } from '../shared/extension-storage'
 import type { ShellResponse } from '../shared/messages'
+import { mergeWebModelProfilesPreservingSealedKeys, stripSecretsFromModelProfilesJson } from '../shared/model-profiles-vault'
 import { WEB_MESSAGE_SOURCE, WEB_RESPONSE_SOURCE } from './constants'
 import { getExtensionVersion, getRuntimeId, isExtensionContextInvalidated } from './extension-context'
 
@@ -15,6 +19,36 @@ type WebInstallMessage =
       type: 'MAGICKMONKEY_CONNECT_EXTENSION'
       requestId?: string
       payload?: { baseUrl?: string; scriptKey?: string; developMode?: boolean }
+    }
+  | {
+      source: typeof WEB_MESSAGE_SOURCE
+      type: 'MAGICKMONKEY_GET_MODEL_PROFILES'
+      requestId?: string
+      payload?: Record<string, unknown>
+    }
+  | {
+      source: typeof WEB_MESSAGE_SOURCE
+      type: 'MAGICKMONKEY_SAVE_MODEL_PROFILES'
+      requestId?: string
+      payload?: { storeJson?: string }
+    }
+  | {
+      source: typeof WEB_MESSAGE_SOURCE
+      type: 'MAGICKMONKEY_GET_PILL_CONFIG'
+      requestId?: string
+      payload?: Record<string, unknown>
+    }
+  | {
+      source: typeof WEB_MESSAGE_SOURCE
+      type: 'MAGICKMONKEY_SAVE_PILL_CONFIG'
+      requestId?: string
+      payload?: { enabled?: boolean; injectedDrawerEnabled?: boolean }
+    }
+  | {
+      source: typeof WEB_MESSAGE_SOURCE
+      type: 'MAGICKMONKEY_OPEN_AGENT_SIDEPANEL'
+      requestId?: string
+      payload?: Record<string, unknown>
     }
 
 function normalizeBaseUrl(value: string): string {
@@ -50,7 +84,16 @@ export function isWebInstallMessage(data: unknown): data is WebInstallMessage {
     return false
   }
   const message = data as { source?: unknown; type?: unknown }
-  return message.source === WEB_MESSAGE_SOURCE && (message.type === 'MAGICKMONKEY_EXTENSION_PING' || message.type === 'MAGICKMONKEY_CONNECT_EXTENSION')
+  return (
+    message.source === WEB_MESSAGE_SOURCE &&
+    (message.type === 'MAGICKMONKEY_EXTENSION_PING' ||
+      message.type === 'MAGICKMONKEY_CONNECT_EXTENSION' ||
+      message.type === 'MAGICKMONKEY_GET_MODEL_PROFILES' ||
+      message.type === 'MAGICKMONKEY_SAVE_MODEL_PROFILES' ||
+      message.type === 'MAGICKMONKEY_GET_PILL_CONFIG' ||
+      message.type === 'MAGICKMONKEY_SAVE_PILL_CONFIG' ||
+      message.type === 'MAGICKMONKEY_OPEN_AGENT_SIDEPANEL')
+  )
 }
 
 export async function handleWebInstallMessage(event: MessageEvent, data: WebInstallMessage): Promise<void> {
@@ -63,14 +106,97 @@ export async function handleWebInstallMessage(event: MessageEvent, data: WebInst
   }
 
   try {
-    const payload = data.payload ?? {}
-    const baseUrl = typeof payload.baseUrl === 'string' ? normalizeBaseUrl(payload.baseUrl) : event.origin
-    const scriptKey = typeof payload.scriptKey === 'string' ? payload.scriptKey.trim() : ''
-
     if (!getRuntimeId()) {
       postWebInstallFailure(event, data, reloadedPayload)
       return
     }
+
+    if (data.type === 'MAGICKMONKEY_GET_MODEL_PROFILES') {
+      const result = await chrome.storage.local.get(MODEL_PROFILES_STORAGE_KEY)
+      const raw = result[MODEL_PROFILES_STORAGE_KEY] as string | undefined
+      postWebResponse(event, 'MAGICKMONKEY_GET_MODEL_PROFILES_PONG', data.requestId, {
+        ok: true,
+        installed: true,
+        raw: stripSecretsFromModelProfilesJson(raw),
+        extensionVersion,
+      })
+      return
+    }
+
+    if (data.type === 'MAGICKMONKEY_SAVE_MODEL_PROFILES') {
+      const storeJson = typeof data.payload?.storeJson === 'string' ? data.payload.storeJson : ''
+      if (storeJson) {
+        const current = await chrome.storage.local.get(MODEL_PROFILES_STORAGE_KEY)
+        const merged = mergeWebModelProfilesPreservingSealedKeys(current[MODEL_PROFILES_STORAGE_KEY] as string | undefined, storeJson)
+        if (merged) {
+          await chrome.storage.local.set({ [MODEL_PROFILES_STORAGE_KEY]: merged })
+        }
+      }
+      postWebResponse(event, 'MAGICKMONKEY_SAVE_MODEL_PROFILES_RESULT', data.requestId, {
+        ok: true,
+        installed: true,
+        extensionVersion,
+      })
+      return
+    }
+
+    if (data.type === 'MAGICKMONKEY_GET_PILL_CONFIG') {
+      const [result, shellEnabled] = await Promise.all([chrome.storage.local.get([AGENT_PILL_ENABLED_STORAGE_KEY, AGENT_INJECTED_DRAWER_STORAGE_KEY]), getShellGloballyEnabled()])
+      const enabled = result[AGENT_PILL_ENABLED_STORAGE_KEY] !== false
+      const injectedDrawerEnabled = result[AGENT_INJECTED_DRAWER_STORAGE_KEY] === true
+      postWebResponse(event, 'MAGICKMONKEY_GET_PILL_CONFIG_PONG', data.requestId, {
+        ok: true,
+        installed: true,
+        enabled,
+        injectedDrawerEnabled,
+        shellEnabled,
+        extensionVersion,
+      })
+      return
+    }
+
+    if (data.type === 'MAGICKMONKEY_SAVE_PILL_CONFIG') {
+      const patch: Record<string, unknown> = {}
+      if (typeof data.payload?.enabled === 'boolean') {
+        patch[AGENT_PILL_ENABLED_STORAGE_KEY] = data.payload.enabled
+      }
+      if (typeof data.payload?.injectedDrawerEnabled === 'boolean') {
+        patch[AGENT_INJECTED_DRAWER_STORAGE_KEY] = data.payload.injectedDrawerEnabled
+      }
+      if (Object.keys(patch).length > 0) {
+        await chrome.storage.local.set(patch)
+      }
+      postWebResponse(event, 'MAGICKMONKEY_SAVE_PILL_CONFIG_RESULT', data.requestId, {
+        ok: true,
+        installed: true,
+        extensionVersion,
+      })
+      return
+    }
+
+    if (data.type === 'MAGICKMONKEY_OPEN_AGENT_SIDEPANEL') {
+      try {
+        const response = (await chrome.runtime.sendMessage({ type: 'OPEN_SIDE_PANEL' })) as ShellResponse
+        postWebResponse(event, 'MAGICKMONKEY_OPEN_AGENT_SIDEPANEL_RESULT', data.requestId, {
+          ok: response?.ok !== false,
+          installed: true,
+          error: response?.ok === false ? response.error : undefined,
+          extensionVersion,
+        })
+      } catch (err) {
+        postWebResponse(event, 'MAGICKMONKEY_OPEN_AGENT_SIDEPANEL_RESULT', data.requestId, {
+          ok: false,
+          installed: true,
+          error: err instanceof Error ? err.message : 'Failed to open side panel.',
+          extensionVersion,
+        })
+      }
+      return
+    }
+
+    const payload = data.payload ?? {}
+    const baseUrl = typeof payload.baseUrl === 'string' ? normalizeBaseUrl(payload.baseUrl) : event.origin
+    const scriptKey = typeof payload.scriptKey === 'string' ? payload.scriptKey.trim() : ''
 
     if (!isSameOriginBaseUrl(baseUrl, event.origin)) {
       postWebInstallFailure(event, data, {

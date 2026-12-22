@@ -7,6 +7,13 @@ import { dedupeManagedScriptListByFile, loadManagedScriptListFromCacheForScriptK
 import { ensureExtensionServicesState, serviceProfileToExtensionConfig } from './services-state'
 import type { ExtensionRuleEntry, QuickAddRuleContextItem } from './types'
 
+function inferEntryTargetType(script: string, targetType: unknown): 'script' | 'skill' {
+  if (targetType === 'script' || targetType === 'skill') {
+    return targetType
+  }
+  return /\.skill\.md$/i.test(script.trim()) ? 'skill' : 'script'
+}
+
 function parseExtensionRules(raw: unknown): ExtensionRuleEntry[] {
   if (!Array.isArray(raw)) {
     return []
@@ -23,6 +30,7 @@ function parseExtensionRules(raw: unknown): ExtensionRuleEntry[] {
     .map((rule) => ({
       ...rule,
       mode: rule.mode === 'include' || rule.mode === 'exclude' || rule.mode === 'script' ? rule.mode : 'script',
+      targetType: inferEntryTargetType(rule.script, rule.targetType),
     }))
 }
 
@@ -233,10 +241,18 @@ export async function loadExtensionRules(): Promise<ExtensionRuleEntry[]> {
   return loadMergedRules()
 }
 
+/**
+ * Load merged enabled `targetType === 'skill'` rules across all enabled scriptKeys.
+ */
+export async function loadAllSkillRules(): Promise<ExtensionRuleEntry[]> {
+  const all = await loadMergedRules()
+  return all.filter((rule) => rule.enabled !== false && inferEntryTargetType(rule.script, rule.targetType) === 'skill')
+}
+
 export function countMatchingRules(rules: ExtensionRuleEntry[], url: string): number {
   const scriptNames = new Set<string>()
   for (const rule of rules) {
-    if (rule.enabled !== false && rule.script) {
+    if (rule.enabled !== false && rule.script && inferEntryTargetType(rule.script, rule.targetType) === 'script') {
       scriptNames.add(rule.script)
     }
   }
@@ -291,7 +307,7 @@ export async function syncRulesFromServer(config: ExtensionConfig): Promise<Exte
   if (!res.ok) {
     throw new Error(`Rules API HTTP ${res.status}`)
   }
-  const body = (await res.json()) as { code?: number; data?: Array<{ id: string; wildcard: string; script: string }> }
+  const body = (await res.json()) as { code?: number; data?: Array<{ id: string; wildcard: string; script: string; targetType?: 'script' | 'skill' }> }
   if (body.code !== 0 || !Array.isArray(body.data)) {
     throw new Error('Invalid rules API response')
   }
@@ -301,6 +317,7 @@ export async function syncRulesFromServer(config: ExtensionConfig): Promise<Exte
     script: r.script,
     enabled: true,
     mode: 'script',
+    targetType: inferEntryTargetType(r.script, r.targetType),
   }))
   await saveScriptKeyRules(scriptKey, rules)
   const { invalidateTabMatchCache } = await import('../tab-match-cache')

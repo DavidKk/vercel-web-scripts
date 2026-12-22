@@ -58,7 +58,7 @@ export const AGENT_LLM_PROVIDER_META: readonly AgentLlmProviderMeta[] = [
     defaultBaseUrl: 'http://127.0.0.1:11434/v1',
     proxyToggleText: 'Use a local Ollama OpenAI-compatible Base URL. Keep this on for local models.',
     baseUrlHint:
-      'Ollama OpenAI-compatible root (default http://127.0.0.1:11434/v1; any loopback/LAN port ok). MagickMonkey strips Origin automatically; if 403 persists, set OLLAMA_ORIGINS=chrome-extension://*.',
+      'Ollama OpenAI-compatible root (default http://127.0.0.1:11434/v1; any loopback/LAN port ok). Magky strips Origin automatically; if 403 persists, set OLLAMA_ORIGINS=chrome-extension://*.',
   },
 ] as const
 

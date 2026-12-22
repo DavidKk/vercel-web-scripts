@@ -35,6 +35,17 @@ describe('filterScriptModulesByUrl', () => {
     const matched = filterScriptModulesByUrl(catalog, 'https://admin.example.com/', [{ script: 'b.ts', wildcard: 'https://admin.example.com/*' }])
     expect(matched.map((m) => m.file)).toEqual(['b.ts'])
   })
+
+  it('should treat RULES as primary and @match strictly as fallback when RULES exist for a script', () => {
+    const rules = [{ script: 'a.ts', wildcard: 'https://override.example.com/*', targetType: 'script' as const }]
+    // Old @match URL no longer matches because a.ts has explicit RULES
+    expect(filterScriptModulesByUrl(catalog, 'https://shop.example.com/cart', rules)).toEqual([])
+    // Explicit RULE URL matches
+    expect(filterScriptModulesByUrl(catalog, 'https://override.example.com/page', rules).map((m) => m.file)).toEqual(['a.ts'])
+    // Skill rules targeting the same filename do not override script @match
+    const skillRule = [{ script: 'a.ts', wildcard: 'https://skill-only.example.com/*', targetType: 'skill' as const }]
+    expect(filterScriptModulesByUrl(catalog, 'https://shop.example.com/cart', skillRule).map((m) => m.file)).toEqual(['a.ts'])
+  })
 })
 
 describe('topoSortScriptModulesWithDeps', () => {

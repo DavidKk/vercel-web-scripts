@@ -10,8 +10,14 @@
 
   mm-options-app,
   mm-scripts-app,
+  mm-permissions-app,
   mm-rules-app,
-  mm-logs-app {
+  mm-models-app,
+  mm-embedding-app,
+  mm-skills-app,
+  mm-inpage-agent-config,
+  mm-logs-app,
+  .mm-admin-view-host {
     @apply flex min-h-0 w-full flex-1 flex-col;
   }
 
@@ -83,7 +89,7 @@
   }
 
   .mm-shell {
-    @apply relative bg-mm-canvas font-sans text-sm text-mm-ink antialiased;
+    @apply relative bg-mm-canvas font-sans text-mm-ui text-mm-ink antialiased;
   }
 
   .mm-popup-shell {
@@ -108,31 +114,38 @@
   }
 
   .mm-admin-header {
-    @apply relative z-20 flex h-[60px] shrink-0 flex-row flex-nowrap items-center justify-between gap-4 border-b border-solid border-mm-border-light bg-mm-surface px-4 py-0;
+    @apply relative z-50 flex h-11 shrink-0 flex-row flex-nowrap items-center justify-between gap-3 border-0 border-b border-solid px-3 py-0;
+    background-color: var(--mm-header);
+    border-color: var(--mm-border);
   }
 
   .mm-admin-brand {
-    @apply flex min-w-0 items-center gap-2.5 p-0;
-  }
-
-  .mm-admin-brand-copy {
-    @apply flex min-w-0 flex-col items-start justify-center gap-px p-0 text-left;
+    @apply flex min-w-0 shrink-0 items-center gap-2 p-0;
   }
 
   .mm-admin-brand img {
-    @apply block h-8 w-8 shrink-0 rounded-md shadow-mm-sm ring-1 ring-mm-border-light;
+    @apply block h-6 w-6 shrink-0 rounded-sm;
   }
 
   mm-admin-tabs {
-    @apply ml-auto shrink-0;
+    @apply ml-auto flex shrink-0 items-center;
+  }
+
+  .mm-admin-header-divider {
+    @apply mx-1.5 h-4 w-px shrink-0;
+    background-color: var(--mm-border);
+  }
+
+  .mm-admin-header-actions {
+    @apply flex shrink-0 items-center gap-1;
   }
 
   .mm-page-header-title {
-    @apply text-base font-semibold leading-tight tracking-normal text-mm-ink sm:text-lg;
+    @apply text-mm-title font-semibold leading-tight tracking-normal text-mm-ink;
   }
 
   .mm-page-header-subtitle {
-    @apply mt-0.5 text-xs text-mm-text-muted sm:text-sm;
+    @apply mt-0.5 text-mm-ui text-mm-text-muted;
   }
 
   .mm-page-main {
@@ -149,5 +162,56 @@
 
   .mm-scripts-main {
     @apply flex min-h-0 flex-1 flex-col overflow-hidden bg-mm-surface;
+  }
+
+  .mm-admin-subnav-shell {
+    @apply flex h-full w-full min-h-0 flex-1 flex-row overflow-hidden;
+  }
+
+  .mm-admin-subnav-sidebar {
+    @apply flex w-12 shrink-0 flex-col items-center border-0 border-r border-solid border-mm-border-light bg-mm-canvas/40 px-1.5 py-3 dark:bg-mm-surface/30;
+  }
+
+  .mm-admin-subnav-nav {
+    @apply flex min-h-0 flex-1 flex-col items-center gap-1.5;
+  }
+
+  .mm-admin-subnav-footer {
+    @apply mt-auto flex shrink-0 flex-col items-center gap-1.5 border-0 border-t border-solid border-mm-border-light pt-2;
+  }
+
+  .mm-admin-subnav-item {
+    @apply flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-mm-secondary transition hover:bg-mm-muted hover:text-mm-ink focus:outline-none;
+  }
+
+  .mm-admin-subnav-item[aria-current='page'] {
+    @apply bg-mm-accent-soft text-mm-accent;
+  }
+
+  .mm-admin-subnav-item .mm-icon-slot {
+    @apply flex h-4 w-4 shrink-0 items-center justify-center;
+  }
+
+  .mm-admin-subnav-item .mm-icon-slot svg {
+    @apply h-4 w-4 text-current;
+  }
+
+  .mm-admin-subnav-content {
+    @apply relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden;
+  }
+
+  .mm-admin-subnav-pane {
+    @apply flex min-h-0 flex-1 flex-col overflow-hidden;
+  }
+
+  .mm-admin-subnav-pane[hidden] {
+    display: none !important;
+  }
+
+  /* Preflight is disabled in extension Tailwind; ensure divide-y renders crisp solid dividers. */
+  .divide-y > :not([hidden]) ~ :not([hidden]) {
+    border-top-style: solid;
+    border-top-width: 1px;
+    border-top-color: rgb(var(--mm-color-border-light) / 0.75);
   }
 }

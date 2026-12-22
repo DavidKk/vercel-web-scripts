@@ -1,10 +1,33 @@
+import { loadScriptKeyScriptsGroupsFromCache } from '@ext/shared/extension-storage'
+import { loadMergedSkills } from '@ext/shared/extension-storage/skills-cache'
+import { ensureExtensionLocalWorkers } from '@ext/shared/local-workers'
 import { sendShellMessage } from '@ext/shared/messages'
-import type { AgentLlmMessage } from '@ext/shell/webmcp/agent-types'
+import { hasStoredExtensionModelProfiles, loadExtensionModelProfilesStore } from '@ext/shared/model-profiles-vault'
+import type { AgentLlmMessage, AgentLlmToolDefinition } from '@ext/shell/webmcp/agent-types'
 import type { WebMcpListedTool } from '@ext/shell/webmcp/webmcp-types'
+import { AGENT_LLM_STREAM_PORT, type AgentLlmPortEvent, type AgentLlmPortRequest } from '@shared/agent/agent-bridge'
+import { runUnifiedAgentLoop } from '@shared/agent/agent-loop'
+import { generateBrowserAiTurn } from '@shared/agent/browser-ai-client'
+import { generateBrowserLocalTurn } from '@shared/agent/browser-local-client'
+import { embedTextsInCapabilityWorker } from '@shared/agent/capability-embedding-client'
+import { rankCapabilitiesHybridAsync } from '@shared/agent/capability-retrieval'
+import type { CapabilityItem } from '@shared/agent/capability-retrieval-types'
+import { AGENT_EXTENSION_TOOLS, isExtensionAgentToolName } from '@shared/agent/extension-tools'
+import { getActiveModelProfile } from '@shared/agent/model-profiles'
+import { COMPACT_SYSTEM_PROMPT_BODY, resolveEffectivePromptMode } from '@shared/agent/system-prompt'
+import { lookupToolCatalogEntry } from '@shared/agent/tool-catalog'
+import { formatCompactToolSignature } from '@shared/agent/tool-code-parser'
+import { executeMagkyDiscoverTools, MAGKY_DISCOVER_TOOL_DEFINITION, MAGKY_DISCOVER_TOOL_NAME } from '@shared/agent/tool-discovery'
+import { selectActiveToolsAsync } from '@shared/agent/tool-pruning'
+import type { AgentChatMessage, AgentCompletionResponse, AgentToolCall, AgentToolDefinition } from '@shared/agent/types'
+import { t } from '@shared/i18n'
+import type { AgentTraceToolExecution } from '@shared/logging/types'
+import { maskSensitiveTokens } from '@shared/security/secret-rules'
+import { buildSkillsSystemPrompt, matchSkillsForContext } from '@shared/skills/matcher'
+import { showCustomConfirm } from '@shared/ui/confirm-dialog'
 
 import { loadAgentPrefs } from './agent-storage'
-import { fingerprintToolRound, hasRepeatingToolCycle, MAX_AGENT_SAFETY_ROUNDS } from './agent-tool-loop-guard'
-import { buildAgentSystemPrompt, filterToolsForAgent, fromLlmToolName, resolvePageToolsHint, shouldConfirmTool, toAgentLlmTools } from './agent-tools'
+import { buildAgentSystemPrompt, filterToolsForAgent, fromLlmToolName, resolvePageToolsHint, shouldConfirmTool, toLlmToolName } from './agent-tools'
 
 export type AgentUiMessage =
   | { id: string; kind: 'user'; text: string; createdAt: number }
@@ -23,6 +46,8 @@ export type AgentLoopEvent =
   | { type: 'done' }
   | { type: 'error'; message: string }
 
+const SENSITIVE_EXTENSION_TOOLS = new Set(['ext_scripts_upsert', 'ext_scripts_toggle', 'ext_config_update', 'ext_skills_upsert', 'ext_skills_toggle'])
+
 function uid(): string {
   return crypto.randomUUID()
 }
@@ -34,7 +59,6 @@ function emitStatus(onEvent: (event: AgentLoopEvent) => void, text: string, deta
 /**
  * List tools for a tab. Soft-fails to an empty list + diagnostic when WebMCP is unavailable
  * so the Agent can explain setup steps instead of aborting the turn.
- * @param tabId Active tab id
  */
 async function listToolsForTab(tabId: number): Promise<{ tools: WebMcpListedTool[]; pageToolsHint?: string }> {
   const response = await sendShellMessage({ type: 'WEBMCP_LIST_TOOLS', tabId })
@@ -73,7 +97,7 @@ async function listToolsForTab(tabId: number): Promise<{ tools: WebMcpListedTool
   }
 }
 
-async function executeToolForTab(tabId: number, name: string, args: Record<string, unknown>): Promise<unknown> {
+async function executeWebMcpToolForTab(tabId: number, name: string, args: Record<string, unknown>): Promise<unknown> {
   const response = await sendShellMessage({ type: 'WEBMCP_EXECUTE_TOOL', tabId, name, args })
   if (!response.ok) {
     throw new Error(response.error ?? `Failed to execute ${name}.`)
@@ -85,8 +109,258 @@ async function executeToolForTab(tabId: number, name: string, args: Record<strin
   return payload?.result
 }
 
+async function executeExtensionAgentTool(
+  name: string,
+  args: Record<string, unknown>,
+  activeTabId?: number,
+  activeHost?: string
+): Promise<{ ok: boolean; result?: unknown; error?: string }> {
+  let response: { ok?: boolean; data?: unknown; error?: string } | undefined
+
+  switch (name) {
+    case 'ext_scripts_list':
+      response = (await sendShellMessage({ type: 'AGENT_SCRIPTS_LIST' })) as typeof response
+      break
+    case 'ext_scripts_get':
+      response = (await sendShellMessage({ type: 'AGENT_SCRIPTS_GET', details: args })) as typeof response
+      break
+    case 'ext_scripts_toggle':
+      response = (await sendShellMessage({ type: 'AGENT_SCRIPTS_TOGGLE', details: args })) as typeof response
+      break
+    case 'ext_scripts_upsert':
+      response = (await sendShellMessage({ type: 'AGENT_SCRIPTS_UPSERT', details: args })) as typeof response
+      break
+    case 'ext_config_update':
+      response = (await sendShellMessage({ type: 'AGENT_CONFIG_UPDATE', details: args })) as typeof response
+      break
+    case 'ext_skills_list':
+      response = (await sendShellMessage({ type: 'AGENT_SKILLS_LIST' })) as typeof response
+      break
+    case 'ext_skills_get':
+      response = (await sendShellMessage({ type: 'AGENT_SKILLS_GET', details: args })) as typeof response
+      break
+    case 'ext_skills_toggle':
+      response = (await sendShellMessage({ type: 'AGENT_SKILLS_TOGGLE', details: args })) as typeof response
+      break
+    case 'ext_skills_upsert':
+      response = (await sendShellMessage({ type: 'AGENT_SKILLS_UPSERT', details: args })) as typeof response
+      break
+    case 'ext_probe_diagnose':
+      response = (await sendShellMessage({
+        type: 'GET_PROBE_DIAGNOSTICS',
+        details: {
+          host: typeof args.host === 'string' && args.host.trim() ? args.host.trim() : activeHost,
+          tabId: activeTabId,
+        },
+      })) as typeof response
+      break
+    case 'ext_wake_reset':
+      response = (await sendShellMessage({
+        type: 'RESET_WAKE_COOLDOWN',
+        details: {
+          key: typeof args.key === 'string' && args.key.trim() ? args.key.trim() : undefined,
+        },
+      })) as typeof response
+      break
+    case 'ext_open_admin':
+      response = (await sendShellMessage({
+        type: 'OPEN_ADMIN_PAGE',
+        page: typeof args.page === 'string' && args.page ? args.page : 'admin.html#agents/models',
+      })) as typeof response
+      break
+    case 'app_set_theme':
+    case 'app_navigate':
+    case 'page_navigate':
+    case 'page_screenshot':
+    case 'tabs_manage':
+    case 'page_vision_analyze':
+      response = (await sendShellMessage({
+        type: 'AGENT_BROWSER_CONTROL',
+        tool: name,
+        details: args,
+        tabId: activeTabId,
+      })) as typeof response
+      break
+    default:
+      return { ok: false, error: `Unknown extension tool: ${name}` }
+  }
+
+  if (!response?.ok) {
+    return { ok: false, error: response?.error ?? `Tool ${name} failed.` }
+  }
+  return { ok: true, result: response.data ?? { ok: true } }
+}
+
+function toLegacyMessages(messages: AgentChatMessage[]): AgentLlmMessage[] {
+  const out: AgentLlmMessage[] = []
+  let i = 0
+  while (i < messages.length) {
+    const msg = messages[i]!
+    if (msg.role === 'system' || msg.role === 'user') {
+      out.push({ role: msg.role, text: msg.content ?? '' })
+      i += 1
+      continue
+    }
+    if (msg.role === 'assistant') {
+      const toolCalls = msg.tool_calls?.map((tc) => {
+        let args: Record<string, unknown> = {}
+        try {
+          args = JSON.parse(tc.function.arguments || '{}') as Record<string, unknown>
+        } catch {
+          args = {}
+        }
+        return { name: tc.function.name, args, ...(tc.thoughtSignature ? { thoughtSignature: tc.thoughtSignature } : {}) }
+      })
+      const toolResults: NonNullable<AgentLlmMessage['toolResults']> = []
+      let j = i + 1
+      while (j < messages.length && messages[j]!.role === 'tool') {
+        const tm = messages[j]!
+        let result: unknown = tm.content ?? null
+        if (typeof tm.content === 'string') {
+          try {
+            result = JSON.parse(tm.content)
+          } catch {
+            result = tm.content
+          }
+        }
+        toolResults.push({ name: tm.name ?? 'tool', result })
+        j += 1
+      }
+      out.push({
+        role: 'model',
+        text: msg.content ?? undefined,
+        ...(toolCalls && toolCalls.length > 0 ? { toolCalls } : {}),
+        ...(toolResults.length > 0 ? { toolResults } : {}),
+      })
+      i = j
+      continue
+    }
+    i += 1
+  }
+  return out
+}
+
+function toLegacyTools(tools: AgentToolDefinition[] | undefined): AgentLlmToolDefinition[] | undefined {
+  if (!tools || tools.length === 0) return undefined
+  return tools.map((t) => ({ name: t.function.name, description: t.function.description, parameters: t.function.parameters }))
+}
+
+async function generateSidepanelTurn(input: {
+  messages: AgentChatMessage[]
+  tools?: AgentToolDefinition[]
+  onDelta: (delta: string) => void
+  signal?: AbortSignal
+}): Promise<AgentCompletionResponse> {
+  const requestId = uid()
+
+  // Prefer background streaming port so OpenAI-compatible models stream natively
+  if (typeof chrome !== 'undefined' && typeof chrome.runtime?.connect === 'function') {
+    return new Promise<AgentCompletionResponse>((resolve, reject) => {
+      let port: chrome.runtime.Port | null = null
+      let settled = false
+
+      const cleanup = (): void => {
+        input.signal?.removeEventListener('abort', onAbort)
+        try {
+          port?.disconnect()
+        } catch {
+          // Ignore
+        }
+        port = null
+      }
+
+      const onAbort = (): void => {
+        if (settled) return
+        settled = true
+        try {
+          port?.postMessage({ type: 'abort', requestId } satisfies AgentLlmPortRequest)
+        } catch {
+          // Ignore
+        }
+        cleanup()
+        reject(new DOMException('Aborted', 'AbortError'))
+      }
+
+      if (input.signal?.aborted) {
+        reject(new DOMException('Aborted', 'AbortError'))
+        return
+      }
+
+      try {
+        port = chrome.runtime.connect({ name: AGENT_LLM_STREAM_PORT })
+      } catch (err) {
+        reject(err instanceof Error ? err : new Error(String(err)))
+        return
+      }
+
+      port.onMessage.addListener((event: AgentLlmPortEvent) => {
+        if (!event || event.requestId !== requestId) return
+        if (event.type === 'delta') {
+          input.onDelta(event.delta)
+          return
+        }
+        if (event.type === 'done') {
+          if (settled) return
+          settled = true
+          cleanup()
+          resolve(event.response)
+          return
+        }
+        if (event.type === 'error') {
+          if (settled) return
+          settled = true
+          cleanup()
+          reject(new Error(event.error))
+        }
+      })
+
+      port.onDisconnect.addListener(() => {
+        if (settled) return
+        settled = true
+        cleanup()
+        reject(new Error('Background LLM stream disconnected.'))
+      })
+
+      input.signal?.addEventListener('abort', onAbort, { once: true })
+      port.postMessage({
+        type: 'start',
+        requestId,
+        messages: input.messages,
+        tools: input.tools,
+      } satisfies AgentLlmPortRequest)
+    })
+  }
+
+  // Fallback RPC (e.g. unit tests / non-streaming environments)
+  const response = await sendShellMessage({
+    type: 'AGENT_LLM_GENERATE',
+    requestId,
+    messages: toLegacyMessages(input.messages),
+    tools: toLegacyTools(input.tools),
+  })
+  if (!response.ok || !('agentLlm' in response) || !response.agentLlm) {
+    throw new Error(!response.ok ? (response.error ?? 'LLM request failed.') : 'LLM request failed.')
+  }
+  const { content, toolCalls, emptyReason } = response.agentLlm
+  if (content) {
+    input.onDelta(content)
+  }
+  const mappedCalls: AgentToolCall[] | undefined = toolCalls?.map((call, idx) => ({
+    id: `call_${Date.now()}_${idx}`,
+    type: 'function',
+    function: { name: call.name, arguments: JSON.stringify(call.args ?? {}) },
+    ...(call.thoughtSignature ? { thoughtSignature: call.thoughtSignature } : {}),
+  }))
+  return {
+    text: content ?? '',
+    toolCalls: mappedCalls && mappedCalls.length > 0 ? mappedCalls : undefined,
+    emptyReason,
+  }
+}
+
 /**
  * Run a multi-turn agent loop for a user message against the active tab.
+ * Powered by the unified shared Agent Core with both WebMCP and Agent-maintained script tools.
  * @param input Loop parameters
  */
 export async function runAgentLoop(input: {
@@ -114,223 +388,324 @@ export async function runAgentLoop(input: {
     })
   }
 
-  emitStatus(input.onEvent, 'Connecting to page…', 'Checking the active tab and discovering WebMCP tools.')
-  // Fresh list once per user ask (CSR may have registered tools since the last message).
-  // Do not re-list between internal agent rounds — that rewrites the system prompt and burns tokens.
-  const listed = await listToolsForTab(input.tabId)
-  const availableTools = filterToolsForAgent(listed.tools, prefs)
-  const toolCount = availableTools.length
+  const isHttpTab = input.tabUrl.startsWith('http://') || input.tabUrl.startsWith('https://')
+  if (isHttpTab) {
+    emitStatus(input.onEvent, 'Connecting to page…', 'Checking the active tab and discovering WebMCP tools.')
+  } else {
+    emitStatus(input.onEvent, 'Using extension tools', 'Active tab is an extension page; WebMCP page tools are skipped.')
+  }
+  const listed = isHttpTab ? await listToolsForTab(input.tabId) : { tools: [] as WebMcpListedTool[] }
+  const webMcpTools = filterToolsForAgent(listed.tools, prefs)
+  const toolCount = webMcpTools.length
   emitStatus(
     input.onEvent,
-    toolCount > 0 ? `Found ${toolCount} tool${toolCount === 1 ? '' : 's'}` : 'No tools on this page',
+    toolCount > 0 ? `Found ${toolCount} page tool${toolCount === 1 ? '' : 's'}` : 'Using script & extension tools',
     toolCount > 0
-      ? `Ready to use ${toolCount} WebMCP tool${toolCount === 1 ? '' : 's'} for this tab.`
+      ? `Ready to use ${toolCount} WebMCP tool${toolCount === 1 ? '' : 's'} + ${AGENT_EXTENSION_TOOLS.length} script maintenance tools.`
       : listed.pageToolsHint
-        ? `No WebMCP tools listed. ${listed.pageToolsHint}`
-        : 'No WebMCP tools are registered on this page right now; the model will answer without tool calls.'
+        ? `No WebMCP tools listed (${listed.pageToolsHint}). Script maintenance tools remain available.`
+        : 'No WebMCP tools are registered on this page right now; script maintenance tools remain available.'
   )
 
-  const history: AgentLlmMessage[] = [
-    {
-      role: 'system',
-      text: buildAgentSystemPrompt(
-        input.tabUrl,
-        prefs.byHost?.[host],
-        availableTools.map((tool) => tool.name),
-        listed.pageToolsHint
-      ),
+  const webMcpDefs: AgentToolDefinition[] = webMcpTools.slice(0, 32).map((tool) => ({
+    type: 'function',
+    function: {
+      name: toLlmToolName(tool.name),
+      description: tool.description ?? tool.name,
+      parameters: tool.inputSchema ?? { type: 'object', properties: {} },
     },
-    {
-      role: 'user',
-      text: input.userText,
-    },
-  ]
+  }))
 
-  let emptyAnswerNudgeUsed = false
-  let preferTextOnly = false
-  let lastToolSummaries: string[] = []
-  const roundSignatures: string[] = []
+  const activeProfile = (await hasStoredExtensionModelProfiles()) ? getActiveModelProfile(await loadExtensionModelProfilesStore()) : null
+  const isBrowserAi = activeProfile?.config.provider === 'browser-ai'
+  const isBrowserLocal = activeProfile?.config.provider === 'browser-local'
+  if (isBrowserLocal) {
+    ensureExtensionLocalWorkers()
+  }
 
-  for (let round = 0; round < MAX_AGENT_SAFETY_ROUNDS; round++) {
-    if (input.signal?.aborted) {
-      throw new DOMException('Aborted', 'AbortError')
-    }
-
+  const allSkills = await loadMergedSkills().catch(() => [])
+  const scriptGroups = await loadScriptKeyScriptsGroupsFromCache().catch(() => [])
+  const promptMode = resolveEffectivePromptMode(activeProfile?.config)
+  const isCompactPrompt = promptMode === 'compact'
+  const matchedSkills = matchSkillsForContext(allSkills, {
+    url: input.tabUrl,
+    userText: input.userText,
+    toolNames: webMcpTools.map((tool) => tool.name),
+    maxMatched: isCompactPrompt ? 2 : 3,
+  })
+  const skillsPrompt = buildSkillsSystemPrompt(matchedSkills, isCompactPrompt ? 'compact' : 'full')
+  if (matchedSkills.length > 0) {
     emitStatus(
       input.onEvent,
-      round === 0 ? 'Thinking…' : `Thinking · round ${round + 1}`,
-      round === 0 ? 'Asking the model how to answer your request.' : 'Sending tool results back to the model for the next step.'
+      `Matched ${matchedSkills.length} skill${matchedSkills.length === 1 ? '' : 's'}`,
+      `Active Skills: ${matchedSkills.map((m) => m.skill.name).join(', ')}`
     )
+  }
 
-    const response = await sendShellMessage({
-      type: 'AGENT_LLM_GENERATE',
-      requestId: uid(),
-      messages: history,
-      // After an empty post-tool reply, omit tools so the model must write text.
-      tools: preferTextOnly || availableTools.length === 0 ? undefined : toAgentLlmTools(availableTools),
-    })
-    preferTextOnly = false
-
-    if (!response.ok) {
-      throw new Error(response.error ?? 'LLM request failed.')
-    }
-    if (!('agentLlm' in response) || !response.agentLlm) {
-      throw new Error('LLM request failed.')
-    }
-
-    const { content, toolCalls, emptyReason } = response.agentLlm
-    const contentText = typeof content === 'string' ? content.trim() : ''
-
-    if (contentText) {
-      input.onEvent({
-        type: 'message',
-        message: { id: uid(), kind: 'assistant', text: contentText, createdAt: Date.now() },
+  const allTools: AgentToolDefinition[] = [...AGENT_EXTENSION_TOOLS, ...webMcpDefs, MAGKY_DISCOVER_TOOL_DEFINITION]
+  const effectiveTools: AgentToolDefinition[] = isCompactPrompt
+    ? allTools.filter((tool) => {
+        const meta = lookupToolCatalogEntry(tool.function.name)
+        return !meta || meta.tier === 'L1'
       })
-    }
-
-    if (!toolCalls || toolCalls.length === 0) {
-      if (contentText) {
-        emitStatus(input.onEvent, 'Finishing…', 'The model returned a final answer.')
-        input.onEvent({ type: 'done' })
-        return
+    : allTools
+  const discoveredToolNames = new Set<string>()
+  const effectiveToolByName = new Map<string, AgentToolDefinition>(effectiveTools.map((tool) => [tool.function.name, tool]))
+  ensureExtensionLocalWorkers()
+  const prunedSelection = await selectActiveToolsAsync({
+    query: input.userText,
+    availableTools: effectiveTools,
+    isCompactModel: isCompactPrompt,
+    discoveredToolNames,
+    embedTexts: embedTextsInCapabilityWorker,
+  })
+  const getActiveTurnTools = (): AgentToolDefinition[] => {
+    const out = [...prunedSelection.tools]
+    const present = new Set(out.map((t) => t.function.name))
+    // Ensure every tool advertised in capabilityBlock is always callable on Turn 1.
+    for (const item of retrieved.items) {
+      if (item.kind !== 'tool' || present.has(item.name)) continue
+      const def = effectiveToolByName.get(item.name)
+      if (def) {
+        out.push(def)
+        present.add(item.name)
       }
+    }
+    for (const name of discoveredToolNames) {
+      if (present.has(name)) continue
+      const def = effectiveToolByName.get(name)
+      if (def) {
+        out.push(def)
+        present.add(name)
+      }
+    }
+    return out
+  }
+  const toolByName = effectiveToolByName
+  const capabilityItems: CapabilityItem[] = [
+    ...effectiveTools.map<CapabilityItem>((tool) => {
+      const meta = lookupToolCatalogEntry(tool.function.name)
+      return {
+        id: `tool:${tool.function.name}`,
+        kind: 'tool',
+        name: tool.function.name,
+        description: tool.function.description || tool.function.name,
+        ...(meta ? { aliases: meta.aliases, detail: `${meta.priority} ${meta.tier}` } : {}),
+      }
+    }),
+    ...allSkills
+      .filter((s) => s.enabled !== false)
+      .map<CapabilityItem>((s) => ({
+        id: `skill:${s.id}`,
+        kind: 'skill',
+        name: s.name,
+        description: s.description || s.name,
+        detail: s.triggers?.matches?.join(' '),
+      })),
+    ...scriptGroups.flatMap((group) =>
+      group.scripts.map<CapabilityItem>((s) => ({
+        id: `script:${group.scriptKey}/${s.file}`,
+        kind: 'script',
+        name: s.name || s.file,
+        description: s.description || s.file,
+        detail: `${s.file} ${group.primaryServiceLabel}`,
+      }))
+    ),
+  ]
 
-      // Some models stop after tools with empty text — nudge once for a written answer.
-      if (lastToolSummaries.length > 0 && !emptyAnswerNudgeUsed) {
-        emptyAnswerNudgeUsed = true
-        preferTextOnly = true
-        emitStatus(input.onEvent, 'Asking for a written answer…', 'The model returned tool results without text; requesting a natural-language reply.')
-        history.push({
-          role: 'user',
-          text: 'Please answer the user in natural language based on the tool results above. Do not call more tools. Lead with a short clear answer.',
+  const retrieved = await rankCapabilitiesHybridAsync({
+    query: input.userText,
+    items: capabilityItems,
+    topK: isCompactPrompt ? 6 : 12,
+    deps: {
+      embedTexts: embedTextsInCapabilityWorker,
+    },
+  })
+  const capabilityBlock =
+    retrieved.items.length > 0
+      ? [
+          `## Relevant Capabilities (${retrieved.usedEmbedding ? 'BM25 + Embedding' : 'BM25'})`,
+          ...retrieved.items.map((item) => {
+            const toolDef = item.kind === 'tool' ? toolByName.get(item.name) : undefined
+            const label = toolDef && isCompactPrompt ? formatCompactToolSignature(toolDef) : item.name
+            return `- [${item.kind}] ${label}: ${item.description.slice(0, isCompactPrompt ? 90 : 140)}`
+          }),
+        ].join('\n')
+      : ''
+
+  const baseSystemPrompt = isCompactPrompt
+    ? [COMPACT_SYSTEM_PROMPT_BODY, `Current URL: ${input.tabUrl || 'unknown'}.`, listed.pageToolsHint || ''].filter(Boolean).join('\n')
+    : buildAgentSystemPrompt(
+        input.tabUrl,
+        prefs.byHost?.[host],
+        webMcpTools.map((tool) => tool.name),
+        listed.pageToolsHint
+      )
+  const fullSystemPrompt = [baseSystemPrompt, capabilityBlock, skillsPrompt].filter(Boolean).join('\n\n')
+  const messages: AgentChatMessage[] = [
+    {
+      role: 'system',
+      content: fullSystemPrompt,
+    },
+    { role: 'user', content: input.userText },
+  ]
+
+  const traceStartedAt = Date.now()
+  const traceToolExecutions: AgentTraceToolExecution[] = []
+  let traceAssistantText = ''
+  let traceError: string | undefined
+
+  const turnGenerator = isBrowserAi
+    ? async (turnInput: { messages: AgentChatMessage[]; tools?: AgentToolDefinition[]; onDelta: (delta: string) => void; signal?: AbortSignal }) =>
+        generateBrowserAiTurn({
+          messages: turnInput.messages,
+          tools: turnInput.tools,
+          onDelta: turnInput.onDelta,
+          signal: turnInput.signal,
+          onStatusChange: (status, percent) => {
+            if (status === 'downloading') {
+              emitStatus(input.onEvent, `Downloading Browser AI (${percent ?? 0}%)…`, 'Chrome Built-in Gemini Nano')
+            } else if (status === 'preparing') {
+              emitStatus(input.onEvent, 'Preparing Browser AI…', 'Initializing Chrome Built-in Gemini Nano.')
+            }
+          },
         })
-        continue
+    : isBrowserLocal
+      ? async (turnInput: { messages: AgentChatMessage[]; tools?: AgentToolDefinition[]; onDelta: (delta: string) => void; signal?: AbortSignal }) =>
+          generateBrowserLocalTurn({
+            modelId: activeProfile?.config.model,
+            messages: turnInput.messages,
+            tools: turnInput.tools,
+            onDelta: turnInput.onDelta,
+            signal: turnInput.signal,
+            onProgress: (p) => {
+              if (p.phase === 'downloading') {
+                emitStatus(input.onEvent, `Downloading local model (${p.percent ?? 0}%)…`, p.detail)
+              } else if (p.phase === 'preparing') {
+                emitStatus(input.onEvent, 'Preparing local model…', 'Initializing WebGPU / WASM runtime.')
+              }
+            },
+          })
+      : generateSidepanelTurn
+
+  await runUnifiedAgentLoop({
+    messages,
+    tools: prunedSelection.tools,
+    getTools: getActiveTurnTools,
+    signal: input.signal,
+    generateTurn: turnGenerator,
+    executeTool: async (call, args) => {
+      const llmName = call.function.name
+
+      // 0. Dynamic on-demand tool discovery (unlocks matches for the next round)
+      if (llmName === MAGKY_DISCOVER_TOOL_NAME) {
+        const discovered = executeMagkyDiscoverTools(args, effectiveTools)
+        if (discovered.ok) {
+          for (const name of discovered.discoveredToolNames) {
+            discoveredToolNames.add(name)
+          }
+          return { ok: true, result: discovered }
+        }
+        return { ok: false, error: discovered.error }
       }
 
-      if (lastToolSummaries.length > 0) {
-        const fallback = [
-          'I ran the tools but the model did not return a written summary. Here is the latest tool output:',
-          ...lastToolSummaries.map((summary) => truncateToolSummary(summary)),
-        ].join('\n\n')
-        input.onEvent({
-          type: 'message',
-          message: { id: uid(), kind: 'assistant', text: fallback, createdAt: Date.now() },
-        })
-        emitStatus(input.onEvent, 'Finishing…', 'Used tool output as a fallback answer.')
-        input.onEvent({ type: 'done' })
-        return
+      // 1. Extension & Agent-maintained Web Script tools
+      if (isExtensionAgentToolName(llmName)) {
+        const needsConfirm =
+          SENSITIVE_EXTENSION_TOOLS.has(llmName) || (llmName === 'tabs_manage' && args.action === 'close') || (llmName === 'page_navigate' && args.action === 'goto')
+        if (prefs.global?.confirmBeforeWriteTools !== false && needsConfirm) {
+          emitStatus(input.onEvent, 'Waiting for confirmation…', `Confirm whether to run “${llmName}”.`)
+          const ok = await showCustomConfirm({
+            title: t('common.confirm'),
+            message: `Execute tool "${llmName}"?\n\n${maskSensitiveTokens(JSON.stringify(args, null, 2))}`,
+            confirmLabel: t('common.confirm'),
+            cancelLabel: t('common.cancel'),
+            danger: true,
+          })
+          if (!ok) {
+            return { ok: false, error: 'Cancelled by user.' }
+          }
+        }
+        return executeExtensionAgentTool(llmName, args, input.tabId, host || undefined)
       }
 
-      const detail = emptyReason?.trim() || 'No text or tool calls in the model response.'
-      emitStatus(input.onEvent, 'Finishing…', `Empty answer. ${detail}`)
-      input.onEvent({
-        type: 'error',
-        message: `The model returned an empty answer (${detail}). Check MagickMonkey Logs (scope AgentLLM), then try again or switch models.`,
-      })
-      input.onEvent({ type: 'done' })
-      return
-    }
-
-    const plannedRound = toolCalls.map((call) => ({
-      name: fromLlmToolName(call.name, availableTools) ?? call.name,
-      args: call.args,
-    }))
-    const plannedSignature = fingerprintToolRound(plannedRound)
-    if (hasRepeatingToolCycle([...roundSignatures, plannedSignature])) {
-      emitStatus(input.onEvent, 'Stopping…', 'Repeated the same tool calls with the same arguments (tool-call cycle detected).')
-      input.onEvent({
-        type: 'error',
-        message: 'Stopped: repeated the same tool calls (cycle detected). Try rephrasing or continue with a more specific ask.',
-      })
-      input.onEvent({ type: 'done' })
-      return
-    }
-    roundSignatures.push(plannedSignature)
-
-    history.push({
-      role: 'model',
-      text: contentText || undefined,
-      toolCalls,
-    })
-
-    const toolResults: AgentLlmMessage['toolResults'] = []
-    lastToolSummaries = []
-
-    for (const call of toolCalls) {
-      if (input.signal?.aborted) {
-        throw new DOMException('Aborted', 'AbortError')
-      }
-
-      const canonical = fromLlmToolName(call.name, availableTools)
+      // 2. WebMCP page tools
+      const canonical = fromLlmToolName(llmName, webMcpTools)
       if (!canonical) {
-        const summary = `Unknown tool: ${call.name}`
-        toolResults.push({ name: call.name, result: { ok: false, error: summary } })
-        lastToolSummaries.push(`${call.name}: ${summary}`)
-        emitStatus(input.onEvent, 'Unknown tool', `Skipped unrecognized tool “${call.name}”.`)
-        input.onEvent({
-          type: 'message',
-          message: { id: uid(), kind: 'tool', name: call.name, args: call.args, ok: false, summary, createdAt: Date.now() },
-        })
-        continue
+        return { ok: false, error: `Unknown tool: ${llmName}` }
       }
 
-      const toolMeta = availableTools.find((tool) => tool.name === canonical)
+      const toolMeta = webMcpTools.find((tool) => tool.name === canonical)
       if (shouldConfirmTool(toolMeta, prefs)) {
         emitStatus(input.onEvent, 'Waiting for confirmation…', `Confirm whether to run “${canonical}”.`)
-        const ok = window.confirm(`Execute tool "${canonical}"?\n\n${JSON.stringify(call.args, null, 2)}`)
+        const ok = await showCustomConfirm({
+          title: t('common.confirm'),
+          message: `Execute tool "${canonical}"?\n\n${maskSensitiveTokens(JSON.stringify(args, null, 2))}`,
+          confirmLabel: t('common.confirm'),
+          cancelLabel: t('common.cancel'),
+          danger: true,
+        })
         if (!ok) {
-          const summary = 'Cancelled by user.'
-          toolResults.push({ name: call.name, result: { ok: false, cancelled: true } })
-          lastToolSummaries.push(`${canonical}: ${summary}`)
-          emitStatus(input.onEvent, 'Tool cancelled', `You cancelled “${canonical}”.`)
-          input.onEvent({
-            type: 'message',
-            message: { id: uid(), kind: 'tool', name: canonical, args: call.args, ok: false, summary, createdAt: Date.now() },
-          })
-          continue
+          return { ok: false, error: 'Cancelled by user.' }
         }
       }
 
-      emitStatus(input.onEvent, `Running ${canonical}…`, `Calling WebMCP tool “${canonical}”.`)
       try {
-        const result = await executeToolForTab(input.tabId, canonical, call.args)
-        const summary = typeof result === 'string' ? result : JSON.stringify(result)
-        toolResults.push({ name: call.name, result })
-        lastToolSummaries.push(`${canonical}:\n${summary}`)
-        emitStatus(input.onEvent, `${canonical} done`, `Tool “${canonical}” returned a result.`)
-        input.onEvent({
-          type: 'message',
-          message: { id: uid(), kind: 'tool', name: canonical, args: call.args, ok: true, summary, createdAt: Date.now() },
-        })
+        const result = await executeWebMcpToolForTab(input.tabId, canonical, args)
+        return { ok: true, result }
       } catch (error) {
-        const summary = error instanceof Error ? error.message : String(error)
-        toolResults.push({ name: call.name, result: { ok: false, error: summary } })
-        lastToolSummaries.push(`${canonical}: ${summary}`)
-        emitStatus(input.onEvent, `${canonical} failed`, `Tool “${canonical}” failed: ${summary}`)
-        input.onEvent({
-          type: 'message',
-          message: { id: uid(), kind: 'tool', name: canonical, args: call.args, ok: false, summary, createdAt: Date.now() },
-        })
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
       }
-    }
-
-    history.push({
-      role: 'model',
-      toolResults,
-    })
-  }
-
-  emitStatus(input.onEvent, 'Stopping…', `Reached the safety limit of ${MAX_AGENT_SAFETY_ROUNDS} tool rounds for this turn.`)
-  input.onEvent({
-    type: 'error',
-    message: `Reached the safety limit of ${MAX_AGENT_SAFETY_ROUNDS} tool rounds. Ask to continue if the task is still in progress.`,
+    },
+    onEvent: (event) => {
+      switch (event.type) {
+        case 'status':
+          emitStatus(input.onEvent, event.text, event.detail)
+          break
+        case 'assistant':
+          traceAssistantText = event.text
+          input.onEvent({
+            type: 'message',
+            message: { id: uid(), kind: 'assistant', text: event.text, createdAt: Date.now() },
+          })
+          break
+        case 'tool_end': {
+          const canonical = fromLlmToolName(event.name, webMcpTools) ?? event.name
+          traceToolExecutions.push({
+            name: canonical,
+            args: event.args,
+            ok: event.ok,
+            outputPreview: event.summary,
+            durationMs: 0,
+          })
+          // Keep tool execution details inside the collapsible Thinking card & Agent trace logs
+          // instead of cluttering the user-facing chat stream with standalone tool bubbles.
+          break
+        }
+        case 'error':
+          traceError = event.message
+          input.onEvent({ type: 'error', message: event.message })
+          break
+        case 'done':
+          void sendShellMessage({
+            type: 'APPEND_AGENT_TRACE',
+            trace: {
+              domain: 'extension',
+              source: 'extension-sidepanel',
+              status: traceError ? 'error' : 'success',
+              durationMs: Math.max(0, Date.now() - traceStartedAt),
+              pathname: input.tabUrl,
+              userPrompt: input.userText,
+              matchedSkills: matchedSkills.map((m) => m.skill.name),
+              toolNames: [...new Set(traceToolExecutions.map((item) => item.name))],
+              toolExecutions: traceToolExecutions,
+              visibleContent: traceAssistantText || undefined,
+              ...(traceError ? { error: traceError } : {}),
+            },
+          }).catch(() => undefined)
+          input.onEvent({ type: 'done' })
+          break
+      }
+    },
   })
-  input.onEvent({ type: 'done' })
-}
-
-function truncateToolSummary(summary: string, maxChars = 4_000): string {
-  if (summary.length <= maxChars) {
-    return summary
-  }
-  return `${summary.slice(0, maxChars)}…`
 }

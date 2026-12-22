@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from 'react'
 import { FiCheck } from 'react-icons/fi'
 
 import { Spinner } from '@/components/Spinner'
+import { useThemeMode } from '@/components/theme/ThemeProvider'
+import { ScrollArea } from '@/components/ui'
 
 interface ChatMessage {
   /** Message ID */
@@ -24,8 +26,8 @@ interface AIPanelProps {
   isOpen?: boolean
   /** Callback when panel is closed */
   onClose?: () => void
-  /** Callback to trigger AI rewrite */
-  onApplyDiff: () => void
+  /** Callback after rewritten content is applied to the active tab */
+  onApplyDiff: (filePath?: string) => void
   /** Tampermonkey type definitions */
   tampermonkeyTypings?: string
 }
@@ -84,13 +86,27 @@ function getShortcutKey(): string {
   return isMacOS() ? 'Cmd' : 'Ctrl'
 }
 
-import { rewriteCode } from '@/app/api/ai/actions'
+import { getEditorAiStatus, rewriteCode } from '@/app/api/ai/actions'
 import { useFileState } from '@/components/ScriptEditor/context/FileStateContext'
 import { useTabBar } from '@/components/ScriptEditor/hooks/useTabBar'
+import { isManagedSkillFilename } from '@/shared/skills/filenames'
 
 import { useEditorPageSlot } from '../webmcp/editorPageHandleSystem'
 
+type RewriteLanguage = 'typescript' | 'javascript' | 'markdown'
+
+function detectRewriteLanguage(filePath: string): RewriteLanguage {
+  if (filePath.endsWith('.md') || isManagedSkillFilename(filePath)) {
+    return 'markdown'
+  }
+  if (filePath.endsWith('.ts') || filePath.endsWith('.tsx')) {
+    return 'typescript'
+  }
+  return 'javascript'
+}
+
 export function AIPanel({ onApplyDiff, tampermonkeyTypings }: AIPanelProps) {
+  const themeMode = useThemeMode()
   const fileState = useFileState()
   const tabBar = useTabBar()
 
@@ -98,6 +114,10 @@ export function AIPanel({ onApplyDiff, tampermonkeyTypings }: AIPanelProps) {
   const [isLoading, setIsLoading] = useState(false)
   const [chatHistory, setChatHistory] = useState<ChatMessage[]>([])
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null)
+  const [modelStatus, setModelStatus] = useState<{ configured: boolean; label: string }>({
+    configured: true,
+    label: 'Loading...',
+  })
 
   const instructionTextareaRef = useRef<HTMLTextAreaElement>(null)
   const chatContainerRef = useRef<HTMLDivElement>(null)
@@ -106,7 +126,27 @@ export function AIPanel({ onApplyDiff, tampermonkeyTypings }: AIPanelProps) {
   const fileData = activeTab ? fileState.getFile(activeTab) : null
   const filePath = activeTab || ''
   const originalContent = fileData?.content.modifiedContent || ''
-  const language = (filePath.endsWith('.ts') || filePath.endsWith('.tsx') ? 'typescript' : 'javascript') as any
+  const language = detectRewriteLanguage(filePath)
+  const isSkillFile = isManagedSkillFilename(filePath)
+
+  useEffect(() => {
+    let cancelled = false
+    getEditorAiStatus()
+      .then((status) => {
+        if (cancelled) return
+        setModelStatus({
+          configured: status.configured,
+          label: status.configured ? `${status.provider} · ${status.model}` : 'Not configured',
+        })
+      })
+      .catch(() => {
+        if (cancelled) return
+        setModelStatus({ configured: false, label: 'Unavailable' })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   // Get shortcut key for placeholder
   const shortcutKey = getShortcutKey()
@@ -197,8 +237,9 @@ export function AIPanel({ onApplyDiff, tampermonkeyTypings }: AIPanelProps) {
           return { ok: false as const, error: 'No rewritten content to apply' }
         }
         fileState.updateFile(activeTab, message.rewrittenContent)
+        const appliedPath = activeTab
         resetState()
-        onApplyDiff()
+        onApplyDiff(appliedPath)
         return { ok: true as const }
       },
       rejectDiff: (messageId?: string) => {
@@ -219,9 +260,10 @@ export function AIPanel({ onApplyDiff, tampermonkeyTypings }: AIPanelProps) {
     const message = chatHistory.find((msg) => msg.id === messageId)
     if (message && message.rewrittenContent && activeTab) {
       fileState.updateFile(activeTab, message.rewrittenContent)
+      const appliedPath = activeTab
       // Reset state and notify
       resetState()
-      onApplyDiff()
+      onApplyDiff(appliedPath)
     }
   }
 
@@ -246,14 +288,18 @@ export function AIPanel({ onApplyDiff, tampermonkeyTypings }: AIPanelProps) {
   }, [chatHistory])
 
   return (
-    <div className="w-full h-full bg-[#111318] border-l border-[#2a303a] flex flex-col">
+    <div className="w-full h-full bg-[var(--mm-header)] border-l border-[var(--mm-border)] flex flex-col">
       {/* Chat History - Middle */}
-      <div ref={chatContainerRef} className="flex-1 overflow-y-auto min-h-0">
+      <ScrollArea scrollRef={chatContainerRef} className="flex-1 min-h-0">
         {chatHistory.length === 0 ? (
-          <div className="h-full flex items-center justify-center text-[#6f7a8a] text-sm">
+          <div className="h-full flex items-center justify-center text-[var(--mm-ink-subtle)] text-sm">
             <div className="text-center px-4">
-              <p className="mb-2">No chat history</p>
-              <p className="text-xs">Enter an instruction below to start</p>
+              <p className="mb-2">{activeTab ? (isSkillFile ? 'Refine this Skill with AI' : 'Maintain this Script with AI') : 'Open a file to start'}</p>
+              <p className="text-xs">
+                {isSkillFile
+                  ? 'Describe trigger, workflow, or guardrail edits and review the diff before applying.'
+                  : 'Enter an instruction below to generate a diff you can review and apply.'}
+              </p>
             </div>
           </div>
         ) : (
@@ -263,29 +309,34 @@ export function AIPanel({ onApplyDiff, tampermonkeyTypings }: AIPanelProps) {
               const hasResult = message.rewrittenContent !== null || message.error !== null
 
               return (
-                <div key={message.id} className={`border border-[#2a303a] rounded-lg overflow-hidden ${isSelected ? 'ring-2 ring-[#3b82f6]' : ''}`}>
+                <div key={message.id} className={`border border-[var(--mm-border)] rounded-lg overflow-hidden ${isSelected ? 'ring-2 ring-[#3b82f6]' : ''}`}>
                   {/* Message Header */}
-                  <div className="p-3 bg-[#171a21]">
-                    <div className="cursor-pointer hover:bg-[#2a303a] transition-colors -m-3 p-3 rounded-t-lg" onClick={() => setSelectedMessageId(isSelected ? null : message.id)}>
+                  <div className="p-3 bg-[var(--mm-surface)]">
+                    <div
+                      className="cursor-pointer hover:bg-[var(--mm-hover)] transition-colors -m-3 p-3 rounded-t-lg"
+                      onClick={() => setSelectedMessageId(isSelected ? null : message.id)}
+                    >
                       <div className="flex items-start justify-between gap-2">
-                        <p className="text-sm text-[#cbd5e1] flex-1">{message.instruction}</p>
+                        <p className="text-sm text-[var(--mm-ink)] flex-1">{message.instruction}</p>
                         {message.error ? (
                           <span className="text-xs text-red-400 flex-shrink-0">Error</span>
                         ) : message.rewrittenContent ? (
                           <span className="text-xs text-green-400 flex-shrink-0">Ready</span>
                         ) : (
-                          <span className="text-xs text-[#6f7a8a] flex-shrink-0">Processing...</span>
+                          <span className="text-xs text-[var(--mm-ink-subtle)] flex-shrink-0">Processing...</span>
                         )}
                       </div>
                     </div>
                     {message.rewrittenContent && (
-                      <div className="mt-2 pt-2 border-t border-[#2a303a]">{/* Show in Editor button removed as it's complex to implement without parent control for now */}</div>
+                      <div className="mt-2 pt-2 border-t border-[var(--mm-border)]">
+                        {/* Show in Editor button removed as it's complex to implement without parent control for now */}
+                      </div>
                     )}
                   </div>
 
                   {/* Diff View - Only show when selected */}
                   {isSelected && hasResult && (
-                    <div className="h-64 border-t border-[#2a303a]">
+                    <div className="h-64 border-t border-[var(--mm-border)]">
                       {message.error ? (
                         <div className="p-4 bg-red-900/20 text-red-400 text-sm">{message.error}</div>
                       ) : message.rewrittenContent ? (
@@ -297,7 +348,7 @@ export function AIPanel({ onApplyDiff, tampermonkeyTypings }: AIPanelProps) {
                               original={originalContent}
                               modified={message.rewrittenContent}
                               language={language}
-                              theme="one-dark"
+                              theme={themeMode === 'light' ? 'vs-code-light' : 'one-dark'}
                               options={{
                                 readOnly: true,
                                 fontSize: 11,
@@ -322,6 +373,9 @@ export function AIPanel({ onApplyDiff, tampermonkeyTypings }: AIPanelProps) {
                               }}
                               beforeMount={(monaco) => {
                                 monaco.editor.defineTheme('one-dark', ONE_DARK_THEME)
+                                if (language === 'markdown') {
+                                  return
+                                }
 
                                 monaco.languages.typescript.typescriptDefaults.setCompilerOptions({
                                   target: monaco.languages.typescript.ScriptTarget.ESNext,
@@ -354,13 +408,13 @@ export function AIPanel({ onApplyDiff, tampermonkeyTypings }: AIPanelProps) {
                               }}
                             />
                           </div>
-                          <div className="flex items-center justify-end gap-2 p-2 border-t border-[#2a303a] bg-[#171a21]">
+                          <div className="flex items-center justify-end gap-2 p-2 border-t border-[var(--mm-border)] bg-[var(--mm-surface)]">
                             <button
                               onClick={(e) => {
                                 e.stopPropagation()
                                 setSelectedMessageId(null)
                               }}
-                              className="px-3 py-1 text-xs text-[#e6eaf0] hover:text-white hover:bg-[#2a303a] rounded transition-colors"
+                              className="px-3 py-1 text-xs text-[var(--mm-ink)] hover:text-[var(--mm-ink-strong)] hover:bg-[var(--mm-hover)] rounded transition-colors"
                             >
                               Cancel
                             </button>
@@ -384,10 +438,10 @@ export function AIPanel({ onApplyDiff, tampermonkeyTypings }: AIPanelProps) {
             })}
           </div>
         )}
-      </div>
+      </ScrollArea>
 
       {/* Input Area - Bottom */}
-      <div className="border-t border-[#2a303a] p-4 flex-shrink-0 bg-[#111318]">
+      <div className="border-t border-[var(--mm-border)] p-4 flex-shrink-0 bg-[var(--mm-header)]">
         <div className="space-y-2">
           <textarea
             ref={instructionTextareaRef}
@@ -399,19 +453,27 @@ export function AIPanel({ onApplyDiff, tampermonkeyTypings }: AIPanelProps) {
                 handleRewrite()
               }
             }}
-            disabled={isLoading}
-            placeholder={`Describe what you want to change... (e.g., 'Add error handling', 'Optimize performance') - Press ${shortcutKey} + Enter to submit`}
-            className="w-full h-20 px-3 py-2 bg-[#171a21] border border-[#2a303a] rounded text-[#cbd5e1] placeholder-[#6f7a8a] focus:outline-none focus:ring-2 focus:ring-[#3b82f6] disabled:opacity-50 disabled:cursor-not-allowed resize-none text-sm overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+            disabled={isLoading || !activeTab}
+            placeholder={
+              activeTab
+                ? isSkillFile
+                  ? `Refine ${filePath}... (e.g., 'Tighten trigger keywords', 'Add error recovery steps') - ${shortcutKey}+Enter`
+                  : `Describe changes for ${filePath}... (e.g., 'Add error handling', 'Optimize selectors') - ${shortcutKey}+Enter`
+                : 'Select a Script or Skill tab first...'
+            }
+            className="w-full h-20 px-3 py-2 bg-[var(--mm-surface)] border border-[var(--mm-border)] rounded text-[var(--mm-ink)] placeholder-[var(--mm-ink-subtle)] focus:outline-none focus:ring-2 focus:ring-[#3b82f6] disabled:opacity-50 disabled:cursor-not-allowed resize-none text-sm overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
           />
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-[#6f7a8a]">Model:</span>
-              <span className="text-xs text-[#61afef] font-medium">GEMINI</span>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-xs text-[var(--mm-ink-subtle)] shrink-0">Model:</span>
+              <span className={`text-xs font-medium truncate ${modelStatus.configured ? 'text-[#61afef]' : 'text-[#f59e0b]'}`} title={modelStatus.label}>
+                {modelStatus.label}
+              </span>
             </div>
             <button
               onClick={handleRewrite}
-              disabled={isLoading || !instruction.trim()}
-              className="px-4 py-1.5 bg-[#3b82f6] text-white hover:bg-[#2563eb] disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors flex items-center justify-center gap-2 text-sm"
+              disabled={isLoading || !instruction.trim() || !activeTab || !modelStatus.configured}
+              className="px-4 py-1.5 bg-[#3b82f6] text-white hover:bg-[#2563eb] disabled:opacity-50 disabled:cursor-not-allowed rounded transition-colors flex items-center justify-center gap-2 text-sm shrink-0"
             >
               {isLoading ? (
                 <>

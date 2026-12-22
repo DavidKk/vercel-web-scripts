@@ -581,11 +581,11 @@ export function installGmApiOnPage(): GMApi {
     },
     GM_info: {
       script: {
-        name: 'MagickMonkey Chrome Extension',
+        name: 'Magky Chrome Extension',
         version: window.__VWS_PAGE_CONFIG__?.extensionVersion ?? '0.0.0',
-        description: 'Chrome shell for MagickMonkey preset',
+        description: 'Chrome shell for Magky preset',
       },
-      scriptHandler: 'MagickMonkey',
+      scriptHandler: 'Magky',
       isIncognito: window.__VWS_PAGE_CONFIG__?.incognito === true,
     },
     unsafeWindow: createUnsafeWindowGate(),
@@ -602,6 +602,17 @@ export function installGmApiOnPage(): GMApi {
    */
   g.GME_openAgentSidePanel = async (): Promise<void> => {
     await sendRequest('openSidePanel', [])
+  }
+
+  /**
+   * Authenticated `GME_requestAgent` / `GME_reportProbeStatus` backed by the per-page private `bridgeToken`
+   * so arbitrary same-origin page JS cannot spoof `window.postMessage` wake signals.
+   */
+  g.GME_requestAgent = async (request: Record<string, unknown>): Promise<unknown> => {
+    return sendRequest('requestAgentWake', [request])
+  }
+  g.GME_reportProbeStatus = (reason: string, detail?: Record<string, unknown>, script?: string): void => {
+    void sendRequest('reportProbeNote', [reason, detail, script]).catch(() => undefined)
   }
 
   return api

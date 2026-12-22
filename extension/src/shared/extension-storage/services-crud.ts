@@ -1,3 +1,5 @@
+import type { WorkspaceType } from '@shared/sync/extension-settings'
+
 import type { ExtensionConfig, ExtensionServicesState, ServiceProfile } from '../../types'
 import { UNCONFIGURED_CONFIG } from '../../types'
 import {
@@ -384,6 +386,50 @@ export async function setServiceEnabled(serviceId: string, enabled: boolean): Pr
       delete state.activeServiceId
     }
   }
+  await saveExtensionServicesState(state)
+}
+
+/**
+ * Update the probed server workspace type (`personal` or `team`).
+ * Team instances automatically enable `readOnly` and clear `syncRole`.
+ */
+export async function setServiceWorkspaceMeta(serviceId: string, workspaceType: WorkspaceType): Promise<void> {
+  const state = await ensureExtensionServicesState()
+  const now = Date.now()
+  state.services = state.services.map((s) => {
+    if (s.id !== serviceId) return s
+    if (workspaceType === 'team') {
+      return { ...s, workspaceType, readOnly: true, syncRole: null, updatedAt: now }
+    }
+    return { ...s, workspaceType, updatedAt: now }
+  })
+  await saveExtensionServicesState(state)
+}
+
+/**
+ * Designate at most one enabled `personal` service as the primary extension settings sync target.
+ * Throws if `serviceId` refers to a `team` or disabled service.
+ */
+export async function setPrimarySyncService(serviceId: string | null): Promise<void> {
+  const state = await ensureExtensionServicesState()
+  if (serviceId !== null) {
+    const target = state.services.find((s) => s.id === serviceId)
+    if (!target) {
+      throw new Error('Selected service not found.')
+    }
+    if (target.workspaceType === 'team') {
+      throw new Error('Team instances cannot be used as the personal settings sync target.')
+    }
+    if (!target.enabled) {
+      throw new Error('Enable this service before using it for settings sync.')
+    }
+  }
+  const now = Date.now()
+  state.services = state.services.map((s) => ({
+    ...s,
+    syncRole: serviceId !== null && s.id === serviceId ? 'primary' : null,
+    updatedAt: s.id === serviceId || s.syncRole === 'primary' ? now : s.updatedAt,
+  }))
   await saveExtensionServicesState(state)
 }
 

@@ -16,6 +16,11 @@ const VARIANT_LABELS: Record<MmScriptsSwitchVariant, [left: string, right: strin
   'stable-alpha': ['ALP', 'STB'],
 }
 
+const VARIANT_CLASS: Record<MmScriptsSwitchVariant, string> = {
+  'on-off': 'onoff',
+  'stable-alpha': 'ota',
+}
+
 /**
  * Unified segmented switch for Scripts table (ON/OFF or STABLE/ALPHA).
  * @param options Variant, checked state, and disabled flag
@@ -24,7 +29,7 @@ const VARIANT_LABELS: Record<MmScriptsSwitchVariant, [left: string, right: strin
 export function createMmScriptsSwitch(options: MmScriptsSwitchOptions): MmScriptsSwitchElements {
   const [leftLabel, rightLabel] = VARIANT_LABELS[options.variant]
   const root = document.createElement('label')
-  root.className = `mm-scripts-switch mm-scripts-switch--${options.variant === 'stable-alpha' ? 'ota' : 'onoff'}`
+  root.className = `mm-scripts-switch mm-scripts-switch--${VARIANT_CLASS[options.variant]}`
 
   const input = document.createElement('input')
   input.type = 'checkbox'

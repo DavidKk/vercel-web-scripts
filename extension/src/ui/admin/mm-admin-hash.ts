@@ -1,16 +1,23 @@
+import { t } from '@shared/i18n'
+
 import { ADMIN_PAGE } from '../../shared/admin-page-url'
 import { buildRulesHash, parseRulesHash, type RulesHashRoute } from '../rules/mm-rules-hash'
 import { buildScriptsHash, parseScriptsHashSegment, type ScriptsHashRoute } from '../scripts/mm-scripts-hash'
 
 export { ADMIN_PAGE }
 
-export type AdminTab = 'servers' | 'scripts' | 'permissions' | 'rules' | 'logs'
+export type AdminTab = 'servers' | 'scripts' | 'agents' | 'logs' | 'permissions' | 'rules' | 'models'
+export type ScriptsSubview = 'scripts' | 'skills' | 'permissions' | 'rules'
+export type AgentsSubview = 'models' | 'embedding' | 'inpage'
+export type LogsSubview = 'logs' | 'agent' | 'settings'
 
 const EMPTY_SCRIPTS_ROUTE: ScriptsHashRoute = { kind: 'empty' }
 const EMPTY_RULES_ROUTE: RulesHashRoute = { kind: 'empty' }
 
 export type AdminRoute = {
   tab: AdminTab
+  subview?: string
+  serviceId?: string
   rules: RulesHashRoute
   scripts: ScriptsHashRoute
 }
@@ -21,72 +28,137 @@ export function parseAdminHash(hash: string): AdminRoute {
   if (!raw || raw === 'servers') {
     return { tab: 'servers', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
   }
-  if (raw === 'scripts/logs') {
-    return { tab: 'logs', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
+  if (raw.startsWith('servers/')) {
+    const serviceId = decodeURIComponent(raw.slice('servers/'.length)).trim()
+    return serviceId
+      ? { tab: 'servers', serviceId, rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
+      : { tab: 'servers', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
   }
-  if (raw === 'scripts') {
-    return { tab: 'scripts', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
+  if (raw === 'logs' || raw === 'logs/operations' || raw === 'scripts/logs') {
+    return { tab: 'logs', subview: 'logs', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
+  }
+  if (raw === 'logs/agent') {
+    return { tab: 'logs', subview: 'agent', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
+  }
+  if (raw === 'logs/settings' || raw === 'general') {
+    return { tab: 'logs', subview: 'settings', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
+  }
+
+  // Skills live under Scripts (legacy #skills & #agents/skills redirect cleanly).
+  if (raw === 'skills' || raw === 'scripts/skills' || raw.startsWith('agents/skills')) {
+    return { tab: 'scripts', subview: 'skills', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
+  }
+
+  // Agents module & subviews
+  if (raw === 'agents' || raw.startsWith('agents/') || raw === 'models') {
+    let subview = 'models'
+    if (raw === 'agents/inpage' || raw === 'agents/ui') {
+      subview = 'inpage'
+    } else if (raw === 'agents/embedding') {
+      subview = 'embedding'
+    } else if (raw === 'agents/local' || raw.startsWith('agents/models')) {
+      subview = 'models'
+    }
+    return { tab: 'agents', subview, rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
+  }
+
+  // Scripts module & subviews
+  if (raw === 'permissions' || raw === 'scripts/permissions') {
+    return { tab: 'scripts', subview: 'permissions', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
+  }
+  if (raw === 'rules' || raw === 'scripts/rules') {
+    return { tab: 'scripts', subview: 'rules', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
+  }
+  if (raw.startsWith('rules/')) {
+    return {
+      tab: 'scripts',
+      subview: 'rules',
+      rules: parseRulesHash(`#${raw.slice('rules/'.length)}`),
+      scripts: EMPTY_SCRIPTS_ROUTE,
+    }
+  }
+  if (raw === 'new' || raw.startsWith('rule/') || raw.startsWith('script/')) {
+    return {
+      tab: 'scripts',
+      subview: 'rules',
+      rules: parseRulesHash(`#${raw}`),
+      scripts: EMPTY_SCRIPTS_ROUTE,
+    }
+  }
+  if (raw === 'scripts' || raw === 'scripts/list') {
+    return { tab: 'scripts', subview: 'scripts', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
   }
   if (raw.startsWith('scripts/')) {
     return {
       tab: 'scripts',
+      subview: 'scripts',
       rules: EMPTY_RULES_ROUTE,
       scripts: parseScriptsHashSegment(raw.slice('scripts/'.length)),
     }
   }
-  if (raw === 'permissions') {
-    return { tab: 'permissions', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
-  }
-  if (raw === 'logs') {
-    return { tab: 'logs', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
-  }
-  if (raw === 'rules') {
-    return { tab: 'rules', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
-  }
-  if (raw.startsWith('rules/')) {
-    return { tab: 'rules', rules: parseRulesHash(`#${raw.slice('rules/'.length)}`), scripts: EMPTY_SCRIPTS_ROUTE }
-  }
-  if (raw === 'new' || raw.startsWith('rule/') || raw.startsWith('script/')) {
-    return { tab: 'rules', rules: parseRulesHash(`#${raw}`), scripts: EMPTY_SCRIPTS_ROUTE }
-  }
+
   return { tab: 'servers', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
 }
 
-/** Serialize admin tab route (with optional rules / scripts sub-path). */
-export function buildAdminHash(route: { tab: AdminTab; rules?: RulesHashRoute; scripts?: ScriptsHashRoute }): string {
+/** Serialize admin tab route (with optional sub-path). */
+export function buildAdminHash(route: { tab: AdminTab; subview?: string; serviceId?: string; rules?: RulesHashRoute; scripts?: ScriptsHashRoute }): string {
   if (route.tab === 'servers') {
-    return '#servers'
+    return route.serviceId ? `#servers/${encodeURIComponent(route.serviceId)}` : '#servers'
   }
-  if (route.tab === 'scripts') {
+  if (route.tab === 'logs') {
+    if (route.subview === 'agent') return '#logs/agent'
+    if (route.subview === 'settings') return '#logs/settings'
+    return '#logs'
+  }
+  if (route.tab === 'agents' || route.tab === 'models') {
+    if (route.subview === 'inpage') {
+      return '#agents/inpage'
+    }
+    if (route.subview === 'embedding') {
+      return '#agents/embedding'
+    }
+    return '#agents/models'
+  }
+  if (route.tab === 'scripts' || route.tab === 'permissions' || route.tab === 'rules') {
+    const sub = route.subview || (route.tab === 'permissions' ? 'permissions' : route.tab === 'rules' ? 'rules' : 'scripts')
+    if (sub === 'skills') {
+      return '#scripts/skills'
+    }
+    if (sub === 'permissions') {
+      return '#scripts/permissions'
+    }
+    if (sub === 'rules') {
+      const rulesHash = route.rules ? buildRulesHash(route.rules) : ''
+      return rulesHash ? `#rules/${rulesHash}` : '#scripts/rules'
+    }
     const scriptsHash = route.scripts ? buildScriptsHash(route.scripts) : ''
     return scriptsHash ? `#scripts/${scriptsHash}` : '#scripts'
   }
-  if (route.tab === 'permissions') {
-    return '#permissions'
-  }
-  if (route.tab === 'logs') {
-    return '#logs'
-  }
-  const rulesHash = route.rules ? buildRulesHash(route.rules) : ''
-  return rulesHash ? `#rules/${rulesHash}` : '#rules'
+  return '#servers'
 }
 
 /** Extension-relative admin page URL with hash route. */
-export function buildAdminPageUrl(route: { tab: AdminTab; rules?: RulesHashRoute; scripts?: ScriptsHashRoute }): string {
+export function buildAdminPageUrl(route: { tab: AdminTab; subview?: string; serviceId?: string; rules?: RulesHashRoute; scripts?: ScriptsHashRoute }): string {
   return `${ADMIN_PAGE}${buildAdminHash(route)}`
 }
 
 export function adminTabTitle(tab: AdminTab): string {
   switch (tab) {
     case 'servers':
-      return 'Servers'
+      return t('nav.servers')
     case 'scripts':
-      return 'Scripts'
-    case 'permissions':
-      return 'Permissions'
-    case 'rules':
-      return 'Rules'
+      return t('nav.scripts')
+    case 'agents':
+      return t('nav.agents')
     case 'logs':
-      return 'Logs'
+      return t('nav.logs')
+    case 'permissions':
+      return t('nav.permissions')
+    case 'rules':
+      return t('nav.rules')
+    case 'models':
+      return t('models.title')
+    default:
+      return t('nav.servers')
   }
 }

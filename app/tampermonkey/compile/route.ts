@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 
 import { EXCLUDED_FILES } from '@/constants/file'
 import { plainText } from '@/initializer/controller'
-import { fetchGist, getGistInfo } from '@/services/gist'
+import { listWorkspaceSourceFiles, resolveWorkspaceOwnerUserId } from '@/services/artifacts/gitTursoStore'
 import { getRemoteScriptContent } from '@/services/tampermonkey/createUserScript.server'
 
 /**
@@ -25,40 +25,19 @@ export const POST = plainText(async (req) => {
   }
 })
 
-export const GET = plainText(async (req) => {
+export const GET = plainText(async () => {
   if (process.env.NODE_ENV !== 'development') {
     throw new Error('Only available in development mode')
   }
 
-  const { gistId, gistToken } = getGistInfo()
-  const gist = await fetchGist({ gistId, gistToken })
+  const userId = await resolveWorkspaceOwnerUserId()
+  const { files: sourceFiles } = await listWorkspaceSourceFiles(userId)
   const files = Object.fromEntries(
-    (function* () {
-      for (const [file, { content }] of Object.entries(gist.files)) {
-        if (!(file.endsWith('.js') || (file.endsWith('.ts') && !file.endsWith('.d.ts')))) {
-          continue
-        }
-
-        if (EXCLUDED_FILES.includes(file)) {
-          continue
-        }
-
-        yield [file, content]
-      }
-    })()
+    Object.entries(sourceFiles)
+      .filter(([file]) => (file.endsWith('.js') || (file.endsWith('.ts') && !file.endsWith('.d.ts'))) && !EXCLUDED_FILES.includes(file))
+      .map(([file, info]) => [file, info.content])
   )
 
-  const response = await fetch(req.url, {
-    method: 'POST',
-    body: JSON.stringify({ files }),
-    headers: {
-      'Content-Type': 'application/json',
-    },
-  })
-
-  if (!response.ok) {
-    throw new Error('Failed to compile script')
-  }
-
-  return response.text()
+  const content = await getRemoteScriptContent(files)
+  return content.replace(/\r\n/g, '\n')
 })

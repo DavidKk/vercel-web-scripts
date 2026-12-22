@@ -158,16 +158,20 @@ export function Resizer({ onResizeStart, onResizeEnd, onResize, initialWidth = 2
     }
   }, [])
 
+  const isHorizontal = direction === 'horizontal'
+
   return (
-    <div
-      className={`relative flex-shrink-0 ${direction === 'horizontal' ? 'cursor-col-resize' : 'cursor-row-resize'} hover:bg-[#3b82f6] transition-colors ${isDragging ? 'bg-[#3b82f6]' : 'bg-[#2a303a]'}`}
-      style={{ width: direction === 'horizontal' ? '4px' : '100%', height: direction === 'horizontal' ? '100%' : '4px' }}
-      onMouseDown={handleMouseDown}
-      role="separator"
-      aria-orientation={direction}
-      aria-label="Resize panel"
-    >
-      <div className="absolute inset-0" />
+    <div className={`group relative z-20 flex-shrink-0 ${isHorizontal ? 'h-full w-0' : 'h-0 w-full'}`} role="separator" aria-orientation={direction} aria-label="Resize panel">
+      <div
+        className={`absolute ${isHorizontal ? 'inset-y-0 -left-[4px] w-[8px] cursor-col-resize' : 'inset-x-0 -top-[4px] h-[8px] cursor-row-resize'}`}
+        onMouseDown={handleMouseDown}
+      >
+        <div
+          className={`absolute transition-colors ${
+            isHorizontal ? 'inset-y-0 left-1/2 w-[2px] -translate-x-1/2' : 'inset-x-0 top-1/2 h-[2px] -translate-y-1/2'
+          } ${isDragging ? 'bg-[var(--mm-accent)]' : 'bg-transparent group-hover:bg-[var(--mm-accent)]/80'}`}
+        />
+      </div>
     </div>
   )
 }

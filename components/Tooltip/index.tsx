@@ -9,6 +9,8 @@ export interface TooltipProps {
   content: string
   /** Preferred placement relative to trigger */
   placement?: MmTooltipPlacement
+  /** Optional class on the hover trigger wrapper (e.g. `w-full`) */
+  wrapperClassName?: string
   /** Trigger element */
   children: ReactElement
 }
@@ -18,7 +20,7 @@ export interface TooltipProps {
  * Follows openapi interaction behavior with web-scripts dark style.
  */
 export function Tooltip(props: TooltipProps) {
-  const { content, children, placement: preferredPlacement = 'bottom' } = props
+  const { content, children, placement: preferredPlacement = 'bottom', wrapperClassName = '' } = props
   const [open, setOpen] = useState(false)
   const [style, setStyle] = useState<CSSProperties>({
     position: 'fixed',
@@ -48,18 +50,22 @@ export function Tooltip(props: TooltipProps) {
     <div
       ref={tooltipRef}
       role="tooltip"
-      className="z-[9999] max-w-[min(calc(100vw-16px),14rem)] rounded-md border border-[#3c3c3c] bg-[#1f1f1f] px-2.5 py-1.5 text-xs text-[#d4d4d4] shadow-lg whitespace-normal"
+      className="z-[9999] max-w-[min(calc(100vw-16px),14rem)] rounded-md border border-[var(--mm-border)] bg-[var(--mm-surface)] px-2.5 py-1.5 text-xs text-[var(--mm-ink)] shadow-lg whitespace-normal"
       style={style}
     >
       {content}
     </div>
   ) : null
 
+  if (!content.trim()) {
+    return children
+  }
+
   return (
     <>
       <span
         ref={triggerRef}
-        className="inline-flex items-center"
+        className={`inline-flex items-center ${wrapperClassName}`}
         onMouseEnter={() => setOpen(true)}
         onMouseLeave={() => setOpen(false)}
         onFocus={() => setOpen(true)}

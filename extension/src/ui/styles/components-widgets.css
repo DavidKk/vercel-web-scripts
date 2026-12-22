@@ -3,26 +3,85 @@
     @apply relative min-h-0 min-w-0;
   }
 
-  .mm-scroll-indicator-scroller {
-    scrollbar-width: none;
+  .mm-scroll-indicator-scroller,
+  .mm-servers-list-scroll,
+  .mm-servers-detail-scroll,
+  .mm-permissions-body,
+  .mm-rules-list-scroll,
+  .mm-rules-list,
+  .mm-scripts-table-scroll,
+  .mm-select-menu-scroll,
+  .mm-logs-list {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
   }
 
-  .mm-scroll-indicator-scroller::-webkit-scrollbar {
-    display: none;
-    width: 0;
-    height: 0;
+  .mm-scroll-indicator-scroller::-webkit-scrollbar,
+  .mm-servers-list-scroll::-webkit-scrollbar,
+  .mm-servers-detail-scroll::-webkit-scrollbar,
+  .mm-permissions-body::-webkit-scrollbar,
+  .mm-rules-list-scroll::-webkit-scrollbar,
+  .mm-rules-list::-webkit-scrollbar,
+  .mm-scripts-table-scroll::-webkit-scrollbar,
+  .mm-select-menu-scroll::-webkit-scrollbar,
+  .mm-logs-list::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
   }
 
   .mm-scroll-indicator-track {
-    @apply pointer-events-none absolute bottom-1 right-0.5 top-1 w-0.5 overflow-hidden rounded-full bg-mm-border-light/50;
+    @apply pointer-events-none absolute bottom-1 right-0.5 top-1 z-10 w-[1px] overflow-hidden rounded-full bg-transparent opacity-25 transition-opacity duration-200 ease-out motion-reduce:transition-none;
+  }
+
+  .mm-scroll-indicator-track.is-active,
+  .mm-scroll-indicator-shell:hover .mm-scroll-indicator-track {
+    @apply opacity-100;
   }
 
   .mm-scroll-indicator-thumb {
-    @apply absolute left-0 top-0 block w-full rounded-full bg-mm-secondary/40;
+    @apply pointer-events-none absolute left-0 top-0 block w-full rounded-full bg-mm-secondary/50;
     transition:
-      height 120ms ease,
-      transform 80ms linear,
+      height 80ms ease,
+      transform 50ms linear,
       opacity 160ms ease;
+  }
+
+  .mm-scroll-indicator-track--horizontal {
+    @apply pointer-events-none absolute bottom-0.5 left-1 right-1 z-10 h-[1px] overflow-hidden rounded-full bg-transparent opacity-25 transition-opacity duration-200 ease-out motion-reduce:transition-none;
+  }
+
+  .mm-scroll-indicator-track--horizontal.is-active,
+  .mm-scroll-indicator-shell:hover .mm-scroll-indicator-track--horizontal {
+    @apply opacity-100;
+  }
+
+  .mm-scroll-indicator-thumb--horizontal {
+    @apply pointer-events-none absolute left-0 top-0 block h-full rounded-full bg-mm-secondary/50;
+    transition:
+      width 80ms ease,
+      transform 50ms linear,
+      opacity 160ms ease;
+  }
+
+  /* Universal custom scrollbar baseline (1px non-draggable position indicator) */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(104, 117, 137, 0.25) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 1px;
+    height: 1px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: rgba(104, 117, 137, 0.25);
+    border-radius: 9999px;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgba(104, 117, 137, 0.45);
   }
 
   .mm-search-select-empty {
@@ -42,7 +101,7 @@
 
   mm-button > button,
   .mm-button-native {
-    @apply flex h-8 items-center justify-center gap-2 rounded px-3 text-[13px] font-semibold leading-none transition active:brightness-95;
+    @apply flex h-8 items-center justify-center gap-2 rounded px-3 text-mm-ui font-semibold leading-none transition active:brightness-95;
     border: none;
     box-shadow: none;
     background-image: none;
@@ -51,6 +110,7 @@
   mm-button[variant='primary'] > button,
   .mm-button-component[variant='primary'] .mm-button-native {
     @apply bg-mm-accent text-white hover:bg-mm-accent-hover;
+    color: #fff !important;
   }
 
   mm-button[variant='secondary'] > button,
@@ -72,11 +132,22 @@
   mm-button[variant='danger'] > button,
   .mm-button-component[variant='danger'] .mm-button-native {
     @apply bg-mm-danger text-white hover:brightness-95;
+    color: #fff !important;
   }
 
   mm-button[variant='warn'] > button,
   .mm-button-component[variant='warn'] .mm-button-native {
     @apply bg-mm-warn text-white hover:bg-mm-warn-hover;
+    color: #fff !important;
+  }
+
+  mm-button[variant='primary'] > button *,
+  .mm-button-component[variant='primary'] .mm-button-native *,
+  mm-button[variant='danger'] > button *,
+  .mm-button-component[variant='danger'] .mm-button-native *,
+  mm-button[variant='warn'] > button *,
+  .mm-button-component[variant='warn'] .mm-button-native * {
+    color: #fff !important;
   }
 
   mm-button[block] > button,
@@ -87,6 +158,26 @@
   mm-button > button:disabled,
   .mm-button-native:disabled {
     @apply cursor-not-allowed opacity-60;
+  }
+
+  mm-button[data-state] > button > :not([data-mm-btn-spinner]),
+  .mm-button-component[data-state] .mm-button-native > :not([data-mm-btn-spinner]) {
+    display: none !important;
+  }
+
+  .mm-button-status-icon.is-ok,
+  .mm-button-status-icon.is-ok svg {
+    @apply text-mm-success;
+  }
+
+  .mm-button-status-icon.is-error,
+  .mm-button-status-icon.is-error svg {
+    @apply text-mm-danger;
+  }
+
+  mm-button[data-state] > button:disabled,
+  .mm-button-component[data-state] .mm-button-native:disabled {
+    @apply cursor-wait opacity-85;
   }
 
   mm-input,
@@ -105,7 +196,31 @@
   }
 
   .mm-input-action {
-    @apply absolute right-1 top-1/2 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded text-mm-icon transition hover:bg-mm-muted hover:text-mm-secondary;
+    @apply absolute right-1.5 top-1/2 z-10 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded border-0 bg-transparent text-mm-icon transition-colors hover:text-mm-ink;
+  }
+
+  mm-secret-input,
+  .mm-secret-input-component {
+    @apply relative block w-full;
+  }
+
+  .mm-secret-input-field {
+    @apply box-border block h-8 w-full rounded border-0 bg-mm-surface px-2.5 font-mono text-xs leading-normal text-mm-ink placeholder:text-mm-text-muted;
+    outline: none;
+    box-shadow: 0 0 0 1px theme('colors.mm.border-light');
+  }
+
+  .mm-secret-input-field.has-trailing-action {
+    padding-right: 2.25rem;
+  }
+
+  .mm-secret-input-field:hover {
+    box-shadow: 0 0 0 1px rgb(37 99 235 / 0.4);
+  }
+
+  .mm-secret-input-field:focus {
+    @apply bg-mm-surface;
+    box-shadow: 0 0 0 1px theme('colors.mm.accent');
   }
 
   .mm-input-action .mm-icon-slot svg {
@@ -117,7 +232,7 @@
   }
 
   mm-input > input {
-    @apply box-border block h-9 w-full rounded border-0 bg-mm-surface px-3 text-sm leading-normal text-mm-ink placeholder:text-mm-text-muted;
+    @apply box-border block h-8 w-full rounded border-0 bg-mm-surface px-2.5 text-mm-ui leading-normal text-mm-ink placeholder:text-mm-text-muted;
     outline: none;
     box-shadow: 0 0 0 1px theme('colors.mm.border-light');
   }
@@ -136,6 +251,60 @@
     @apply text-mm-accent;
   }
 
+  /* Unified combobox input: merges free-text input + inline action (fetch / download) + chevron into one control box. */
+  mm-input.mm-input-combobox {
+    @apply relative box-border flex h-8 w-full items-center overflow-hidden rounded bg-mm-surface;
+    box-shadow: 0 0 0 1px theme('colors.mm.border-light');
+  }
+
+  .mm-input-progress-track {
+    @apply pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-mm-muted;
+  }
+
+  .mm-input-progress-fill {
+    @apply h-full bg-emerald-500 transition-[width] duration-200 ease-out;
+  }
+
+  mm-input.mm-input-combobox:hover {
+    box-shadow: 0 0 0 1px rgb(37 99 235 / 0.4);
+  }
+
+  mm-input.mm-input-combobox:focus-within {
+    box-shadow: 0 0 0 1px theme('colors.mm.accent');
+  }
+
+  mm-input.mm-input-combobox > input,
+  .mm-options-field mm-input.mm-input-combobox > input,
+  .mm-servers-detail-form .mm-options-field mm-input.mm-input-combobox > input {
+    @apply h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-2.5 shadow-none;
+    box-shadow: none !important;
+  }
+
+  .mm-input-trailing-group {
+    @apply flex h-full shrink-0 items-center gap-0.5 pr-1;
+  }
+
+  .mm-input-inline-divider {
+    @apply mx-0.5 h-3.5 w-px shrink-0 bg-mm-border-light;
+  }
+
+  .mm-input-inline-btn {
+    @apply inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded border-0 bg-transparent px-2 text-[11px] font-medium text-mm-ink transition hover:bg-mm-muted disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .mm-input-inline-btn .mm-icon-slot,
+  .mm-input-inline-btn .mm-icon-slot svg {
+    @apply h-3.5 w-3.5 shrink-0 text-current;
+  }
+
+  .mm-input-inline-chevron {
+    @apply flex h-6 w-6 shrink-0 items-center justify-center rounded border-0 bg-transparent text-mm-icon transition hover:bg-mm-muted hover:text-mm-secondary;
+  }
+
+  .mm-input-inline-chevron .mm-icon-slot svg {
+    @apply h-4 w-4;
+  }
+
   mm-select,
   .mm-select-component {
     @apply relative block;
@@ -146,7 +315,11 @@
   }
 
   .mm-switch-control {
-    @apply relative inline-block h-5 w-9 shrink-0;
+    @apply relative inline-block h-5 w-9 shrink-0 cursor-pointer;
+  }
+
+  .mm-switch-control:has(.mm-switch-input:disabled) {
+    @apply cursor-not-allowed opacity-50;
   }
 
   .mm-switch-component .mm-switch-input {
@@ -170,7 +343,7 @@
   }
 
   .mm-switch-label {
-    @apply min-w-0 flex-1 text-sm leading-snug text-mm-secondary;
+    @apply min-w-0 flex-1 text-mm-ui leading-snug text-mm-secondary;
   }
 
   .mm-footer {
@@ -182,7 +355,7 @@
   }
 
   .mm-popup-footer-version {
-    @apply flex w-full min-h-[10px] items-center justify-center gap-0.5 font-mono text-[10px] leading-[10px] tabular-nums text-mm-text-muted;
+    @apply flex w-full min-h-[10px] items-center justify-center gap-0.5 font-mono text-mm-micro leading-[10px] tabular-nums text-mm-text-muted;
   }
 
   .mm-popup-footer-version-text {
@@ -194,22 +367,22 @@
   }
 
   .mm-popup-footer-update {
-    @apply cursor-pointer border-0 bg-transparent p-0 font-mono text-[10px] leading-none text-mm-accent hover:underline;
+    @apply cursor-pointer border-0 bg-transparent p-0 font-mono text-mm-micro leading-none text-mm-accent hover:underline;
   }
 
-  /* Quick add local rule — match main popup row / settings typography (13px). */
+  /* Quick add local rule — align with standard form controls (12px). */
   .mm-popup-rules-view mm-input > input,
   .mm-popup-rules-view .mm-select-trigger,
   .mm-popup-rules-view .mm-search-select-trigger {
-    @apply h-8 text-[13px] leading-none;
+    @apply h-8 text-mm-ui leading-none;
   }
 
   .mm-popup-rules-view .mm-primary-btn {
-    @apply py-2 text-[13px] font-semibold leading-none;
+    @apply py-2 text-mm-ui font-semibold leading-none;
   }
 
   .mm-badge {
-    @apply shrink-0 rounded-sm bg-mm-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-mm-text-muted ring-1 ring-mm-border-light;
+    @apply shrink-0 rounded-sm bg-mm-muted px-1.5 py-0.5 font-mono text-mm-micro tabular-nums text-mm-text-muted ring-1 ring-mm-border-light;
   }
 
   mm-notification-host,
@@ -222,7 +395,7 @@
   }
 
   .mm-notification {
-    @apply pointer-events-auto flex items-center gap-2.5 rounded-lg border bg-white px-3 py-2.5 text-sm leading-snug text-mm-ink shadow-mm opacity-0 transition-all duration-300 ease-out;
+    @apply pointer-events-auto flex items-center gap-2.5 rounded-lg border border-mm-border-light bg-mm-surface px-3 py-2.5 text-mm-body leading-snug text-mm-ink shadow-mm opacity-0 transition-all duration-300 ease-out;
     transform: translateY(-0.35rem);
   }
 

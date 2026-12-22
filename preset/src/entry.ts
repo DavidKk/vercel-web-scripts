@@ -37,6 +37,7 @@ import '@/scripts'
 // 17. Core UI modules (always-on lightweight path)
 import '@/ui/corner-widget/index'
 import '@/ui/notification/index'
+import '@/ui/agent-pill/index'
 // 18. register globals for GIST / legacy
 import '@/register'
 // 19. main

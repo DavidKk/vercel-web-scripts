@@ -1,15 +1,18 @@
 {
   "manifest_version": 3,
-  "name": "MagickMonkey",
+  "name": "Magky",
   "version": "__VERSION__",
-  "description": "Native Chrome shell for MagickMonkey: OTA preset and scripts without Tampermonkey.",
-  "permissions": ["storage", "tabs", "webNavigation", "scripting", "declarativeNetRequest", "declarativeNetRequestWithHostAccess", "userScripts", "sidePanel"],
+  "description": "Native Chrome shell for Magky: Kiki in-page AI Agent, OTA preset, and script management.",
+  "permissions": ["storage", "tabs", "webNavigation", "scripting", "declarativeNetRequest", "declarativeNetRequestWithHostAccess", "userScripts", "sidePanel", "contextMenus"],
   "host_permissions": ["<all_urls>"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
+  },
   "background": {
     "service_worker": "background.js"
   },
   "action": {
-    "default_title": "MagickMonkey",
+    "default_title": "Magky",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
@@ -31,7 +34,7 @@
         "default": "Ctrl+Shift+M",
         "mac": "Command+Shift+M"
       },
-      "description": "Open MagickMonkey Agent side panel"
+      "description": "Open Kiki side panel"
     }
   },
   "content_scripts": [
@@ -44,7 +47,7 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["page-launcher.js"],
+      "resources": ["page-launcher.js", "preset.js", "preset-ui.js"],
       "matches": ["<all_urls>"]
     }
   ],

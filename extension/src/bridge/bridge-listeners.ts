@@ -8,6 +8,9 @@ import {
 } from '@shared/launcher-constants'
 
 import { permissionLogger } from '../shared/logger'
+import { handleAgentToolMessage, isAgentToolMessage } from './agent-bridge'
+import { handleAgentRelayMessage, isAgentRelayMessage } from './agent-llm-relay'
+import { handleAgentWakeMessage, isAgentWakeMessage } from './agent-wake-bridge'
 import { isValidBridgeToken } from './bridge-token'
 import { BRIDGE_MESSAGE_SOURCE, REQUEST_EVENT } from './constants'
 import { handleCspExtensionExecuteRequest } from './csp-scripting-bridge'
@@ -17,13 +20,38 @@ import { handleScriptLifecycleMessage } from './script-trigger-reporter'
 import { handleWebInstallMessage, isWebInstallMessage } from './web-install-bridge'
 
 function handlePageBridgeMessage(event: MessageEvent): void {
-  if (event.source !== window || event.origin !== window.location.origin || !event.data || typeof event.data !== 'object') {
+  if (!event.data || typeof event.data !== 'object') {
     return
   }
   const data = event.data as { source?: unknown; type?: unknown; payload?: unknown }
 
+  // 1. Direct open admin page request from In-Page Agent (supports cross-world communication)
+  if (data.type === 'MAGICKMONKEY_OPEN_ADMIN' || (data.source === 'MAGICKMONKEY_PAGE_AGENT' && data.type === 'MAGICKMONKEY_OPEN_ADMIN')) {
+    const page = typeof (data.payload as { page?: unknown })?.page === 'string' ? (data.payload as { page: string }).page : 'admin.html#agents/inpage'
+    void chrome.runtime.sendMessage({ type: 'OPEN_ADMIN_PAGE', page }).catch(() => undefined)
+    return
+  }
+
+  // 2. Agent tool invocations, wake signals & LLM/WebMCP relays
+  if (isAgentWakeMessage(data)) {
+    void handleAgentWakeMessage(event, data).catch(() => undefined)
+    return
+  }
+  if (isAgentRelayMessage(data)) {
+    void handleAgentRelayMessage(event, data).catch(() => undefined)
+    return
+  }
+  if (isAgentToolMessage(data)) {
+    void handleAgentToolMessage(event, data).catch(() => undefined)
+    return
+  }
+
   if (isWebInstallMessage(data)) {
     void handleWebInstallMessage(event, data).catch(() => undefined)
+    return
+  }
+
+  if (event.source !== window || event.origin !== window.location.origin) {
     return
   }
 
@@ -46,7 +74,7 @@ function handlePageBridgeMessage(event: MessageEvent): void {
     const bridgeToken = (data as { bridgeToken?: unknown }).bridgeToken
     if (!isValidBridgeToken(bridgeToken)) {
       const payload = data.payload as { method?: unknown } | undefined
-      if (payload?.method === 'permission' || payload?.method === 'seedConnects' || payload?.method === 'seedTrustTier1') {
+      if (payload?.method === 'permission' || payload?.method === 'seedTrustTier1') {
         permissionLogger.warn('bridge:token-rejected', {
           method: payload.method,
           hasToken: typeof bridgeToken === 'string' && bridgeToken.length > 0,

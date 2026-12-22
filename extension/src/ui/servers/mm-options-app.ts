@@ -1,3 +1,4 @@
+import { clearServiceAuth, type PublicExtensionServiceAuthSession } from '@ext/shared/extension-auth'
 import { defaultDevelopModeForBaseUrl, formatScriptKeyShort, isValidScriptKeyFormat } from '@ext/shared/extension-services'
 import {
   clearActiveServiceId,
@@ -7,11 +8,19 @@ import {
   reorderService,
   saveActiveServiceFromOptions,
   setActiveServiceId,
+  setPrimarySyncService,
   setServiceEnabled,
+  setServiceWorkspaceMeta,
 } from '@ext/shared/extension-storage'
+import { sendShellMessage } from '@ext/shared/messages'
+import { loadExtensionSyncMeta, probeWorkspaceMeta, pullAndMergeExtensionSettings } from '@ext/shared/sync/extension-sync-client'
 import { type ScriptKeyMeta, type ServiceProfile, SERVICES_STORAGE_KEY } from '@ext/types'
+import { autoLocalize, subscribeLocale, t } from '@shared/i18n'
+import { showCustomConfirm } from '@shared/ui/confirm-dialog'
 
+import { buildAdminHash, parseAdminHash } from '../admin/mm-admin-hash'
 import { subscribeAdminViewActivated } from '../admin/mm-admin-view-lifecycle'
+import { bindScrollIndicator } from '../mm-form-components/scroll-indicator'
 import { hydrateMmIcons } from '../mm-icons'
 import { showMmNotification } from '../mm-notification'
 import { initMmTooltipDelegation } from '../shared/mm-tooltip'
@@ -28,15 +37,17 @@ import {
   applyServiceDetail,
   clearAllFieldErrors,
   clearFieldError,
+  clearOtaHint,
   confirmDiscardDetailChanges as confirmDiscardDetailChangesForm,
   currentDetailModeForHost,
   readFormInput,
   setDetailMode,
-  setStatus,
+  setPermissionModeValue,
   syncScriptKeyFieldOnInput,
-  toggleScriptKeyVisibility,
+  updateAuthSectionState,
   updateScriptKeyHint,
   updateSuggestedServiceFields,
+  updateSyncSectionState,
   validateFormInput,
 } from './mm-options-detail-form'
 import { bindListDragReorder } from './mm-options-drag-reorder'
@@ -52,6 +63,8 @@ export class MmOptionsApp extends HTMLElement {
   activeServiceId: string | null = null
   services: ServiceProfile[] = []
   private storageListener: ((changes: Record<string, chrome.storage.StorageChange>, area: string) => void) | undefined
+  private runtimeMessageListener: ((message: unknown) => void) | undefined
+  private activeAuthSession: PublicExtensionServiceAuthSession | null = null
   testAllRunning = false
   serviceTestTimers = new Map<string, ReturnType<typeof setTimeout>>()
   batchTestDismissTimer: ReturnType<typeof setTimeout> | undefined
@@ -71,17 +84,27 @@ export class MmOptionsApp extends HTMLElement {
   listDragBound = false
   detailFormBaseline: DetailFormBaseline | null = null
   private unsubscribeAdminView: (() => void) | undefined
+  private unsubscribeAutoLocalize: (() => void) | undefined
+  private unsubscribeLocale: (() => void) | undefined
 
   connectedCallback(): void {
     if (this.bound) {
       return
     }
     this.bound = true
+    this.unsubscribeAutoLocalize = autoLocalize(this)
+    this.unsubscribeLocale = subscribeLocale(() => {
+      this.refreshLocaleSensitiveUi()
+    })
     hydrateMmIcons(this)
     initMmTooltipDelegation(this)
     this.bindEvents()
-    this.unsubscribeAdminView = subscribeAdminViewActivated('servers', () => {
-      void this.reload({ preserveDraft: this.createMode })
+    const listScroll = this.querySelector<HTMLElement>('[data-ref="list-scroll"]')
+    if (listScroll) bindScrollIndicator(listScroll)
+    const detailScroll = this.querySelector<HTMLElement>('.mm-servers-detail-scroll')
+    if (detailScroll) bindScrollIndicator(detailScroll)
+    this.unsubscribeAdminView = subscribeAdminViewActivated('servers', (route) => {
+      void this.reload({ preserveDraft: this.createMode, routeServiceId: route.serviceId })
     })
 
     this.storageListener = (changes, area) => {
@@ -90,6 +113,23 @@ export class MmOptionsApp extends HTMLElement {
       }
     }
     chrome.storage.onChanged.addListener(this.storageListener)
+
+    this.runtimeMessageListener = (message: unknown) => {
+      const msg = message as { type?: string; serviceId?: string; authenticated?: boolean; error?: string } | null
+      if (msg?.type !== 'EXT_AUTH_CHANGED') {
+        return
+      }
+      if (msg.error) {
+        showMmNotification(t('servers.authFailedToast', { error: msg.error }), 'error')
+      } else if (msg.authenticated === true) {
+        showMmNotification(t('servers.authSignedInToast'), 'success')
+      }
+      if (msg.serviceId && msg.serviceId === this.activeServiceId) {
+        const active = this.services.find((s) => s.id === this.activeServiceId) ?? null
+        void this.refreshActiveAuthStatus(active)
+      }
+    }
+    chrome.runtime.onMessage.addListener(this.runtimeMessageListener)
   }
 
   disconnectedCallback(): void {
@@ -103,8 +143,16 @@ export class MmOptionsApp extends HTMLElement {
       chrome.storage.onChanged.removeListener(this.storageListener)
       this.storageListener = undefined
     }
+    if (this.runtimeMessageListener) {
+      chrome.runtime.onMessage.removeListener(this.runtimeMessageListener)
+      this.runtimeMessageListener = undefined
+    }
     this.unsubscribeAdminView?.()
     this.unsubscribeAdminView = undefined
+    this.unsubscribeLocale?.()
+    this.unsubscribeLocale = undefined
+    this.unsubscribeAutoLocalize?.()
+    this.unsubscribeAutoLocalize = undefined
   }
 
   private bindEvents(): void {
@@ -118,10 +166,12 @@ export class MmOptionsApp extends HTMLElement {
       void runAllServiceTests(this, this)
     })
     this.querySelector('[data-action="add-service"]')?.addEventListener('click', () => {
-      if (!this.confirmDiscardDetailChanges()) {
-        return
-      }
-      this.enterCreateMode()
+      void (async () => {
+        if (!(await this.confirmDiscardDetailChanges())) {
+          return
+        }
+        this.enterCreateMode()
+      })()
     })
     this.querySelector('[data-ref="service-list"]')?.addEventListener('click', (event) => {
       const el = event.target as HTMLElement
@@ -155,16 +205,13 @@ export class MmOptionsApp extends HTMLElement {
     this.querySelector('[data-action="test-connection"]')?.addEventListener('click', () => {
       void runDetailConnectionTest(this, this)
     })
-    this.querySelector('[data-action="toggle-script-key"]')?.addEventListener('click', () => {
-      toggleScriptKeyVisibility(this, this)
-    })
 
     const listEl = this.querySelector('[data-ref="service-list"]') as HTMLUListElement | null
     if (listEl) {
       bindListDragReorder(this, listEl)
     }
 
-    this.querySelector('[data-ref="script-key"]')?.addEventListener('input', () => {
+    this.querySelector('[data-ref="script-key"]')?.addEventListener('change', () => {
       clearFieldError(this, 'script-key')
       syncScriptKeyFieldOnInput(this, this)
       updateScriptKeyHint(this, this)
@@ -189,10 +236,59 @@ export class MmOptionsApp extends HTMLElement {
     this.querySelector('[data-ref="develop-mode"]')?.addEventListener('change', () => {
       this.developModeTouched = true
     })
+    this.querySelector('[data-ref="sync-primary"]')?.addEventListener('change', (event) => {
+      const input = event.target as HTMLInputElement
+      void this.handleTogglePrimarySync(input.checked)
+    })
+    this.querySelector('[data-action="sync-now"]')?.addEventListener('click', () => {
+      void this.handleSyncNow()
+    })
+    this.querySelector('[data-action="auth-sign-in"]')?.addEventListener('click', () => {
+      void this.handleAuthSignIn()
+    })
+    this.querySelector('[data-action="auth-sign-out"]')?.addEventListener('click', () => {
+      void this.handleAuthSignOut()
+    })
   }
 
-  private async reload(options?: { preserveDraft?: boolean }): Promise<void> {
-    const detail = await loadOptionsPanelDetail()
+  private refreshLocaleSensitiveUi(): void {
+    const modeInput = this.querySelector<HTMLInputElement>('[data-ref="permission-mode"]')
+    if (modeInput) {
+      setPermissionModeValue(this, modeInput.value === 'trust' ? 'trust' : 'ask')
+    }
+    updateScriptKeyHint(this, this)
+    const active = this.services.find((s) => s.id === this.activeServiceId) ?? null
+    if (!this.createMode) {
+      updateAuthSectionState(this, active, this.activeAuthSession)
+      void loadExtensionSyncMeta().then((syncMeta) => {
+        updateSyncSectionState(this, active, syncMeta)
+      })
+    }
+  }
+
+  private syncHashRoute(serviceId: string | null): void {
+    if (parseAdminHash(location.hash).tab !== 'servers') {
+      return
+    }
+    const nextHash = buildAdminHash(serviceId ? { tab: 'servers', serviceId } : { tab: 'servers' })
+    if (location.hash === nextHash) {
+      return
+    }
+    history.replaceState(null, '', nextHash)
+  }
+
+  private async reload(options?: { preserveDraft?: boolean; routeServiceId?: string }): Promise<void> {
+    let detail = await loadOptionsPanelDetail()
+    if (options?.routeServiceId) {
+      const target = detail.state.services.find((s) => s.id === options.routeServiceId) ?? detail.state.services.find((s) => s.label === options.routeServiceId)
+      if (target) {
+        if (detail.service?.id !== target.id) {
+          await setActiveServiceId(target.id)
+          detail = await loadOptionsPanelDetail()
+        }
+        this.createMode = false
+      }
+    }
     this.services = detail.state.services
     this.scriptKeyMeta = detail.state.scriptKeyMeta
     if (!options?.preserveDraft) {
@@ -204,19 +300,23 @@ export class MmOptionsApp extends HTMLElement {
     this.renderServiceList()
     if (this.createMode) {
       setDetailMode(this, this, 'create')
+      this.syncHashRoute(null)
       return
     }
     if (this.activeServiceId && detail.service) {
       applyServiceDetail(this, this, detail.service, detail.gmScope, detail.scriptKeyRefCount)
+      const syncMeta = await loadExtensionSyncMeta()
+      updateSyncSectionState(this, detail.service, syncMeta)
+      void this.refreshActiveAuthStatus(detail.service)
       setDetailMode(this, this, 'edit')
+      this.syncHashRoute(this.activeServiceId)
       return
     }
+    this.activeAuthSession = null
     this.activeServiceId = null
-    const otaHint = this.querySelector('[data-ref="ota-hint"]') as HTMLElement | null
-    if (otaHint) {
-      otaHint.hidden = true
-    }
+    clearOtaHint(this)
     setDetailMode(this, this, 'empty')
+    this.syncHashRoute(null)
   }
 
   private renderServiceList(): void {
@@ -236,7 +336,7 @@ export class MmOptionsApp extends HTMLElement {
     const detail = await loadOptionsPanelDetail()
     this.services = detail.state.services
     this.renderServiceList()
-    setStatus(this, 'Order updated. Top row has highest OTA priority.', 'ok')
+    showMmNotification(t('servers.orderUpdatedToast'), 'success')
   }
 
   private async setServiceEnabledFromList(serviceId: string, enabled: boolean): Promise<void> {
@@ -251,7 +351,7 @@ export class MmOptionsApp extends HTMLElement {
       applyServiceDetail(this, this, detail.service, detail.gmScope, detail.scriptKeyRefCount, { preserveTestUi: true })
     }
     this.renderServiceList()
-    setStatus(this, enabled ? 'Service enabled.' : 'Service disabled (skipped for OTA). Reload open shop tabs to apply the next server.', 'ok')
+    showMmNotification(t(enabled ? 'servers.serviceEnabledToast' : 'servers.serviceDisabledToast'), enabled ? 'success' : 'info')
   }
 
   async selectService(serviceId: string): Promise<void> {
@@ -266,8 +366,9 @@ export class MmOptionsApp extends HTMLElement {
     this.activeServiceId = null
     await clearActiveServiceId()
     this.renderServiceList()
+    clearOtaHint(this)
     setDetailMode(this, this, 'empty')
-    setStatus(this, '', 'idle')
+    this.syncHashRoute(null)
   }
 
   private enterCreateMode(): void {
@@ -276,11 +377,11 @@ export class MmOptionsApp extends HTMLElement {
     this.renderServiceList()
     applyDraftDetail(this, this)
     setDetailMode(this, this, 'create')
-    setStatus(this, 'New service — fill in connection details and save.', 'idle')
+    this.syncHashRoute(null)
   }
 
   /** Prompt when leaving Servers detail with unsaved edits (admin tab router). */
-  confirmDiscardDetailChanges(): boolean {
+  confirmDiscardDetailChanges(): Promise<boolean> {
     return confirmDiscardDetailChangesForm(this, this)
   }
 
@@ -297,7 +398,7 @@ export class MmOptionsApp extends HTMLElement {
     try {
       if (this.createMode) {
         const existingScriptKey = this.services.some((s) => s.scriptKey.trim() === input.scriptKey)
-        await createServiceFromOptions({
+        const created = await createServiceFromOptions({
           label: input.label,
           baseUrl: input.baseUrl,
           scriptKey: input.scriptKey,
@@ -306,9 +407,10 @@ export class MmOptionsApp extends HTMLElement {
           gmScope: input.gmScope,
           permissionMode: input.permissionMode,
         })
-        showMmNotification(existingScriptKey ? 'Service created (shared script key).' : 'Service created.', 'success')
+        void this.probeAndPersistWorkspaceMeta(created.id, created.baseUrl)
+        showMmNotification(t(existingScriptKey ? 'servers.serviceCreatedSharedToast' : 'servers.serviceCreatedToast'), 'success')
         if (!isValidScriptKeyFormat(input.scriptKey)) {
-          showMmNotification('Script key format looks unusual.', 'warn')
+          showMmNotification(t('servers.scriptKeyUnusualToast'), 'warn')
         }
         this.createMode = false
         await this.reload()
@@ -316,7 +418,7 @@ export class MmOptionsApp extends HTMLElement {
       }
 
       if (!this.activeServiceId) {
-        showMmNotification('Select a service to save.', 'error')
+        showMmNotification(t('servers.selectServiceToSaveToast'), 'error')
         return
       }
 
@@ -325,23 +427,32 @@ export class MmOptionsApp extends HTMLElement {
         ...input,
         developMode: this.developModeTouched ? input.developMode : defaultDevelopModeForBaseUrl(input.baseUrl),
       })
-      showMmNotification('Saved.', 'success')
+      void this.probeAndPersistWorkspaceMeta(this.activeServiceId, input.baseUrl)
+      showMmNotification(t('servers.savedToast'), 'success')
       if (!isValidScriptKeyFormat(input.scriptKey)) {
-        showMmNotification('Script key format looks unusual.', 'warn')
+        showMmNotification(t('servers.scriptKeyUnusualToast'), 'warn')
       }
       await this.reload()
     } catch (error) {
-      showMmNotification(error instanceof Error ? error.message : 'Save failed.', 'error')
+      showMmNotification(error instanceof Error ? error.message : t('servers.saveFailedToast'), 'error')
     }
   }
 
-  private confirmResetDetailForm(): boolean {
+  private async confirmResetDetailForm(): Promise<boolean> {
     if (this.createMode) {
-      return window.confirm('Reset this form? Unsaved entries will be discarded.')
+      return showCustomConfirm({
+        title: t('common.reset'),
+        message: t('servers.resetCreateConfirm'),
+        danger: true,
+      })
     }
     const service = this.activeServiceId ? this.services.find((entry) => entry.id === this.activeServiceId) : undefined
     const name = service?.label.trim() || service?.baseUrl || 'this service'
-    return window.confirm(`Reset form to last saved values for “${name}”?\n\nUnsaved changes will be discarded.`)
+    return showCustomConfirm({
+      title: t('common.reset'),
+      message: t('servers.resetSavedConfirm', { name }),
+      danger: true,
+    })
   }
 
   private async resetDetailForm(): Promise<void> {
@@ -349,7 +460,7 @@ export class MmOptionsApp extends HTMLElement {
     if (mode === 'empty') {
       return
     }
-    if (!this.confirmResetDetailForm()) {
+    if (!(await this.confirmResetDetailForm())) {
       return
     }
 
@@ -359,7 +470,7 @@ export class MmOptionsApp extends HTMLElement {
     if (this.createMode) {
       applyDraftDetail(this, this)
       setDetailMode(this, this, 'create')
-      setStatus(this, 'Form reset.', 'idle')
+      showMmNotification(t('servers.formResetToast'), 'info')
       return
     }
 
@@ -368,14 +479,18 @@ export class MmOptionsApp extends HTMLElement {
     }
 
     await this.reload()
-    setStatus(this, 'Form reset to last saved values.', 'ok')
+    showMmNotification(t('servers.formResetSavedToast'), 'success')
   }
 
-  private confirmDeleteService(service: ServiceProfile): boolean {
+  private async confirmDeleteService(service: ServiceProfile): Promise<boolean> {
     const name = service.label.trim() || service.baseUrl
-    return window.confirm(
-      `Delete “${name}”?\n\n${service.baseUrl} · ${formatScriptKeyShort(service.scriptKey)}\n\nOTA cache for this endpoint will be cleared. This cannot be undone.`
-    )
+    return showCustomConfirm({
+      title: t('common.delete'),
+      message: t('servers.deleteConfirmDetail', { name, url: service.baseUrl, key: formatScriptKeyShort(service.scriptKey) }),
+      confirmLabel: t('common.delete'),
+      cancelLabel: t('common.cancel'),
+      danger: true,
+    })
   }
 
   private async deleteServiceById(serviceId: string): Promise<void> {
@@ -383,16 +498,133 @@ export class MmOptionsApp extends HTMLElement {
     if (!service) {
       return
     }
-    if (!this.confirmDeleteService(service)) {
+    if (!(await this.confirmDeleteService(service))) {
       return
     }
     if (this.activeServiceId === serviceId) {
       this.activeServiceId = null
       this.createMode = false
     }
+    await clearServiceAuth(serviceId)
     await removeService(serviceId)
     await this.reload()
-    setStatus(this, 'Service deleted.', 'ok')
+    showMmNotification(t('servers.serviceDeletedToast'), 'success')
+  }
+
+  private async probeAndPersistWorkspaceMeta(serviceId: string, baseUrl: string): Promise<void> {
+    const probed = await probeWorkspaceMeta(baseUrl)
+    if (probed.ok && probed.workspaceType) {
+      await setServiceWorkspaceMeta(serviceId, probed.workspaceType)
+      await this.reload({ preserveDraft: this.createMode })
+    }
+  }
+
+  private async handleTogglePrimarySync(checked: boolean): Promise<void> {
+    if (!this.activeServiceId) {
+      return
+    }
+    try {
+      const target = this.services.find((s) => s.id === this.activeServiceId)
+      if (checked && target && !target.workspaceType) {
+        const probed = await probeWorkspaceMeta(target.baseUrl)
+        if (probed.ok && probed.workspaceType) {
+          await setServiceWorkspaceMeta(target.id, probed.workspaceType)
+          if (probed.workspaceType === 'team') {
+            showMmNotification(t('servers.syncTeamForbiddenToast'), 'warn')
+            await this.reload()
+            return
+          }
+        }
+      }
+      await setPrimarySyncService(checked ? this.activeServiceId : null)
+      showMmNotification(t(checked ? 'servers.syncPrimaryEnabledToast' : 'servers.syncPrimaryClearedToast'), 'success')
+      await this.reload()
+    } catch (error) {
+      showMmNotification(error instanceof Error ? error.message : t('servers.syncUpdateFailedToast'), 'error')
+      await this.reload()
+    }
+  }
+
+  private async handleSyncNow(): Promise<void> {
+    if (!this.activeServiceId) {
+      return
+    }
+    const target = this.services.find((s) => s.id === this.activeServiceId)
+    if (!target) {
+      return
+    }
+    const probed = await probeWorkspaceMeta(target.baseUrl)
+    if (probed.ok && probed.workspaceType) {
+      await setServiceWorkspaceMeta(target.id, probed.workspaceType)
+      if (probed.workspaceType === 'team') {
+        showMmNotification(t('servers.syncTeamDisabledToast'), 'warn')
+        await this.reload()
+        return
+      }
+    }
+    const result = await pullAndMergeExtensionSettings({ service: { ...target, workspaceType: probed.workspaceType ?? target.workspaceType } })
+    if (result.status === 'synced') {
+      showMmNotification(t('servers.syncDoneToast', { pulled: result.appliedKeys.length, pushed: result.pushedKeys.length }), 'success')
+    } else if (result.status === 'conflict') {
+      showMmNotification(t('servers.syncConflictToast', { keys: result.conflicts.map((c) => c.key).join(', ') }), 'warn')
+    } else if (result.status === 'error') {
+      showMmNotification(t('servers.syncFailedToast', { error: result.error || 'Unknown error' }), 'error')
+    }
+    await this.reload()
+  }
+
+  private async refreshActiveAuthStatus(service: ServiceProfile | null): Promise<void> {
+    if (!service) {
+      this.activeAuthSession = null
+      updateAuthSectionState(this, null, null)
+      return
+    }
+    const res = await sendShellMessage({ type: 'EXT_AUTH_STATUS', serviceId: service.id }).catch(() => null)
+    const session = res && res.ok && 'extAuthSession' in res ? (res.extAuthSession ?? null) : null
+    if (this.activeServiceId !== service.id) {
+      return
+    }
+    this.activeAuthSession = session
+    updateAuthSectionState(this, service, session)
+  }
+
+  private async handleAuthSignIn(): Promise<void> {
+    if (!this.activeServiceId) {
+      return
+    }
+    const target = this.services.find((s) => s.id === this.activeServiceId)
+    if (!target) {
+      return
+    }
+    const res = await sendShellMessage({
+      type: 'EXT_AUTH_LOGIN',
+      serviceId: target.id,
+      baseUrl: target.baseUrl,
+      label: target.label,
+    }).catch((err: unknown) => ({ ok: false as const, error: err instanceof Error ? err.message : 'Failed to start sign-in.' }))
+    if (!res.ok) {
+      showMmNotification(t('servers.authFailedToast', { error: res.error }), 'error')
+      return
+    }
+    showMmNotification(t('servers.authOpeningTab'), 'info')
+  }
+
+  private async handleAuthSignOut(): Promise<void> {
+    if (!this.activeServiceId) {
+      return
+    }
+    const target = this.services.find((s) => s.id === this.activeServiceId)
+    if (!target) {
+      return
+    }
+    await sendShellMessage({
+      type: 'EXT_AUTH_LOGOUT',
+      serviceId: target.id,
+      baseUrl: target.baseUrl,
+    }).catch(() => undefined)
+    this.activeAuthSession = null
+    updateAuthSectionState(this, target, null)
+    showMmNotification(t('servers.authSignedOutToast'), 'success')
   }
 
   private async deleteActive(): Promise<void> {

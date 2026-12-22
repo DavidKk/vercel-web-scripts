@@ -1,0 +1,61 @@
+          <div class="mm-logs-main">
+            <div class="mm-logs-page-head">
+              <div class="mm-logs-head-copy">
+                <div class="mm-logs-head-title-row">
+                  <h2 class="mm-servers-pane-title" data-i18n="logs.agentTitle">Agent Logs</h2>
+                  <span class="mm-logs-domain-badge" data-i18n="logs.domainBadge">Extension</span>
+                </div>
+                <p class="mm-servers-pane-desc" data-i18n="logs.agentDesc">Structured extension Agent run traces (prompt, tool calls, duration, and reply).</p>
+              </div>
+              <div class="mm-logs-toolbar" role="group" aria-label="Agent log actions">
+                <mm-input class="mm-logs-search">
+                  <span class="mm-input-icon" aria-hidden="true">
+                    <svg viewBox="0 0 20 20" fill="none">
+                      <path d="m14.1 14.1 3.4 3.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                      <circle cx="8.7" cy="8.7" r="5.7" stroke="currentColor" stroke-width="1.7" />
+                    </svg>
+                  </span>
+                  <input type="text" inputmode="search" role="searchbox" data-ref="agent-search" placeholder="Search prompt, tool, or error..." data-i18n-placeholder="logs.searchLogs" autocomplete="off" spellcheck="false" />
+                </mm-input>
+                <mm-search-select class="mm-logs-source-filter" data-ref="agent-status-select" placeholder="All status"></mm-search-select>
+                <button
+                  type="button"
+                  class="mm-icon-btn-sm mm-logs-clear-filters-btn"
+                  data-action="clear-agent-filters"
+                  data-mm-tooltip="Clear all filters"
+                  data-i18n-tooltip="logs.clearFiltersTip"
+                  aria-label="Clear filters"
+                >
+                  <span data-icon="backspaceOutline" class="mm-icon-slot" aria-hidden="true"></span>
+                </button>
+                <span class="mx-0.5 h-5 w-px shrink-0 bg-mm-border-light" aria-hidden="true"></span>
+                <button
+                  type="button"
+                  class="mm-icon-btn-sm mm-logs-clear-filters-btn"
+                  data-action="export-agent-logs"
+                  data-mm-tooltip="Export JSON"
+                  aria-label="Export JSON"
+                >
+                  <span data-icon="copy" class="mm-icon-slot" aria-hidden="true"></span>
+                </button>
+                <button
+                  type="button"
+                  class="mm-icon-btn-sm mm-logs-clear-filters-btn mm-logs-clear-logs-btn"
+                  data-action="clear-agent-logs"
+                  data-mm-tooltip="Clear all Agent logs"
+                  data-i18n-tooltip="logs.clearAll"
+                  aria-label="Clear all Agent logs"
+                >
+                  <span data-icon="clear" class="mm-icon-slot" aria-hidden="true"></span>
+                </button>
+              </div>
+            </div>
+
+            <div class="mm-logs-body">
+              <div class="grid min-h-0 flex-1 overflow-hidden lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]" data-ref="agent-split">
+                <div class="flex min-h-0 flex-col overflow-y-auto border-0 border-b border-solid border-mm-border-light lg:border-b-0 lg:border-r" data-ref="agent-list"></div>
+                <div class="min-h-0 overflow-y-auto p-4 text-xs" data-ref="agent-detail"></div>
+              </div>
+              <div class="mm-logs-footer" data-ref="agent-footer"></div>
+            </div>
+          </div>

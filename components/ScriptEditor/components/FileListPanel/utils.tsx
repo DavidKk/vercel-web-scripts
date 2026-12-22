@@ -2,6 +2,7 @@ import { TbBrandTypescript } from 'react-icons/tb'
 import { VscFile, VscFileCode, VscJson, VscMarkdown } from 'react-icons/vsc'
 
 import { FileStatus } from '@/components/ScriptEditor/types'
+import { isManagedSkillFilename } from '@/shared/skills/filenames'
 
 /**
  * Get file icon based on extension
@@ -9,6 +10,9 @@ import { FileStatus } from '@/components/ScriptEditor/types'
  * @returns React icon component
  */
 export function getFileIcon(fileName: string): React.ReactNode {
+  if (isManagedSkillFilename(fileName)) {
+    return <VscMarkdown className="w-4 h-4 text-[#a78bfa]" />
+  }
   const ext = fileName.split('.').pop()?.toLowerCase()
   const iconMap: Record<string, React.ReactNode> = {
     ts: <TbBrandTypescript className="w-4 h-4 text-[#3178c6]" />,
@@ -18,9 +22,9 @@ export function getFileIcon(fileName: string): React.ReactNode {
     json: <VscJson className="w-4 h-4 text-[#cbcb41]" />,
     css: <VscFileCode className="w-4 h-4 text-[#1572b6]" />,
     html: <VscFileCode className="w-4 h-4 text-[#e34c26]" />,
-    md: <VscMarkdown className="w-4 h-4 text-[#cbd5e1]" />,
+    md: <VscMarkdown className="w-4 h-4 text-[var(--mm-ink)]" />,
   }
-  return iconMap[ext || ''] || <VscFile className="w-4 h-4 text-[#cbd5e1]" />
+  return iconMap[ext || ''] || <VscFile className="w-4 h-4 text-[var(--mm-ink)]" />
 }
 
 /**

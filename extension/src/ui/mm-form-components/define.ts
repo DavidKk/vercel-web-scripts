@@ -3,6 +3,7 @@ import { MmCheckbox } from './mm-checkbox'
 import { MmField } from './mm-field'
 import { MmInput } from './mm-input'
 import { MmSearchSelect } from './mm-search-select'
+import { MmSecretInput } from './mm-secret-input'
 import { MmSelect } from './mm-select'
 import { MmSwitch } from './mm-switch'
 
@@ -12,6 +13,9 @@ export function defineMmFormComponents(): void {
   }
   if (!customElements.get('mm-input')) {
     customElements.define('mm-input', MmInput)
+  }
+  if (!customElements.get('mm-secret-input')) {
+    customElements.define('mm-secret-input', MmSecretInput)
   }
   if (!customElements.get('mm-select')) {
     customElements.define('mm-select', MmSelect)

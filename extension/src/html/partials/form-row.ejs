@@ -1,0 +1,32 @@
+<%#
+  Reusable left-right form row partial for Extension Admin panels.
+  Params:
+    - label: string (required)
+    - desc?: string
+    - htmlFor?: string
+    - i18nLabel?: string
+    - i18nDesc?: string
+    - dataRole?: string
+    - extraClass?: string
+    - labelTrailing?: string (raw HTML, e.g. badge or icon button)
+    - controlAlign?: 'stretch' | 'end' (use 'end' for Switch controls)
+    - controlHtml: string (raw HTML for the right-hand widget)
+%>
+<mm-field class="mm-options-field mm-options-field-lr<%= typeof extraClass !== 'undefined' && extraClass ? ' ' + extraClass : '' %>"<%- typeof dataRole !== 'undefined' && dataRole ? ' data-role="' + dataRole + '"' : '' %>>
+  <div class="mm-options-row-copy">
+    <div class="flex items-center gap-1.5">
+      <% if (typeof htmlFor !== 'undefined' && htmlFor) { %>
+        <label for="<%= htmlFor %>" class="mm-label mb-0"<%- typeof i18nLabel !== 'undefined' && i18nLabel ? ' data-i18n="' + i18nLabel + '"' : '' %>><%= label %></label>
+      <% } else { %>
+        <span class="mm-label mb-0"<%- typeof i18nLabel !== 'undefined' && i18nLabel ? ' data-i18n="' + i18nLabel + '"' : '' %>><%= label %></span>
+      <% } %>
+      <%- typeof labelTrailing !== 'undefined' && labelTrailing ? labelTrailing : '' %>
+    </div>
+    <% if (typeof desc !== 'undefined' && desc) { %>
+      <p class="mm-field-desc"<%- typeof i18nDesc !== 'undefined' && i18nDesc ? ' data-i18n="' + i18nDesc + '"' : '' %>><%= desc %></p>
+    <% } %>
+  </div>
+  <div class="<%= typeof controlAlign !== 'undefined' && controlAlign === 'end' ? 'mm-options-row-control-end' : 'mm-options-row-control' %>">
+    <%- controlHtml %>
+  </div>
+</mm-field>

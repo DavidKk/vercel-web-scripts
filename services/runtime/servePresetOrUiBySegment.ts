@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import { CONTENT_ADDRESSED_CACHE_CONTROL, isContentAddressedMatch, isSha1ContentHash, PENDING_SEGMENT, REVALIDATE_CACHE_CONTROL } from '@/services/runtime/contentAddressedAssets'
-import { getTampermonkeyScriptKey } from '@/services/tampermonkey/createBanner'
+import { getTampermonkeyScriptKey } from '@/services/runtime/scriptKey'
 import {
   getEditorLibBundle,
   getEditorLibManifest,

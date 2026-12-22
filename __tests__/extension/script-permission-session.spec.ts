@@ -5,7 +5,7 @@ import {
   snapshotFromSessionPermissionMaps,
   writeScriptPermissionSessionSnapshot,
 } from '@ext/shared/extension-storage/script-permission-session'
-import { clearSessionPermissionsForTab, hydrateScriptPermissionSession, listSessionPermissionEntries, seedSessionConnectAllows } from '@ext/shell/permission-manager'
+import { clearSessionPermissionsForTab, hydrateScriptPermissionSession, listSessionPermissionEntries } from '@ext/shell/permission-manager'
 import { SERVICES_MIGRATION_FLAG_KEY, SERVICES_STORAGE_KEY } from '@ext/types'
 import { buildScriptPermissionRegistryKey } from '@shared/script-permission'
 
@@ -100,17 +100,6 @@ describe('permission-manager session persistence', () => {
   afterEach(async () => {
     clearSessionPermissionsForTab(tabId)
     await chrome.storage.session.remove(SCRIPT_PERMISSION_SESSION_KEY)
-  })
-
-  it('seeds exact hosts and * from @connect', async () => {
-    const context = { scriptKey: 'key-a', file: 'demo.ts' }
-    await seedSessionConnectAllows(tabId, context, ['Example.com', '*', '*.wildcard.com'])
-    const keys = listSessionPermissionEntries()
-      .filter((row) => row.tabId === tabId)
-      .map((row) => row.key)
-    expect(keys).toContain(buildScriptPermissionRegistryKey('key-a', 'demo.ts', 'network', 'example.com'))
-    expect(keys).toContain(buildScriptPermissionRegistryKey('key-a', 'demo.ts', 'network', '*'))
-    expect(keys).not.toContain(buildScriptPermissionRegistryKey('key-a', 'demo.ts', 'network', '*.wildcard.com'))
   })
 
   it('restores session grants after hydrate (service worker restart)', async () => {

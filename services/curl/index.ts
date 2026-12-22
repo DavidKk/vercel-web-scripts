@@ -209,7 +209,7 @@ export function curlToFetch(parsedData: CurlParsedData): RequestInit {
  * Run `fetch` from a curl command string.
  * @param curlCommand Full curl CLI string
  */
-export async function executeCurlAsFetch(curlCommand: string): Promise<Response> {
+export async function executeCurlAsFetch(curlCommand: string, options?: { fetchImpl?: typeof fetch }): Promise<Response> {
   if (!curlCommand) {
     throw new Error('CURL command is required')
   }
@@ -242,7 +242,8 @@ export async function executeCurlAsFetch(curlCommand: string): Promise<Response>
     fetchConfig.method = 'GET'
   }
 
-  return fetch(url, fetchConfig)
+  const fetchFn = options?.fetchImpl ?? fetch
+  return fetchFn(url, fetchConfig)
 }
 
 /**

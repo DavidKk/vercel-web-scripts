@@ -1,34 +1,21 @@
 'use server'
 
-import * as prettier from 'prettier'
 import * as ts from 'typescript'
 
 import { EXCLUDED_FILES, SCRIPTS_FILE_EXTENSION } from '@/constants/file'
 import { buildExtensionScriptEnabledGuard } from '@/shared/extension-script-enabled-guard'
 import { formatScriptExecutingFailureLog, formatScriptExecutingLog } from '@/shared/script-trigger-log'
 
-import { createBanner } from './createBanner'
 import { clearMeta, extractMeta } from './meta'
 
 /**
- * RunAt execution timing values for Tampermonkey scripts
+ * RunAt execution timing values for browser scripts.
  */
 enum RunAt {
   DocumentStart = 'document-start',
   DocumentBody = 'document-body',
   DocumentEnd = 'document-end',
   DocumentIdle = 'document-idle',
-}
-
-const PRETTIER_CONFIG: prettier.Options = {
-  parser: 'babel',
-  printWidth: 180,
-  tabWidth: 2,
-  useTabs: false,
-  singleQuote: true,
-  semi: false,
-  trailingComma: 'es5',
-  bracketSpacing: true,
 }
 
 /**
@@ -50,21 +37,8 @@ function extractMetaValue(value: string | string[] | undefined, defaultValue: st
   return defaultValue
 }
 
-export interface CreateScriptParams {
-  files: Record<string, string>
-  scriptUrl: string
-  version: string
-}
-
-export async function createUserScript({ scriptUrl, version, files }: CreateScriptParams) {
-  const { content, grant, connect } = compileScripts(files, { strictCompile: true })
-  const withBanner = await createBanner({ grant, connect, scriptUrl, version })
-  const script = withBanner(content).trim()
-  return prettier.format(script, PRETTIER_CONFIG)
-}
-
 /**
- * Options for compiling GIST script files to the remote bundle (no preset).
+ * Options for compiling script files to the remote bundle (no preset).
  */
 export interface CompileScriptsOptions {
   /** When true, syntax / transpile errors fail the whole compile (throws). */
@@ -122,7 +96,7 @@ function formatTranspileErrors(displayFile: string, diagnostics: readonly ts.Dia
 function compileScripts(files: Record<string, string>, options?: CompileScriptsOptions) {
   const strictCompile = options?.strictCompile !== false
   const scriptBuiltAt = options?.scriptBuiltAt !== undefined ? options.scriptBuiltAt : Date.now()
-  const { compile, grants, connects } = createScriptCompiler(scriptBuiltAt, { strictCompile })
+  const { compile } = createScriptCompiler(scriptBuiltAt, { strictCompile })
 
   const parts: string[] = []
   for (const name of Object.keys(files).sort()) {
@@ -135,17 +109,13 @@ function compileScripts(files: Record<string, string>, options?: CompileScriptsO
     parts.push(compiledContent)
   }
 
-  const grant = Array.from(grants).sort()
-  const connect = Array.from(connects).sort()
   const content = parts.join('\n\n').trim()
-  return { content, grant, connect }
+  return { content }
 }
 
 function createScriptCompiler(scriptBuiltAt: number, options?: { strictCompile: boolean }) {
   const strictCompile = options?.strictCompile ?? false
   const matches = new Set<string>()
-  const grants = new Set<string>()
-  const connects = new Set<string>()
 
   const compile = (file: string, content: string) => {
     if (EXCLUDED_FILES.includes(file)) {
@@ -166,18 +136,9 @@ function createScriptCompiler(scriptBuiltAt: number, options?: { strictCompile: 
     const match = !meta.match ? [] : Array.isArray(meta.match) ? meta.match : [meta.match]
     match.forEach((match) => typeof match === 'string' && match && matches.add(match))
 
-    const connect = !meta.connect ? [] : Array.isArray(meta.connect) ? meta.connect : [meta.connect]
-    connect.forEach((connect) => typeof connect === 'string' && connect && connects.add(connect))
-    const connectHosts = connect.filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
-
-    if (meta.grant) {
-      const grant = Array.isArray(meta.grant) ? meta.grant : [meta.grant]
-      grant.forEach((grant) => typeof grant === 'string' && grant && grants.add(grant))
-    }
-
-    // Extract module name: prefer @namespace, fallback to filename without extension
+    // Extract module name: prefer @name, fallback to filename without extension
     const defaultModuleName = file.replace(/\.[^/.]+$/, '')
-    const moduleName = extractMetaValue(meta.namespace, defaultModuleName)
+    const moduleName = extractMetaValue(meta.name, defaultModuleName)
 
     // Extract runAt meta value
     const runAt = extractMetaValue(meta.runAt, RunAt.DocumentIdle)
@@ -221,7 +182,7 @@ function createScriptCompiler(scriptBuiltAt: number, options?: { strictCompile: 
       return
     }
 
-    const executionWrapper = getExecutionWrapper(runAt, moduleName, match, file, compiledContent, scriptBuiltAt, connectHosts)
+    const executionWrapper = getExecutionWrapper(runAt, moduleName, match, file, compiledContent, scriptBuiltAt)
 
     return `
       // ${file}
@@ -229,7 +190,7 @@ function createScriptCompiler(scriptBuiltAt: number, options?: { strictCompile: 
     `
   }
 
-  return { compile, matches, grants, connects }
+  return { compile, matches }
 }
 
 /**
@@ -242,19 +203,17 @@ function createScriptCompiler(scriptBuiltAt: number, options?: { strictCompile: 
  * @param scriptBuiltAt Build timestamp for "Executing script" log
  * @returns Execution wrapper code
  */
-function getExecutionWrapper(runAt: string, moduleName: string, match: string[], file: string, compiledContent: string, scriptBuiltAt: number, connectHosts: string[]): string {
+function getExecutionWrapper(runAt: string, moduleName: string, match: string[], file: string, compiledContent: string, scriptBuiltAt: number): string {
   const builtAtDisplay = scriptBuiltAt > 0 && Number.isFinite(scriptBuiltAt) ? new Date(scriptBuiltAt).toLocaleString() : 'unknown'
-  const connectSeed = connectHosts.length > 0 ? `typeof seedScriptConnectPermissions === 'function' && seedScriptConnectPermissions(${JSON.stringify(connectHosts)});` : ''
   // Shell: preset GME_ok for "Executing script …". Body: enterScriptLogScope so bare GME_* → emitScriptLog.
   // beginScriptRunTrace wraps both so Executing + body share one TraceId in Admin Logs / Log Viewer.
   const scriptContent = `
         try {${buildExtensionScriptEnabledGuard(file)}
-          if (${JSON.stringify(match)}.some((m) => matchUrl(m)) || matchRule(${JSON.stringify(file)})) {
+          if (typeof hasScriptRule === 'function' && hasScriptRule(${JSON.stringify(file)}) ? matchRule(${JSON.stringify(file)}) : ${JSON.stringify(match)}.some((m) => matchUrl(m)) || matchRule(${JSON.stringify(file)})) {
             beginScriptRunTrace();
             try {
               GME_ok(${JSON.stringify(formatScriptExecutingLog(file, builtAtDisplay))});
               enterScriptPermissionScope(${JSON.stringify(file)});
-              ${connectSeed}
               enterScriptLogScope(${JSON.stringify(moduleName)})
               try {
                 ${compiledContent}

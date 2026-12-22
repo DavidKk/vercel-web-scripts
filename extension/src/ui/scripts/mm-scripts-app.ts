@@ -1,5 +1,5 @@
 import { isDebugLogViewerIncognito } from '@ext/shared/debug-log-utils'
-import { ACCEPT_ALPHA_PREFIX } from '@ext/shared/extension-multi-service-pure'
+import { ACCEPT_ALPHA_PREFIX, AUTO_UPGRADE_PREFIX } from '@ext/shared/extension-multi-service-pure'
 import {
   INCOGNITO_SCRIPT_ENABLED_PREFIX,
   parseScriptEnabledStorageKey,
@@ -10,7 +10,9 @@ import {
   setScriptEnabled,
 } from '@ext/shared/extension-storage'
 import { parseAcceptAlphaStorageKey, setAcceptAlphaForScript } from '@ext/shared/extension-storage/accept-alpha'
+import { parseAutoUpgradeStorageKey, setAutoUpgradeForScript } from '@ext/shared/extension-storage/auto-upgrade'
 import { SERVICES_STORAGE_KEY } from '@ext/types'
+import { autoLocalize, subscribeLocale, t } from '@shared/i18n'
 
 import { type AdminRoute, buildAdminHash, parseAdminHash } from '../admin/mm-admin-hash'
 import { subscribeAdminViewActivated } from '../admin/mm-admin-view-lifecycle'
@@ -45,15 +47,23 @@ export class MmScriptsApp extends HTMLElement {
   private bulkToggleInProgress = false
   installToggleInProgress = false
   readonly acceptAlphaByFile = new Map<string, boolean>()
+  readonly autoUpgradeByFile = new Map<string, boolean>()
   readonly scriptTogglesIncognito = isDebugLogViewerIncognito()
   readonly handleListScroll = (): void => updateScrollIndicator(this)
   readonly toast = new MmToast(document)
+  private unsubscribeAutoLocalize: (() => void) | undefined
+  private unsubscribeLocale: (() => void) | undefined
 
   connectedCallback(): void {
     if (this.bound) {
       return
     }
     this.bound = true
+    this.unsubscribeAutoLocalize = autoLocalize(this)
+    this.unsubscribeLocale = subscribeLocale(() => {
+      this.syncServiceFilterOptions()
+      this.applyFilters()
+    })
     initMmTooltipDelegation(this)
     this.prepareInitialLoadingShell()
     this.bindEvents()
@@ -78,6 +88,31 @@ export class MmScriptsApp extends HTMLElement {
       }
       const onlyScriptToggleKeys = keys.every((key) => this.isScriptEnabledStorageKey(key) || key.startsWith(SCRIPT_INSTALLED_PREFIX))
       const onlyAcceptAlphaKeys = keys.every((key) => key.startsWith(ACCEPT_ALPHA_PREFIX))
+      const onlyAutoUpgradeKeys = keys.every((key) => key.startsWith(AUTO_UPGRADE_PREFIX))
+      if (onlyAutoUpgradeKeys) {
+        for (const key of keys) {
+          const parsed = parseAutoUpgradeStorageKey(key)
+          if (!parsed) {
+            continue
+          }
+          const autoUpgrade = changes[key].newValue !== false
+          const mapKey = this.autoUpgradeMapKey(parsed.scriptKey, parsed.file)
+          this.autoUpgradeByFile.set(mapKey, autoUpgrade)
+          for (const group of this.groups) {
+            if (group.scriptKey !== parsed.scriptKey) {
+              continue
+            }
+            const row = group.rows.find((r) => r.file === parsed.file)
+            if (row) {
+              row.autoUpgrade = autoUpgrade
+            }
+          }
+        }
+        if (!this.bulkToggleInProgress) {
+          this.applyFilters()
+        }
+        return
+      }
       if (onlyAcceptAlphaKeys) {
         for (const key of keys) {
           const parsed = parseAcceptAlphaStorageKey(key)
@@ -163,6 +198,10 @@ export class MmScriptsApp extends HTMLElement {
     this.unsubscribeDebug?.()
     this.unsubscribeAdminView?.()
     this.unsubscribeAdminView = undefined
+    this.unsubscribeAutoLocalize?.()
+    this.unsubscribeAutoLocalize = undefined
+    this.unsubscribeLocale?.()
+    this.unsubscribeLocale = undefined
     const scroller = this.querySelector('[data-ref="scroller"]') as HTMLElement | null
     scroller?.removeEventListener('scroll', this.handleListScroll)
     this.scrollResizeObserver?.disconnect()
@@ -181,6 +220,24 @@ export class MmScriptsApp extends HTMLElement {
 
   acceptAlphaMapKey(scriptKey: string, file: string): string {
     return `${scriptKey}:${file}`
+  }
+
+  autoUpgradeMapKey(scriptKey: string, file: string): string {
+    return `${scriptKey}:${file}`
+  }
+
+  async handleAutoUpgradeToggle(scriptKey: string, file: string, autoUpgrade: boolean): Promise<void> {
+    await setAutoUpgradeForScript(scriptKey, file, autoUpgrade)
+    const mapKey = this.autoUpgradeMapKey(scriptKey, file)
+    this.autoUpgradeByFile.set(mapKey, autoUpgrade)
+    for (const group of this.groups) {
+      const row = group.rows.find((r) => r.scriptKey === scriptKey && r.file === file)
+      if (row) {
+        row.autoUpgrade = autoUpgrade
+      }
+    }
+    this.toast.show(autoUpgrade ? t('scripts.autoUpdateEnabledToast', { file }) : t('scripts.autoUpdateLockedToast', { file }), 'success')
+    this.applyFilters()
   }
 
   async handleAcceptAlphaToggle(scriptKey: string, file: string, acceptAlpha: boolean): Promise<void> {
@@ -254,7 +311,7 @@ export class MmScriptsApp extends HTMLElement {
       input.checked = false
       input.indeterminate = false
       input.disabled = true
-      this.setMasterSwitchTooltip(root, input, 'No scripts available')
+      this.setMasterSwitchTooltip(root, input, t('scripts.masterNone'))
       return
     }
 
@@ -262,15 +319,15 @@ export class MmScriptsApp extends HTMLElement {
     if (enabledCount === 0) {
       input.checked = false
       input.indeterminate = false
-      this.setMasterSwitchTooltip(root, input, 'Enable all scripts')
+      this.setMasterSwitchTooltip(root, input, t('scripts.masterEnableAll'))
     } else if (enabledCount === rows.length) {
       input.checked = true
       input.indeterminate = false
-      this.setMasterSwitchTooltip(root, input, 'Disable all scripts')
+      this.setMasterSwitchTooltip(root, input, t('scripts.masterDisableAll'))
     } else {
       input.checked = false
       input.indeterminate = true
-      this.setMasterSwitchTooltip(root, input, 'Some scripts enabled — click to enable all')
+      this.setMasterSwitchTooltip(root, input, t('scripts.masterPartial'))
     }
   }
 
@@ -297,7 +354,7 @@ export class MmScriptsApp extends HTMLElement {
         this.enabledByKey.set(this.enabledMapKey(row.scriptKey, row.file), enabled)
       }
       this.applyFilters()
-      this.toast.show(enabled ? 'Enabled all scripts' : 'Disabled all scripts', 'success')
+      this.toast.show(enabled ? t('scripts.enableAllToast') : t('scripts.disableAllToast'), 'success')
     } finally {
       this.bulkToggleInProgress = false
     }
@@ -333,7 +390,14 @@ export class MmScriptsApp extends HTMLElement {
     const current = select.getValue() || 'all'
     const next = current !== 'all' && !labels.includes(current) ? 'all' : current
 
-    select.setOptions([{ value: 'all', label: 'All services' }, ...labels.map((label) => ({ value: label, label }))])
+    const allLabel = t('scripts.allServices')
+    const searchInput = select.querySelector<HTMLInputElement>('[data-ref="search"]')
+    if (searchInput) {
+      searchInput.placeholder = t('scripts.searchServices')
+    }
+    select.setAttribute('placeholder', allLabel)
+    select.setAttribute('search-placeholder', t('scripts.searchServices'))
+    select.setOptions([{ value: 'all', label: allLabel }, ...labels.map((label) => ({ value: label, label }))])
     select.setValue(next)
   }
 
@@ -479,7 +543,7 @@ export class MmScriptsApp extends HTMLElement {
     if (visibleRows === 0 && totalRows > 0 && emptyEl) {
       errorEl?.classList.add('hidden')
       emptyEl.classList.remove('hidden')
-      emptyEl.textContent = 'No scripts match the current filter.'
+      emptyEl.textContent = t('scripts.noScriptsMatch')
       this.setListVisible(false)
     } else if (totalRows > 0 && emptyEl) {
       emptyEl.classList.add('hidden')
@@ -562,7 +626,7 @@ export class MmScriptsApp extends HTMLElement {
       this.pendingScriptFocus = null
       this.focusFilterClearedOnce = false
       this.clearScriptsHashFocus()
-      this.toast.show('Script not found in list.', 'error')
+      this.toast.show(t('scripts.scriptNotFound'), 'error')
       return
     }
 

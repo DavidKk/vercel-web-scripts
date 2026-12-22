@@ -157,7 +157,7 @@ export function formatOllamaOriginBypassFailureHint(): string {
   if (!lastInstallError) {
     return ''
   }
-  return ` Origin-strip DNR failed (${lastInstallError}). ` + 'Start Ollama with OLLAMA_ORIGINS=chrome-extension://* or reload MagickMonkey.'
+  return ` Origin-strip DNR failed (${lastInstallError}). ` + 'Start Ollama with OLLAMA_ORIGINS=chrome-extension://* or reload Magky.'
 }
 
 async function installOllamaOriginBypassRulesOnce(): Promise<void> {

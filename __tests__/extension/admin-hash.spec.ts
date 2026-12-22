@@ -10,32 +10,52 @@ describe('admin-hash', () => {
     it('should default empty hash to servers tab', () => {
       expect(parseAdminHash('')).toEqual({ tab: 'servers', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
       expect(parseAdminHash('#servers')).toEqual({ tab: 'servers', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#servers/')).toEqual({ tab: 'servers', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#servers/svc-a')).toEqual({ tab: 'servers', serviceId: 'svc-a', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#servers/my%20server')).toEqual({
+        tab: 'servers',
+        serviceId: 'my server',
+        rules: EMPTY_RULES,
+        scripts: EMPTY_SCRIPTS,
+      })
     })
 
-    it('should parse top-level admin tabs', () => {
-      expect(parseAdminHash('#scripts')).toEqual({ tab: 'scripts', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
-      expect(parseAdminHash('#permissions')).toEqual({ tab: 'permissions', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
-      expect(parseAdminHash('#rules')).toEqual({ tab: 'rules', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
-      expect(parseAdminHash('#logs')).toEqual({ tab: 'logs', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+    it('should parse top-level admin tabs and legacy aliases', () => {
+      expect(parseAdminHash('#servers')).toEqual({ tab: 'servers', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#scripts')).toEqual({ tab: 'scripts', subview: 'scripts', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#permissions')).toEqual({ tab: 'scripts', subview: 'permissions', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#rules')).toEqual({ tab: 'scripts', subview: 'rules', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#logs')).toEqual({ tab: 'logs', subview: 'logs', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#agents')).toEqual({ tab: 'agents', subview: 'models', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#models')).toEqual({ tab: 'agents', subview: 'models', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#agents/local')).toEqual({ tab: 'agents', subview: 'models', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#agents/embedding')).toEqual({ tab: 'agents', subview: 'embedding', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#agents/inpage')).toEqual({ tab: 'agents', subview: 'inpage', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#scripts/skills')).toEqual({ tab: 'scripts', subview: 'skills', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#skills')).toEqual({ tab: 'scripts', subview: 'skills', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#agents/skills')).toEqual({ tab: 'scripts', subview: 'skills', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(buildAdminHash({ tab: 'scripts', subview: 'skills' })).toBe('#scripts/skills')
     })
 
     it('should map legacy scripts/logs hash to logs tab', () => {
-      expect(parseAdminHash('#scripts/logs')).toEqual({ tab: 'logs', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#scripts/logs')).toEqual({ tab: 'logs', subview: 'logs', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
     })
 
     it('should parse scripts sub-routes under scripts/ prefix', () => {
       expect(parseAdminHash('#scripts/script/key|file.ts')).toEqual({
         tab: 'scripts',
+        subview: 'scripts',
         rules: EMPTY_RULES,
         scripts: { kind: 'script', scriptKey: 'key', file: 'file.ts' },
       })
     })
 
     it('should parse rules sub-routes under rules/ prefix', () => {
-      expect(parseAdminHash('#rules/new')).toEqual({ tab: 'rules', rules: { kind: 'new' }, scripts: EMPTY_SCRIPTS })
-      expect(parseAdminHash('#rules/rule/id-1')).toEqual({ tab: 'rules', rules: { kind: 'rule', ruleId: 'id-1' }, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#rules/new')).toEqual({ tab: 'scripts', subview: 'rules', rules: { kind: 'new' }, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#rules/rule/id-1')).toEqual({ tab: 'scripts', subview: 'rules', rules: { kind: 'rule', ruleId: 'id-1' }, scripts: EMPTY_SCRIPTS })
       expect(parseAdminHash('#rules/script/key|file.ts')).toEqual({
-        tab: 'rules',
+        tab: 'scripts',
+        subview: 'rules',
         rules: { kind: 'script', scriptValue: 'key|file.ts' },
         scripts: EMPTY_SCRIPTS,
       })
@@ -43,11 +63,12 @@ describe('admin-hash', () => {
 
     it('should accept legacy bare rules hashes on admin.html', () => {
       expect(parseAdminHash('#script/key|file.ts')).toEqual({
-        tab: 'rules',
+        tab: 'scripts',
+        subview: 'rules',
         rules: { kind: 'script', scriptValue: 'key|file.ts' },
         scripts: EMPTY_SCRIPTS,
       })
-      expect(parseAdminHash('#new')).toEqual({ tab: 'rules', rules: { kind: 'new' }, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#new')).toEqual({ tab: 'scripts', subview: 'rules', rules: { kind: 'new' }, scripts: EMPTY_SCRIPTS })
     })
 
     it('should fall back to servers for unknown hashes', () => {
@@ -57,7 +78,7 @@ describe('admin-hash', () => {
 
   describe('buildAdminHash', () => {
     it('should round-trip top-level tabs', () => {
-      for (const tab of ['servers', 'scripts', 'permissions', 'rules', 'logs'] as const) {
+      for (const tab of ['servers', 'scripts', 'agents', 'logs'] as const) {
         const hash = buildAdminHash({ tab, rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
         expect(parseAdminHash(hash).tab).toBe(tab)
       }
@@ -67,18 +88,24 @@ describe('admin-hash', () => {
       expect(buildAdminHash({ tab: 'logs' })).toBe('#logs')
     })
 
+    it('should round-trip servers sub-routes', () => {
+      const hash = buildAdminHash({ tab: 'servers', serviceId: 'svc-axxx' })
+      expect(hash).toBe('#servers/svc-axxx')
+      expect(parseAdminHash(hash)).toEqual({ tab: 'servers', serviceId: 'svc-axxx', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+    })
+
     it('should round-trip rules sub-routes', () => {
       const routes = [{ kind: 'new' as const }, { kind: 'rule' as const, ruleId: 'rule-42' }, { kind: 'script' as const, scriptValue: 'abc|develop.ts' }]
       for (const rules of routes) {
         const hash = buildAdminHash({ tab: 'rules', rules })
-        expect(parseAdminHash(hash)).toEqual({ tab: 'rules', rules, scripts: EMPTY_SCRIPTS })
+        expect(parseAdminHash(hash)).toEqual({ tab: 'scripts', subview: 'rules', rules, scripts: EMPTY_SCRIPTS })
       }
     })
 
     it('should round-trip scripts sub-routes', () => {
       const scripts = { kind: 'script' as const, scriptKey: 'abc', file: 'develop.ts' }
       const hash = buildAdminHash({ tab: 'scripts', scripts })
-      expect(parseAdminHash(hash)).toEqual({ tab: 'scripts', rules: EMPTY_RULES, scripts })
+      expect(parseAdminHash(hash)).toEqual({ tab: 'scripts', subview: 'scripts', rules: EMPTY_RULES, scripts })
     })
   })
 
@@ -96,7 +123,8 @@ describe('admin-hash', () => {
       const url = buildRulesPageScriptUrl('abc123', 'path/file.ts')
       expect(url).toBe('admin.html#rules/script/abc123%7Cpath%2Ffile.ts')
       expect(parseAdminHash(`#${url.split('#')[1]}`)).toEqual({
-        tab: 'rules',
+        tab: 'scripts',
+        subview: 'rules',
         rules: { kind: 'script', scriptValue: 'abc123|path/file.ts' },
         scripts: EMPTY_SCRIPTS,
       })
@@ -122,6 +150,7 @@ describe('admin-hash', () => {
       expect(url).toBe('admin.html#scripts/script/abc123%7Cshopline-debug.ts')
       expect(parseAdminHash(`#${url.split('#')[1]}`)).toEqual({
         tab: 'scripts',
+        subview: 'scripts',
         rules: EMPTY_RULES,
         scripts: { kind: 'script', scriptKey: 'abc123', file: 'shopline-debug.ts' },
       })

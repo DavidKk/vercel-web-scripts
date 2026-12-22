@@ -1,11 +1,16 @@
-import { bindScrollIndicator as bindScrollIndicatorShared, ensureMenuScrollIndicator as ensureMenuScrollIndicatorShared } from '@shared/ui/scroll-indicator'
+import {
+  bindScrollIndicator as bindScrollIndicatorShared,
+  ensureMenuScrollIndicator as ensureMenuScrollIndicatorShared,
+  ensureScrollIndicator as ensureScrollIndicatorShared,
+  type ScrollIndicatorAxis,
+} from '@shared/ui/scroll-indicator'
 
 export {
-  applyDraggableScroll,
   type BindScrollIndicatorOptions,
   computeScrollThumbMetrics,
   type ComputeScrollThumbMetricsOptions,
   refreshScrollIndicator,
+  type ScrollIndicatorAxis,
   type ScrollIndicatorPrefix,
   type ScrollThumbMetrics,
 } from '@shared/ui/scroll-indicator'
@@ -26,4 +31,16 @@ export function bindScrollIndicator(scroller: HTMLElement): () => void {
  */
 export function ensureMenuScrollIndicator(menu: HTMLElement): { scroller: HTMLElement; refresh: () => void } | null {
   return ensureMenuScrollIndicatorShared(menu, { classPrefix: 'mm' })
+}
+
+/**
+ * Ensure an element has custom scroll indicators attached.
+ * @param container Host container or scroller
+ * @param options Axis configuration
+ */
+export function ensureScrollIndicator(
+  container: HTMLElement,
+  options?: { axis?: ScrollIndicatorAxis; scrollerClassName?: string }
+): { scroller: HTMLElement; refresh: () => void } {
+  return ensureScrollIndicatorShared(container, { classPrefix: 'mm', ...options })
 }

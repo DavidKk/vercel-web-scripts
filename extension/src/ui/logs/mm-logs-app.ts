@@ -1,10 +1,13 @@
 import type { DebugLogEntry, DebugLogLevel, DebugLogPortMessage, DebugLogSource } from '@ext/shared/debug-log-types'
-import { DEBUG_LOG_PORT_APPEND, DEBUG_LOG_PORT_NAME, DEBUG_LOG_PORT_SNAPSHOT, MAX_DEBUG_LOG_ENTRIES } from '@ext/shared/debug-log-types'
+import { DEBUG_LOG_PORT_APPEND, DEBUG_LOG_PORT_NAME, DEBUG_LOG_PORT_SNAPSHOT } from '@ext/shared/debug-log-types'
 import { getIncognitoLogCollectionEnabled, setIncognitoLogCollectionEnabled } from '@ext/shared/extension-storage'
 import { focusTabById } from '@ext/shared/focus-or-open-tab'
 import { sendShellMessage } from '@ext/shared/messages'
 import { getCachedShellLogOutputMode, setCachedIncognitoLogCollection } from '@ext/shared/shell-log-output-cache'
+import { autoLocalize, subscribeLocale, t } from '@shared/i18n'
+import { DEFAULT_EXTENSION_LOG_RETENTION, type LogRetentionConfig } from '@shared/logging/types'
 import { normalizeTraceId } from '@shared/trace-id'
+import { showCustomConfirm } from '@shared/ui/confirm-dialog'
 
 import { subscribeAdminViewActivated } from '../admin/mm-admin-view-lifecycle'
 import type { MmSearchSelect } from '../mm-form-components/mm-search-select'
@@ -20,7 +23,6 @@ import {
   filterDebugLogEntries,
   formatDebugLogsFooterText,
   formatDebugLogsForClipboard,
-  getDebugLogsEmptyMessage,
   hasActiveDebugLogFilters,
 } from './mm-logs-filter'
 
@@ -47,7 +49,10 @@ export class MmLogsApp extends HTMLElement {
   private lastHostOptionsKey = ''
   private lastTabOptionsKey = ''
   private incognitoCollectionEnabled = false
+  private retention: LogRetentionConfig = { ...DEFAULT_EXTENSION_LOG_RETENTION }
   private unsubscribeDebug: (() => void) | undefined
+  private unsubscribeAutoLocalize: (() => void) | undefined
+  private unsubscribeLocale: (() => void) | undefined
   private readonly toast = new MmToast(document)
 
   connectedCallback(): void {
@@ -55,18 +60,31 @@ export class MmLogsApp extends HTMLElement {
       return
     }
     this.bound = true
+    this.unsubscribeAutoLocalize = autoLocalize(this)
     hydrateMmIcons(this)
     initMmTooltipDelegation(this)
     this.syncLevelFilterUi()
     this.syncFollowToggleUi()
+    this.syncFilterSelectPlaceholders()
     this.initIncognitoFilterSelect()
+    this.unsubscribeLocale = subscribeLocale(() => {
+      this.syncFilterSelectPlaceholders()
+      this.initIncognitoFilterSelect()
+      this.lastSourceOptionsKey = ''
+      this.lastScopeOptionsKey = ''
+      this.lastHostOptionsKey = ''
+      this.lastTabOptionsKey = ''
+      this.flushViewUpdate()
+    })
     this.bindEvents()
     this.bindScrollIndicator()
     this.unsubscribeDebug = subscribeLogsDebug(() => this.flushViewUpdate())
     void this.syncIncognitoCollectionFromBackground()
+    void this.syncRetentionFromBackground()
     void this.refreshFromBackground()
     this.connectPort()
     this.unsubscribeAdminView = subscribeAdminViewActivated('logs', () => {
+      void this.syncRetentionFromBackground()
       void this.refreshFromBackground()
       if (!this.port) {
         this.connectPort()
@@ -79,6 +97,10 @@ export class MmLogsApp extends HTMLElement {
     this.unsubscribeDebug = undefined
     this.unsubscribeAdminView?.()
     this.unsubscribeAdminView = undefined
+    this.unsubscribeLocale?.()
+    this.unsubscribeLocale = undefined
+    this.unsubscribeAutoLocalize?.()
+    this.unsubscribeAutoLocalize = undefined
     this.clearPortReconnectTimer()
     this.port?.disconnect()
     this.port = undefined
@@ -255,6 +277,18 @@ export class MmLogsApp extends HTMLElement {
     }
   }
 
+  private async syncRetentionFromBackground(): Promise<void> {
+    try {
+      const response = await sendShellMessage({ type: 'GET_DEBUG_LOG_RETENTION' })
+      if (response.ok && 'debugLogRetention' in response && response.debugLogRetention) {
+        this.retention = response.debugLogRetention
+        this.renderFooter()
+      }
+    } catch {
+      // ignore retention read errors
+    }
+  }
+
   private async syncIncognitoCollectionFromBackground(): Promise<void> {
     try {
       this.incognitoCollectionEnabled = await getIncognitoLogCollectionEnabled()
@@ -289,17 +323,43 @@ export class MmLogsApp extends HTMLElement {
     this.toast.show(next ? 'Incognito tab logs will be collected.' : 'Incognito tab logs will no longer be collected.', 'success')
   }
 
+  private syncFilterSelectPlaceholders(): void {
+    const configs: Array<{ select: MmSearchSelect | null; placeholder: string; searchPlaceholder: string }> = [
+      { select: this.getSourceSelect(), placeholder: t('logs.allSources'), searchPlaceholder: t('logs.searchSources') },
+      { select: this.getScopeSelect(), placeholder: t('logs.allScopes'), searchPlaceholder: t('logs.searchScopes') },
+      { select: this.getHostSelect(), placeholder: t('logs.allHosts'), searchPlaceholder: t('logs.searchHosts') },
+      { select: this.getTabSelect(), placeholder: t('logs.allTabs'), searchPlaceholder: t('logs.searchTabs') },
+      { select: this.getIncognitoSelect(), placeholder: t('logs.allContexts'), searchPlaceholder: t('logs.searchContexts') },
+    ]
+    for (const cfg of configs) {
+      if (!cfg.select) continue
+      cfg.select.setAttribute('placeholder', cfg.placeholder)
+      cfg.select.setAttribute('search-placeholder', cfg.searchPlaceholder)
+      const searchInput = cfg.select.querySelector<HTMLInputElement>('[data-ref="search"]')
+      if (searchInput) {
+        searchInput.placeholder = cfg.searchPlaceholder
+      }
+      if (!cfg.select.getValue()) {
+        const valueEl = cfg.select.querySelector<HTMLElement>('[data-ref="select-value"]')
+        if (valueEl) {
+          valueEl.textContent = cfg.placeholder
+        }
+      }
+    }
+  }
+
   private initIncognitoFilterSelect(): void {
     const select = this.getIncognitoSelect()
     if (!select) {
       return
     }
+    const current = select.getValue()
     select.setOptions([
-      { value: '', label: 'All contexts' },
-      { value: 'normal', label: 'Normal only' },
-      { value: 'incognito', label: 'Incognito only' },
+      { value: '', label: t('logs.allContexts') },
+      { value: 'normal', label: t('logs.contextNormal') },
+      { value: 'incognito', label: t('logs.contextIncognito') },
     ])
-    select.setValue('')
+    select.setValue(current)
   }
 
   private connectPort(): void {
@@ -315,7 +375,7 @@ export class MmLogsApp extends HTMLElement {
       }
       if (message.type === DEBUG_LOG_PORT_APPEND) {
         this.entries.push(...message.entries)
-        while (this.entries.length > MAX_DEBUG_LOG_ENTRIES) {
+        while (this.entries.length > this.retention.maxEntries) {
           this.entries.shift()
         }
         this.flushViewUpdate()
@@ -399,7 +459,7 @@ export class MmLogsApp extends HTMLElement {
     this.lastSourceOptionsKey = optionsKey
     const current = select.getValue()
     const next = current && !sources.includes(current as DebugLogSource) ? '' : current
-    select.setOptions([{ value: '', label: 'All sources' }, ...sources.map((source) => ({ value: source, label: this.formatSourceLabel(source) }))])
+    select.setOptions([{ value: '', label: t('logs.allSources') }, ...sources.map((source) => ({ value: source, label: this.formatSourceLabel(source) }))])
     select.setValue(next)
   }
 
@@ -418,7 +478,7 @@ export class MmLogsApp extends HTMLElement {
     this.lastHostOptionsKey = optionsKey
     const current = select.getValue()
     const next = current && !hosts.includes(current) ? '' : current
-    select.setOptions([{ value: '', label: 'All hosts' }, ...hosts.map((host) => ({ value: host, label: host }))])
+    select.setOptions([{ value: '', label: t('logs.allHosts') }, ...hosts.map((host) => ({ value: host, label: host }))])
     select.setValue(next)
   }
 
@@ -437,7 +497,7 @@ export class MmLogsApp extends HTMLElement {
     this.lastScopeOptionsKey = optionsKey
     const current = select.getValue()
     const next = current && !scopes.includes(current) ? '' : current
-    select.setOptions([{ value: '', label: 'All scopes' }, ...scopes.map((scope) => ({ value: scope, label: scope }))])
+    select.setOptions([{ value: '', label: t('logs.allScopes') }, ...scopes.map((scope) => ({ value: scope, label: scope }))])
     select.setValue(next)
   }
 
@@ -454,7 +514,7 @@ export class MmLogsApp extends HTMLElement {
     this.lastTabOptionsKey = optionsKey
     const current = select.getValue()
     const next = current && !tabIds.includes(current) ? '' : current
-    select.setOptions([{ value: '', label: 'All tabs' }, ...tabIds.map((tabId) => ({ value: tabId, label: tabId }))])
+    select.setOptions([{ value: '', label: t('logs.allTabs') }, ...tabIds.map((tabId) => ({ value: tabId, label: tabId }))])
     select.setValue(next)
   }
 
@@ -584,7 +644,7 @@ export class MmLogsApp extends HTMLElement {
     const rows = this.getFilteredEntries()
     if (rows.length === 0) {
       rowsRoot.classList.add('mm-logs-rows--empty')
-      rowsRoot.innerHTML = `<div class="mm-logs-empty">${this.escapeHtml(getDebugLogsEmptyMessage(displayEntries.length))}</div>`
+      rowsRoot.innerHTML = `<div class="mm-logs-empty">${this.escapeHtml(t(displayEntries.length === 0 ? 'logs.emptyNoLogs' : 'logs.emptyNoMatch'))}</div>`
       this.scrollIndicatorRefresh?.()
       return
     }
@@ -622,7 +682,8 @@ export class MmLogsApp extends HTMLElement {
     footer.textContent = formatDebugLogsFooterText({
       filteredCount,
       totalCount,
-      maxEntries: MAX_DEBUG_LOG_ENTRIES,
+      maxEntries: this.retention.maxEntries,
+      maxAgeMs: this.retention.maxAgeMs,
       logMode: mode,
       incognitoCollection: this.incognitoCollectionEnabled,
     })
@@ -686,6 +747,16 @@ export class MmLogsApp extends HTMLElement {
   }
 
   private async clearAllLogs(): Promise<void> {
+    const confirmed = await showCustomConfirm({
+      title: t('logs.clearConfirmTitle'),
+      message: t('logs.clearConfirmMessage'),
+      confirmLabel: t('logs.clearAll'),
+      cancelLabel: t('common.cancel'),
+      danger: true,
+    })
+    if (!confirmed) {
+      return
+    }
     const response = await sendShellMessage({ type: 'CLEAR_DEBUG_LOGS' })
     if (!response.ok) {
       this.toast.show('error' in response ? response.error : 'Failed to clear logs.', 'warn')

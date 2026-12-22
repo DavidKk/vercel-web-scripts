@@ -20,6 +20,12 @@ Purpose: task -> file routing. Do not read the full `.ai/**` tree by default.
 - **Editor lib（共享代码编辑器 OTA）**
   - Read: `tasks/done/editor-lib.md`, `public/docs/editor-lib-skill.md`, `.cursor/skills/editor-lib/SKILL.md`
   - Prerequisite: `tasks/done/preset-cm-ui-removal.md`
+- **In-page Agent Pill（页面浮动 AGENT 小药丸与后台模型接入）**
+  - Read: `specs/in-page-agent-pill.requirements.md`, `specs/in-page-agent-pill.md`, `tasks/active/current.md`
+  - Reference: `/Users/davidjones/Develop/ops/apps/yggdrasil/components/git/agent/`
+- **Model Capability Tiers（大小模型能力分层与浏览器端侧底线目标）**
+  - Read: `specs/model-capability-tiers.md`, `specs/browser-agent-baseline-test-cases.md`
+  - Code: `shared/agent/system-prompt.ts`, `shared/agent/browser-ai-client.ts`, `shared/agent/browser-local-client.ts`, `shared/agent/capability-retrieval.ts`
 - **Agent chat panel** (script management Agent — backlog)
   - Read: `tasks/backlog/agent-chat-panel.md`
   - Related: `.cursor/skills/scripts-api-mcp/SKILL.md`, `public/docs/scripts-ai-skill.md`
@@ -42,6 +48,18 @@ Purpose: task -> file routing. Do not read the full `.ai/**` tree by default.
   - Read: `rules/engineering-standards.md` §2, `tasks/done/css-logical-properties-review.md`
 - **Gist script history & rollback** (editor version browse/restore — backlog)
   - Read: `tasks/backlog/gist-script-rollback.md`
+- **Skills taxonomy（两类 Skills 区分：Platform Skills vs Page/Script Skills）**
+  - Read: `specs/skills-taxonomy.md`
+  - Related: `app/settings/skills/`, `services/skills/platformSkills.ts`, `public/docs/`
+- **Unified Theme & Typography（Web + Extension + Preset 统一深浅主题色与字号）**
+  - Read: `specs/unified-theme-and-typography.md`
+  - Related: `app/globals.css`, `extension/src/ui/styles/base-preflight.css`, `preset/src/ui/shared/vws-ui-tokens.css`
+- **SSRF Protection（服务端出站请求与跳转安全策略 — 实施中）**
+  - Read: `specs/ssrf-protection.requirements.md`, `specs/ssrf-protection.md`
+  - Related: `services/security/ssrfGuard.ts`, `app/api/curl/route.ts`, `app/api/admin/models/`, `app/api/ai/chat/route.ts`, `app/tampermonkey/compile/route.ts`
+- **Workspace isolation & personal sync（独立实例个人/团队隔离与个人配置同步）**
+  - Read: `specs/workspace-isolation-and-personal-sync.requirements.md`, `specs/workspace-isolation-and-personal-sync.md`
+  - Related: `specs/unified-artifact-storage-and-editor.requirements.md`, `sql/schema.sql`
 - **OTA publish policy** (SERVER per-script autoUpgrade / alpha / version lock)
   - Read: `specs/ota-publish-policy.md`, `tasks/done/ota-publish-policy.md`
 - **Extension CI release** (正式壳 semver / ZIP 由 GitHub Actions；与 Vercel 解耦 — **已评审可开工**)
@@ -97,3 +115,4 @@ Purpose: task -> file routing. Do not read the full `.ai/**` tree by default.
 | CSS logical properties         | `tasks/done/css-logical-properties-review.md`                                |
 | Gist script rollback           | `tasks/backlog/gist-script-rollback.md`                                      |
 | Project overview               | `context/summary.md`                                                         |
+| Model capability tiers         | `specs/model-capability-tiers.md`                                            |

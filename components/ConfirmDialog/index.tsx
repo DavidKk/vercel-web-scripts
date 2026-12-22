@@ -35,7 +35,7 @@ export interface ConfirmDialogProps {
 
 /**
  * Modal confirmation dialog with multiple buttons.
- * Styled with dark theme (#1e1e1e, #2d2d2d, #3e3e42, #007acc).
+ * Uses semantic `--mm-*` tokens so both light and dark themes render cleanly.
  */
 export function ConfirmDialog({ open, onClose, title, message, buttons, className = '', buttonSize = 'md' }: ConfirmDialogProps) {
   if (!open) return null
@@ -45,26 +45,33 @@ export function ConfirmDialog({ open, onClose, title, message, buttons, classNam
   }
 
   const isSm = buttonSize === 'sm'
-  const btnBase = isSm ? 'px-2 py-1 rounded text-xs' : 'px-3 py-1.5 rounded text-sm'
-  const btnPrimary = btnBase + ' bg-[#007acc] text-white hover:bg-[#1a8ad4] transition-colors'
-  const btnDefault = btnBase + ' bg-[#3e3e42] text-[#cccccc] hover:bg-[#4e4e52] transition-colors'
+  const btnBase = isSm
+    ? 'box-border inline-flex h-7 items-center justify-center rounded-md border px-2.5 text-xs transition-colors'
+    : 'box-border inline-flex h-8 items-center justify-center rounded-md border px-3 text-xs font-medium transition-colors'
+  const btnPrimary = btnBase + ' border-[var(--mm-accent)] bg-[var(--mm-accent)] text-white hover:bg-[var(--mm-accent-hover)]'
+  const btnDefault = btnBase + ' border-[var(--mm-border)] bg-[var(--mm-surface-2)] text-[var(--mm-ink)] hover:bg-[var(--mm-hover)]'
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50"
+      className="fixed inset-0 z-[100] flex items-center justify-center"
+      style={{ backgroundColor: 'var(--mm-overlay)' }}
       onClick={handleOverlayClick}
       role="dialog"
       aria-modal="true"
       aria-labelledby={title ? 'confirm-dialog-title' : undefined}
     >
-      <div className={`max-w-lg w-full mx-4 rounded border border-[#3e3e42] bg-[#1e1e1e] shadow-xl text-[#cccccc] ${className}`} onClick={(e) => e.stopPropagation()}>
+      <div
+        className={`mx-4 w-full max-w-lg rounded-lg border border-[var(--mm-border)] bg-[var(--mm-surface)] text-[var(--mm-ink)] ${className}`}
+        style={{ boxShadow: 'var(--mm-shadow)' }}
+        onClick={(e) => e.stopPropagation()}
+      >
         {title && (
-          <div id="confirm-dialog-title" className="px-4 py-3 border-b border-[#2d2d2d] text-sm font-semibold">
+          <div id="confirm-dialog-title" className="border-b border-[var(--mm-border-subtle)] px-4 py-3 text-sm font-semibold text-[var(--mm-ink-strong)]">
             {title}
           </div>
         )}
-        <div className="px-4 py-4 text-sm text-[#cccccc]">{message}</div>
-        <div className={`px-4 py-3 border-t border-[#2d2d2d] flex flex-wrap items-center justify-end ${isSm ? 'gap-1.5' : 'gap-2'}`}>
+        <div className="px-4 py-4 text-[13px] leading-relaxed text-[var(--mm-ink)]">{message}</div>
+        <div className={`flex flex-wrap items-center justify-end border-t border-[var(--mm-border-subtle)] px-4 py-3 ${isSm ? 'gap-1.5' : 'gap-2'}`}>
           {buttons.map((btn) => (
             <button key={btn.value} type="button" onClick={() => onClose(btn.value)} className={btn.variant === 'primary' ? btnPrimary : btnDefault}>
               {btn.label}

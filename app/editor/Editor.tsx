@@ -3,11 +3,12 @@
 import { useRequest } from 'ahooks'
 import { useCallback, useMemo, useRef, useState } from 'react'
 
+import { updateRules } from '@/app/actions/tampermonkey'
+import type { UserMenuUser } from '@/components/auth/UserMenu'
 import { NotificationProvider, NotificationStack } from '@/components/Notification'
 import { FileStateProvider } from '@/components/ScriptEditor/context/FileStateContext'
 import { LayoutProvider } from '@/components/ScriptEditor/context/LayoutContext'
 import { TabBarProvider } from '@/components/ScriptEditor/context/TabBarContext'
-import { ENTRY_SCRIPT_RULES_FILE } from '@/constants/file'
 import type { RuleConfig } from '@/services/tampermonkey/types'
 
 import { EditorContent } from './components/EditorContent'
@@ -18,6 +19,7 @@ const EDITOR_POST_MESSAGE_TYPE = 'web-script-editor-message'
 
 export interface EditorProps {
   displayUsername: string
+  currentUser: UserMenuUser
   files: Record<
     string,
     {
@@ -29,10 +31,11 @@ export interface EditorProps {
   updatedAt: number
   tampermonkeyTypings: string
   rules: RuleConfig[]
+  initialFile?: string | null
 }
 
 export default function Editor(props: EditorProps) {
-  const { files: inFiles, scriptKey, displayUsername, rules: initialRules } = props
+  const { files: inFiles, scriptKey, displayUsername, currentUser, rules: initialRules } = props
 
   // Rules state
   const [rules, setRules] = useState<RuleConfig[]>(initialRules)
@@ -47,10 +50,8 @@ export default function Editor(props: EditorProps) {
     Object.entries(inFiles).forEach(([path, info]) => {
       formatted[path] = info.content
     })
-    // Add rules file
-    formatted[ENTRY_SCRIPT_RULES_FILE] = JSON.stringify(initialRules, null, 2)
     return formatted
-  }, [inFiles, initialRules])
+  }, [inFiles])
 
   // Save files to server (not used for CMD+S, but kept for potential future use)
   const { loading: isSaving } = useRequest(
@@ -62,9 +63,13 @@ export default function Editor(props: EditorProps) {
     }
   )
 
-  // Handle rules change from the Right Panel
+  // Handle rules change from the Right Panel and persist directly to Turso `user_settings`.
   const handleRulesChange = useCallback((updatedRules: RuleConfig[]) => {
     setRules(updatedRules)
+    void updateRules(updatedRules).catch((err) => {
+      // eslint-disable-next-line no-console -- keep persistence failures visible
+      console.error('[editor] updateRules failed:', err)
+    })
   }, [])
 
   const handleToggleEditorDevMode = useCallback(() => {
@@ -95,9 +100,11 @@ export default function Editor(props: EditorProps) {
               <EditorContent
                 scriptKey={scriptKey}
                 displayUsername={displayUsername}
+                currentUser={currentUser}
                 initialFiles={initialFiles}
                 tampermonkeyTypings={props.tampermonkeyTypings}
                 rules={rules}
+                initialFile={props.initialFile}
                 onRulesChange={handleRulesChange}
                 isSaving={isSaving}
                 isEditorDevMode={isEditorDevMode}

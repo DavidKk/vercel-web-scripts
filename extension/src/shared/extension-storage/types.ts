@@ -44,6 +44,8 @@ export interface ExtensionRuleEntry {
   script: string
   enabled: boolean
   mode?: 'include' | 'exclude' | 'script'
+  /** Target kind from server (`script` | `skill`). Defaults to `'skill'` for `*.skill.md`. */
+  targetType?: 'script' | 'skill'
 }
 
 export interface QuickAddRuleContextItem {

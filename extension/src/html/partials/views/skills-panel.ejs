@@ -1,0 +1,107 @@
+        <div class="mm-servers-main">
+          <div class="mm-servers-body">
+            <aside class="mm-servers-list-pane" aria-label="Agent Skills">
+              <div class="mm-servers-pane-head">
+                <div class="mm-servers-pane-head-copy">
+                  <h2 class="mm-servers-pane-title" data-i18n="agents.skillsTitle">Agent Skills</h2>
+                  <p class="mm-servers-pane-desc" data-i18n="agents.skillsDesc">Synced custom Skills (read-only).</p>
+                </div>
+                <div class="mm-servers-pane-head-actions">
+                  <button
+                    type="button"
+                    data-action="sync-skills"
+                    class="mm-icon-btn"
+                    data-mm-tooltip="Sync skills from server"
+                    data-mm-tooltip-placement="bottom"
+                    aria-label="Sync skills from server"
+                  >
+                    <span data-icon="sync" class="mm-icon-slot"></span>
+                  </button>
+                </div>
+              </div>
+              <div class="mm-scroll-indicator-shell flex-1 min-h-0 flex flex-col">
+                <div class="mm-servers-list-scroll mm-scroll-indicator-scroller is-empty" data-ref="skill-list-scroll">
+                  <ul class="mm-options-service-items hidden" data-ref="skill-list" role="listbox" aria-label="Skills list"></ul>
+                  <p class="mm-nodata-line" data-ref="skill-list-empty" data-i18n="agents.skillsListEmpty">No custom skills yet.</p>
+                </div>
+                <div class="mm-scroll-indicator-track" aria-hidden="true">
+                  <span class="mm-scroll-indicator-thumb"></span>
+                </div>
+              </div>
+            </aside>
+
+            <div class="mm-servers-detail-pane" data-ref="skill-detail">
+              <div class="mm-servers-pane-head">
+                <div class="mm-servers-pane-head-copy">
+                  <h2 class="mm-servers-pane-title" data-ref="skill-detail-title" data-i18n="agents.skillsDetailTitle">Skill Details</h2>
+                  <p class="mm-servers-pane-desc" data-ref="skill-detail-desc" data-i18n="agents.skillsDetailDesc">Edit on server and sync here.</p>
+                </div>
+              </div>
+
+              <div class="mm-servers-detail-body is-empty" data-ref="skill-detail-body">
+<%- include('../partials/nodata-empty', {
+  dataRef: 'skill-detail-empty',
+  title: 'No skill selected',
+  hint: 'Select a Skill from the list to inspect its details and toggle it on this device.',
+  i18nTitleKey: 'agents.skillsNoSelected',
+  i18nHintKey: 'agents.skillsSelectHint',
+}) %>
+
+                <div class="hidden min-h-0 flex-1 overflow-y-auto bg-mm-canvas p-4" data-ref="skill-detail-form">
+                  <div class="flex max-w-5xl flex-col gap-4">
+                    <section class="rounded-lg border border-solid border-mm-border-light bg-mm-surface p-5">
+                      <div class="flex items-start justify-between gap-4 border-0 border-b border-solid border-mm-border-light/60 pb-3">
+                        <div class="min-w-0 flex-1">
+                          <h3 class="m-0 text-xs font-bold text-mm-ink" data-ref="skill-heading">Skill Metadata</h3>
+                          <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="agents.skillsReadOnlyHint">Preview and toggle per device only.</p>
+                        </div>
+                        <span class="shrink-0 rounded-full border border-solid border-mm-border-light bg-mm-muted px-2 py-0.5 text-[10px] font-medium leading-none text-mm-text-muted" data-ref="skill-source-meta">remote</span>
+                      </div>
+
+                      <div class="flex flex-col gap-3.5 pt-4">
+                        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                          <div class="min-w-0">
+                            <div class="text-xs font-medium text-mm-ink" data-i18n="agents.skillsEnableTitle">Enable on this device</div>
+                            <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="agents.skillsEnableDesc">Allow Agent to match and inject this Skill when relevant.</p>
+                          </div>
+                          <div class="shrink-0">
+                            <label class="mm-switch-control">
+                              <input type="checkbox" class="mm-switch-input" data-ref="skill-enabled" checked />
+                              <span class="mm-switch-track" aria-hidden="true"></span>
+                              <span class="mm-switch-thumb" aria-hidden="true"></span>
+                            </label>
+                          </div>
+                        </div>
+
+                        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                          <label for="skillFilenameInput" class="text-xs font-medium text-mm-ink">Filename (*.skill.md)</label>
+                          <div class="w-full shrink-0 sm:w-80">
+                            <mm-input class="w-full">
+                              <input id="skillFilenameInput" type="text" data-ref="skill-filename" readonly placeholder="-" autocomplete="off" spellcheck="false" />
+                            </mm-input>
+                          </div>
+                        </div>
+
+                        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                          <label for="skillNamePreview" class="text-xs font-medium text-mm-ink">Source URI</label>
+                          <div class="w-full shrink-0 sm:w-80">
+                            <mm-input class="w-full">
+                              <input id="skillNamePreview" type="text" data-ref="skill-uri" readonly placeholder="-" />
+                            </mm-input>
+                          </div>
+                        </div>
+                      </div>
+                    </section>
+
+                    <section class="rounded-lg border border-solid border-mm-border-light bg-mm-surface p-5">
+                      <div class="mb-3 flex items-center justify-between gap-3 border-0 border-b border-solid border-mm-border-light/75 pb-3">
+                        <h3 class="m-0 text-xs font-bold text-mm-ink" data-i18n="agents.skillsContentTitle">SKILL.md Preview</h3>
+                      </div>
+                      <div data-ref="skill-preview" class="mm-sidepanel-markdown text-xs leading-relaxed text-mm-ink"></div>
+                    </section>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>

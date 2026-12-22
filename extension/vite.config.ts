@@ -26,6 +26,12 @@ const EXTENSION_ENTRIES = [
   { name: 'page-tools-main', input: 'src/shell/webmcp/page-tools/page-tools-main.ts' },
 ] as const
 
+/** Dedicated ES module Web Workers for ONNX inference (never bundled into IIFE runtime entries). */
+const EXTENSION_WORKER_ENTRIES = [
+  { name: 'local-llm.worker', input: '../shared/agent/workers/local-llm.worker.ts' },
+  { name: 'capability-embedding.worker', input: '../shared/agent/workers/capability-embedding.worker.ts' },
+] as const
+
 const sharedResolve: UserConfig['resolve'] = {
   alias: {
     '@ext': path.resolve(__dirname, 'src'),
@@ -67,6 +73,14 @@ function copyExtensionAssets(watchMode = false): void {
     cpSync(rulesDir, distRulesDir, { recursive: true })
   } else if (existsSync(distRulesDir)) {
     rmSync(distRulesDir, { recursive: true, force: true })
+  }
+
+  const presetDist = path.resolve(__dirname, '../preset/dist')
+  if (existsSync(path.join(presetDist, 'preset.js'))) {
+    cpSync(path.join(presetDist, 'preset.js'), path.join(distDir, 'preset.js'))
+  }
+  if (existsSync(path.join(presetDist, 'preset-ui.js'))) {
+    cpSync(path.join(presetDist, 'preset-ui.js'), path.join(distDir, 'preset-ui.js'))
   }
 
   if (watchMode) {
@@ -170,6 +184,29 @@ function extensionCleanPlugin(): Plugin {
  * Nested builds use configFile:false so this plugin is not re-entered.
  */
 /** popup, scripts, servers, content-bridge, page-launcher + shell.css (watch + closeBundle). */
+function createWorkerConfig(entry: (typeof EXTENSION_WORKER_ENTRIES)[number]): InlineConfig {
+  return {
+    configFile: false,
+    root: __dirname,
+    build: {
+      outDir: 'dist',
+      emptyOutDir: false,
+      rollupOptions: {
+        input: path.resolve(__dirname, entry.input),
+        output: {
+          entryFileNames: `${entry.name}.js`,
+          format: 'es' as const,
+          inlineDynamicImports: true,
+        },
+      },
+      target: 'esnext',
+      minify: false,
+      sourcemap: false,
+    },
+    resolve: sharedResolve,
+  }
+}
+
 async function buildSecondaryExtensionEntries(devReloadSseUrl: string, watchMode: boolean, generation?: { current: number; mine: number }): Promise<void> {
   const superseded = () => generation != null && generation.mine !== generation.current
 
@@ -179,6 +216,19 @@ async function buildSecondaryExtensionEntries(devReloadSseUrl: string, watchMode
       return
     }
     await build(createEntryConfig(EXTENSION_ENTRIES[i], false, devReloadSseUrl))
+  }
+  if (!watchMode) {
+    for (const workerEntry of EXTENSION_WORKER_ENTRIES) {
+      if (superseded()) return
+      await build(createWorkerConfig(workerEntry))
+    }
+  } else {
+    for (const workerEntry of EXTENSION_WORKER_ENTRIES) {
+      const workerFile = path.join(distDir, `${workerEntry.name}.js`)
+      if (!existsSync(workerFile) && !superseded()) {
+        await build(createWorkerConfig(workerEntry))
+      }
+    }
   }
   if (superseded()) {
     return

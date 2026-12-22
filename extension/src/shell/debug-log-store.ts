@@ -1,5 +1,8 @@
+import { DEFAULT_EXTENSION_LOG_RETENTION, estimateLogEntryBytes, type LogPruneResult, type LogRetentionConfig, normalizeLogRetentionConfig } from '@shared/logging/types'
+import { maskSensitiveTokens } from '@shared/security/secret-rules'
+
 import type { DebugLogAppendInput, DebugLogEntry, DebugLogPortMessage } from '../shared/debug-log-types'
-import { DEBUG_LOG_PORT_APPEND, DEBUG_LOG_PORT_SNAPSHOT, MAX_DEBUG_LOG_ENTRIES } from '../shared/debug-log-types'
+import { DEBUG_LOG_PORT_APPEND, DEBUG_LOG_PORT_SNAPSHOT } from '../shared/debug-log-types'
 import { dedupeDebugLogEntriesById, truncateDebugLogMessage } from '../shared/debug-log-utils'
 
 export type DebugLogCollectionGate = () => boolean
@@ -8,6 +11,9 @@ type DebugLogListener = (entries: DebugLogEntry[]) => void
 
 /** chrome.storage.session key — survives MV3 service worker restarts within a browser session. */
 export const DEBUG_LOG_SESSION_STORAGE_KEY = 'vws_debug_log_session'
+
+/** chrome.storage.local key — persists extension log retention policy across browser restarts. */
+export const DEBUG_LOG_RETENTION_STORAGE_KEY = 'vws_debug_log_retention'
 
 /** Legacy split-buffer keys merged into {@link DEBUG_LOG_SESSION_STORAGE_KEY} on hydrate. */
 const LEGACY_DEBUG_LOG_SESSION_KEYS = ['vws_debug_log_session_incognito'] as const
@@ -33,10 +39,94 @@ const listeners = new Set<DebugLogListener>()
 
 let collectionGate: DebugLogCollectionGate = () => true
 let incognitoCollectionGate: DebugLogCollectionGate = () => false
+let retentionConfig: LogRetentionConfig = { ...DEFAULT_EXTENSION_LOG_RETENTION }
 let hydratePromise: Promise<void> | undefined
 let persistTimer: ReturnType<typeof setTimeout> | undefined
 /** Bumped on extension install/reload so in-flight hydration cannot restore stale session data. */
 let installGeneration = 0
+
+function pruneEntriesInPlace(buffer: DebugLogEntry[], retention: LogRetentionConfig, now = Date.now()): number {
+  const before = buffer.length
+  if (before === 0) {
+    return 0
+  }
+  if (retention.maxAgeMs > 0) {
+    const cutoff = now - retention.maxAgeMs
+    const kept = buffer.filter((entry) => entry.t >= cutoff)
+    if (kept.length !== buffer.length) {
+      buffer.splice(0, buffer.length, ...kept)
+    }
+  }
+  if (buffer.length > retention.maxEntries) {
+    buffer.splice(0, buffer.length - retention.maxEntries)
+  }
+  if (retention.maxTotalBytes && retention.maxTotalBytes > 0) {
+    let totalBytes = 0
+    let dropBefore = 0
+    for (let i = buffer.length - 1; i >= 0; i--) {
+      const size = estimateLogEntryBytes(buffer[i])
+      if (i < buffer.length - 1 && totalBytes + size > retention.maxTotalBytes) {
+        dropBefore = i + 1
+        break
+      }
+      totalBytes += size
+    }
+    if (dropBefore > 0) {
+      buffer.splice(0, dropBefore)
+    }
+  }
+  return Math.max(0, before - buffer.length)
+}
+
+function broadcastPortSnapshot(): void {
+  const message: DebugLogPortMessage = { type: DEBUG_LOG_PORT_SNAPSHOT, entries: getDebugLogSnapshot() }
+  for (const port of state.ports) {
+    try {
+      port.postMessage(message)
+    } catch {
+      state.ports.delete(port)
+    }
+  }
+}
+
+/**
+ * Return the active extension debug log retention policy (`maxAgeMs` + `maxEntries`).
+ */
+export function getDebugLogRetention(): LogRetentionConfig {
+  return { ...retentionConfig }
+}
+
+/**
+ * Update extension debug log retention policy, persist it in `chrome.storage.local`,
+ * immediately prune the active buffer, and notify connected log viewer ports.
+ */
+export async function setDebugLogRetention(next: Partial<LogRetentionConfig>): Promise<{ retention: LogRetentionConfig } & LogPruneResult> {
+  retentionConfig = normalizeLogRetentionConfig(next, DEFAULT_EXTENSION_LOG_RETENTION)
+  const deletedCount = pruneEntriesInPlace(state.buffer, retentionConfig)
+  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+    try {
+      await chrome.storage.local.set({ [DEBUG_LOG_RETENTION_STORAGE_KEY]: retentionConfig })
+    } catch {
+      // ignore storage write errors
+    }
+  }
+  if (deletedCount > 0) {
+    schedulePersistToSession()
+    broadcastPortSnapshot()
+  }
+  return {
+    retention: { ...retentionConfig },
+    deletedCount,
+    remainingCount: state.buffer.length,
+  }
+}
+
+/**
+ * Reset extension retention config back to defaults (in-memory; intended for tests).
+ */
+export function resetDebugLogRetentionForTest(): void {
+  retentionConfig = { ...DEFAULT_EXTENSION_LOG_RETENTION }
+}
 
 /**
  * Register synchronous gate for whether new debug logs are accepted.
@@ -72,10 +162,21 @@ function shouldAcceptEntry(input: DebugLogAppendInput): boolean {
 }
 
 function normalizeAppendInput(input: DebugLogAppendInput): DebugLogAppendInput {
+  const maxChars = retentionConfig.maxEntryBytes && retentionConfig.maxEntryBytes > 0 ? Math.max(256, Math.min(8192, Math.floor(retentionConfig.maxEntryBytes * 0.75))) : undefined
+  const maskedMessage = maskSensitiveTokens(input.message || '')
+  const baseMessage = truncateDebugLogMessage(maskedMessage)
+  const message = maxChars && baseMessage.length > maxChars ? `${baseMessage.slice(0, maxChars)}…[truncated]` : baseMessage
+  const meta = input.meta
+    ? {
+        ...input.meta,
+        ...(typeof input.meta.url === 'string' ? { url: maskSensitiveTokens(input.meta.url) } : {}),
+      }
+    : undefined
   return {
     ...input,
-    scope: input.scope.trim() || 'Unknown',
-    message: truncateDebugLogMessage(input.message),
+    scope: maskSensitiveTokens(input.scope.trim() || 'Unknown'),
+    message,
+    ...(meta ? { meta } : {}),
   }
 }
 
@@ -108,10 +209,8 @@ function commitEntries(inputs: DebugLogAppendInput[]): DebugLogEntry[] {
     }
     state.buffer.push(entry)
     committed.push(entry)
-    while (state.buffer.length > MAX_DEBUG_LOG_ENTRIES) {
-      state.buffer.shift()
-    }
   }
+  pruneEntriesInPlace(state.buffer, retentionConfig)
   if (committed.length === 0) {
     return []
   }
@@ -151,11 +250,12 @@ function mergeLegacySessionEntries(payloads: Array<DebugLogSessionPayload | unde
     merged.push(...payload.entries)
   }
   const deduped = dedupeDebugLogEntriesById(merged)
-  return deduped.slice(-MAX_DEBUG_LOG_ENTRIES)
+  pruneEntriesInPlace(deduped, retentionConfig)
+  return deduped
 }
 
 /**
- * Restore in-memory buffer from chrome.storage.session (browser session only).
+ * Restore retention policy from chrome.storage.local and buffer from chrome.storage.session.
  */
 export async function initDebugLogStore(): Promise<void> {
   if (hydratePromise) {
@@ -163,7 +263,21 @@ export async function initDebugLogStore(): Promise<void> {
   }
   const generationAtStart = installGeneration
   hydratePromise = (async (): Promise<void> => {
-    if (typeof chrome === 'undefined' || !chrome.storage?.session) {
+    if (typeof chrome === 'undefined') {
+      return
+    }
+    if (chrome.storage?.local) {
+      try {
+        const localResult = await chrome.storage.local.get(DEBUG_LOG_RETENTION_STORAGE_KEY)
+        const stored = localResult[DEBUG_LOG_RETENTION_STORAGE_KEY] as Partial<LogRetentionConfig> | undefined
+        if (stored && typeof stored === 'object') {
+          retentionConfig = normalizeLogRetentionConfig(stored, DEFAULT_EXTENSION_LOG_RETENTION)
+        }
+      } catch {
+        // ignore retention hydration errors
+      }
+    }
+    if (!chrome.storage?.session) {
       return
     }
     try {

@@ -9,7 +9,7 @@ export interface ExtensionConfig {
 }
 
 export const DEFAULT_CONFIG: ExtensionConfig = {
-  baseUrl: 'http://localhost:3000',
+  baseUrl: 'http://localhost:7272',
   scriptKey: '',
   developMode: true,
 }
@@ -24,6 +24,9 @@ export const UNCONFIGURED_CONFIG: ExtensionConfig = {
 /** @deprecated Legacy single-service config; migrated to {@link SERVICES_STORAGE_KEY}. */
 export const CONFIG_STORAGE_KEY = 'vws_extension_config'
 
+import type { ScriptPermissionMode } from '@shared/script-permission'
+import type { ExtensionSyncKey, WorkspaceType } from '@shared/sync/extension-settings'
+
 /** Multi-service connection entry (Options list row). */
 export interface ServiceProfile {
   id: string
@@ -33,11 +36,26 @@ export interface ServiceProfile {
   enabled: boolean
   /** Dev flag: first enabled row with developMode drives SSE reload (see multi-service-tasks §10.2). */
   developMode?: boolean
+  /** Server-reported workspace identity from GET /api/workspace/meta. */
+  workspaceType?: WorkspaceType
+  /** Read-only protection lock (defaults to true for `team` instances). */
+  readOnly?: boolean
+  /** At most one enabled `personal` service may act as the primary settings sync target. */
+  syncRole?: 'primary' | null
   createdAt: number
   updatedAt: number
 }
 
-import type { ScriptPermissionMode } from '@shared/script-permission'
+/** Local-only sync bookkeeping stored under `vws_extension_sync_meta` (never uploaded). */
+export interface ExtensionSyncMeta {
+  serviceId: string | null
+  revisions: Partial<Record<ExtensionSyncKey, number>>
+  dirtyKeys: ExtensionSyncKey[]
+  lastSyncedAt: number | null
+  lastError: string | null
+}
+
+export const EXTENSION_SYNC_META_STORAGE_KEY = 'vws_extension_sync_meta'
 
 /** Per scriptKey metadata shared by all Services with the same scriptKey. */
 export interface ScriptKeyMeta {
@@ -73,6 +91,8 @@ export interface ScriptKeyBootstrapEntry {
   enabledScripts: Record<string, boolean>
   /** Per-file alpha bundle subscription (`vws_accept_alpha:{scriptKey}:{file}`). */
   acceptAlphaByFile?: Record<string, boolean>
+  /** Per-file client auto-upgrade toggle (`vws_auto_upgrade:{scriptKey}:{file}`, default true). */
+  autoUpgradeByFile?: Record<string, boolean>
   /** @deprecated Use {@link acceptAlphaByFile}. */
   acceptAlpha?: boolean
   /** Content hashes for permission registry invalidation. */

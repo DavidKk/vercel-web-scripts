@@ -1,8 +1,8 @@
         <div class="mm-scripts-main">
           <div class="mm-scripts-head">
             <div class="mm-scripts-head-copy">
-              <h2 class="mm-servers-pane-title">Scripts</h2>
-              <p class="mm-servers-pane-desc">Install scripts to use them (enabled by default). Uninstalled scripts stay listed at the bottom.</p>
+              <h2 class="mm-servers-pane-title" data-i18n="scripts.title">Scripts</h2>
+              <p class="mm-servers-pane-desc" data-i18n="scripts.desc">Install scripts to use them (enabled by default). Uninstalled scripts stay listed at the bottom.</p>
             </div>
             <div class="mm-scripts-toolbar mm-scripts-toolbar-skeleton" data-ref="toolbar-skeleton" aria-hidden="true">
               <span class="mm-skeleton mm-skeleton-status"></span>
@@ -18,18 +18,18 @@
                     <circle cx="8.7" cy="8.7" r="5.7" stroke="currentColor" stroke-width="1.7" />
                   </svg>
                 </span>
-                <input type="text" inputmode="search" enterkeyhint="search" role="searchbox" data-ref="search" placeholder="Search scripts" autocomplete="off" spellcheck="false" />
+                <input type="text" inputmode="search" enterkeyhint="search" role="searchbox" data-ref="search" placeholder="Search scripts" data-i18n-placeholder="scripts.searchPlaceholder" autocomplete="off" spellcheck="false" />
               </mm-input>
               <mm-select>
                 <input type="hidden" data-ref="filter" value="all" />
                 <button type="button" class="mm-select-trigger" data-ref="select-trigger" aria-haspopup="listbox" aria-expanded="false">
-                  <span class="mm-select-value" data-ref="select-value">All scripts</span>
+                  <span class="mm-select-value" data-ref="select-value" data-i18n="scripts.allScripts">All scripts</span>
                   <%- include('../partials/mm-select-chevron') %>
                 </button>
                 <div class="mm-select-menu" role="listbox">
-                  <button type="button" class="mm-select-option" data-value="all" aria-selected="true">All scripts</button>
-                  <button type="button" class="mm-select-option" data-value="installed" aria-selected="false">Installed only</button>
-                  <button type="button" class="mm-select-option" data-value="uninstalled" aria-selected="false">Uninstalled only</button>
+                  <button type="button" class="mm-select-option" data-value="all" aria-selected="true" data-i18n="scripts.allScripts">All scripts</button>
+                  <button type="button" class="mm-select-option" data-value="installed" aria-selected="false" data-i18n="scripts.installedOnly">Installed only</button>
+                  <button type="button" class="mm-select-option" data-value="uninstalled" aria-selected="false" data-i18n="scripts.uninstalledOnly">Uninstalled only</button>
                 </div>
               </mm-select>
               <mm-search-select

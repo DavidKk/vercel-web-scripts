@@ -20,7 +20,6 @@ import { setPageBridgeToken } from './page-bridge-client'
 import { startPageHost } from './page-host'
 import { hydratePagePermissionAllowKeys } from './page-permission-allow-cache'
 import { installPagePermissionAllowSyncListener } from './permission-allow-sync-listener'
-import { seedScriptConnectPermissions } from './script-permission-scope'
 import { installTrustPermissionScopeHook } from './trust-permission-page-seed'
 
 function loadBootstrapData(): void {
@@ -160,7 +159,6 @@ function main(): void {
   const gm = installGmApiOnPage()
   installPagePermissionAllowSyncListener()
   installTrustPermissionScopeHook()
-  ;(globalThis as Record<string, unknown>).seedScriptConnectPermissions = seedScriptConnectPermissions
   const mergedEnabledScripts = mergeScriptKeyEnabledScripts(entries)
 
   for (const entry of entries) {

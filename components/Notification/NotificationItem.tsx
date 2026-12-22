@@ -23,13 +23,13 @@ interface NotificationItemProps {
 function getNotificationIcon(type: NotificationType) {
   switch (type) {
     case NotificationType.Success:
-      return <FiCheckCircle className="w-5 h-5 text-[#4ec9b0]" />
+      return <FiCheckCircle className="w-5 h-5 text-[var(--mm-success-text)]" />
     case NotificationType.Warning:
-      return <FiAlertCircle className="w-5 h-5 text-[#dcdcaa]" />
+      return <FiAlertCircle className="w-5 h-5 text-[var(--mm-warning-text)]" />
     case NotificationType.Error:
-      return <FiXCircle className="w-5 h-5 text-[#f48771]" />
+      return <FiXCircle className="w-5 h-5 text-[var(--mm-danger-text)]" />
     case NotificationType.Loading:
-      return <Spinner color="text-[#007acc]" />
+      return <Spinner color="text-[var(--mm-accent-text)]" />
     default:
       return null
   }
@@ -41,15 +41,15 @@ function getNotificationIcon(type: NotificationType) {
 function getNotificationBorderColor(type: NotificationType): string {
   switch (type) {
     case NotificationType.Success:
-      return 'border-l-[#4ec9b0]'
+      return 'border-l-[var(--mm-success-text)]'
     case NotificationType.Warning:
-      return 'border-l-[#dcdcaa]'
+      return 'border-l-[var(--mm-warning-text)]'
     case NotificationType.Error:
-      return 'border-l-[#f48771]'
+      return 'border-l-[var(--mm-danger-text)]'
     case NotificationType.Loading:
-      return 'border-l-[#007acc]'
+      return 'border-l-[var(--mm-accent)]'
     default:
-      return 'border-l-[#858585]'
+      return 'border-l-[var(--mm-border-hover)]'
   }
 }
 
@@ -91,8 +91,8 @@ export function NotificationItem({ notification, onClose }: NotificationItemProp
       className={`
         pointer-events-auto
         min-w-[320px] max-w-[480px]
-        bg-[#252526] border border-[#3e3e42] rounded
-        shadow-lg
+        bg-[var(--mm-surface)] border border-[var(--mm-border)] rounded-md
+        shadow-xl
         overflow-hidden
         transition-all duration-300 ease-out
         ${isVisible && !isRemoving ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-full'}
@@ -104,16 +104,16 @@ export function NotificationItem({ notification, onClose }: NotificationItemProp
 
         {/* Content */}
         <div className="flex-1 min-w-0">
-          {notification.title && <div className="text-sm font-semibold text-[#cccccc] mb-1">{notification.title}</div>}
-          <div className="text-sm text-[#cccccc] leading-relaxed break-words">{notification.message}</div>
+          {notification.title && <div className="text-sm font-semibold text-[var(--mm-ink-strong)] mb-1">{notification.title}</div>}
+          <div className="text-sm text-[var(--mm-ink)] leading-relaxed break-words">{notification.message}</div>
           {/* Linear progress bar for Loading */}
           {showProgressBar && (
-            <div className="mt-2 h-1.5 w-full rounded-full bg-[#3e3e42] overflow-hidden">
+            <div className="mt-2 h-1.5 w-full rounded-full bg-[var(--mm-border-subtle)] overflow-hidden">
               {isIndeterminate ? (
-                <div className="h-full w-1/4 rounded-full bg-[#007acc]" style={{ animation: 'progress-indeterminate 1.2s ease-in-out infinite' }} />
+                <div className="h-full w-1/4 rounded-full bg-[var(--mm-accent)]" style={{ animation: 'progress-indeterminate 1.2s ease-in-out infinite' }} />
               ) : (
                 <div
-                  className="h-full rounded-full bg-[#007acc] transition-[width] duration-150 ease-out"
+                  className="h-full rounded-full bg-[var(--mm-accent)] transition-[width] duration-150 ease-out"
                   style={{ width: `${Math.min(100, Math.max(0, notification.progress ?? 0))}%` }}
                 />
               )}
@@ -125,7 +125,7 @@ export function NotificationItem({ notification, onClose }: NotificationItemProp
         {!isLoading && (
           <button
             onClick={handleClose}
-            className="flex-shrink-0 p-1 text-[#858585] hover:text-[#cccccc] hover:bg-[#3e3e42] rounded transition-colors"
+            className="flex-shrink-0 p-1 text-[var(--mm-ink-muted)] hover:text-[var(--mm-ink-strong)] hover:bg-[var(--mm-hover)] rounded transition-colors"
             aria-label="Close notification"
           >
             <FiX className="w-4 h-4" />

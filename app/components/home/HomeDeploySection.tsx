@@ -8,7 +8,7 @@ const deployNotes = [
   {
     icon: FiServer,
     title: 'Your Vercel project',
-    body: 'One-click creates a deployment under your account—not a shared MagickMonkey cloud.',
+    body: 'One-click creates a deployment under your account—not a shared Magky cloud.',
   },
   {
     icon: FiLock,
@@ -41,8 +41,8 @@ export default function HomeDeploySection(props: HomeDeploySectionProps) {
           <SectionEyebrow>Self-host</SectionEyebrow>
           <h2 className={`mt-3 text-2xl sm:text-[1.75rem] ${homeUi.heading}`}>Deploy your own instance</h2>
           <p className={`mt-3 text-sm leading-7 sm:text-base ${homeUi.body}`}>
-            MagickMonkey is open source—you run it. There is no central hosted service: fork or clone, configure env vars from <code className="text-[#cbd5e1]">.env.example</code>,
-            and ship to your Vercel project (or any compatible host).
+            Magky is open source—you run it. There is no central hosted service: fork or clone, configure env vars from <code className="text-[#cbd5e1]">.env.example</code>, and
+            ship to your Vercel project (or any compatible host).
           </p>
         </div>
 

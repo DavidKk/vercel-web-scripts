@@ -1,6 +1,6 @@
 import { api } from '@/initializer/controller'
 import { josnNotFound, jsonSuccess } from '@/initializer/response'
-import { getTampermonkeyScriptKey } from '@/services/tampermonkey/createBanner'
+import { getTampermonkeyScriptKey } from '@/services/runtime/scriptKey'
 import { getTabMatchSummary } from '@/services/tampermonkey/tabMatch.server'
 
 export interface Params {

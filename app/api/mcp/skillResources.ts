@@ -22,6 +22,11 @@ const WEBMCP_SKILL_RESOURCE_NAME = 'magickmonkey-gme-webmcp-skill.md'
 const WEBMCP_SKILL_RESOURCE_DESCRIPTION =
   'Page WebMCP authoring for Gist userscripts (GME_registerWebMcpTool). Not HTTP MCP — registers vws.{scriptKey}.* tools for the extension Agent.'
 const WEBMCP_SKILL_DOC_PATH = path.join(process.cwd(), 'public/docs/gme-webmcp-skill.md')
+const SOP_SKILL_RESOURCE_URI = 'skill://magickmonkey/capability-design-sop-skill.md'
+const SOP_SKILL_RESOURCE_URI_LEGACY = 'skill://magickmonkey/capability-design-sop-skill'
+const SOP_SKILL_RESOURCE_NAME = 'magky-capability-design-sop-skill.md'
+const SOP_SKILL_RESOURCE_DESCRIPTION = 'Decision SOP for choosing Script Only, Skill Only, or Hybrid Probe Script (GME_requestAgent) + Policy Skill.'
+const SOP_SKILL_DOC_PATH = path.join(process.cwd(), 'public/docs/capability-design-sop-skill.md')
 const ROUTING_RESOURCE_TEXT = `# MagickMonkey Scripts Routing
 
 Primary intent: manage_magickmonkey_userscripts
@@ -47,6 +52,7 @@ const SKILL_DOC_PATH = path.join(process.cwd(), 'public/docs/scripts-ai-skill.md
 let cachedUiSkillDoc: string | null = null
 let cachedSkillDoc: string | null = null
 let cachedWebmcpSkillDoc: string | null = null
+let cachedSopSkillDoc: string | null = null
 
 async function loadSkillDocMarkdown(): Promise<string> {
   if (cachedSkillDoc !== null) {
@@ -70,6 +76,14 @@ async function loadWebmcpSkillDocMarkdown(): Promise<string> {
   }
   cachedWebmcpSkillDoc = await readFile(WEBMCP_SKILL_DOC_PATH, 'utf8')
   return cachedWebmcpSkillDoc
+}
+
+async function loadSopSkillDocMarkdown(): Promise<string> {
+  if (cachedSopSkillDoc !== null) {
+    return cachedSopSkillDoc
+  }
+  cachedSopSkillDoc = await readFile(SOP_SKILL_DOC_PATH, 'utf8')
+  return cachedSopSkillDoc
 }
 
 /**
@@ -104,6 +118,12 @@ export function createMcpSkillResourceProvider() {
           description: WEBMCP_SKILL_RESOURCE_DESCRIPTION,
           mimeType: 'text/markdown' as const,
         },
+        {
+          uri: SOP_SKILL_RESOURCE_URI,
+          name: SOP_SKILL_RESOURCE_NAME,
+          description: SOP_SKILL_RESOURCE_DESCRIPTION,
+          mimeType: 'text/markdown' as const,
+        },
       ]
     },
     async readResource(uri: string) {
@@ -123,6 +143,13 @@ export function createMcpSkillResourceProvider() {
       }
       if (normalizedUri === WEBMCP_SKILL_RESOURCE_URI || normalizedUri === WEBMCP_SKILL_RESOURCE_URI_LEGACY) {
         const markdown = await loadWebmcpSkillDocMarkdown()
+        return {
+          mimeType: 'text/markdown',
+          text: markdown,
+        }
+      }
+      if (normalizedUri === SOP_SKILL_RESOURCE_URI || normalizedUri === SOP_SKILL_RESOURCE_URI_LEGACY) {
+        const markdown = await loadSopSkillDocMarkdown()
         return {
           mimeType: 'text/markdown',
           text: markdown,

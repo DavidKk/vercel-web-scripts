@@ -1,5 +1,6 @@
 import { getSignetAuthCenterOrigin, getSignetSdkModuleUrl } from '@/lib/signet-sdk-url'
 import { checkUnAccess } from '@/services/auth/access'
+import { sanitizeInternalRedirectPath } from '@/services/security/ssrfGuard'
 
 import LoginForm from './Form'
 
@@ -10,7 +11,13 @@ interface LoginPageProps {
 export default async function LoginPage(props: LoginPageProps) {
   const { searchParams } = props
   const { redirectUrl: url = '/editor' } = await searchParams
-  const redirectUrl = decodeURIComponent(url)
+  let decoded = '/editor'
+  try {
+    decoded = decodeURIComponent(url)
+  } catch {
+    decoded = '/editor'
+  }
+  const redirectUrl = sanitizeInternalRedirectPath(decoded, '/editor')
   await checkUnAccess({ redirectUrl, isApiRouter: false })
   const vercel2FAOrigin = getSignetAuthCenterOrigin()
   const signetSdkModuleUrl = getSignetSdkModuleUrl()

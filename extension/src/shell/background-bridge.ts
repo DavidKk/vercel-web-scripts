@@ -3,6 +3,7 @@ import { syncRulesFromServer, upsertService } from '@ext/shared/extension-storag
 import type { ShellMessage, ShellResponse } from '@ext/shared/messages'
 import type { ExtensionConfig } from '@ext/types'
 import { PERMISSION_DENIED_CODE, permissionResourceMatchesUrl } from '@shared/script-permission'
+import { classifyExtensionOutboundUrl, MAX_GM_XHR_REDIRECTS, REDIRECT_STATUS_CODES, stripSensitiveHeadersForCrossOrigin } from '@shared/security/url-risk'
 
 import type { DebugLogAppendInput } from '../shared/debug-log-types'
 import { buildDebugLogMetaFromTab } from '../shared/debug-log-utils'
@@ -37,36 +38,119 @@ export function enrichDebugLogFromSender(entry: DebugLogAppendInput, sender: chr
   }
 }
 
-export async function handleBridgeXhr(details: Extract<ShellMessage, { type: 'GM_XHR' }>['details'], tabId?: number): Promise<ShellResponse> {
-  const method = (details.method ?? 'GET').toUpperCase()
-  const url = details.url?.trim()
-  if (!url) {
+export async function handleBridgeXhr(details: Extract<ShellMessage, { type: 'GM_XHR' }>['details'], tabId?: number, tabUrl?: string): Promise<ShellResponse> {
+  let currentMethod = (details.method ?? 'GET').toUpperCase()
+  let currentUrl = details.url?.trim() ?? ''
+  if (!currentUrl) {
     throw new Error('GM_XHR missing URL')
   }
+
+  let currentRisk = classifyExtensionOutboundUrl(currentUrl, { tabUrl })
+  if (currentRisk.kind === 'always-blocked') {
+    throw new Error(`SSRF_BLOCKED: ${currentRisk.reason}`)
+  }
+
   if (tabId != null && details.permission) {
-    if (!permissionResourceMatchesUrl(details.permission.resource, url)) {
+    if (!permissionResourceMatchesUrl(details.permission.resource, currentUrl)) {
       throw new Error(PERMISSION_DENIED_CODE)
     }
-    const allowed = await ensureScriptPermissionForTab(tabId, details.permission)
+    // Never let wildcard `*` cover local/private targets; always prompt with exact host[:port].
+    const effectivePermission =
+      currentRisk.isLocalOrPrivate && details.permission.resource.trim() === '*' ? { ...details.permission, resource: currentRisk.targetHost } : details.permission
+    const allowed = await ensureScriptPermissionForTab(tabId, effectivePermission, {
+      riskKind: currentRisk.kind,
+      redirectFromHost: currentRisk.redirectFromHost,
+      disallowPersistent: currentRisk.blockPersistentAllow,
+    })
     if (!allowed) {
       throw new Error(PERMISSION_DENIED_CODE)
     }
+  } else if (currentRisk.isLocalOrPrivate) {
+    // No tab context available to confirm local/private access.
+    throw new Error(`SSRF_BLOCKED: ${currentRisk.reason}`)
   }
+
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : undefined
   const timeout = typeof details.timeout === 'number' && details.timeout > 0 ? details.timeout : 0
   const timer = timeout && controller ? setTimeout(() => controller.abort(), timeout) : undefined
+  let currentHeaders = details.headers
+  let currentBody = currentMethod === 'GET' || currentMethod === 'HEAD' ? undefined : details.data
   let res: Response
   try {
-    res = await fetch(url, {
-      method,
-      headers: details.headers,
-      body: method === 'GET' || method === 'HEAD' ? undefined : details.data,
-      credentials: 'omit',
-      signal: controller?.signal,
-    })
+    let hops = 0
+    for (;;) {
+      res = await fetch(currentUrl, {
+        method: currentMethod,
+        headers: currentHeaders,
+        body: currentMethod === 'GET' || currentMethod === 'HEAD' ? undefined : currentBody,
+        credentials: 'omit',
+        redirect: 'manual',
+        signal: controller?.signal,
+      })
+
+      if (!REDIRECT_STATUS_CODES.has(res.status)) {
+        break
+      }
+      const location = res.headers.get('location')
+      if (!location) {
+        break
+      }
+      hops += 1
+      if (hops > MAX_GM_XHR_REDIRECTS) {
+        throw new Error('TOO_MANY_REDIRECTS: GM_XHR exceeded maximum redirect hops')
+      }
+
+      let nextUrl: string
+      try {
+        nextUrl = new URL(location, currentUrl).toString()
+      } catch {
+        throw new Error('SSRF_BLOCKED: Invalid redirect Location header')
+      }
+
+      const nextRisk = classifyExtensionOutboundUrl(nextUrl, {
+        tabUrl,
+        isRedirect: true,
+        redirectFromHost: currentRisk.targetHost,
+      })
+      if (nextRisk.kind === 'always-blocked') {
+        throw new Error(`SSRF_BLOCKED: ${nextRisk.reason}`)
+      }
+
+      if (nextRisk.targetHost !== currentRisk.targetHost || nextRisk.kind === 'redirect-local') {
+        if (nextRisk.isLocalOrPrivate && (tabId == null || !details.permission)) {
+          throw new Error(`SSRF_BLOCKED: Redirected to local/private host ${nextRisk.targetHost}`)
+        }
+        if (tabId != null && details.permission) {
+          const hopAllowed = await ensureScriptPermissionForTab(
+            tabId,
+            { ...details.permission, resource: nextRisk.targetHost },
+            {
+              riskKind: nextRisk.kind,
+              redirectFromHost: nextRisk.redirectFromHost,
+              disallowPersistent: nextRisk.blockPersistentAllow,
+              forcePrompt: nextRisk.kind === 'redirect-local',
+            }
+          )
+          if (!hopAllowed) {
+            throw new Error(PERMISSION_DENIED_CODE)
+          }
+        }
+      }
+
+      currentHeaders = stripSensitiveHeadersForCrossOrigin(currentHeaders, currentUrl, nextUrl)
+      if (res.status === 303 || ((res.status === 301 || res.status === 302) && currentMethod === 'POST')) {
+        currentMethod = 'GET'
+        currentBody = undefined
+      }
+      currentUrl = nextUrl
+      currentRisk = nextRisk
+    }
   } catch (error) {
+    if (error instanceof Error && (error.message === PERMISSION_DENIED_CODE || error.message.startsWith('SSRF_BLOCKED:') || error.message.startsWith('TOO_MANY_REDIRECTS:'))) {
+      throw error
+    }
     const message = error instanceof Error ? error.message : String(error)
-    throw new Error(`GM_XHR fetch failed: ${message} url=${url.slice(0, 180)}`)
+    throw new Error(`GM_XHR fetch failed: ${message} url=${currentUrl.slice(0, 180)}`)
   } finally {
     if (timer) {
       clearTimeout(timer)
@@ -84,7 +168,7 @@ export async function handleBridgeXhr(details: Extract<ShellMessage, { type: 'GM
       statusText: res.statusText,
       responseText,
       responseHeaders,
-      finalUrl: res.url || url,
+      finalUrl: res.url || currentUrl,
     },
   }
 }

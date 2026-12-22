@@ -1,9 +1,8 @@
 import { createHash } from 'crypto'
 
-import { SCRIPT_INDEX_FILE } from '@/constants/file'
-import { fetchGist, getGistInfo } from '@/services/gist'
-import type { ScriptFileMeta } from '@/services/scripts/gistScripts'
-import { buildScriptFilesForBundleTrack } from '@/shared/script-bundle-track'
+import { getArtifactByKey, getCompiledArtifact } from '@/services/turso/artifacts'
+import { getTursoClient } from '@/services/turso/client'
+import { resolvePrimaryAdminUserId } from '@/services/turso/userSettings'
 import { type ScriptBundleTrack } from '@/shared/script-ota-policy'
 
 import { getRemoteScriptContent } from './createUserScript.server'
@@ -52,105 +51,71 @@ export async function compileRemoteScriptModulePayload(file: string, source: str
 }
 
 /**
- * Fetch and compile one script module from Gist for the given track.
- * @param filename Managed script filename
- * @param track Bundle track
+ * Load one compiled script module from Turso `compiled_artifacts` for the given track.
  */
 export async function buildRemoteScriptModuleFromGist(filename: string, track: ScriptBundleTrack = 'stable'): Promise<RemoteScriptBundlePayload | null> {
   try {
-    const { gistId, gistToken } = getGistInfo()
-    const gist = await fetchGist({ gistId, gistToken })
-    const gistFiles = Object.fromEntries(Object.entries(gist.files).map(([name, file]) => [name, { content: file.content }]))
-
-    let scripts: ScriptFileMeta[] = []
-    const indexContent = gistFiles[SCRIPT_INDEX_FILE]?.content
-    if (indexContent) {
-      try {
-        const parsed = JSON.parse(indexContent) as { scripts?: ScriptFileMeta[] }
-        scripts = Array.isArray(parsed.scripts) ? parsed.scripts : []
-      } catch {
-        scripts = []
-      }
-    }
-
-    const script = scripts.find((row) => row.filename === filename)
-    if (!script) {
+    const db = getTursoClient()
+    if (!db) return null
+    const userId = await resolvePrimaryAdminUserId(db)
+    if (!userId) return null
+    const record = await getArtifactByKey(userId, 'script', filename, db)
+    if (!record || record.deletedAt !== null || !record.enabled) {
       return null
     }
-    const files = buildScriptFilesForBundleTrack([script], gistFiles, track)
-    const source = files[filename]
-    if (!source) {
+    const compiled = await getCompiledArtifact(record.id, track, db)
+    if (!compiled?.compiledContent) {
       return null
     }
-    const gistUpdatedAtMs = new Date(gist.updated_at).getTime()
-    return compileRemoteScriptModulePayload(filename, source, track, gistUpdatedAtMs)
+    return {
+      content: compiled.compiledContent,
+      hash: compiled.contentHash,
+      track,
+    }
   } catch {
     return null
   }
 }
 
 /**
- * Fetch Gist, compile script files for the given track, return body + content hash.
- * @param track `stable` (default) or `alpha`
- * @returns Payload or null when Gist/config unavailable or compile yields empty
+ * Load merged compiled script bundle from Turso `compiled_artifacts` for the given track.
  */
 export async function buildRemoteScriptBundleFromGist(track: ScriptBundleTrack = 'stable'): Promise<RemoteScriptBundlePayload | null> {
   try {
-    const { gistId, gistToken } = getGistInfo()
-    const gist = await fetchGist({ gistId, gistToken })
-    const gistFiles = Object.fromEntries(Object.entries(gist.files).map(([name, file]) => [name, { content: file.content }]))
-
-    let scripts: ScriptFileMeta[] = []
-    const indexContent = gistFiles[SCRIPT_INDEX_FILE]?.content
-    if (indexContent) {
-      try {
-        const parsed = JSON.parse(indexContent) as { scripts?: ScriptFileMeta[] }
-        scripts = Array.isArray(parsed.scripts) ? parsed.scripts : []
-      } catch {
-        scripts = []
-      }
+    const db = getTursoClient()
+    if (!db) return null
+    const userId = await resolvePrimaryAdminUserId(db)
+    if (!userId) return null
+    const res = await db.execute({
+      sql: `SELECT ca.compiled_content
+            FROM compiled_artifacts ca
+            INNER JOIN artifacts a ON a.id = ca.artifact_id
+            WHERE ca.user_id = ? AND ca.track = ? AND a.type = 'script' AND a.enabled = 1 AND a.deleted_at IS NULL
+            ORDER BY a.filename ASC`,
+      args: [userId, track],
+    })
+    const parts = res.rows.map((row) => String((row as Record<string, unknown>).compiled_content))
+    const content = parts.join('\n\n')
+    if (!content.trim()) {
+      return null
     }
-
-    const files = buildScriptFilesForBundleTrack(scripts, gistFiles, track)
-    const gistUpdatedAtMs = new Date(gist.updated_at).getTime()
-    return compileRemoteScriptBundlePayload(files, track, gistUpdatedAtMs)
+    return {
+      content,
+      hash: createHash('sha1').update(content, 'utf8').digest('hex'),
+      track,
+    }
   } catch {
     return null
   }
 }
 
 /**
- * Build stable and alpha remote bundles in one Gist read.
- * @returns Both payloads (either may be null)
+ * Build stable and alpha remote bundles directly from Turso `compiled_artifacts`.
  */
 export async function buildRemoteScriptBundlesFromGist(): Promise<{
   stable: RemoteScriptBundlePayload | null
   alpha: RemoteScriptBundlePayload | null
 }> {
-  try {
-    const { gistId, gistToken } = getGistInfo()
-    const gist = await fetchGist({ gistId, gistToken })
-    const gistFiles = Object.fromEntries(Object.entries(gist.files).map(([name, file]) => [name, { content: file.content }]))
-
-    let scripts: ScriptFileMeta[]
-    const indexContent = gistFiles[SCRIPT_INDEX_FILE]?.content
-    if (indexContent) {
-      const parsed = JSON.parse(indexContent) as { scripts?: ScriptFileMeta[] }
-      scripts = Array.isArray(parsed.scripts) ? parsed.scripts : []
-    } else {
-      scripts = []
-    }
-
-    const gistUpdatedAtMs = new Date(gist.updated_at).getTime()
-    const stableFiles = buildScriptFilesForBundleTrack(scripts, gistFiles, 'stable')
-    const alphaFiles = buildScriptFilesForBundleTrack(scripts, gistFiles, 'alpha')
-
-    const [stable, alpha] = await Promise.all([
-      compileRemoteScriptBundlePayload(stableFiles, 'stable', gistUpdatedAtMs),
-      compileRemoteScriptBundlePayload(alphaFiles, 'alpha', gistUpdatedAtMs),
-    ])
-    return { stable, alpha }
-  } catch {
-    return { stable: null, alpha: null }
-  }
+  const [stable, alpha] = await Promise.all([buildRemoteScriptBundleFromGist('stable'), buildRemoteScriptBundleFromGist('alpha')])
+  return { stable, alpha }
 }

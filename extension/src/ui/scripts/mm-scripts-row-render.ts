@@ -1,5 +1,6 @@
 import { setScriptEnabled, setScriptInstalled } from '@ext/shared/extension-storage'
 import { navigateExtensionPage } from '@ext/shared/focus-or-open-tab'
+import { t } from '@shared/i18n'
 
 import { hydrateMmIcons } from '../mm-icons'
 import { buildRulesPageScriptUrl } from '../rules/mm-rules-hash'
@@ -17,6 +18,7 @@ export interface MmScriptsRowRenderHost {
   enabledByKey: Map<string, boolean>
   applyFilters(): void
   handleAcceptAlphaToggle(scriptKey: string, file: string, acceptAlpha: boolean): Promise<void>
+  handleAutoUpgradeToggle(scriptKey: string, file: string, autoUpgrade: boolean): Promise<void>
 }
 
 function wrapScriptTextCell(column: 'index' | 'name' | 'release' | 'file' | 'service', inner: HTMLElement): HTMLDivElement {
@@ -70,6 +72,9 @@ function renderNameCell(item: ScriptRow): HTMLDivElement {
     authorInner.textContent = ` @${authorText}`
     titleLine.append(authorInner)
   }
+  const fullTitle = authorText ? `${nameText} @${authorText}` : nameText
+  titleLine.setAttribute('data-mm-tooltip', fullTitle)
+  applyScriptTooltipPlacement(titleLine)
 
   text.append(titleLine)
 
@@ -78,6 +83,8 @@ function renderNameCell(item: ScriptRow): HTMLDivElement {
     const descriptionInner = document.createElement('span')
     descriptionInner.className = 'mm-script-description'
     descriptionInner.textContent = descriptionText
+    descriptionInner.setAttribute('data-mm-tooltip', descriptionText)
+    applyScriptTooltipPlacement(descriptionInner)
     text.append(descriptionInner)
   }
 
@@ -142,17 +149,51 @@ function applyScriptTooltipPlacement(el: HTMLElement): void {
 }
 
 function setSwitchTooltip(root: HTMLLabelElement, input: HTMLInputElement, item: ScriptRow): void {
-  const text = !item.groupActive ? 'Service disabled — enable in Servers' : !item.installed ? 'Install script first' : input.checked ? 'Disable script' : 'Enable script'
+  const text = !item.groupActive
+    ? t('scripts.serviceDisabledTip')
+    : !item.installed
+      ? t('scripts.installFirstTip')
+      : input.checked
+        ? t('scripts.disableScriptTip')
+        : t('scripts.enableScriptTip')
   applyScriptTooltipPlacement(root)
   updateMmTooltip(root, text, 'bottom')
   input.setAttribute('aria-label', text)
 }
 
 function setOtaSwitchTooltip(root: HTMLLabelElement, input: HTMLInputElement, item: ScriptRow): void {
-  const text = !item.groupActive ? 'Service disabled — enable in Servers' : input.checked ? 'Use stable' : 'Use alpha'
+  const text = !item.groupActive ? t('scripts.serviceDisabledTip') : input.checked ? t('scripts.useStableTip') : t('scripts.useAlphaTip')
   applyScriptTooltipPlacement(root)
   updateMmTooltip(root, text, 'bottom')
   input.setAttribute('aria-label', text)
+}
+
+function setAutoUpgradeSwitchTooltip(root: HTMLLabelElement, input: HTMLInputElement, item: ScriptRow): void {
+  const text = !item.groupActive ? t('scripts.serviceDisabledTip') : input.checked ? t('scripts.autoUpdateOnTip') : t('scripts.autoUpdateOffTip')
+  applyScriptTooltipPlacement(root)
+  updateMmTooltip(root, text, 'bottom')
+  input.setAttribute('aria-label', text)
+}
+
+function renderAutoUpgradeCell(host: MmScriptsRowRenderHost, item: ScriptRow): HTMLDivElement {
+  const cell = document.createElement('div')
+  cell.className = 'mm-script-cell mm-script-cell--auto'
+
+  const { root: switchRoot, input } = createMmScriptsSwitch({
+    variant: 'on-off',
+    checked: item.autoUpgrade,
+    disabled: !item.groupActive,
+  })
+  setAutoUpgradeSwitchTooltip(switchRoot, input, item)
+  if (item.groupActive) {
+    input.addEventListener('change', () => {
+      setAutoUpgradeSwitchTooltip(switchRoot, input, item)
+      void host.handleAutoUpgradeToggle(item.scriptKey, item.file, input.checked)
+    })
+  }
+
+  cell.append(switchRoot)
+  return cell
 }
 
 function renderOtaCell(host: MmScriptsRowRenderHost, item: ScriptRow): HTMLDivElement {
@@ -207,11 +248,11 @@ async function applyInstallToggle(host: MmScriptsRowRenderHost, item: ScriptRow,
     icon.setAttribute('data-icon', item.installed ? 'uninstall' : 'install')
     hydrateMmIcons(btn)
     if (item.installed) {
-      btn.setAttribute('aria-label', 'Uninstall script')
-      updateMmTooltip(btn, 'Uninstall script', 'bottom')
+      btn.setAttribute('aria-label', t('scripts.uninstallScriptTip'))
+      updateMmTooltip(btn, t('scripts.uninstallScriptTip'), 'bottom')
     } else {
-      btn.setAttribute('aria-label', 'Install script')
-      updateMmTooltip(btn, 'Install script', 'bottom')
+      btn.setAttribute('aria-label', t('scripts.installScriptTip'))
+      updateMmTooltip(btn, t('scripts.installScriptTip'), 'bottom')
     }
   }
 }
@@ -227,11 +268,11 @@ function renderInstallButton(host: MmScriptsRowRenderHost, item: ScriptRow): HTM
   btn.append(icon)
 
   if (item.installed) {
-    btn.setAttribute('aria-label', 'Uninstall script')
-    btn.setAttribute('data-mm-tooltip', 'Uninstall script')
+    btn.setAttribute('aria-label', t('scripts.uninstallScriptTip'))
+    btn.setAttribute('data-mm-tooltip', t('scripts.uninstallScriptTip'))
   } else {
-    btn.setAttribute('aria-label', 'Install script')
-    btn.setAttribute('data-mm-tooltip', 'Install script')
+    btn.setAttribute('aria-label', t('scripts.installScriptTip'))
+    btn.setAttribute('data-mm-tooltip', t('scripts.installScriptTip'))
   }
   applyScriptTooltipPlacement(btn)
 
@@ -243,33 +284,59 @@ function renderInstallButton(host: MmScriptsRowRenderHost, item: ScriptRow): HTM
   return btn
 }
 
-function renderServiceCell(item: ScriptRow): HTMLDivElement {
+function renderFileServiceCell(item: ScriptRow): HTMLDivElement {
   const cell = document.createElement('div')
-  cell.className = 'mm-script-cell mm-script-cell--service'
+  cell.className = 'mm-script-cell mm-script-cell--file'
 
-  if (!item.serviceUrl) {
-    const inner = document.createElement('span')
-    inner.className = 'mm-script-service'
-    inner.textContent = item.serviceLabel
-    if (item.serviceLabel) {
-      inner.title = item.serviceLabel
-    }
-    cell.append(inner)
-    return cell
+  const inner = document.createElement('div')
+  inner.className = 'mm-script-file-service-inner'
+
+  if (item.serviceUrl) {
+    const fileLink = document.createElement('a')
+    fileLink.className = 'mm-script-file mm-script-file-link'
+    fileLink.href = `${item.serviceUrl}/editor?file=${encodeURIComponent(item.file)}`
+    fileLink.target = '_blank'
+    fileLink.rel = 'noopener noreferrer'
+    fileLink.textContent = item.file
+    fileLink.setAttribute('data-mm-tooltip', `${item.file} — ${t('scripts.openFileInService')}`)
+    applyScriptTooltipPlacement(fileLink)
+    fileLink.addEventListener('click', (event) => {
+      event.stopPropagation()
+    })
+    inner.append(fileLink)
+  } else {
+    const fileInner = document.createElement('span')
+    fileInner.className = 'mm-script-file'
+    fileInner.textContent = item.file
+    fileInner.setAttribute('data-mm-tooltip', item.file)
+    applyScriptTooltipPlacement(fileInner)
+    inner.append(fileInner)
   }
 
-  const link = document.createElement('a')
-  link.className = 'mm-script-service mm-script-service-link'
-  link.href = item.serviceUrl
-  link.target = '_blank'
-  link.rel = 'noopener noreferrer'
-  link.textContent = item.serviceLabel || item.serviceUrl
-  link.setAttribute('data-mm-tooltip', 'Open service in new tab')
-  applyScriptTooltipPlacement(link)
-  link.addEventListener('click', (event) => {
-    event.stopPropagation()
-  })
-  cell.append(link)
+  if (item.serviceUrl) {
+    const serviceLink = document.createElement('a')
+    serviceLink.className = 'mm-script-service mm-script-service-link'
+    serviceLink.href = item.serviceUrl
+    serviceLink.target = '_blank'
+    serviceLink.rel = 'noopener noreferrer'
+    const svcText = item.serviceLabel || item.serviceUrl
+    serviceLink.textContent = svcText
+    serviceLink.setAttribute('data-mm-tooltip', `${svcText} — ${t('scripts.openServiceNewTab')}`)
+    applyScriptTooltipPlacement(serviceLink)
+    serviceLink.addEventListener('click', (event) => {
+      event.stopPropagation()
+    })
+    inner.append(serviceLink)
+  } else if (item.serviceLabel) {
+    const serviceInner = document.createElement('span')
+    serviceInner.className = 'mm-script-service'
+    serviceInner.textContent = item.serviceLabel
+    serviceInner.setAttribute('data-mm-tooltip', item.serviceLabel)
+    applyScriptTooltipPlacement(serviceInner)
+    inner.append(serviceInner)
+  }
+
+  cell.append(inner)
   return cell
 }
 
@@ -286,17 +353,13 @@ function renderRow(host: MmScriptsRowRenderHost, item: ScriptRow, index: number)
   indexInner.className = 'mm-script-index'
   indexInner.textContent = String(index + 1)
 
-  const fileInner = document.createElement('span')
-  fileInner.className = 'mm-script-file'
-  fileInner.textContent = item.file
-
   const installBtn = renderInstallButton(host, item)
 
   const rulesLink = document.createElement('button')
   rulesLink.type = 'button'
   rulesLink.className = 'mm-script-rules-link mm-icon-btn-sm'
-  rulesLink.setAttribute('aria-label', 'Manage local rules for this script')
-  rulesLink.setAttribute('data-mm-tooltip', 'Manage local rules')
+  rulesLink.setAttribute('aria-label', t('scripts.manageLocalRulesAria'))
+  rulesLink.setAttribute('data-mm-tooltip', t('scripts.manageLocalRules'))
   rulesLink.disabled = !item.groupActive || !item.installed
   applyScriptTooltipPlacement(rulesLink)
   const rulesIcon = document.createElement('span')
@@ -315,10 +378,10 @@ function renderRow(host: MmScriptsRowRenderHost, item: ScriptRow, index: number)
   const rowChildren: HTMLElement[] = [
     wrapScriptTextCell('index', indexInner),
     renderNameCell(item),
-    wrapScriptTextCell('file', fileInner),
+    renderFileServiceCell(item),
     renderReleaseCell(item),
     renderOtaCell(host, item),
-    renderServiceCell(item),
+    renderAutoUpgradeCell(host, item),
     actionsCell,
   ]
 

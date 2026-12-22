@@ -43,9 +43,30 @@ import {
 } from '@ext/shared/tab-trigger-badge'
 
 import { ensureRuntimeLoad } from '../runtime/module-loader'
+import { loadServiceAuth, toPublicAuthSession } from '../shared/extension-auth'
 import { extensionLogger, permissionLogger } from '../shared/logger'
 import { refreshIncognitoLogCollectionCache, refreshShellLogOutputModeCache } from '../shared/shell-log-output-cache'
+import { handleAgentConfigUpdate, handleAgentScriptsGet, handleAgentScriptsList, handleAgentScriptsToggle, handleAgentScriptsUpsert } from './agent-extension-tools'
+import {
+  appendExtensionAgentTrace,
+  clearExtensionAgentTraces,
+  getExtensionAgentTraceRetention,
+  getExtensionAgentTraces,
+  initExtensionAgentLogStore,
+  setExtensionAgentTraceRetention,
+} from './agent-log-store'
+import {
+  handleAgentSkillsDelete,
+  handleAgentSkillsGet,
+  handleAgentSkillsList,
+  handleAgentSkillsMatch,
+  handleAgentSkillsSync,
+  handleAgentSkillsToggle,
+  handleAgentSkillsUpsert,
+} from './agent-skill-tools'
+import { getProbeDiagnostics, handleAgentWakeRequest, recordAgentProbeNote, resetWakeCooldown } from './agent-wake-store'
 import { enrichDebugLogFromSender, handleBridgeXhr, handleCaptureVisibleTab, handleWebConnect } from './background-bridge'
+import { executeBackgroundBrowserTool } from './background-browser-tools'
 import { handleDebugClearTabSessionPermissions, handleDebugPermissionPrompt, handleDebugRunGmPermissionTest } from './background-debug-permission'
 import { buildStatus, refreshAllBadges, updateBadgeForTab } from './background-status'
 import { getActiveTab, isReloadableTabUrl, reloadAllReloadableTabs, reloadTab } from './background-tab-utils'
@@ -53,7 +74,16 @@ import { applyBootstrapRuntimeHint, scheduleInitializingIdleFallback } from './b
 import { disableCspStripForPageUrl } from './csp-dnr-rules'
 import { reloadTabOnceForCsp } from './csp-tab-reload'
 import { CSP_RELOAD_SCHEDULED_MESSAGE, executeInMainWorldScriptForTab } from './csp-user-script-executor'
-import { appendDebugLog, clearDebugLogs, getDebugLogSnapshot, initDebugLogStore, normalizeDebugLogAppendDetails } from './debug-log-store'
+import {
+  appendDebugLog,
+  clearDebugLogs,
+  getDebugLogRetention,
+  getDebugLogSnapshot,
+  initDebugLogStore,
+  normalizeDebugLogAppendDetails,
+  setDebugLogRetention,
+} from './debug-log-store'
+import { logoutExtensionAuth, startExtensionAuthLogin } from './extension-auth-flow'
 import {
   applyPermissionModalResult,
   clearAllScriptPermissions,
@@ -65,7 +95,6 @@ import {
   PERMISSION_REGISTRY_CHANGED_MESSAGE_TYPE,
   removeSessionPermissionByKey,
   removeSessionPermissionByKeyAllTabs,
-  seedSessionConnectAllows,
   seedTrustedTier1Permissions,
   updateAdminScriptPermissionEntriesBatch,
   updateAdminScriptPermissionEntry,
@@ -74,12 +103,48 @@ import { handleWebMcpShellMessage, isWebMcpShellMessage } from './webmcp/webmcp-
 
 export async function handleShellMessage(message: ShellMessage, sender: chrome.runtime.MessageSender): Promise<ShellResponse | void> {
   if (isWebMcpShellMessage(message)) {
-    return handleWebMcpShellMessage(message)
+    return handleWebMcpShellMessage(message, sender)
   }
 
   switch (message.type) {
+    case 'AGENT_SCRIPTS_LIST': {
+      return handleAgentScriptsList()
+    }
+    case 'AGENT_SCRIPTS_GET': {
+      return handleAgentScriptsGet(message.details)
+    }
+    case 'AGENT_SCRIPTS_TOGGLE': {
+      return handleAgentScriptsToggle(message.details)
+    }
+    case 'AGENT_SCRIPTS_UPSERT': {
+      return handleAgentScriptsUpsert(message.details)
+    }
+    case 'AGENT_CONFIG_UPDATE': {
+      return handleAgentConfigUpdate(message.details)
+    }
+    case 'AGENT_SKILLS_LIST': {
+      return handleAgentSkillsList()
+    }
+    case 'AGENT_SKILLS_GET': {
+      return handleAgentSkillsGet(message.details)
+    }
+    case 'AGENT_SKILLS_TOGGLE': {
+      return handleAgentSkillsToggle(message.details)
+    }
+    case 'AGENT_SKILLS_UPSERT': {
+      return handleAgentSkillsUpsert(message.details)
+    }
+    case 'AGENT_SKILLS_DELETE': {
+      return handleAgentSkillsDelete(message.details)
+    }
+    case 'AGENT_SKILLS_SYNC': {
+      return handleAgentSkillsSync()
+    }
+    case 'AGENT_SKILLS_MATCH': {
+      return handleAgentSkillsMatch(message.details)
+    }
     case 'GM_XHR': {
-      return handleBridgeXhr(message.details, sender.tab?.id)
+      return handleBridgeXhr(message.details, sender.tab?.id, sender.tab?.url)
     }
     case 'CAPTURE_VISIBLE_TAB': {
       try {
@@ -194,14 +259,6 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
         }
       }
     }
-    case 'SCRIPT_PERMISSION_SEED_CONNECTS': {
-      const tabId = sender.tab?.id
-      if (tabId == null) {
-        return { ok: false, error: 'No tab for connect seed.' }
-      }
-      await seedSessionConnectAllows(tabId, message.context, message.connects)
-      return { ok: true }
-    }
     case 'SCRIPT_PERMISSION_SEED_TRUST_TIER1': {
       const tabId = sender.tab?.id
       if (tabId == null) {
@@ -222,15 +279,27 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
     case 'WEB_CONNECT_EXTENSION': {
       return handleWebConnect(message.details)
     }
+    case 'EXT_AUTH_STATUS': {
+      const session = await loadServiceAuth(message.serviceId)
+      return { ok: true, extAuthSession: toPublicAuthSession(session) }
+    }
+    case 'EXT_AUTH_LOGIN': {
+      return startExtensionAuthLogin(message.serviceId, message.baseUrl, message.label)
+    }
+    case 'EXT_AUTH_LOGOUT': {
+      await logoutExtensionAuth(message.serviceId, message.baseUrl)
+      return { ok: true, extAuthSession: null }
+    }
     case 'GET_STATUS': {
       return { ok: true, status: await buildStatus({ network: message.network }) }
     }
     case 'GET_SHELL_ENABLED_FOR_SENDER': {
       const tabId = sender?.tab?.id
+      const incognito = sender?.tab?.incognito === true
       if (tabId == null) {
-        return { ok: true, shellEnabled: await getShellGloballyEnabled() }
+        return { ok: true, shellEnabled: await getShellGloballyEnabled(), incognito }
       }
-      return { ok: true, shellEnabled: await isShellEnabledForTab(tabId) }
+      return { ok: true, shellEnabled: await isShellEnabledForTab(tabId), incognito }
     }
     case 'SYNC_CLOUDFLARE_CHALLENGE_SHELL_DISABLE': {
       const tabId = sender?.tab?.id
@@ -345,6 +414,15 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
     case 'OPEN_OPTIONS': {
       await focusOrOpenExtensionPage('admin.html#servers')
       return { ok: true }
+    }
+    case 'OPEN_ADMIN_PAGE': {
+      const page = typeof (message as { page?: unknown }).page === 'string' && (message as { page?: string }).page ? (message as { page: string }).page : 'admin.html#agents/inpage'
+      await focusOrOpenExtensionPage(page)
+      return { ok: true }
+    }
+    case 'AGENT_BROWSER_CONTROL': {
+      const m = message as { tool?: string; details?: Record<string, unknown>; tabId?: number }
+      return await executeBackgroundBrowserTool(m.tool ?? '', m.details ?? {}, m.tabId ?? sender.tab?.id, focusOrOpenExtensionPage)
     }
     case 'RELOAD_ACTIVE_TAB': {
       const tab = await getActiveTab()
@@ -488,6 +566,74 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
       await initDebugLogStore()
       return { ok: true, debugLogs: getDebugLogSnapshot() }
     }
+    case 'GET_DEBUG_LOG_RETENTION': {
+      await initDebugLogStore()
+      return { ok: true, debugLogRetention: getDebugLogRetention() }
+    }
+    case 'SET_DEBUG_LOG_RETENTION': {
+      await initDebugLogStore()
+      const result = await setDebugLogRetention(message.retention)
+      return {
+        ok: true,
+        debugLogRetention: result.retention,
+        debugLogPruneResult: { deletedCount: result.deletedCount, remainingCount: result.remainingCount },
+      }
+    }
+    case 'APPEND_AGENT_TRACE': {
+      await initExtensionAgentLogStore()
+      appendExtensionAgentTrace(message.trace)
+      return { ok: true }
+    }
+    case 'REQUEST_AGENT_WAKE': {
+      const result = await handleAgentWakeRequest(message.details, {
+        tabId: sender?.tab?.id,
+        url: sender?.tab?.url,
+      })
+      return { ok: true, data: result }
+    }
+    case 'RECORD_PROBE_NOTE': {
+      const note = await recordAgentProbeNote({
+        reason: message.details.reason,
+        script: message.details.script,
+        detail: message.details.detail,
+        tabId: sender?.tab?.id,
+        url: sender?.tab?.url,
+      })
+      return { ok: true, data: note }
+    }
+    case 'GET_PROBE_DIAGNOSTICS': {
+      const diagnostics = await getProbeDiagnostics({
+        host: message.details?.host,
+        tabId: message.details?.tabId ?? sender?.tab?.id,
+      })
+      return { ok: true, data: diagnostics }
+    }
+    case 'RESET_WAKE_COOLDOWN': {
+      const cleared = await resetWakeCooldown(message.details?.key)
+      return { ok: true, data: cleared }
+    }
+    case 'GET_AGENT_TRACES': {
+      await initExtensionAgentLogStore()
+      return { ok: true, agentTraces: getExtensionAgentTraces() }
+    }
+    case 'CLEAR_AGENT_TRACES': {
+      await initExtensionAgentLogStore()
+      clearExtensionAgentTraces()
+      return { ok: true }
+    }
+    case 'GET_AGENT_TRACE_RETENTION': {
+      await initExtensionAgentLogStore()
+      return { ok: true, agentTraceRetention: getExtensionAgentTraceRetention() }
+    }
+    case 'SET_AGENT_TRACE_RETENTION': {
+      await initExtensionAgentLogStore()
+      const result = await setExtensionAgentTraceRetention(message.retention)
+      return {
+        ok: true,
+        agentTraceRetention: result.retention,
+        agentTracePruneResult: { deletedCount: result.deletedCount, remainingCount: result.remainingCount },
+      }
+    }
     case 'GET_INCOGNITO_LOG_COLLECTION': {
       return { ok: true, incognitoLogCollection: await getIncognitoLogCollectionEnabled() }
     }
@@ -528,16 +674,12 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
           return { ok: true, message: CSP_RELOAD_SCHEDULED_MESSAGE }
         }
         await disableCspStripForPageUrl(tabUrl)
-        await markTabTriggerError(tabId, tabUrl)
-        await updateBadgeForTab(tabId, tabUrl)
         return {
           ok: false,
           error: 'CSP blocked after tab reload; preset still cannot execute on this page.',
         }
       }
-      await markTabTriggerError(tabId, tabUrl)
       await disableCspStripForPageUrl(tabUrl)
-      await updateBadgeForTab(tabId, tabUrl)
       return { ok: false, error: result.message }
     }
     default:

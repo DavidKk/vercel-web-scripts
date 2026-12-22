@@ -163,7 +163,7 @@ try {
     if (originalPartial == null) {
       throw new Error(`${partialSrc} is missing before test`)
     }
-    writeFileSync(partialSrc, originalPartial.replace('MagickMonkey', `MagickMonkey ${partialMarker}`), 'utf-8')
+    writeFileSync(partialSrc, originalPartial.replace('Magky', `Magky ${partialMarker}`), 'utf-8')
   }, 'EJS partial update')
   assertFileContains(htmlDist, partialMarker)
 

@@ -38,6 +38,7 @@ export interface ResolveBadgeDisplayInput {
   triggerCount: number
   hasError: boolean
   phase: TabBadgePhase | undefined
+  userScriptsAvailable?: boolean
 }
 
 /**
@@ -49,12 +50,16 @@ export function resolveBadgeDisplay(input: ResolveBadgeDisplayInput): ResolvedBa
   if (!input.isHttpTab) {
     return null
   }
+  // Disabled / unopened state: warn amber exclamation mark, distinct from genuine errors
   if (!input.shellEnabled) {
-    return { text: BADGE_ALERT_TEXT, backgroundColor: BADGE_BACKGROUND_ERROR }
+    return { text: BADGE_ALERT_TEXT, backgroundColor: BADGE_BACKGROUND_WARN }
+  }
+  if (input.userScriptsAvailable === false && !input.hasError && input.triggerCount === 0) {
+    return { text: BADGE_ALERT_TEXT, backgroundColor: BADGE_BACKGROUND_WARN }
   }
   if (input.triggerCount > 0) {
     return {
-      text: String(Math.min(input.triggerCount, 99)),
+      text: input.triggerCount > 99 ? '99+' : String(input.triggerCount),
       backgroundColor: input.hasError ? BADGE_BACKGROUND_ERROR : BADGE_BACKGROUND,
     }
   }

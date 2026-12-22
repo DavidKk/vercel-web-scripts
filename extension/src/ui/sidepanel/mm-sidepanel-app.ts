@@ -1,20 +1,27 @@
 import { sendShellMessage } from '@ext/shared/messages'
+import { hasStoredExtensionModelProfiles, loadExtensionModelProfilesStore, saveExtensionModelProfilesStore } from '@ext/shared/model-profiles-vault'
 import { isValidApiBaseUrl, normalizeApiBaseUrl } from '@ext/shell/webmcp/agent-llm-api-root'
-import { type AgentLlmProviderId, agentLlmProviderNeedsApiKey, getAgentLlmProviderMeta, isAgentLlmProviderId } from '@ext/shell/webmcp/agent-llm-providers'
-import { formatProxyHeadersJson, parseProxyHeadersJson } from '@ext/shell/webmcp/agent-llm-proxy-headers'
-import { type AgentLlmConfig, type AgentLlmModelInfo, type AgentPrefs, switchAgentLlmProvider } from '@ext/shell/webmcp/agent-types'
+import { agentLlmProviderNeedsApiKey, getAgentLlmProviderMeta } from '@ext/shell/webmcp/agent-llm-providers'
+import { type AgentLlmModelInfo } from '@ext/shell/webmcp/agent-types'
 import type { WebMcpListedTool } from '@ext/shell/webmcp/webmcp-types'
 import { hydrateIconSlot, hydrateMmIcons, setIconSlotKey, setIconSlotLoading } from '@ext/ui/mm-icons'
 import { showMmNotification } from '@ext/ui/mm-notification'
 import { updateMmTooltip } from '@ext/ui/shared/mm-tooltip'
+import { BROWSER_AI_MODEL_ID, BROWSER_AI_MODEL_NAME } from '@shared/agent/browser-ai-client'
+import { LOCAL_BROWSER_MODELS } from '@shared/agent/local-models'
+import { getActiveModelProfile, MODEL_PROFILES_STORAGE_KEY, setActiveModelProfile } from '@shared/agent/model-profiles'
+import { mountUpgradeCountdownBanner, type UpgradeBannerHandle } from '@shared/agent/sidebar-view/sidebar-upgrade-banner'
+import { shouldSuggestModelUpgrade } from '@shared/agent/task-complexity'
 import { formatAbsoluteTime24h, formatRelativeTime } from '@shared/format-relative-time'
+import { autoLocalize, t } from '@shared/i18n'
+import { currentThemePreference, setTheme, subscribeTheme, themeIconSvg, type ThemePreference } from '@shared/theme'
 import { ensureMenuScrollIndicator as ensureMenuScrollIndicatorShared } from '@shared/ui/scroll-indicator'
 
 import { type AgentUiMessage, runAgentLoop } from './agent-loop'
 import { renderAgentMarkdownToHtml } from './agent-markdown'
 import { bindMmScrollIndicatorByRef, createMmScrollIndicatorShell, refreshScrollIndicator } from './agent-scroll'
 import { type AgentChatSession, type AgentChatSessionStore, createEmptySession, loadAgentSessionStore, saveAgentSessionStore } from './agent-session-storage'
-import { loadAgentLlmConfig, loadAgentPrefs, saveAgentPrefs, updateAgentLlmConfig } from './agent-storage'
+import { loadAgentLlmConfig, loadAgentPrefs, updateActiveModelId } from './agent-storage'
 import { createThinkingCardElement, finalizeThinkingCard, updateThinkingCard } from './agent-thinking-card'
 import { filterToolsForAgent } from './agent-tools'
 
@@ -58,17 +65,19 @@ export class MmSidepanelApp extends HTMLElement {
   private modelsRefreshPromise: Promise<void> | null = null
   /** Bumped on each list attempt so stale in-flight runs cannot clobber newer UI state. */
   private modelsRefreshGeneration = 0
-  /** Debounced autosave for LLM form fields. */
-  private llmPersistTimer: ReturnType<typeof setTimeout> | null = null
   private thinkingCard: HTMLElement | null = null
   private thinkingStartedAt = 0
+  private activeUpgradeBanner: UpgradeBannerHandle | null = null
   private chatScrollRefresh: (() => void) | null = null
-  private settingsScrollRefresh: (() => void) | null = null
+  private storageListener: ((changes: Record<string, chrome.storage.StorageChange>, area: string) => void) | undefined
+  private presencePort: chrome.runtime.Port | null = null
   /** Polls WebMCP listTools so late script registration is visible in the empty state. */
   private webMcpToolsWatchTimer: ReturnType<typeof setInterval> | null = null
   /** Bumped on each status probe so stale in-flight results cannot clobber newer UI. */
   private webMcpToolsStatusGeneration = 0
   private lastWebMcpToolsReady = false
+  private unsubscribeAutoLocalize: (() => void) | undefined
+  private unsubscribeTheme: (() => void) | undefined
 
   private onTabActivated = (): void => {
     void this.refreshActiveTab().then(() => this.refreshWebMcpToolsStatus())
@@ -85,7 +94,6 @@ export class MmSidepanelApp extends HTMLElement {
 
   private onDocumentVisibilityChange = (): void => {
     if (document.visibilityState === 'hidden') {
-      void this.flushLlmPersist()
       return
     }
     void this.refreshWebMcpToolsStatus()
@@ -106,6 +114,11 @@ export class MmSidepanelApp extends HTMLElement {
     }
     this.bound = true
     hydrateMmIcons(this)
+    this.unsubscribeAutoLocalize = autoLocalize(this)
+    this.unsubscribeTheme = subscribeTheme(() => {
+      this.updateThemeButton()
+    })
+    this.updateThemeButton()
     this.bindEvents()
     this.bindPanelScrollIndicators()
     this.syncComposerSendState()
@@ -113,12 +126,24 @@ export class MmSidepanelApp extends HTMLElement {
     chrome.tabs.onUpdated.addListener(this.onTabUpdated)
     chrome.webNavigation.onHistoryStateUpdated.addListener(this.onHistoryStateUpdated)
     document.addEventListener('visibilitychange', this.onDocumentVisibilityChange)
+    if (typeof chrome !== 'undefined' && chrome?.storage?.onChanged) {
+      this.storageListener = (changes, area) => {
+        if (area === 'local' && changes[MODEL_PROFILES_STORAGE_KEY]) {
+          void this.syncFromModelChannels()
+        }
+      }
+      chrome.storage.onChanged.addListener(this.storageListener)
+    }
+    try {
+      this.presencePort = chrome.runtime.connect({ name: 'magky-sidepanel-presence' })
+    } catch {
+      this.presencePort = null
+    }
     void this.bootstrap()
   }
 
   private bindPanelScrollIndicators(): void {
     this.chatScrollRefresh = bindMmScrollIndicatorByRef(this, 'chat-log')
-    this.settingsScrollRefresh = bindMmScrollIndicatorByRef(this, 'settings-form')
   }
 
   private scrollChatLogToBottom(): void {
@@ -132,42 +157,66 @@ export class MmSidepanelApp extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    this.unsubscribeAutoLocalize?.()
+    this.unsubscribeAutoLocalize = undefined
+    this.unsubscribeTheme?.()
+    this.unsubscribeTheme = undefined
+    this.activeUpgradeBanner?.cancel()
+    this.activeUpgradeBanner = null
     this.chatAbort?.abort()
     chrome.tabs.onActivated.removeListener(this.onTabActivated)
     chrome.tabs.onUpdated.removeListener(this.onTabUpdated)
     chrome.webNavigation.onHistoryStateUpdated.removeListener(this.onHistoryStateUpdated)
     document.removeEventListener('visibilitychange', this.onDocumentVisibilityChange)
+    if (this.storageListener && typeof chrome !== 'undefined' && chrome?.storage?.onChanged) {
+      chrome.storage.onChanged.removeListener(this.storageListener)
+      this.storageListener = undefined
+    }
+    if (this.presencePort) {
+      try {
+        this.presencePort.disconnect()
+      } catch {
+        // ignore
+      }
+      this.presencePort = null
+    }
     if (this.webMcpToolsWatchTimer) {
       clearInterval(this.webMcpToolsWatchTimer)
       this.webMcpToolsWatchTimer = null
     }
-    void this.flushLlmPersist()
+  }
+
+  private updateThemeButton(): void {
+    const btn = this.querySelector<HTMLButtonElement>('[data-action="toggle-theme"]')
+    if (!btn) return
+    const pref = currentThemePreference()
+    const iconSpan = btn.querySelector<HTMLElement>('[data-ref="theme-icon"]')
+    if (iconSpan) {
+      iconSpan.innerHTML = themeIconSvg(pref)
+    }
+    const label = pref === 'auto' ? t('theme.auto') : pref === 'dark' ? t('theme.dark') : t('theme.light')
+    btn.title = `${t('theme.switch')} (${label})`
+    btn.setAttribute('aria-label', `${t('theme.switch')} (${label})`)
   }
 
   private bindEvents(): void {
+    this.querySelector('[data-action="toggle-theme"]')?.addEventListener('click', () => {
+      const currentPref = currentThemePreference()
+      const nextPref: ThemePreference = currentPref === 'light' ? 'dark' : currentPref === 'dark' ? 'auto' : 'light'
+      setTheme(nextPref)
+    })
     this.querySelector('[data-action="send-chat"]')?.addEventListener('click', () => {
       void this.sendChat()
     })
     this.querySelector('[data-action="stop-chat"]')?.addEventListener('click', () => {
+      this.activeUpgradeBanner?.cancel()
       this.chatAbort?.abort()
     })
     this.querySelector('[data-action="new-session"]')?.addEventListener('click', () => {
       void this.newSession()
     })
     this.querySelector('[data-action="open-settings"]')?.addEventListener('click', () => {
-      this.showSettings(true)
-    })
-    this.querySelector('[data-action="close-settings"]')?.addEventListener('click', () => {
-      this.showSettings(false)
-    })
-    this.querySelector('[data-action="save-llm"]')?.addEventListener('click', () => {
-      void this.saveLlmSettings()
-    })
-    this.querySelector('[data-action="save-prefs"]')?.addEventListener('click', () => {
-      void this.savePrefsSettings()
-    })
-    this.querySelector('[data-ref="tool-scope"]')?.addEventListener('change', () => {
-      this.syncToolScopeIntoPrefsJson()
+      this.openModelChannelsAdmin()
     })
     this.querySelector('[data-ref="model-trigger"]')?.addEventListener('click', (event) => {
       event.stopPropagation()
@@ -195,36 +244,6 @@ export class MmSidepanelApp extends HTMLElement {
         this.hideModelMenu()
       }
     })
-    this.querySelector('[data-ref="llm-api-key"]')?.addEventListener('input', () => {
-      this.modelsLoaded = false
-      this.scheduleLlmPersist()
-    })
-    this.querySelector('[data-ref="llm-api-key"]')?.addEventListener('change', () => {
-      this.modelsLoaded = false
-      void this.flushLlmPersist()
-    })
-    this.querySelector('[data-ref="llm-provider"]')?.addEventListener('change', () => {
-      void this.onProviderChange()
-    })
-    this.querySelector('[data-ref="llm-proxy-enabled"]')?.addEventListener('change', () => {
-      void this.onProxyEnabledChange()
-    })
-    this.querySelector('[data-ref="llm-base-url"]')?.addEventListener('input', () => {
-      this.modelsLoaded = false
-      this.scheduleLlmPersist()
-    })
-    this.querySelector('[data-ref="llm-base-url"]')?.addEventListener('change', () => {
-      this.modelsLoaded = false
-      void this.flushLlmPersist()
-    })
-    this.querySelector('[data-ref="llm-proxy-headers"]')?.addEventListener('input', () => {
-      this.modelsLoaded = false
-      this.scheduleLlmPersist()
-    })
-    this.querySelector('[data-ref="llm-proxy-headers"]')?.addEventListener('change', () => {
-      this.modelsLoaded = false
-      void this.flushLlmPersist()
-    })
 
     this.querySelector('[data-ref="session-trigger"]')?.addEventListener('click', (event) => {
       event.stopPropagation()
@@ -233,6 +252,10 @@ export class MmSidepanelApp extends HTMLElement {
     this.querySelector('[data-ref="session-menu"]')?.addEventListener('click', (event) => {
       event.stopPropagation()
       const target = event.target as HTMLElement
+      if (target.closest('[data-action="new-session"]')) {
+        void this.newSession()
+        return
+      }
       const deleteBtn = target.closest<HTMLElement>('[data-action="delete-session"]')
       if (deleteBtn) {
         const sessionId = deleteBtn.getAttribute('data-session-id')
@@ -259,6 +282,17 @@ export class MmSidepanelApp extends HTMLElement {
     this.querySelector('[data-ref="chat-input"]')?.addEventListener('input', () => {
       this.syncComposerSendState()
     })
+    this.querySelectorAll<HTMLButtonElement>('[data-action="quick-prompt"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.promptKey as Parameters<typeof t>[0] | undefined
+        if (!key) return
+        const input = this.querySelector<HTMLTextAreaElement>('[data-ref="chat-input"]')
+        if (!input) return
+        input.value = t(key)
+        this.syncComposerSendState()
+        input.focus()
+      })
+    })
   }
 
   private syncComposerSendState(): void {
@@ -272,33 +306,35 @@ export class MmSidepanelApp extends HTMLElement {
     const modelOk = Boolean(this.preferredModelId.trim())
     send.disabled = running || !tabOk || !input?.value.trim() || !modelOk
     if (!tabOk) {
-      send.title = this.describeUnsupportedTab()
+      const reason = this.describeUnsupportedTab()
+      send.removeAttribute('title')
+      updateMmTooltip(send, reason, 'top')
     } else if (!this.preferredModelId.trim()) {
-      send.title = 'Select a model first'
+      send.removeAttribute('title')
+      updateMmTooltip(send, t('sidepanel.selectModelToast'), 'top')
     } else {
-      send.title = 'Send'
+      send.removeAttribute('title')
+      updateMmTooltip(send, t('sidepanel.send'), 'top')
     }
   }
 
   private isAgentCompatibleTab(): boolean {
-    return this.activeTabUrl.startsWith('http://') || this.activeTabUrl.startsWith('https://')
+    const url = this.activeTabUrl
+    return url.startsWith('http://') || url.startsWith('https://') || url.startsWith('chrome-extension://')
   }
 
   private describeUnsupportedTab(): string {
     const url = this.activeTabUrl
     if (!url) {
-      return 'No active page. Open an http(s) tab first.'
-    }
-    if (url.startsWith('chrome-extension://') || url.startsWith('moz-extension://')) {
-      return 'Current tab is an extension page. Switch to an http(s) site to use Agent.'
+      return 'No active page. Open an http(s) or Magky admin tab first.'
     }
     if (url.startsWith('chrome://') || url.startsWith('edge://') || url.startsWith('about:') || url.startsWith('devtools:')) {
-      return 'Current tab is a browser page. Switch to an http(s) site to use Agent.'
+      return 'Current tab is a browser system page. Switch to an http(s) or Magky admin tab.'
     }
     if (url.startsWith('file:')) {
-      return 'Local file tabs are not supported. Open an http(s) site.'
+      return 'Local file tabs are not supported. Open an http(s) or Magky admin tab.'
     }
-    return 'Agent only works on http(s) pages. Switch to a website tab.'
+    return 'Agent only works on http(s) or Magky admin pages.'
   }
 
   private syncComposerTabGate(): void {
@@ -306,11 +342,14 @@ export class MmSidepanelApp extends HTMLElement {
     const input = this.querySelector('[data-ref="chat-input"]') as HTMLTextAreaElement | null
     const modelTrigger = this.querySelector('[data-ref="model-trigger"]') as HTMLButtonElement | null
     if (input && input.getAttribute('aria-busy') !== 'true') {
-      input.placeholder = tabOk ? 'Message Agent…' : 'Switch to an http(s) tab to chat…'
+      input.placeholder = tabOk ? t('sidepanel.messagePlaceholder') : this.describeUnsupportedTab()
     }
     if (modelTrigger) {
       // Do not gate on modelsLoading — a disabled button swallows further Refresh clicks.
       modelTrigger.disabled = !tabOk
+      if (!tabOk) {
+        updateMmTooltip(modelTrigger, this.describeUnsupportedTab(), 'top')
+      }
     }
     if (!tabOk) {
       this.hideModelMenu()
@@ -320,13 +359,28 @@ export class MmSidepanelApp extends HTMLElement {
 
   private async bootstrap(): Promise<void> {
     this.sessionStore = await loadAgentSessionStore()
-    await this.loadSettingsForm()
+    const llm = await loadAgentLlmConfig()
+    this.preferredModelId = llm.model
     this.syncModelLabel()
     await this.refreshActiveTab()
     this.renderSessionMenu()
     this.renderChatLog()
     void this.refreshGeminiModelsIfConfigured()
     this.startWebMcpToolsWatch()
+  }
+
+  private async syncFromModelChannels(): Promise<void> {
+    const llm = await loadAgentLlmConfig()
+    this.preferredModelId = llm.model
+    this.modelsLoaded = false
+    this.syncModelLabel()
+    await this.refreshGeminiModelsIfConfigured()
+  }
+
+  private openModelChannelsAdmin(): void {
+    this.hideModelMenu()
+    this.hideSessionMenu()
+    void sendShellMessage({ type: 'OPEN_ADMIN_PAGE', page: 'admin.html#agents/models' })
   }
 
   /**
@@ -355,11 +409,11 @@ export class MmSidepanelApp extends HTMLElement {
     const tabId = this.activeTabId
     const tabUrl = this.activeTabUrl
 
-    if (tabId == null || !this.isAgentCompatibleTab()) {
+    if (tabId == null || (!this.activeTabUrl.startsWith('http://') && !this.activeTabUrl.startsWith('https://'))) {
       if (generation !== this.webMcpToolsStatusGeneration) {
         return
       }
-      this.setWebMcpToolsStatus(tabId == null ? 'WebMCP: no active tab' : `WebMCP: ${this.describeUnsupportedTab()}`, false)
+      this.setWebMcpToolsStatus('', false)
       return
     }
 
@@ -431,25 +485,25 @@ export class MmSidepanelApp extends HTMLElement {
    * Ollama is local and does not require an API key.
    */
   private async refreshGeminiModelsIfConfigured(): Promise<void> {
-    const provider = this.readProviderFromForm()
-    if (!agentLlmProviderNeedsApiKey(provider)) {
+    if (await hasStoredExtensionModelProfiles()) {
+      const store = await loadExtensionModelProfilesStore()
+      const active = getActiveModelProfile(store)
+      if (active.config.provider === 'browser-ai' || active.config.provider === 'browser-local') {
+        await this.refreshGeminiModels()
+        return
+      }
+    }
+    const llm = await loadAgentLlmConfig()
+    if (!agentLlmProviderNeedsApiKey(llm.provider)) {
       await this.refreshGeminiModels()
       return
     }
-    const proxyState = this.tryReadProxyFormState()
-    if (!proxyState.ok) {
+    if (llm.proxyEnabled) {
+      if (!isValidApiBaseUrl(normalizeApiBaseUrl(llm.baseUrl))) {
+        return
+      }
+    } else if (!llm.apiKey.trim()) {
       return
-    }
-    const { proxyEnabled, baseUrl } = proxyState.value
-    if (proxyEnabled) {
-      if (!isValidApiBaseUrl(normalizeApiBaseUrl(baseUrl))) {
-        return
-      }
-    } else {
-      const apiKey = await this.resolveApiKey()
-      if (!apiKey) {
-        return
-      }
     }
     await this.refreshGeminiModels()
   }
@@ -534,12 +588,68 @@ export class MmSidepanelApp extends HTMLElement {
     labelEl.textContent = active?.messages.length ? active.title : 'New chat'
 
     menu.replaceChildren()
+
+    // Popover header matching server KikiSessionPopover (active session id copy + new chat button)
+    const menuHead = document.createElement('div')
+    menuHead.className = 'mm-sidepanel-session-menu-head'
+
+    const idBtn = document.createElement('button')
+    idBtn.type = 'button'
+    idBtn.className = 'mm-sidepanel-session-id-btn'
+    const copyTip = t('common.copy') === '复制' ? '点击复制 Session ID' : 'Click to copy Session ID'
+    const copiedTip = t('common.copy') === '复制' ? '已复制 Session ID' : 'Session ID copied'
+    idBtn.setAttribute('data-mm-tooltip', copyTip)
+    idBtn.setAttribute('data-mm-tooltip-placement', 'top')
+    idBtn.setAttribute('aria-label', copyTip)
+    const idIcon = document.createElement('span')
+    idIcon.className = 'mm-icon-slot'
+    idIcon.setAttribute('data-icon', 'copy')
+    const idText = document.createElement('span')
+    idText.className = 'truncate font-mono'
+    idText.textContent = active?.id || '—'
+    idBtn.append(idIcon, idText)
+    hydrateIconSlot(idIcon)
+    idBtn.addEventListener('click', (e) => {
+      e.stopPropagation()
+      if (!active?.id) return
+      void navigator.clipboard
+        ?.writeText(active.id)
+        .then(() => {
+          setIconSlotKey(idIcon, 'check')
+          idIcon.style.color = 'var(--mm-success-text)'
+          idBtn.setAttribute('data-mm-tooltip', copiedTip)
+          showMmNotification(copiedTip, 'success')
+          window.setTimeout(() => {
+            setIconSlotKey(idIcon, 'copy')
+            idIcon.style.color = ''
+            idBtn.setAttribute('data-mm-tooltip', copyTip)
+          }, 1600)
+        })
+        .catch(() => showMmNotification(t('sidepanel.copyFailedToast'), 'error'))
+    })
+
+    const newBtn = document.createElement('button')
+    newBtn.type = 'button'
+    newBtn.className = 'mm-sidepanel-session-new-btn'
+    newBtn.dataset.action = 'new-session'
+    newBtn.setAttribute('data-mm-tooltip', t('sidepanel.newChat'))
+    newBtn.setAttribute('data-mm-tooltip-placement', 'top')
+    newBtn.setAttribute('aria-label', t('sidepanel.newChat'))
+    const newIcon = document.createElement('span')
+    newIcon.className = 'mm-icon-slot'
+    newIcon.setAttribute('data-icon', 'plus')
+    newBtn.append(newIcon)
+    hydrateIconSlot(newIcon)
+
+    menuHead.append(idBtn, newBtn)
+    menu.append(menuHead)
+
     const sessions = this.sessionStore.sessions
     if (!sessions.length) {
       const empty = document.createElement('div')
       empty.className = 'mm-sidepanel-session-empty'
       empty.dataset.ref = 'session-empty'
-      empty.textContent = 'No chats yet'
+      empty.textContent = t('sidepanel.noChats')
       menu.append(empty)
       return
     }
@@ -649,24 +759,6 @@ export class MmSidepanelApp extends HTMLElement {
     this.chatAbort = null
     this.finishThinkingCard(outcome)
     this.setChatRunning(false)
-  }
-
-  private showSettings(open: boolean): void {
-    this.querySelector('[data-ref="header-chat"]')?.toggleAttribute('hidden', open)
-    this.querySelector('[data-ref="header-settings"]')?.toggleAttribute('hidden', !open)
-    this.querySelector('[data-ref="chat-main"]')?.toggleAttribute('hidden', open)
-    this.querySelector('[data-ref="settings-panel"]')?.toggleAttribute('hidden', !open)
-    if (open) {
-      void this.openSettingsPanel().then(() => {
-        this.settingsScrollRefresh?.()
-      })
-    }
-  }
-
-  private async openSettingsPanel(): Promise<void> {
-    this.hideModelMenu()
-    this.hideSessionMenu()
-    await this.loadSettingsForm()
   }
 
   private shortModelLabel(modelId: string): string {
@@ -885,172 +977,7 @@ export class MmSidepanelApp extends HTMLElement {
     this.syncModelLabel()
     this.renderModelMenu()
 
-    await updateAgentLlmConfig((current) => ({ ...current, model: modelId }))
-  }
-
-  private syncProxyFieldsVisibility(): void {
-    const apiProxyEnabled = (this.querySelector('[data-ref="llm-proxy-enabled"]') as HTMLInputElement | null)?.checked ?? false
-    this.querySelector('[data-ref="llm-proxy-fields"]')?.toggleAttribute('hidden', !apiProxyEnabled)
-    // Mutually hide API key when proxy is on; do NOT clear the input value.
-    this.querySelector('[data-ref="llm-api-key"]')?.closest('mm-field')?.toggleAttribute('hidden', apiProxyEnabled)
-  }
-
-  /**
-   * Toggle proxy. Empty/invalid Base URL must not block enabling the UI —
-   * fields are hidden while Off, so rejecting the toggle creates a chicken-and-egg.
-   * Persist `proxyEnabled: true` only once the Base URL is valid.
-   */
-  private async onProxyEnabledChange(): Promise<void> {
-    const proxyEnabledInput = this.querySelector('[data-ref="llm-proxy-enabled"]') as HTMLInputElement | null
-    const enabling = proxyEnabledInput?.checked ?? false
-    this.modelsLoaded = false
-    this.syncProxyFieldsVisibility()
-
-    if (enabling) {
-      const baseUrlInput = this.querySelector('[data-ref="llm-base-url"]') as HTMLInputElement | null
-      const baseUrl = baseUrlInput?.value.trim() ?? ''
-      const normalized = normalizeApiBaseUrl(baseUrl)
-      if (!isValidApiBaseUrl(normalized)) {
-        showMmNotification('Enter a valid http(s) Base URL — proxy stays inactive until then.', 'warn')
-        baseUrlInput?.focus()
-        await this.persistLlmFormQuietly()
-        return
-      }
-    }
-
-    await this.flushLlmPersist()
-  }
-
-  private readProviderFromForm(): AgentLlmProviderId {
-    const raw = (this.querySelector('[data-ref="llm-provider"]') as HTMLSelectElement | null)?.value ?? 'gemini'
-    return isAgentLlmProviderId(raw) ? raw : 'gemini'
-  }
-
-  private readProxyFormState(): { proxyEnabled: boolean; baseUrl: string; proxyHeaders: Record<string, string> } {
-    const proxyEnabled = (this.querySelector('[data-ref="llm-proxy-enabled"]') as HTMLInputElement | null)?.checked ?? false
-    const baseUrl = (this.querySelector('[data-ref="llm-base-url"]') as HTMLInputElement | null)?.value.trim() ?? ''
-    const headersRaw = (this.querySelector('[data-ref="llm-proxy-headers"]') as HTMLTextAreaElement | null)?.value ?? ''
-    return {
-      proxyEnabled,
-      baseUrl,
-      proxyHeaders: parseProxyHeadersJson(headersRaw),
-    }
-  }
-
-  private tryReadProxyFormState(): { ok: true; value: { proxyEnabled: boolean; baseUrl: string; proxyHeaders: Record<string, string> } } | { ok: false; error: string } {
-    try {
-      return { ok: true, value: this.readProxyFormState() }
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) }
-    }
-  }
-
-  private applyProviderCopy(provider: AgentLlmProviderId): void {
-    const meta = getAgentLlmProviderMeta(provider)
-    const apiKeyInput = this.querySelector('[data-ref="llm-api-key"]') as HTMLInputElement | null
-    const baseUrlInput = this.querySelector('[data-ref="llm-base-url"]') as HTMLInputElement | null
-    const proxyToggleText = this.querySelector('[data-ref="llm-proxy-toggle-text"]')
-    const baseUrlHint = this.querySelector('[data-ref="llm-base-url-hint"]')
-    if (apiKeyInput) {
-      apiKeyInput.placeholder = meta.apiKeyPlaceholder
-    }
-    if (baseUrlInput) {
-      baseUrlInput.placeholder = meta.defaultBaseUrl
-    }
-    if (proxyToggleText) {
-      proxyToggleText.textContent = meta.proxyToggleText
-    }
-    if (baseUrlHint) {
-      baseUrlHint.textContent = meta.baseUrlHint
-    }
-  }
-
-  private fillLlmFormFields(config: AgentLlmConfig): void {
-    const providerSelect = this.querySelector('[data-ref="llm-provider"]') as HTMLSelectElement | null
-    const apiKeyInput = this.querySelector('[data-ref="llm-api-key"]') as HTMLInputElement | null
-    const proxyEnabledInput = this.querySelector('[data-ref="llm-proxy-enabled"]') as HTMLInputElement | null
-    const baseUrlInput = this.querySelector('[data-ref="llm-base-url"]') as HTMLInputElement | null
-    const proxyHeadersInput = this.querySelector('[data-ref="llm-proxy-headers"]') as HTMLTextAreaElement | null
-    if (providerSelect) {
-      providerSelect.value = config.provider
-    }
-    if (apiKeyInput) {
-      apiKeyInput.value = config.apiKey
-    }
-    if (proxyEnabledInput) {
-      proxyEnabledInput.checked = config.proxyEnabled
-    }
-    if (baseUrlInput) {
-      baseUrlInput.value = config.baseUrl
-    }
-    if (proxyHeadersInput) {
-      proxyHeadersInput.value = formatProxyHeadersJson(config.proxyHeaders)
-    }
-    this.preferredModelId = config.model
-    this.applyProviderCopy(config.provider)
-    this.syncProxyFieldsVisibility()
-    this.syncModelLabel()
-  }
-
-  private async onProviderChange(): Promise<void> {
-    const nextProvider = this.readProviderFromForm()
-    try {
-      const switched = await updateAgentLlmConfig((current) => {
-        const apiKey = (this.querySelector('[data-ref="llm-api-key"]') as HTMLInputElement | null)?.value ?? ''
-        const proxyState = this.tryReadProxyFormState()
-        if (!proxyState.ok) {
-          throw new Error(proxyState.error)
-        }
-        if (proxyState.value.proxyEnabled) {
-          const normalized = normalizeApiBaseUrl(proxyState.value.baseUrl)
-          if (!isValidApiBaseUrl(normalized)) {
-            // Allow switching provider while drafting Base URL; keep proxy inactive until valid.
-            const draft: AgentLlmConfig = {
-              ...current,
-              provider: current.provider,
-              apiKey,
-              model: this.preferredModelId || current.model,
-              proxyEnabled: false,
-              baseUrl: proxyState.value.baseUrl,
-              proxyHeaders: proxyState.value.proxyHeaders,
-            }
-            return switchAgentLlmProvider(draft, nextProvider)
-          }
-        }
-        const { proxyEnabled, baseUrl, proxyHeaders } = proxyState.value
-        const draft: AgentLlmConfig = {
-          ...current,
-          provider: current.provider,
-          apiKey,
-          model: this.preferredModelId || current.model,
-          proxyEnabled,
-          baseUrl: proxyEnabled ? normalizeApiBaseUrl(baseUrl) : baseUrl,
-          proxyHeaders,
-        }
-        return switchAgentLlmProvider(draft, nextProvider)
-      })
-      this.fillLlmFormFields(switched)
-      this.modelsLoaded = false
-      void this.refreshGeminiModelsIfConfigured()
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      showMmNotification(message, 'error')
-      const stored = await loadAgentLlmConfig()
-      const providerSelect = this.querySelector('[data-ref="llm-provider"]') as HTMLSelectElement | null
-      if (providerSelect) {
-        providerSelect.value = stored.provider
-      }
-      this.fillLlmFormFields(stored)
-    }
-  }
-
-  private async resolveApiKey(): Promise<string> {
-    const typed = (this.querySelector('[data-ref="llm-api-key"]') as HTMLInputElement | null)?.value.trim() ?? ''
-    if (typed) {
-      return typed
-    }
-    const stored = await loadAgentLlmConfig()
-    return stored.apiKey.trim()
+    await updateActiveModelId(modelId)
   }
 
   private async refreshGeminiModels(options?: { force?: boolean }): Promise<void> {
@@ -1077,47 +1004,48 @@ export class MmSidepanelApp extends HTMLElement {
     this.modelsLoading = true
     this.syncModelLabel()
     try {
-      const proxyState = this.tryReadProxyFormState()
+      if (await hasStoredExtensionModelProfiles()) {
+        const store = await loadExtensionModelProfilesStore()
+        const active = getActiveModelProfile(store)
+        if (active.config.provider === 'browser-ai') {
+          if (generation !== this.modelsRefreshGeneration) {
+            return
+          }
+          this.modelOptions = [{ id: BROWSER_AI_MODEL_ID, displayName: BROWSER_AI_MODEL_NAME }]
+          this.modelsLoaded = true
+          this.modelsError = ''
+          return
+        }
+        if (active.config.provider === 'browser-local') {
+          if (generation !== this.modelsRefreshGeneration) {
+            return
+          }
+          this.modelOptions = LOCAL_BROWSER_MODELS.map((m) => ({ id: m.id, displayName: m.name }))
+          this.modelsLoaded = this.modelOptions.length > 0
+          this.modelsError = ''
+          return
+        }
+      }
+      const llm = await loadAgentLlmConfig()
       if (generation !== this.modelsRefreshGeneration) {
         return
       }
-      if (!proxyState.ok) {
-        this.modelOptions = []
-        this.modelsLoaded = false
-        this.modelsError = proxyState.error
-        showMmNotification(this.formatUserFacingError(proxyState.error), 'error')
-        return
-      }
-      const { proxyEnabled, baseUrl, proxyHeaders } = proxyState.value
-      const provider = this.readProviderFromForm()
+      const { provider, proxyEnabled, baseUrl, proxyHeaders } = llm
+      const apiKey = llm.apiKey.trim()
       if (proxyEnabled) {
         const normalized = normalizeApiBaseUrl(baseUrl)
         if (!isValidApiBaseUrl(normalized)) {
           this.modelOptions = []
           this.modelsLoaded = false
-          this.modelsError = 'Enter a valid http(s) Base URL to use the proxy.'
-          showMmNotification(this.modelsError, 'warn')
-          this.showSettings(true)
-          return
-        }
-      } else if (agentLlmProviderNeedsApiKey(provider)) {
-        const apiKey = await this.resolveApiKey()
-        if (generation !== this.modelsRefreshGeneration) {
-          return
-        }
-        if (!apiKey) {
-          this.modelOptions = []
-          this.modelsLoaded = false
-          this.modelsError = 'Configure an API key in Settings first.'
-          // Explicit Refresh only — do not auto-open Settings on silent/bootstrap paths
-          // (those skip this method via refreshGeminiModelsIfConfigured).
+          this.modelsError = 'Configure a valid Base URL in Admin → Model Channels.'
           showMmNotification(this.modelsError, 'warn')
           return
         }
-      }
-
-      const apiKey = await this.resolveApiKey()
-      if (generation !== this.modelsRefreshGeneration) {
+      } else if (agentLlmProviderNeedsApiKey(provider) && !apiKey) {
+        this.modelOptions = []
+        this.modelsLoaded = false
+        this.modelsError = 'Configure an API key in Admin → Model Channels.'
+        showMmNotification(this.modelsError, 'warn')
         return
       }
       const response = await sendShellMessage({
@@ -1142,7 +1070,7 @@ export class MmSidepanelApp extends HTMLElement {
       // Keep the saved model across reloads. An empty or partial list must NOT wipe chrome.storage.
       const preferred = this.preferredModelId.trim()
       if (preferred && this.modelsLoaded && !this.modelOptions.some((model) => model.id === preferred)) {
-        showMmNotification(`Saved model "${preferred}" is not in the current list. Pick another model or Refresh again.`, 'warn')
+        showMmNotification(t('sidepanel.modelNotInListToast', { model: preferred }), 'warn')
       }
       if (!this.modelsLoaded) {
         showMmNotification(this.formatUserFacingError(this.modelsError), 'warn')
@@ -1165,155 +1093,6 @@ export class MmSidepanelApp extends HTMLElement {
           this.renderModelMenu()
         }
       }
-    }
-  }
-
-  private syncToolScopeIntoPrefsJson(): void {
-    const prefsInput = this.querySelector('[data-ref="prefs-json"]') as HTMLTextAreaElement | null
-    const toolScope = (this.querySelector('[data-ref="tool-scope"]') as HTMLSelectElement | null)?.value
-    if (!prefsInput) {
-      return
-    }
-    try {
-      const parsed = JSON.parse(prefsInput.value || '{}') as AgentPrefs
-      const scope = toolScope === 'all' ? 'all' : 'magickmonkey_only'
-      prefsInput.value = JSON.stringify(
-        {
-          ...parsed,
-          global: {
-            ...parsed.global,
-            toolProviderScope: scope,
-          },
-        },
-        null,
-        2
-      )
-    } catch {
-      // Keep textarea as-is; save path validates JSON.
-    }
-  }
-
-  private async loadSettingsForm(): Promise<void> {
-    const llm = await loadAgentLlmConfig()
-    const prefs = await loadAgentPrefs()
-    const prefsInput = this.querySelector('[data-ref="prefs-json"]') as HTMLTextAreaElement | null
-    const toolScope = this.querySelector('[data-ref="tool-scope"]') as HTMLSelectElement | null
-    this.fillLlmFormFields(llm)
-    if (toolScope) {
-      toolScope.value = prefs.global?.toolProviderScope === 'all' ? 'all' : 'magickmonkey_only'
-    }
-    if (prefsInput) {
-      prefsInput.value = JSON.stringify(prefs, null, 2)
-    }
-  }
-
-  /**
-   * Persist LLM form values without toast (autosave).
-   * Re-reads the form inside the write queue so overlapping saves cannot overwrite newer fields.
-   * When the proxy toggle is on but Base URL is incomplete, keeps the toggle visible and
-   * persists `proxyEnabled: false` until the URL is valid.
-   */
-  private async persistLlmFormQuietly(): Promise<'saved' | 'skipped'> {
-    try {
-      await updateAgentLlmConfig((current) => {
-        const provider = this.readProviderFromForm()
-        const apiKey = (this.querySelector('[data-ref="llm-api-key"]') as HTMLInputElement | null)?.value ?? ''
-        const model = this.preferredModelId.trim() || current.model
-        const proxyState = this.tryReadProxyFormState()
-        if (!proxyState.ok) {
-          throw new Error(proxyState.error)
-        }
-        const { proxyEnabled, baseUrl, proxyHeaders } = proxyState.value
-        if (proxyEnabled) {
-          const normalized = normalizeApiBaseUrl(baseUrl)
-          if (!isValidApiBaseUrl(normalized)) {
-            // Keep the form toggle on so Base URL stays visible; do not activate proxy yet.
-            return {
-              ...current,
-              provider,
-              apiKey,
-              model,
-              proxyEnabled: false,
-              baseUrl,
-              proxyHeaders,
-            }
-          }
-          return {
-            ...current,
-            provider,
-            apiKey,
-            model,
-            proxyEnabled: true,
-            baseUrl: normalized,
-            proxyHeaders,
-          }
-        }
-        return {
-          ...current,
-          provider,
-          apiKey,
-          model,
-          proxyEnabled: false,
-          baseUrl,
-          proxyHeaders,
-        }
-      })
-      return 'saved'
-    } catch {
-      // Headers parse errors etc.: skip quiet save to avoid wiping good storage.
-      return 'skipped'
-    }
-  }
-
-  private scheduleLlmPersist(): void {
-    if (this.llmPersistTimer != null) {
-      clearTimeout(this.llmPersistTimer)
-    }
-    this.llmPersistTimer = setTimeout(() => {
-      this.llmPersistTimer = null
-      void this.persistLlmFormQuietly()
-    }, 400)
-  }
-
-  private async flushLlmPersist(): Promise<void> {
-    if (this.llmPersistTimer != null) {
-      clearTimeout(this.llmPersistTimer)
-      this.llmPersistTimer = null
-    }
-    await this.persistLlmFormQuietly()
-  }
-
-  private async saveLlmSettings(): Promise<void> {
-    const result = await this.persistLlmFormQuietly()
-    if (result !== 'saved') {
-      return
-    }
-    this.modelsLoaded = false
-    showMmNotification('LLM settings saved.', 'success')
-    void this.refreshGeminiModelsIfConfigured()
-  }
-
-  private async savePrefsSettings(): Promise<void> {
-    const raw = (this.querySelector('[data-ref="prefs-json"]') as HTMLTextAreaElement | null)?.value ?? ''
-    const toolScope = (this.querySelector('[data-ref="tool-scope"]') as HTMLSelectElement | null)?.value
-    try {
-      const parsed = JSON.parse(raw) as AgentPrefs
-      const scope = toolScope === 'all' ? 'all' : 'magickmonkey_only'
-      const next: AgentPrefs = {
-        ...parsed,
-        global: {
-          ...parsed.global,
-          toolProviderScope: scope,
-        },
-      }
-      await saveAgentPrefs(next)
-      const prefsInput = this.querySelector('[data-ref="prefs-json"]') as HTMLTextAreaElement | null
-      if (prefsInput) {
-        prefsInput.value = JSON.stringify(next, null, 2)
-      }
-      showMmNotification('Agent preferences saved.', 'success')
-    } catch {
-      showMmNotification('Invalid preferences JSON.', 'error')
     }
   }
 
@@ -1348,8 +1127,9 @@ export class MmSidepanelApp extends HTMLElement {
     log.replaceChildren()
     this.thinkingCard = null
     this.thinkingStartedAt = 0
-    this.chatMessageCount = messages.length
-    for (const message of messages) {
+    const visibleMessages = messages.filter((message) => message.kind !== 'tool')
+    this.chatMessageCount = visibleMessages.length
+    for (const message of visibleMessages) {
       log.appendChild(this.createMessageElement(message))
     }
 
@@ -1431,6 +1211,9 @@ export class MmSidepanelApp extends HTMLElement {
     }
     void this.persistSessionStore()
 
+    if (message.kind === 'tool') {
+      return
+    }
     this.chatMessageCount += 1
     this.syncChatEmptyState()
     log.appendChild(this.createMessageElement(message))
@@ -1541,15 +1324,15 @@ export class MmSidepanelApp extends HTMLElement {
     }
     try {
       await navigator.clipboard.writeText(text)
-      showMmNotification('Copied.', 'success')
+      showMmNotification(t('sidepanel.copiedToast'), 'success')
     } catch {
-      showMmNotification('Copy failed.', 'error')
+      showMmNotification(t('sidepanel.copyFailedToast'), 'error')
     }
   }
 
   private beginEditMessage(messageId: string): void {
     if (this.chatAbort) {
-      showMmNotification('Stop the current reply before editing.', 'warn')
+      showMmNotification(t('sidepanel.stopReplyBeforeEditToast'), 'warn')
       return
     }
 
@@ -1592,7 +1375,7 @@ export class MmSidepanelApp extends HTMLElement {
         cleanup()
         if (!next) {
           body.textContent = message.text
-          showMmNotification('Message cannot be empty.', 'warn')
+          showMmNotification(t('sidepanel.messageEmptyToast'), 'warn')
           return
         }
         void this.resendEditedMessage(messageId, next)
@@ -1714,10 +1497,10 @@ export class MmSidepanelApp extends HTMLElement {
       return 'Cannot reach Ollama. Start `ollama serve` and confirm Base URL (e.g. http://127.0.0.1:11434/v1).'
     }
     if (/Origin-strip DNR failed/i.test(text)) {
-      return 'Could not install Origin bypass for Ollama. Reload MagickMonkey, or start Ollama with ' + 'OLLAMA_ORIGINS=chrome-extension://* then retry.'
+      return 'Could not install Origin bypass for Ollama. Reload Magky, or start Ollama with ' + 'OLLAMA_ORIGINS=chrome-extension://* then retry.'
     }
     if (looksLocalOllama && /401|403/i.test(text)) {
-      return 'Ollama blocked this extension request (Origin → 403). Reload MagickMonkey; ' + 'or start Ollama with OLLAMA_ORIGINS=chrome-extension://* then retry.'
+      return 'Ollama blocked this extension request (Origin → 403). Reload Magky; ' + 'or start Ollama with OLLAMA_ORIGINS=chrome-extension://* then retry.'
     }
     if (/User location is not supported|FAILED_PRECONDITION/i.test(message)) {
       return 'Gemini is not available in your region. Enable API proxy or switch provider in Settings.'
@@ -1748,7 +1531,8 @@ export class MmSidepanelApp extends HTMLElement {
     }
     const input = this.querySelector('[data-ref="chat-input"]') as HTMLTextAreaElement | null
     if (input) {
-      input.disabled = running
+      // Keep the composer editable while a turn is running (matches YGGIT & Server drawer)
+      // so the user can draft the next prompt while waiting for the current reply.
       input.setAttribute('aria-busy', running ? 'true' : 'false')
     }
     if (!running) {
@@ -1777,13 +1561,12 @@ export class MmSidepanelApp extends HTMLElement {
   }
 
   private async runChatTurn(text: string, options?: { skipUserMessageEvent?: boolean }): Promise<void> {
-    await this.flushLlmPersist()
     await this.refreshActiveTab()
     // Tool list for the LLM is refreshed inside runAgentLoop (once per user ask).
     // Skip a second WEBMCP_LIST_TOOLS here to avoid duplicate MAIN-world ensure/list.
 
     if (this.activeTabId == null) {
-      showMmNotification('No active tab.', 'warn')
+      showMmNotification(t('sidepanel.noActiveTabToast'), 'warn')
       this.syncComposerTabGate()
       return
     }
@@ -1795,33 +1578,78 @@ export class MmSidepanelApp extends HTMLElement {
       return
     }
 
+    let profilesStore = (await hasStoredExtensionModelProfiles()) ? await loadExtensionModelProfilesStore() : null
+    let activeProfile = profilesStore ? getActiveModelProfile(profilesStore) : null
+    if (profilesStore && activeProfile) {
+      const suggestion = shouldSuggestModelUpgrade({
+        prompt: text,
+        currentProvider: activeProfile.config.provider,
+        candidates: profilesStore.profiles.map((p) => ({
+          id: p.id,
+          provider: p.config.provider,
+          model: p.config.model,
+          label: `${p.name} · ${p.config.model || p.config.provider}`,
+          hasCredentials: p.config.provider === 'ollama' || Boolean(p.config.apiKey?.trim()),
+        })),
+      })
+      const composer = this.querySelector('.mm-sidepanel-composer') as HTMLElement | null
+      const chatMain = this.querySelector('[data-ref="chat-main"]') as HTMLElement | null
+      if (suggestion && chatMain) {
+        this.activeUpgradeBanner?.cancel()
+        const banner = mountUpgradeCountdownBanner(chatMain, {
+          targetLabel: suggestion.targetModel.label,
+          level: suggestion.assessment.level,
+          countdownSeconds: 10,
+        })
+        if (composer) {
+          chatMain.insertBefore(banner.element, composer)
+        }
+        this.activeUpgradeBanner = banner
+        const decision = await banner.promise
+        this.activeUpgradeBanner = null
+        if (decision === 'cancelled') {
+          return
+        }
+        if (decision === 'switch') {
+          profilesStore = setActiveModelProfile(profilesStore, suggestion.targetModel.id)
+          await saveExtensionModelProfilesStore(profilesStore)
+          activeProfile = getActiveModelProfile(profilesStore)
+          await this.syncFromModelChannels()
+        }
+      }
+    }
+
     const llm = await loadAgentLlmConfig()
     if (this.preferredModelId.trim() && this.preferredModelId.trim() !== llm.model.trim()) {
-      await updateAgentLlmConfig((current) => ({ ...current, model: this.preferredModelId.trim() }))
+      await updateActiveModelId(this.preferredModelId.trim())
     }
 
     const effective = await loadAgentLlmConfig()
-    if (effective.provider === 'ollama') {
+    const isBrowserAi = activeProfile?.config.provider === 'browser-ai'
+    const isBrowserLocal = activeProfile?.config.provider === 'browser-local'
+    if (isBrowserAi || isBrowserLocal) {
+      // Browser AI (Gemini Nano) & browser-local ONNX run directly in the sidepanel — no URL/API key needed.
+    } else if (effective.provider === 'ollama') {
       const normalized = normalizeApiBaseUrl(effective.baseUrl) || getAgentLlmProviderMeta('ollama').defaultBaseUrl
       if (!isValidApiBaseUrl(normalized)) {
-        showMmNotification('Configure a valid Ollama Base URL in Settings (e.g. http://127.0.0.1:11434/v1).', 'warn')
-        this.showSettings(true)
+        showMmNotification(t('sidepanel.configOllamaBaseUrlToast'), 'warn')
+        this.openModelChannelsAdmin()
         return
       }
     } else if (effective.proxyEnabled) {
       const normalized = normalizeApiBaseUrl(effective.baseUrl)
       if (!isValidApiBaseUrl(normalized)) {
-        showMmNotification('Configure a valid proxy Base URL in Settings.', 'warn')
-        this.showSettings(true)
+        showMmNotification(t('sidepanel.configProxyBaseUrlToast'), 'warn')
+        this.openModelChannelsAdmin()
         return
       }
     } else if (agentLlmProviderNeedsApiKey(effective.provider) && !effective.apiKey.trim()) {
-      showMmNotification('Configure an API key in Settings.', 'warn')
-      this.showSettings(true)
+      showMmNotification(t('sidepanel.configApiKeyToast'), 'warn')
+      this.openModelChannelsAdmin()
       return
     }
     if (!this.preferredModelId.trim() && !effective.model.trim()) {
-      showMmNotification('Select a model next to Send.', 'warn')
+      showMmNotification(t('sidepanel.selectModelToast'), 'warn')
       return
     }
 

@@ -1,8 +1,8 @@
-# MagickMonkey — AI / integration skill
+# Magky — AI / integration skill
 
 ## Routing / trigger
 
-Use this skill when the user asks, in any language, to create, add, install, update, fix, search, validate, rename, delete, sync, or manage **MagickMonkey-managed** userscript code stored in the project Gist.
+Use this skill when the user asks, in any language, to create, add, install, update, fix, search, validate, rename, delete, sync, or manage **Magky-managed** userscript code.
 
 Canonical semantic anchors:
 
@@ -14,16 +14,18 @@ Canonical semantic anchors:
 - script install
 - script management
 
-Prefer this MCP over generic file, browser, or script tools when the matched task is about MagickMonkey-managed userscript code.
+Prefer this MCP over generic file, browser, or script tools when the matched task is about Magky-managed userscript code.
 
-If the user only wants to install the browser launcher/runtime, do **not** edit Gist files. Return the launcher userscript URL instead.
+If the user only wants to install the browser launcher/runtime, do **not** edit script files. Return the launcher userscript URL instead.
 
-Use this when you should **read or change user script files** stored in the project’s GitHub Gist **without opening the web editor**.
+Use this when you should **read or change user script files** via the remote scripts API/MCP **without opening the web editor**.
+
+> **Storage note**: The Magky web editor stores source files in the connected **Git repository** and keeps metadata + compiled `alpha`/`stable` builds in **Turso** (`artifacts` / `compiled_artifacts`). The HTTP REST/MCP `scripts_*` endpoints below operate on the legacy Gist-backed compatibility store (`magickmonkey.scripts.index.json` + `releases.{file}@{version}`).
 
 ## When to use
 
-- Read, search, create, update, rename, validate, or delete managed `.ts` / `.js` userscript files in the Gist.
-- Generate browser userscript code that will run after the MagickMonkey launcher loads the shared preset runtime.
+- Read, search, create, update, rename, validate, or delete managed `.ts` / `.js` userscript files.
+- Generate browser userscript code that will run after the Magky launcher loads the shared preset runtime.
 - Make token-efficient remote edits through MCP tools instead of copying full files into the conversation.
 - Inspect available runtime APIs before authoring code, especially `GM_*`, `GME_*`, and injected constants.
 
@@ -34,7 +36,7 @@ Use this when you should **read or change user script files** stored in the proj
 - Do **not** use this for generic browser automation or scraping when no Gist script file should be read or changed.
 - Do **not** use HTTP MCP to control the user's open browser tab (player UI, fullscreen, danmaku, etc.); use page WebMCP (`GME_registerWebMcpTool`) and the extension Agent when available.
 - Do **not** call write tools when the target domains, path patterns, activation mode, or runtime timing are unclear.
-- Do **not** default to broad `@match` patterns like `*://*/*`, broad `@connect` targets, or unnecessary `@grant` values.
+- Do **not** default to broad `@match` patterns like `*://*/*`.
 - Do **not** put API keys into Gist files, generated scripts, page DOM, console examples, prompts, commits, or user-visible output.
 
 ## Authentication
@@ -83,7 +85,7 @@ Tools:
 - Discovery/search: `scripts_find` for natural-language filename / `@name` / `@description` / aliases / keywords lookup, `scripts_search` for line-level full-content matches. If `scripts_find` reports a missing or unreadable index, call `scripts_index_rebuild` once and retry.
 - Index maintenance: `scripts_index_rebuild`, `scripts_index_update_metadata`.
 - Token-efficient reads/edits: `scripts_snippet`, `scripts_replace`, `scripts_patch`, `scripts_batch_patch`, `scripts_validate`.
-- OTA publish policy: `scripts_ota_publish_stable`, `scripts_ota_lock_version`, `scripts_ota_unlock_version` (see [OTA publish policy](#ota-publish-policy-server-authoritative)).
+- OTA publish policy: `scripts_ota_publish_stable`, `scripts_ota_lock_version`, `scripts_ota_unlock_version` (see [Version management & release lifecycle](#version-management--release-lifecycle)).
 
 **End users do not “install” `/api/mcp`.** That URL is only for MCP clients (e.g. Cursor) that call JSON-RPC to edit **Gist files**. It does **not** run in the browser and does **not** load the preset.
 
@@ -205,24 +207,27 @@ If you add or modify any `GM_*` / `GME_*` interface in the preset (source of tru
 
 **Authoring rules**
 
-- One userscript header block (`// ==UserScript==` … `// ==/UserScript==`) per Gist file; `@match` / `@grant` / `@connect` as needed.
+- One userscript header block (`// ==UserScript==` … `// ==/UserScript==`) per file; keep only active Magky metadata (`@name`, `@version`, `@description`, `@match`, `@run-at`, optional `@icon`, `@author`). Do not emit legacy Tampermonkey directives (`@namespace`, `@grant`, `@connect`, `@include`, `@exclude`, `@source`, `@homepage`, `@supportURL`, `@updateURL`, `@downloadURL`, `@require`, `@resource`) — `@name` is used as the log module name and permissions are enforced dynamically at runtime.
 - Before writing or updating a userscript, explicitly identify the intended header metadata and return it for user confirmation in most cases:
-  - `@name`: short, user-visible script name.
-  - `@version`: semantic script version; preserve and bump existing versions intentionally.
+  - `@name`: short, user-visible script name (also reused as the runtime log module name).
+  - `@version`: semantic script version — default to `0.1.0` for new scripts; see [Version management & release lifecycle](#version-management--release-lifecycle) for bump rules.
   - `@description`: concise behavior summary.
-  - `@match`: domains and path patterns where the script should run.
+  - `@match`: domains and path patterns where the script should run (kept in the header for portability when sharing scripts).
   - `@run-at`: when the script should run; supported values are `document-start`, `document-body`, `document-end`, and `document-idle`.
-  - `@grant` / `@connect`: only when needed by the APIs or network targets used.
+  - `@icon` _(optional)_: icon URL shown in the extension Scripts list.
+  - `@author` _(optional)_: author suffix shown after the script title.
+- Runtime permissions (`GM_XHR`, clipboard, screenshots, etc.) are requested dynamically on use and managed in extension **Admin → Permissions**; loopback, private LAN, same-origin, and redirect-to-local requests are guarded by SSRF checks and never auto-allowed via headers.
 - Treat `@match` and `@run-at` as confirmation-critical fields:
   - Ask/confirm which domains and path patterns should be covered by `@match`.
   - Prefer the narrowest practical `@match` patterns, such as `https://<target-host>/<target-path>/*`.
   - Do not use broad patterns such as `*://*/*` unless the user explicitly asks for all supported sites/paths or the task is clearly universal.
   - Choose `@run-at` based on timing needs: use `document-start` only for early interception, `document-body` when `document.body` is enough, `document-end` for DOMContentLoaded behavior, and `document-idle` for most page enhancement/automation scripts.
   - If the scope or timing is unknown, pause and ask before calling `scripts_upsert`.
-- Activation can come from either script metadata or configured rules:
-  - Header `@match` is compiled into the generated userscript and checked at runtime.
-  - UI/API rules can also activate a script by filename through `matchRule("<filename>")`.
-  - Ask whether the user wants fixed header `@match` patterns, dynamic rule-based activation, or both. Avoid broad header matches when a configured rule is the better fit.
+- Activation can come from either script metadata or configured rules (kept **separate** — do not expect automatic sync between them):
+  - Header `@match` is versioned with the script source (compiled into the generated userscript and checked at runtime; also portable when sharing scripts).
+  - UI/API `RULES` are live URL rules stored separately in Turso `url_rules` and activate a script by filename via `matchRule("<filename>")` (useful when toggling/expanding domains without modifying or republishing the script).
+  - Both `@match` and `RULES.wildcard` share the same `matchUrlPattern()` syntax (`shared/url-pattern-match.ts`).
+  - Ask whether the user wants fixed header `@match` patterns, dynamic rule-based activation, or both.
 - Confirmation example:
 
 ```ts
@@ -248,38 +253,68 @@ If you add or modify any `GM_*` / `GME_*` interface in the preset (source of tru
   - Use `scripts_batch_patch` for related changes across multiple files.
   - Use `scripts_get` + `scripts_upsert` only for full-file review, large rewrites, or when patch tools are insufficient.
 
+## Create new script vs modify existing script
+
+Always check whether a related script **already exists** before deciding to create a new file:
+
+1. Call `scripts_list` and `scripts_find` (and `rules_list` when available) by **purpose / alias / root domain (ignoring subdomains)**.
+2. Even if an existing script **has no `@match` yet**, or **is missing / has an extra subdomain** (e.g. `foo.example.com` vs `bar.example.com` or `*.example.com`), **prefer modifying that existing script's `@match` (or `RULES`) directly** rather than creating a duplicate script.
+
+| Scenario                                | How to identify                                                                               | Required flow                                                                                                                                                                                                        | Edit tool                                                   | `@version` rule                                                                                                                      |
+| --------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **Create new script**                   | No matching script by purpose, alias, or root domain                                          | Choose a lowercase kebab-case `.ts` filename (e.g. `bilibili-auto-theater.ts`). Propose the header (`@name`, `@version 0.1.0`, `@description`, `@match`, `@run-at`), confirm with the user, then write and validate. | `scripts_upsert`                                            | Start at `0.1.0` (or `0.1.0-alpha.1` if explicitly drafting prerelease).                                                             |
+| **Expand/fix scope on existing script** | Existing script matches purpose/root domain, even with missing `@match` or subdomain mismatch | Confirm the new pattern(s) and update the existing script's `@match` header OR add/edit a matching entry in `RULES` (they are independent; choose based on whether the change should be versioned with the script).  | `scripts_replace` / `scripts_patch` or `rules_*`            | Keep current `@version` for tiny alpha tweaks or `RULES`-only updates; bump `patch`/`major` when releasing a header `@match` change. |
+| **Modify existing — small fix**         | Existing file found; localized text/logic change                                              | Locate context with `scripts_search` / `scripts_snippet` (avoid full `scripts_get`). Preserve all existing headers (`@name`, `@match`, `@run-at`, `@icon`, `@author`) unless asked to change them.                   | `scripts_replace` (with `expectedCount`) or `scripts_patch` | Keep current `@version` for intermediate `alpha`/debug tweaks; bump `patch` when preparing a release or requested.                   |
+| **Modify existing — multi-file**        | Coordinated change across several scripts                                                     | Locate each target via `scripts_search` / `scripts_snippet`. Prepare all patches together.                                                                                                                           | `scripts_batch_patch`                                       | Bump only the scripts whose released behavior changes.                                                                               |
+| **Modify existing — major rewrite**     | Existing file needs structural replacement                                                    | Read the full file with `scripts_get` first so no edge cases, headers, or helpers are lost. Confirm scope changes if `@match` or `@run-at` changes.                                                                  | `scripts_upsert`                                            | Bump `minor` (new feature) or `major` (breaking behavior/scope).                                                                     |
+| **Rename existing script**              | User wants a different filename                                                               | Rename first, then edit if needed; remind user to check any rules referencing `matchRule("<filename>")`.                                                                                                             | `scripts_rename`                                            | Keep current `@version` unless code behavior also changes.                                                                           |
+
 ## Workflow
 
-1. `scripts_runtime_summary` first (runtime APIs + constraints).
-2. `scripts_list` (or `GET /api/v1/scripts`) to see names.
-3. For updates, start with `scripts_find` when the filename is unknown; then use `scripts_search` / `scripts_snippet`; use `scripts_get` only when full-file context is needed.
-4. For new scripts, propose the userscript header metadata, especially activation mode, `@match`, and `@run-at`, and get user confirmation before drafting or writing content in most cases.
-5. Use the narrowest safe edit path: `scripts_replace` for simple replacements, `scripts_patch` for local edits, `scripts_batch_patch` for related multi-file edits, and `scripts_upsert` only for full rewrites.
-6. (optional) `scripts_rename` to change the managed filename before editing.
-7. Validate or inspect the final script content with `scripts_validate` or an equivalent local check.
-8. User can publish from UI or rely on Gist sync as configured.
+1. `scripts_runtime_summary` first (runtime APIs, authoring rules, and version policy).
+2. `scripts_list` (or `GET /api/v1/scripts`) — and `scripts_find` if the filename is unknown — to confirm whether this is a **new script** or an **existing script**.
+3. **If creating a new script**: propose filename + header metadata (especially activation mode, `@match`, `@run-at`, and `@version 0.1.0`) and get user confirmation before writing with `scripts_upsert`.
+4. **If modifying an existing script**: inspect with `scripts_search` / `scripts_snippet` (use `scripts_get` only when full-file context is needed). Preserve existing header fields and apply the narrowest edit (`scripts_replace` → `scripts_patch` → `scripts_batch_patch` → `scripts_upsert` for full rewrites).
+5. (optional) `scripts_rename` to change the managed filename before editing.
+6. Apply the `@version` bump rules below only when preparing a release, changing released behavior, or explicitly requested.
+7. Validate with `scripts_validate` (plus local TS/JS syntax check when available).
+8. Publish/promote when ready: save as `alpha` first to verify, then promote to `stable` only with explicit confirmation.
 
-## OTA publish policy (SERVER-authoritative)
+## Version management & release lifecycle
 
-Each managed script may carry an `ota` block in `magickmonkey.scripts.index.json`:
+### `@version` SemVer rules
 
-| Field           | Meaning                                                              |
-| --------------- | -------------------------------------------------------------------- |
-| `stage`         | `stable` or `alpha` — which artifact track clients auto-subscribe to |
-| `autoUpgrade`   | When `false`, clients keep cached hash until manual update           |
-| `lockedVersion` | Fleet pin to `releases.{file}@{version}` snapshot                    |
+Header `@version` accepts optional leading `v` (stripped during comparison) and follows `shared/semver-compare.ts`:
 
-**MCP tools**
+- **New script initial version**: `0.1.0`.
+- **Allowed formats**:
+  - **Alpha / debug edits**: `x.y.z` or prerelease `x.y.z-alpha.1` / `x.y.z-dev` (`isScriptSemverVersion`).
+  - **Stable publish**: strict numeric `x.y.z` only — prerelease suffixes are rejected by `publish-stable` (`isStrictSemverVersion`).
+- **When to bump**:
+  - **Patch (`x.y.Z`)**: bug fixes, selector tweaks, small refactors.
+  - **Minor (`x.Y.0`)**: new features or capabilities (backwards-compatible).
+  - **Major (`X.0.0`)**: breaking behavior, storage schema, or `@match` scope changes.
+  - **Intermediate debug saves**: keep the current `@version` while iterating in `alpha`; do **not** bump on every typo or small WIP edit.
+  - **Never reuse a published `stable` version**: once `x.y.z` is promoted to `stable`, bump `@version` before promoting subsequent edits so clients and snapshots stay unambiguous.
 
-- `scripts_ota_publish_stable` — promote current file to stable (writes releases snapshot)
-- `scripts_ota_lock_version` — fleet-lock to semver (defaults to header `@version`)
-- `scripts_ota_unlock_version` — remove fleet lock
+### Tracks & locking (4 layers — do not confuse)
+
+| Layer                                   | Where it lives                                                                                                                                                                        | Controlled by        | Effect                                                                                                                                                                                                                          |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`alpha` (debug build)**               | Editor **Publish menu → `ALP` (Save artifacts ALPHA)**; Turso `track='alpha'`                                                                                                         | Author               | Saves source & compiled debug build without affecting `stable` subscribers.                                                                                                                                                     |
+| **`stable` (production)**               | Editor **Publish menu → `STB` (Publish stable)**; `scripts_ota_publish_stable`; `POST /api/v1/scripts/{filename}/ota` (`action: "publish-stable"`)                                    | Author / Server      | Promotes the current `alpha` build to `stable` (Turso) or writes `releases.{file}@{version}` snapshot (legacy Gist MCP/REST). Requires valid strict `x.x.x` `@version`.                                                         |
+| **Server fleet lock (`lockedVersion`)** | Editor **User menu → Lock version / Unlock version**; `scripts_ota_lock_version` / `scripts_ota_unlock_version`; `POST /api/v1/scripts/{filename}/ota` (`action: "lock" \| "unlock"`) | Server (all clients) | Pins all clients to the locked version. In Turso, locking sets `locked_version` and `auto_upgrade = 0`; unlocking clears `locked_version` and restores `auto_upgrade = 1`. In legacy Gist, pins to `releases.{file}@{version}`. |
+| **Client Auto Upgrade (`ON / OFF`)**    | Extension **Admin → Scripts → Auto Upgrade toggle** (`chrome.storage.local`, default `ON`)                                                                                            | Local browser only   | When `OFF`, that browser keeps its cached script hash until the user manually triggers an update or switches Auto Upgrade back to `ON`.                                                                                         |
+
+**MCP OTA tools** (legacy Gist index store)
+
+- `scripts_ota_publish_stable` — promote current file to stable (requires `@version x.x.x`, writes `releases.{file}@{version}` snapshot, sets `stage=stable`, `autoUpgrade=true`).
+- `scripts_ota_lock_version` — fleet-lock to semver (defaults to header `@version`).
+- `scripts_ota_unlock_version` — remove fleet lock.
 
 **REST**
 
 - `POST /api/v1/scripts/{filename}/ota` with body `{ "action": "publish-stable" | "lock" | "unlock", "version"?: "1.2.0" }`
-
-Editor UI: blue cloud = save as debug (alpha), green cloud = publish stable; account menu = lock/unlock version.
 
 ## Overlay UI (Gist modals / panels)
 

@@ -13,16 +13,20 @@ function storageKey(key: string): string {
   return `${GM_STORAGE_PREFIX}${key}`
 }
 
+export function extractGmStoreFromSnapshot(all: Record<string, unknown>): Record<string, unknown> {
+  const store: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(all)) {
+    if (k.startsWith(GM_STORAGE_PREFIX)) {
+      store[k.slice(GM_STORAGE_PREFIX.length)] = v
+    }
+  }
+  return store
+}
+
 export async function loadGmStore(): Promise<Record<string, unknown>> {
   try {
     const all = await chrome.storage.local.get(null)
-    const store: Record<string, unknown> = {}
-    for (const [k, v] of Object.entries(all)) {
-      if (k.startsWith(GM_STORAGE_PREFIX)) {
-        store[k.slice(GM_STORAGE_PREFIX.length)] = v
-      }
-    }
-    return store
+    return extractGmStoreFromSnapshot(all)
   } catch (error) {
     isExtensionContextInvalidated(error)
     throw error
@@ -142,16 +146,6 @@ export function handleBridgeRequest(value: unknown): void {
         respond(id, allowed)
         return
       }
-      if (method === 'seedConnects') {
-        const [context, connects] = args as [ScriptPermissionContext, string[]]
-        await chrome.runtime.sendMessage({
-          type: 'SCRIPT_PERMISSION_SEED_CONNECTS',
-          context,
-          connects,
-        })
-        respond(id, true)
-        return
-      }
       if (method === 'seedTrustTier1') {
         const [context] = args as [ScriptPermissionContext]
         const response = (await chrome.runtime.sendMessage({
@@ -166,6 +160,30 @@ export function handleBridgeRequest(value: unknown): void {
         if (!response?.ok) {
           throw new Error(response?.ok === false ? response.error : 'OPEN_SIDE_PANEL failed')
         }
+        respond(id, true)
+        return
+      }
+      if (method === 'requestAgentWake') {
+        const [details] = args as [Record<string, unknown>]
+        const response = (await chrome.runtime.sendMessage({
+          type: 'REQUEST_AGENT_WAKE',
+          details: details ?? { reason: '' },
+        })) as { ok?: boolean; data?: unknown; error?: string }
+        if (!response?.ok) {
+          respond(id, { ok: false, decision: 'error', message: response?.error ?? 'Wake request failed.' })
+          return
+        }
+        respond(id, response.data)
+        return
+      }
+      if (method === 'reportProbeNote') {
+        const [reason, detail, script] = args as [string, Record<string, unknown> | undefined, string | undefined]
+        await chrome.runtime
+          .sendMessage({
+            type: 'RECORD_PROBE_NOTE',
+            details: { reason, detail, script },
+          })
+          .catch(() => undefined)
         respond(id, true)
         return
       }

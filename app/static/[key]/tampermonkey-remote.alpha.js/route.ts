@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 
 import { REVALIDATE_CACHE_CONTROL } from '@/services/runtime/contentAddressedAssets'
-import { getTampermonkeyScriptKey } from '@/services/tampermonkey/createBanner'
+import { getTampermonkeyScriptKey } from '@/services/runtime/scriptKey'
 import { buildRemoteScriptBundleFromGist } from '@/services/tampermonkey/remoteScriptBundle.server'
 
 export interface Params {

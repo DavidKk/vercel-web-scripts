@@ -2,6 +2,8 @@ import { BADGE_BACKGROUND, BADGE_TEXT_RGBA, resolveBadgeDisplay } from '@ext/sha
 import { consumeBadgeRuntimeHint } from '@ext/shared/badge-runtime-hint'
 import { ensureTabTriggerHydrated, getTabBadgePhase, getTabTriggerCount, getTabTriggerHasError, setTabBadgePhase, type TabBadgePhase } from '@ext/shared/tab-trigger-badge'
 
+import { isUserScriptsApiAvailable } from './csp-user-script-executor'
+
 type BadgeTarget = { tabId: number } | Record<string, never>
 
 type BadgeRefreshHandler = (tabId: number, url?: string) => void | Promise<void>
@@ -125,6 +127,7 @@ export function createBadgeRefreshHandler(isShellEnabledForTab: (tabId: number) 
       triggerCount: getTabTriggerCount(tabId),
       hasError: getTabTriggerHasError(tabId),
       phase: getTabBadgePhase(tabId),
+      userScriptsAvailable: isUserScriptsApiAvailable(),
     })
     if (!resolved) {
       await chrome.action.setBadgeText({ tabId, text: '' })

@@ -135,7 +135,7 @@ export async function handleDebugRunGmPermissionTest(
     const text = message.details?.text?.trim() || '[VWS debug] clipboard write test'
     withBody = `(function(){
   if (typeof enterScriptPermissionScope !== 'function' || typeof GM_setClipboard !== 'function') {
-    throw new Error('GM APIs not available — open a page with MagickMonkey shell active.');
+    throw new Error('GM APIs not available — open a page with Magky shell active.');
   }
   enterScriptPermissionScope(${JSON.stringify(file)}, 'debug');
   GM_setClipboard(${JSON.stringify(text)}, undefined, function() {
@@ -151,7 +151,7 @@ export async function handleDebugRunGmPermissionTest(
     const url = resource.includes('://') ? resource : `https://${resource}/`
     withBody = `(function(){
   if (typeof enterScriptPermissionScope !== 'function' || typeof GM_xmlhttpRequest !== 'function') {
-    throw new Error('GM APIs not available — open a page with MagickMonkey shell active.');
+    throw new Error('GM APIs not available — open a page with Magky shell active.');
   }
   enterScriptPermissionScope(${JSON.stringify(file)}, 'debug');
   GM_xmlhttpRequest({

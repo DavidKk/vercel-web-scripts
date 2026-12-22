@@ -1,12 +1,10 @@
 import { createHash } from 'crypto'
 
-import { fetchGist, getGistInfo } from '@/services/gist'
+import { listHotScriptModulesForManifest, resolveWorkspaceOwnerUserId } from '@/services/artifacts/gitTursoStore'
 import { buildVersionedScriptModuleUrl, buildVersionedStaticModuleUrl } from '@/services/runtime/contentAddressedAssets'
-import type { ScriptFileMeta } from '@/services/scripts/gistScripts'
-import { readManagedScriptIndex } from '@/services/scripts/gistScripts'
 import { getEditorLibManifest, getExplorerLibManifest, getPresetManifest, getPresetUiManifest } from '@/services/tampermonkey/gmCore'
-import { buildRemoteScriptBundlesFromGist, compileRemoteScriptModulePayload } from '@/services/tampermonkey/remoteScriptBundle.server'
-import { buildScriptFilesForBundleTrack } from '@/shared/script-bundle-track'
+import { buildRemoteScriptBundlesFromGist } from '@/services/tampermonkey/remoteScriptBundle.server'
+import { getTursoClient } from '@/services/turso/client'
 import {
   buildScriptPolicySummary,
   resolveRuntimeOtaPolicy,
@@ -88,41 +86,6 @@ export interface RuntimeModuleManifest {
 }
 
 /**
- * Build per-script module catalog entries for manifest (Phase D).
- */
-async function buildScriptModulesForManifest(
-  baseUrl: string,
-  scriptKey: string,
-  scripts: ScriptFileMeta[],
-  gistFiles: Record<string, { content: string }>,
-  gistUpdatedAtMs: number
-): Promise<RuntimeScriptModule[]> {
-  const modules: RuntimeScriptModule[] = []
-  for (const script of scripts) {
-    const ota = resolveScriptOtaPolicy(script.ota)
-    const track: ScriptBundleTrack = ota.stage === 'alpha' ? 'alpha' : 'stable'
-    const files = buildScriptFilesForBundleTrack([script], gistFiles, track)
-    const source = files[script.filename]
-    if (!source) {
-      continue
-    }
-    const payload = await compileRemoteScriptModulePayload(script.filename, source, track, gistUpdatedAtMs)
-    if (!payload) {
-      continue
-    }
-    modules.push({
-      file: script.filename,
-      match: Array.isArray(script.match) ? script.match.filter((pattern): pattern is string => typeof pattern === 'string' && Boolean(pattern)) : [],
-      track,
-      url: buildVersionedScriptModuleUrl(baseUrl, scriptKey, script.filename, payload.hash, track),
-      hash: { algorithm: 'sha1', value: payload.hash },
-      dependsOn: Array.isArray(script.dependsOn) ? script.dependsOn.filter((dep): dep is string => typeof dep === 'string' && Boolean(dep.trim())) : [],
-    })
-  }
-  return modules
-}
-
-/**
  * Build module manifest for a specific script key.
  * @param baseUrl Current request base URL
  * @param key Tampermonkey script key
@@ -142,23 +105,38 @@ export async function buildRuntimeModuleManifest(baseUrl: string, key: string): 
   const explorerLibHash = explorerLibManifest?.hash ?? null
 
   let scriptPolicies: RuntimeScriptPolicies = {}
-  let runtimePolicy: RuntimeOtaPolicy = resolveRuntimeOtaPolicy(null, presetManifest?.projectVersion?.trim() || defaultProjectVersion)
+  const runtimePolicy: RuntimeOtaPolicy = resolveRuntimeOtaPolicy(null, presetManifest?.projectVersion?.trim() || defaultProjectVersion)
   let scriptModules: RuntimeScriptModule[] = []
   try {
-    const index = await readManagedScriptIndex()
-    scriptPolicies = Object.fromEntries(index.scripts.map((script) => [script.filename, buildScriptPolicySummary(script)]))
-    runtimePolicy = resolveRuntimeOtaPolicy(index.runtime ?? null, presetManifest?.projectVersion?.trim() || defaultProjectVersion)
-    try {
-      const { gistId, gistToken } = getGistInfo()
-      const gist = await fetchGist({ gistId, gistToken })
-      const gistFiles = Object.fromEntries(Object.entries(gist.files).map(([name, file]) => [name, { content: file.content }]))
-      const gistUpdatedAtMs = new Date(gist.updated_at).getTime()
-      scriptModules = await buildScriptModulesForManifest(baseUrl, key, index.scripts, gistFiles, gistUpdatedAtMs)
-    } catch {
-      scriptModules = []
+    const db = getTursoClient()
+    if (db) {
+      const userId = await resolveWorkspaceOwnerUserId(db)
+      const hotModules = await listHotScriptModulesForManifest(userId, db)
+      scriptPolicies = Object.fromEntries(
+        hotModules.map(({ record }) => [
+          record.filename,
+          buildScriptPolicySummary({
+            filename: record.filename,
+            ota: resolveScriptOtaPolicy({
+              stage: record.otaStage,
+              autoUpgrade: record.autoUpgrade,
+              ...(record.lockedVersion ? { lockedVersion: record.lockedVersion } : {}),
+            }),
+            version: record.version ?? undefined,
+          }),
+        ])
+      )
+      scriptModules = hotModules.map(({ record, track, contentHash, matches }) => ({
+        file: record.filename,
+        match: matches,
+        track,
+        url: buildVersionedScriptModuleUrl(baseUrl, key, record.filename, contentHash, track),
+        hash: { algorithm: 'sha1', value: contentHash },
+        dependsOn: [],
+      }))
     }
   } catch {
-    runtimePolicy = resolveRuntimeOtaPolicy(null, presetManifest?.projectVersion?.trim() || defaultProjectVersion)
+    scriptModules = []
   }
 
   const modules: RuntimeModuleDefinition[] = [

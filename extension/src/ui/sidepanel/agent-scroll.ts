@@ -1,7 +1,7 @@
 import { bindScrollIndicator, refreshScrollIndicator } from '@ext/ui/mm-form-components/scroll-indicator'
 
 /**
- * Build a non-draggable mm scroll-indicator shell (2px track via CSS).
+ * Build a non-draggable mm scroll-indicator shell (1px track via CSS).
  * @param scrollerClass Extra class on the scroller (e.g. chat-log body)
  * @param scrollerTag Element tag for the overflow region
  */

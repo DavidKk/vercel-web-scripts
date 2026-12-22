@@ -23,8 +23,8 @@ export interface FileListPanelProps {
   onSelectFile: (filePath: string, options?: { preview?: boolean }) => void
   /** Callback when file is deleted */
   onDeleteFile?: (filePath: string) => void
-  /** Callback when new file is added */
-  onAddFile?: (filePath: string) => void
+  /** Callback when new file is added (optional initialContent for Script/Skill templates) */
+  onAddFile?: (filePath: string, initialContent?: string) => void
   /** Callback when file is renamed */
   onRenameFile?: (oldPath: string, newPath: string) => void
   /** Whether files are loading from storage */

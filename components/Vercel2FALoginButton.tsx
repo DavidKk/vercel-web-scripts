@@ -72,14 +72,14 @@ export function Vercel2FALoginButton(props: Vercel2FALoginButtonProps) {
       <button
         type="button"
         onClick={handleClick}
-        className="flex items-center justify-center gap-2 w-full max-w-lg bg-[#1f3b63] border border-[#31577f] text-[#e6eaf0] px-4 py-2.5 rounded hover:bg-[#274b78] hover:border-[#3b82f6] transition-colors"
+        className="flex w-full max-w-lg items-center justify-center gap-2 rounded-md border border-[var(--mm-border)] bg-[var(--mm-surface-2)] px-4 py-2.5 text-sm text-[var(--mm-ink-strong)] transition-colors hover:border-[var(--mm-accent)] hover:bg-[var(--mm-hover)]"
       >
-        <FiShield className="h-4 w-4" />
+        <FiShield className="h-4 w-4 text-[var(--mm-accent-text)]" />
         <span className="font-medium">Continue with Signet</span>
       </button>
       {sdkError ? (
-        <p className="text-xs text-red-400 text-center leading-relaxed">
-          Could not load Signet SDK from <code className="text-[#cbd5e1]">{signetSdkModuleUrl}</code>: {sdkError}
+        <p className="text-center text-xs leading-relaxed text-[var(--mm-danger-text)]">
+          Could not load Signet SDK from <code className="font-mono text-[var(--mm-ink-muted)]">{signetSdkModuleUrl}</code>: {sdkError}
         </p>
       ) : null}
     </div>

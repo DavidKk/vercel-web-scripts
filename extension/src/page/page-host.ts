@@ -28,6 +28,7 @@ import { clearAllRuntimeGmCaches } from '@shared/runtime-cache-clear'
 import { SCRIPT_CONTENT_HASH_MAP_KEY } from '@shared/script-permission-scope'
 import { PRESET_CORE_SCRIPT_FILE, reportExtensionScriptFailed } from '@shared/script-trigger-log'
 import { createTraceId, publishPageTraceId, readPageTraceId } from '@shared/trace-id'
+import { showCustomConfirm } from '@shared/ui/confirm-dialog'
 
 import { BRIDGE_MESSAGE_SOURCE, RUNTIME_LOAD_FAILED_MESSAGE_TYPE, RUNTIME_PRESET_READY_MESSAGE_TYPE } from '../bridge/runtime-messages'
 import type { RuntimeLoadFailedPayload, RuntimePresetReadyPayload } from '../runtime/loader-types'
@@ -351,20 +352,26 @@ export function startPageHost(gm: GMApi, options: PageHostStartOptions): void {
   })
 
   function resetRuntimeState(): void {
-    const confirmed = window.confirm('Reset runtime state? This clears all OTA caches (preset, remote script, optional UI, rules) and reloads this page.')
-    if (!confirmed) return
-    try {
-      const removed = clearAllRuntimeGmCaches({
-        listValues: () => gm.GM_listValues(),
-        getValue: (key) => gm.GM_getValue(key),
-        deleteValue: (key) => gm.GM_deleteValue(key),
-        setValue: (key, value) => gm.GM_setValue(key, value),
+    void (async () => {
+      const confirmed = await showCustomConfirm({
+        title: 'Reset runtime state',
+        message: 'Reset runtime state? This clears all OTA caches (preset, remote script, optional UI, rules) and reloads this page.',
+        danger: true,
       })
-      launcherLogger.warn('Runtime state reset complete. Removed keys:', removed)
-    } catch (e) {
-      launcherLogger.error('Runtime state reset failed:', e)
-    }
-    setTimeout(() => location.reload(), 50)
+      if (!confirmed) return
+      try {
+        const removed = clearAllRuntimeGmCaches({
+          listValues: () => gm.GM_listValues(),
+          getValue: (key) => gm.GM_getValue(key),
+          deleteValue: (key) => gm.GM_deleteValue(key),
+          setValue: (key, value) => gm.GM_setValue(key, value),
+        })
+        launcherLogger.warn('Runtime state reset complete. Removed keys:', removed)
+      } catch (e) {
+        launcherLogger.error('Runtime state reset failed:', e)
+      }
+      setTimeout(() => location.reload(), 50)
+    })()
   }
 
   gm.GM_registerMenuCommand('Reset Runtime State', resetRuntimeState)

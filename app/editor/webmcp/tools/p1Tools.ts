@@ -331,8 +331,9 @@ export function buildEditorP1Tools(getHandle: GetHandle): WebMcpToolDefinition[]
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       execute: async () => {
         try {
+          const prev = getHandle().layout.getRightPanel()
           getHandle().layout.togglePanel('ai')
-          return { ok: true as const, rightPanel: getHandle().layout.getRightPanel() }
+          return { ok: true as const, rightPanel: prev === 'ai' ? null : 'ai' }
         } catch (error) {
           return toSlotUnavailableResult(error)
         }
@@ -344,8 +345,9 @@ export function buildEditorP1Tools(getHandle: GetHandle): WebMcpToolDefinition[]
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       execute: async () => {
         try {
+          const prev = getHandle().layout.getRightPanel()
           getHandle().layout.togglePanel('rules')
-          return { ok: true as const, rightPanel: getHandle().layout.getRightPanel() }
+          return { ok: true as const, rightPanel: prev === 'rules' ? null : 'rules' }
         } catch (error) {
           return toSlotUnavailableResult(error)
         }

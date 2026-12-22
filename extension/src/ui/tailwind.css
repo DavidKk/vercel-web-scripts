@@ -1,3 +1,4 @@
+@import '../../../shared/theme/tokens.css';
 @import './styles/base-preflight.css';
 @import './styles/components-shell-admin.css';
 @import './styles/components-permissions.css';

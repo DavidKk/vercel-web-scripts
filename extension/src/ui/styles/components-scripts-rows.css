@@ -78,6 +78,18 @@
     @apply font-mono text-[11px] font-medium leading-snug text-mm-text-muted;
   }
 
+  a.mm-script-file-link {
+    @apply cursor-pointer truncate no-underline transition-colors hover:text-mm-accent hover:underline;
+  }
+
+  .mm-script-row--inactive a.mm-script-file-link {
+    @apply pointer-events-none hover:text-mm-text-muted hover:no-underline;
+  }
+
+  .mm-script-file-service-inner .mm-script-service {
+    @apply text-[10px] leading-snug text-mm-label;
+  }
+
   .mm-script-row--inactive {
     @apply cursor-default opacity-60;
   }
@@ -162,15 +174,15 @@
   }
 
   .mm-section-title {
-    @apply border-b border-mm-border-light bg-mm-muted px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-mm-label;
+    @apply border-b border-mm-border-light bg-mm-muted px-3 py-1.5 text-mm-micro font-semibold uppercase tracking-wider text-mm-label;
   }
 
   .mm-row-btn {
-    @apply flex w-full items-center gap-2.5 border-0 bg-transparent px-3 py-2.5 text-left text-[13px] leading-none text-mm-secondary outline-none transition-colors hover:bg-mm-muted active:bg-mm-canvas/60;
+    @apply flex min-h-9 w-full items-center gap-2.5 border-0 bg-transparent px-3 py-2.5 text-left text-mm-body leading-none text-mm-secondary outline-none transition-colors hover:bg-mm-muted active:bg-mm-canvas/60;
   }
 
   .mm-row-btn-danger {
-    @apply flex w-full items-center gap-2.5 border-0 bg-transparent px-3 py-2.5 text-left text-[13px] leading-none font-medium text-mm-danger outline-none transition-colors hover:bg-mm-danger-soft active:bg-mm-danger-soft;
+    @apply flex min-h-9 w-full items-center gap-2.5 border-0 bg-transparent px-3 py-2.5 text-left text-mm-body leading-none font-medium text-mm-danger outline-none transition-colors hover:bg-mm-danger-soft active:bg-mm-danger-soft;
   }
 
   .mm-icon-slot {
@@ -209,21 +221,21 @@
   }
 
   .mm-popup-log-nav {
-    @apply ml-0 shrink-0 rounded-md p-0.5;
+    @apply ml-0 flex h-6 max-h-6 shrink-0 items-center gap-0.5 rounded-md p-0.5 box-border;
     --mm-nav-outer-r: 0.375rem;
     --mm-nav-pad: 0.125rem;
   }
 
   .mm-popup-log-nav .mm-admin-nav-link {
-    @apply px-2 py-1 text-[11px];
+    @apply flex h-5 items-center justify-center px-2 py-0 text-mm-caption font-medium leading-none;
   }
 
   .mm-popup-settings-row {
-    @apply flex items-center justify-between gap-3 px-3 py-2.5;
+    @apply flex min-h-9 items-center justify-between gap-2.5 px-3 py-1.5;
   }
 
   .mm-switch-row {
-    @apply flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 transition-colors hover:bg-mm-accent-soft/60;
+    @apply flex min-h-9 cursor-pointer items-center justify-between gap-2.5 px-3 py-2 transition-colors hover:bg-mm-accent-soft/60;
   }
 
   .mm-switch {
@@ -291,7 +303,7 @@
   }
 
   .mm-debug-panel-row.mm-checkbox .mm-checkbox-control {
-    @apply h-4 w-4 shrink-0 border-slate-400 bg-white shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_0_0_1px_rgba(100,116,139,0.16)];
+    @apply h-4 w-4 shrink-0 border-slate-400 bg-mm-surface shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_0_0_1px_rgba(100,116,139,0.16)];
   }
 
   .mm-debug-panel-row.mm-checkbox .mm-checkbox-input:checked + .mm-checkbox-control {
@@ -316,15 +328,25 @@
   }
 
   .mm-shell-disable-menu {
-    @apply pointer-events-auto absolute right-0 top-full z-[100] mt-1 min-w-[9.5rem] overflow-hidden rounded-lg border border-mm-border-light bg-mm-surface py-1 shadow-mm-sm;
+    @apply pointer-events-auto absolute right-0 top-full z-[100] mt-1 w-max min-w-[160px] overflow-hidden rounded-lg border border-mm-border-light bg-mm-surface py-1 shadow-mm backdrop-blur;
   }
 
   .mm-shell-disable-menu-item {
-    @apply block w-full cursor-pointer border-0 bg-transparent px-3 py-2 text-left text-[13px] text-mm-secondary transition hover:bg-mm-accent-soft/60;
+    @apply flex w-full cursor-pointer items-center justify-between gap-3 border-0 bg-transparent px-3.5 py-1.5 text-left text-mm-ui whitespace-nowrap text-mm-ink transition hover:bg-mm-muted/80 focus:outline-none;
   }
 
   .mm-shell-disable-menu-divider {
-    @apply my-1 h-px bg-mm-border-light;
+    @apply my-1 h-px bg-mm-border-light/60;
+  }
+
+  .mm-popup-theme-menu,
+  .mm-popup-locale-menu {
+    @apply z-[100] mt-1 shadow-mm;
+  }
+
+  .mm-popup-locale-menu .mm-admin-locale-shell,
+  .mm-popup-locale-menu .mm-admin-locale-list {
+    @apply max-h-[260px];
   }
 
   .mm-field {
@@ -332,11 +354,15 @@
   }
 
   .mm-field-component {
-    @apply grid gap-1;
+    @apply flex flex-col gap-1.5;
   }
 
   .mm-label {
-    @apply mb-1 block text-[13px] font-semibold text-mm-secondary;
+    @apply m-0 block text-mm-ui font-semibold leading-snug text-mm-secondary;
+  }
+
+  .mm-field-desc {
+    @apply m-0 block text-mm-caption leading-snug text-mm-text-muted;
   }
 
   .mm-field-component > .mm-label {
@@ -344,7 +370,7 @@
   }
 
   .mm-hint {
-    @apply mt-1 text-xs leading-snug text-mm-text-muted;
+    @apply m-0 text-mm-caption leading-snug text-mm-text-muted;
   }
 
   .mm-field-component > .mm-hint {
@@ -368,6 +394,54 @@
 
   .mm-native-select {
     @apply cursor-pointer pr-9;
+  }
+
+  .mm-permissions-cards mm-select.mm-permissions-select {
+    @apply relative inline-flex shrink-0;
+  }
+
+  .mm-permissions-cards .mm-permissions-select-trigger {
+    @apply flex h-7 cursor-pointer items-center gap-1.5 rounded border border-mm-border-light bg-mm-surface px-2 text-xs font-medium text-mm-secondary transition hover:border-mm-accent/40 hover:bg-mm-accent-soft/60 focus:outline-none;
+  }
+
+  .mm-permissions-cards .mm-permissions-select .mm-select-chevron svg {
+    @apply h-3.5 w-3.5 text-mm-icon;
+  }
+
+  .mm-permissions-select[data-policy='allow'] .mm-permissions-select-trigger {
+    @apply text-emerald-700 dark:text-emerald-400;
+  }
+  .mm-permissions-select[data-policy='allow'] .mm-select-leading {
+    @apply text-emerald-600 dark:text-emerald-400;
+  }
+
+  .mm-permissions-select[data-policy='ask'] .mm-permissions-select-trigger {
+    @apply text-mm-secondary;
+  }
+  .mm-permissions-select[data-policy='ask'] .mm-select-leading {
+    @apply text-mm-icon;
+  }
+
+  .mm-permissions-select[data-policy='deny'] .mm-permissions-select-trigger {
+    @apply text-red-600 dark:text-red-400;
+  }
+  .mm-permissions-select[data-policy='deny'] .mm-select-leading {
+    @apply text-red-600 dark:text-red-400;
+  }
+
+  .mm-permissions-select[data-policy='mixed'] .mm-permissions-select-trigger {
+    @apply text-mm-secondary;
+  }
+  .mm-permissions-select[data-policy='mixed'] .mm-select-leading {
+    @apply text-mm-icon;
+  }
+
+  .mm-permissions-cards .mm-permissions-select .mm-select-menu {
+    @apply min-w-[140px] z-30;
+  }
+
+  .mm-permissions-cards .mm-permissions-select--group {
+    @apply min-w-[7.5rem];
   }
 
   .mm-permissions-cards .mm-permissions-select-wrap {
@@ -441,7 +515,7 @@
   }
 
   .mm-select-trigger {
-    @apply flex h-9 w-full items-center gap-2 rounded border-0 bg-mm-surface px-3 text-left text-sm font-medium text-mm-secondary outline-none transition hover:bg-mm-accent-soft/60 focus:outline-none;
+    @apply flex h-8 w-full items-center gap-1.5 rounded border-0 bg-mm-surface px-2.5 text-left text-xs font-medium text-mm-secondary outline-none transition hover:bg-mm-accent-soft/60 focus:outline-none;
     box-shadow: 0 0 0 1px theme('colors.mm.border-light');
   }
 
@@ -518,12 +592,20 @@
     @apply text-mm-accent;
   }
 
+  .mm-select-divider {
+    @apply my-1 border-0 border-t border-solid border-mm-border-light;
+  }
+
+  .mm-select-group-label {
+    @apply px-2.5 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-mm-text-muted;
+  }
+
   .mm-search-select-component {
     @apply relative block w-full min-w-0;
   }
 
   .mm-search-select-trigger {
-    @apply flex h-9 w-full items-center gap-2 rounded border-0 bg-mm-surface px-3 text-left text-sm font-medium text-mm-secondary outline-none transition hover:bg-mm-accent-soft/60 focus:outline-none;
+    @apply flex h-8 w-full items-center gap-1.5 rounded border-0 bg-mm-surface px-2.5 text-left text-xs font-medium text-mm-secondary outline-none transition hover:bg-mm-accent-soft/60 focus:outline-none;
     box-shadow: 0 0 0 1px theme('colors.mm.border-light');
   }
 

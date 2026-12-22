@@ -2,7 +2,6 @@ import {
   buildScriptPermissionRegistryKey,
   createEmptyScriptPermissionRegistry,
   DEFAULT_PERMISSION_PROMPT_TIMEOUT_MS,
-  normalizePermissionNetworkHost,
   parseScriptPermissionRegistryKey,
   PERMISSION_BATCH_DEBOUNCE_MS,
   resolvePersistentPermissionDecision,
@@ -13,6 +12,7 @@ import {
   type ScriptPermissionRequest,
   TRUST_TIER1_PERMISSION_SEEDS,
 } from '@shared/script-permission'
+import type { OutboundUrlRiskKind } from '@shared/security/url-risk'
 
 import { getEnabledScriptKeys, getPermissionModeForScriptKey, normalizeScriptKey } from '../shared/extension-services'
 import { loadManagedScriptListFromCacheForScriptKey } from '../shared/extension-storage/script-list-cache'
@@ -59,6 +59,9 @@ export interface PermissionModalItem {
   capability: ScriptPermissionRequest['capability']
   resource: string
   label: string
+  riskKind?: OutboundUrlRiskKind
+  redirectFromHost?: string
+  disallowPersistent?: boolean
 }
 
 export interface PermissionModalShowPayload {
@@ -82,6 +85,9 @@ interface PendingPermission {
   resolve: (allowed: boolean) => void
   reject: (error: Error) => void
   timer: ReturnType<typeof setTimeout>
+  riskKind?: OutboundUrlRiskKind
+  redirectFromHost?: string
+  disallowPersistent?: boolean
 }
 
 interface PermissionBatch {
@@ -372,6 +378,9 @@ function queueForPrompt(tabId: number, pending: PendingPermission): void {
       capability: pending.request.capability,
       resource: pending.request.resource,
       label: buildModalLabel(pending.request),
+      ...(pending.riskKind ? { riskKind: pending.riskKind } : {}),
+      ...(pending.redirectFromHost ? { redirectFromHost: pending.redirectFromHost } : {}),
+      ...(pending.disallowPersistent ? { disallowPersistent: true } : {}),
     })
   }
 
@@ -398,7 +407,14 @@ function queueForPrompt(tabId: number, pending: PendingPermission): void {
   }, PERMISSION_BATCH_DEBOUNCE_MS)
 }
 
-async function promptForPermission(tabId: number, request: ScriptPermissionRequest): Promise<boolean> {
+export interface EnsureScriptPermissionOptions {
+  forcePrompt?: boolean
+  riskKind?: OutboundUrlRiskKind
+  redirectFromHost?: string
+  disallowPersistent?: boolean
+}
+
+async function promptForPermission(tabId: number, request: ScriptPermissionRequest, meta?: Omit<EnsureScriptPermissionOptions, 'forcePrompt'>): Promise<boolean> {
   const key = requestKey(request)
   const flightKey = inFlightKey(tabId, key)
   const existing = inFlightByTabAndKey.get(flightKey)
@@ -414,6 +430,9 @@ async function promptForPermission(tabId: number, request: ScriptPermissionReque
       tabId,
       resolve,
       reject,
+      ...(meta?.riskKind ? { riskKind: meta.riskKind } : {}),
+      ...(meta?.redirectFromHost ? { redirectFromHost: meta.redirectFromHost } : {}),
+      ...(meta?.disallowPersistent ? { disallowPersistent: true } : {}),
       timer: setTimeout(() => {
         inFlightByTabAndKey.delete(flightKey)
         reject(new Error('Permission prompt timeout'))
@@ -472,12 +491,35 @@ export function listSessionPermissionEntries(): SessionPermissionEntry[] {
   return rows
 }
 
-export async function ensureScriptPermissionForTab(tabId: number, request: ScriptPermissionRequest, options?: { forcePrompt?: boolean }): Promise<boolean> {
-  if (!options?.forcePrompt) {
-    const permissionMode = await loadPermissionModeForScriptKey(request.scriptKey)
-    if (permissionMode === 'trust') {
-      permissionLogger.debug('ensure:trust-auto-allow', { tabId, file: request.file, capability: request.capability, resource: request.resource })
-      return grantTrustedPermission(tabId, request)
+export async function ensureScriptPermissionForTab(tabId: number, request: ScriptPermissionRequest, options?: EnsureScriptPermissionOptions): Promise<boolean> {
+  const riskKind = options?.riskKind
+  const disallowPersistent = options?.disallowPersistent === true || riskKind === 'loopback' || riskKind === 'private' || riskKind === 'redirect-local'
+  const requiresStrictConfirm = disallowPersistent || riskKind === 'same-origin'
+
+  // For local/private/redirect-local targets, honor explicit user denies, but NEVER trust-auto-allow
+  // or auto-allow from persistent registry grants (SSRF defense).
+  if (disallowPersistent) {
+    const key = requestKey(request)
+    if (sessionDenyKeys.get(tabId)?.has(key)) {
+      permissionLogger.debug('ensure:local-session-deny', { tabId, file: request.file, resource: request.resource, riskKind })
+      return false
+    }
+    const registry = await readScriptPermissionRegistry()
+    if (resolvePersistentPermissionDecision(registry, request) === 'deny') {
+      permissionLogger.debug('ensure:local-registry-deny', { tabId, file: request.file, resource: request.resource, riskKind })
+      return false
+    }
+    if (!options?.forcePrompt && riskKind !== 'redirect-local' && sessionAllowKeys.get(tabId)?.has(key)) {
+      permissionLogger.debug('ensure:local-session-allow', { tabId, file: request.file, resource: request.resource, riskKind })
+      return true
+    }
+  } else if (!options?.forcePrompt) {
+    if (!requiresStrictConfirm) {
+      const permissionMode = await loadPermissionModeForScriptKey(request.scriptKey)
+      if (permissionMode === 'trust') {
+        permissionLogger.debug('ensure:trust-auto-allow', { tabId, file: request.file, capability: request.capability, resource: request.resource })
+        return grantTrustedPermission(tabId, request)
+      }
     }
     const stored = await resolveFromStores(tabId, request)
     if (stored === 'allow') {
@@ -489,9 +531,13 @@ export async function ensureScriptPermissionForTab(tabId: number, request: Scrip
       return false
     }
   }
-  permissionLogger.info('ensure:prompt', { tabId, file: request.file, capability: request.capability, resource: request.resource })
-  const allowed = await promptForPermission(tabId, request)
-  permissionLogger.info('ensure:resolved', { tabId, file: request.file, capability: request.capability, allowed })
+  permissionLogger.info('ensure:prompt', { tabId, file: request.file, capability: request.capability, resource: request.resource, riskKind })
+  const allowed = await promptForPermission(tabId, request, {
+    riskKind,
+    redirectFromHost: options?.redirectFromHost,
+    disallowPersistent,
+  })
+  permissionLogger.info('ensure:resolved', { tabId, file: request.file, capability: request.capability, allowed, riskKind })
   return allowed
 }
 
@@ -519,30 +565,32 @@ export async function applyPermissionModalResult(payload: PermissionModalResultP
     }
     resolved.add(row.requestId)
     const key = requestKey(pending.request)
+    // Defense-in-depth: never persist an "allow" grant for local/private/redirect-local targets.
+    const effectiveRemember: ScriptPermissionRemember = pending.disallowPersistent && row.decision === 'allow' && row.remember === 'persistent' ? 'once' : row.remember
     historyEntries.push({
       id: `${row.requestId}:${decidedAt}`,
       tabId,
       key,
       request: pending.request,
       decision: row.decision,
-      remember: row.remember,
+      remember: effectiveRemember,
       decidedAt,
     })
     if (row.decision === 'allow') {
-      if (row.remember === 'persistent') {
+      if (effectiveRemember === 'persistent') {
         registry = upsertPersistentPermissionEntry(registry, pending.request, 'allow', pending.request.contentHash)
         registryDirty = true
-      } else if (row.remember === 'session') {
+      } else if (effectiveRemember === 'session') {
         sessionSet(sessionAllowKeys, tabId, key)
         sessionDirty = true
       }
       resolvePending(pending, true)
       continue
     }
-    if (row.remember === 'persistent') {
+    if (effectiveRemember === 'persistent') {
       registry = upsertPersistentPermissionEntry(registry, pending.request, 'deny', pending.request.contentHash)
       registryDirty = true
-    } else if (row.remember === 'session') {
+    } else if (effectiveRemember === 'session') {
       sessionSet(sessionDenyKeys, tabId, key)
       sessionDirty = true
     }
@@ -713,48 +761,6 @@ export async function updateAdminScriptPermissionEntriesBatch(updates: readonly 
     await appendScriptPermissionHistoryEntries(historyEntries)
   }
   void chrome.runtime.sendMessage({ type: PERMISSION_REGISTRY_CHANGED_MESSAGE_TYPE }).catch(() => undefined)
-}
-
-/**
- * Pre-authorize @connect hosts for the current tab session (Tampermonkey-style).
- * Skips wildcard patterns other than `*`. Under Full trust, also records persistent allows.
- */
-export async function seedSessionConnectAllows(tabId: number, context: ScriptPermissionContext, connects: readonly string[]): Promise<void> {
-  const permissionMode = await loadPermissionModeForScriptKey(context.scriptKey)
-  let changed = false
-  for (const connect of connects) {
-    const raw = connect.trim()
-    if (!raw) {
-      continue
-    }
-    if (raw === '*') {
-      const request: ScriptPermissionRequest = { ...context, capability: 'network', resource: '*' }
-      if (permissionMode === 'trust') {
-        await grantTrustedPermission(tabId, request)
-      } else {
-        sessionSet(sessionAllowKeys, tabId, buildScriptPermissionRegistryKey(context.scriptKey, context.file, 'network', '*'))
-        changed = true
-      }
-      continue
-    }
-    if (raw.includes('*')) {
-      continue
-    }
-    const resource = normalizePermissionNetworkHost(raw)
-    if (!resource) {
-      continue
-    }
-    const request: ScriptPermissionRequest = { ...context, capability: 'network', resource }
-    if (permissionMode === 'trust') {
-      await grantTrustedPermission(tabId, request)
-    } else {
-      sessionSet(sessionAllowKeys, tabId, buildScriptPermissionRegistryKey(context.scriptKey, context.file, 'network', resource))
-      changed = true
-    }
-  }
-  if (changed) {
-    await persistSessionPermissions()
-  }
 }
 
 /**

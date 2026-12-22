@@ -20,6 +20,8 @@ export type ScriptRow = {
   ota: ScriptOtaPolicy
   /** Per scriptKey: subscribe to alpha bundle artifacts. */
   acceptAlpha: boolean
+  /** Per scriptKey+file: auto-upgrade on OTA updates (default true; false locks version). */
+  autoUpgrade: boolean
   serviceLabel: string
   serviceUrl: string
   installed: boolean

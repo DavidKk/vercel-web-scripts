@@ -1,5 +1,5 @@
                 <div class="mm-nodata"<% if (typeof dataRef !== 'undefined' && dataRef) { %> data-ref="<%= dataRef %>"<% } %>>
                   <span class="mm-nodata-icon" data-icon="nodata" aria-hidden="true"></span>
-                  <p class="mm-nodata-title"><%= title %></p>
-                  <p class="mm-nodata-hint"><%- hint %></p>
+                  <p class="mm-nodata-title"<% if (typeof i18nTitleKey !== 'undefined') { %> data-i18n="<%= i18nTitleKey %>"<% } %>><%= title %></p>
+                  <p class="mm-nodata-hint"<% if (typeof i18nHintKey !== 'undefined') { %> data-i18n-html="<%= i18nHintKey %>"<% } %>><%- hint %></p>
                 </div>

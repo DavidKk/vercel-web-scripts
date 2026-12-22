@@ -8,7 +8,7 @@ import { webMcpExecuteTool, webMcpGetSupport, webMcpListCandidateTabs, webMcpLis
  * Handle WebMCP-related shell messages from popup, side panel, or admin debug UI.
  * @param message Shell message
  */
-export async function handleWebMcpShellMessage(message: ShellMessage): Promise<ShellResponse> {
+export async function handleWebMcpShellMessage(message: ShellMessage, sender?: chrome.runtime.MessageSender): Promise<ShellResponse> {
   switch (message.type) {
     case 'OPEN_SIDE_PANEL': {
       try {
@@ -24,11 +24,19 @@ export async function handleWebMcpShellMessage(message: ShellMessage): Promise<S
       return { ok: true, webmcp }
     }
     case 'WEBMCP_LIST_TOOLS': {
-      const webmcp = await webMcpListTools(message.tabId)
+      const targetTabId = message.tabId ?? sender?.tab?.id
+      if (targetTabId == null) {
+        return { ok: false, error: 'No tab available for WebMCP listTools.' }
+      }
+      const webmcp = await webMcpListTools(targetTabId)
       return { ok: true, webmcp }
     }
     case 'WEBMCP_EXECUTE_TOOL': {
-      const webmcp = await webMcpExecuteTool(message.tabId, message.name, message.args)
+      const targetTabId = message.tabId ?? sender?.tab?.id
+      if (targetTabId == null) {
+        return { ok: false, error: 'No tab available for WebMCP executeTool.' }
+      }
+      const webmcp = await webMcpExecuteTool(targetTabId, message.name, message.args)
       return { ok: true, webmcp }
     }
     case 'WEBMCP_LIST_CANDIDATE_TABS': {

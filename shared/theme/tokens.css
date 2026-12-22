@@ -1,0 +1,264 @@
+/**
+ * MagickMonkey unified design tokens — single source of truth for Web, Extension, and Preset.
+ *
+ * Exposes:
+ * - Semantic hex/rgba variables (`--mm-*`) used by Web UI & inline styles.
+ * - RGB triplet variables (`--mm-color-*`) used by Extension Tailwind `rgb(var(--mm-color-*) / <alpha-value>)`.
+ * - Unified desktop typography scale (`--mm-text-*`), radii (`--mm-radius-*`), and elevation (`--mm-shadow*`).
+ *
+ * Spec: `.ai/specs/unified-theme-and-typography.md`
+ */
+
+/* Light palette (default base; Web SSR sets `data-theme` explicitly on `<html>`). */
+:root,
+:root[data-theme='light'],
+html[data-theme='light'] {
+  color-scheme: light;
+
+  /* --- Web / universal semantic tokens --- */
+  --background: #f6f8fb;
+  --foreground: #1e293b;
+  --mm-canvas: #f6f8fb;
+  --mm-header: #f8fafc;
+  --mm-rail: #f8fafc;
+  --mm-surface: #ffffff;
+  --mm-surface-2: #f1f5f9;
+  --mm-hover: #e8edf5;
+  --mm-input-bg: #ffffff;
+  --mm-border: #d5dde8;
+  --mm-border-hover: #b6c2d4;
+  --mm-border-subtle: #e5eaf2;
+  --mm-ink: #1e293b;
+  --mm-ink-strong: #0f172a;
+  --mm-ink-muted: #475569;
+  --mm-ink-subtle: #64748b;
+
+  --mm-accent: #2563eb;
+  --mm-accent-hover: #1d4ed8;
+  --mm-accent-soft: rgba(37, 99, 235, 0.1);
+  --mm-accent-text: #1d4ed8;
+
+  --mm-magic: #7c3aed;
+  --mm-magic-soft: rgba(124, 58, 237, 0.1);
+  --mm-magic-text: #6d28d9;
+
+  --mm-info: #0891b2;
+  --mm-info-soft: rgba(8, 145, 178, 0.1);
+
+  --mm-success-bg: rgba(22, 163, 74, 0.1);
+  --mm-success-border: rgba(22, 163, 74, 0.35);
+  --mm-success-text: #15803d;
+
+  --mm-warning-bg: rgba(217, 119, 6, 0.1);
+  --mm-warning-border: rgba(217, 119, 6, 0.35);
+  --mm-warning-text: #b45309;
+
+  --mm-danger-bg: rgba(220, 38, 38, 0.08);
+  --mm-danger-border: rgba(220, 38, 38, 0.35);
+  --mm-danger-text: #b91c1c;
+
+  --mm-overlay: rgba(15, 23, 42, 0.35);
+  --mm-shadow: 0 8px 24px rgba(15, 23, 42, 0.1), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --mm-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --mm-shadow-glow: 0 0 0 1px rgba(124, 58, 237, 0.1), 0 10px 26px rgba(37, 99, 235, 0.16);
+
+  /* --- Extension RGB triplet aliases (keep exact parity with above) --- */
+  --mm-color-canvas: 246 248 251;
+  --mm-color-surface: 255 255 255;
+  --mm-color-muted: 241 245 249;
+  --mm-color-border: 213 221 232;
+  --mm-color-border-light: 229 234 242;
+  --mm-color-accent: 37 99 235;
+  --mm-color-accent-hover: 29 78 216;
+  --mm-color-accent-soft: 234 242 255;
+  --mm-color-magic: 124 58 237;
+  --mm-color-magic-soft: 243 238 255;
+  --mm-color-cyan: 8 145 178;
+  --mm-color-cyan-soft: 230 248 252;
+  --mm-color-ink: 15 23 42;
+  --mm-color-secondary: 30 41 59;
+  --mm-color-text-muted: 71 85 105;
+  --mm-color-label: 100 116 139;
+  --mm-color-icon: 100 116 139;
+  --mm-color-danger: 220 38 38;
+  --mm-color-danger-soft: 254 242 242;
+  --mm-color-warn: 217 119 6;
+  --mm-color-warn-hover: 180 83 9;
+  --mm-color-warn-soft: 255 251 235;
+  --mm-color-success: 22 163 74;
+  --mm-color-success-soft: 240 253 244;
+
+  /* --- Unified PC typography scale & radii --- */
+  --mm-font-sans: var(--font-geist-sans, system-ui), -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --mm-font-mono: var(--font-geist-mono, ui-monospace), 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  --mm-text-page: 15px;
+  --mm-text-title: 14px;
+  --mm-text-body: 13px;
+  --mm-text-ui: 12px;
+  --mm-text-caption: 11px;
+  --mm-text-micro: 10px;
+
+  --mm-radius-sm: 4px;
+  --mm-radius-md: 6px;
+  --mm-radius-lg: 8px;
+  --mm-radius-xl: 12px;
+}
+
+/* Dark palette (graphite-cool neutrals shared across Web, Extension & Preset). */
+:root[data-theme='dark'],
+html[data-theme='dark'],
+html.dark,
+:root.dark {
+  color-scheme: dark;
+
+  --background: #0e1015;
+  --foreground: #e2e8f0;
+  --mm-canvas: #0e1015;
+  --mm-header: #111318;
+  --mm-rail: #111318;
+  --mm-surface: #151821;
+  --mm-surface-2: #1b1f2a;
+  --mm-hover: #222735;
+  --mm-input-bg: #0e1015;
+  --mm-border: #2a303d;
+  --mm-border-hover: #3a4354;
+  --mm-border-subtle: #202531;
+  --mm-ink: #e2e8f0;
+  --mm-ink-strong: #f1f5f9;
+  --mm-ink-muted: #94a3b8;
+  --mm-ink-subtle: #64748b;
+
+  --mm-accent: #3b82f6;
+  --mm-accent-hover: #60a5fa;
+  --mm-accent-soft: rgba(59, 130, 246, 0.16);
+  --mm-accent-text: #60a5fa;
+
+  --mm-magic: #8b5cf6;
+  --mm-magic-soft: rgba(139, 92, 246, 0.16);
+  --mm-magic-text: #c4b5fd;
+
+  --mm-info: #22d3ee;
+  --mm-info-soft: rgba(34, 211, 238, 0.14);
+
+  --mm-success-bg: rgba(34, 197, 94, 0.12);
+  --mm-success-border: rgba(34, 197, 94, 0.35);
+  --mm-success-text: #4ade80;
+
+  --mm-warning-bg: rgba(245, 158, 11, 0.12);
+  --mm-warning-border: rgba(245, 158, 11, 0.4);
+  --mm-warning-text: #fbbf24;
+
+  --mm-danger-bg: rgba(239, 68, 68, 0.12);
+  --mm-danger-border: rgba(239, 68, 68, 0.4);
+  --mm-danger-text: #f87171;
+
+  --mm-overlay: rgba(0, 0, 0, 0.55);
+  --mm-shadow: 0 10px 30px rgba(0, 0, 0, 0.48), 0 1px 3px rgba(0, 0, 0, 0.32);
+  --mm-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --mm-shadow-glow: 0 0 0 1px rgba(139, 92, 246, 0.2), 0 12px 30px rgba(59, 130, 246, 0.24);
+
+  /* --- Extension RGB triplet aliases --- */
+  --mm-color-canvas: 14 16 21;
+  --mm-color-surface: 21 24 33;
+  --mm-color-muted: 27 31 42;
+  --mm-color-border: 42 48 61;
+  --mm-color-border-light: 32 37 49;
+  --mm-color-accent: 59 130 246;
+  --mm-color-accent-hover: 96 165 250;
+  --mm-color-accent-soft: 24 39 66;
+  --mm-color-magic: 139 92 246;
+  --mm-color-magic-soft: 40 31 64;
+  --mm-color-cyan: 34 211 238;
+  --mm-color-cyan-soft: 20 44 56;
+  --mm-color-ink: 241 245 249;
+  --mm-color-secondary: 226 232 240;
+  --mm-color-text-muted: 148 163 184;
+  --mm-color-label: 100 116 139;
+  --mm-color-icon: 148 163 184;
+  --mm-color-danger: 239 68 68;
+  --mm-color-danger-soft: 56 26 29;
+  --mm-color-warn: 245 158 11;
+  --mm-color-warn-hover: 251 191 36;
+  --mm-color-warn-soft: 54 40 19;
+  --mm-color-success: 34 197 94;
+  --mm-color-success-soft: 20 48 34;
+}
+
+/* Auto system dark fallback when no explicit `data-theme="light"` is set. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+
+    --background: #0e1015;
+    --foreground: #e2e8f0;
+    --mm-canvas: #0e1015;
+    --mm-header: #111318;
+    --mm-rail: #111318;
+    --mm-surface: #151821;
+    --mm-surface-2: #1b1f2a;
+    --mm-hover: #222735;
+    --mm-input-bg: #0e1015;
+    --mm-border: #2a303d;
+    --mm-border-hover: #3a4354;
+    --mm-border-subtle: #202531;
+    --mm-ink: #e2e8f0;
+    --mm-ink-strong: #f1f5f9;
+    --mm-ink-muted: #94a3b8;
+    --mm-ink-subtle: #64748b;
+
+    --mm-accent: #3b82f6;
+    --mm-accent-hover: #60a5fa;
+    --mm-accent-soft: rgba(59, 130, 246, 0.16);
+    --mm-accent-text: #60a5fa;
+
+    --mm-magic: #8b5cf6;
+    --mm-magic-soft: rgba(139, 92, 246, 0.16);
+    --mm-magic-text: #c4b5fd;
+
+    --mm-info: #22d3ee;
+    --mm-info-soft: rgba(34, 211, 238, 0.14);
+
+    --mm-success-bg: rgba(34, 197, 94, 0.12);
+    --mm-success-border: rgba(34, 197, 94, 0.35);
+    --mm-success-text: #4ade80;
+
+    --mm-warning-bg: rgba(245, 158, 11, 0.12);
+    --mm-warning-border: rgba(245, 158, 11, 0.4);
+    --mm-warning-text: #fbbf24;
+
+    --mm-danger-bg: rgba(239, 68, 68, 0.12);
+    --mm-danger-border: rgba(239, 68, 68, 0.4);
+    --mm-danger-text: #f87171;
+
+    --mm-overlay: rgba(0, 0, 0, 0.55);
+    --mm-shadow: 0 10px 30px rgba(0, 0, 0, 0.48), 0 1px 3px rgba(0, 0, 0, 0.32);
+    --mm-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+    --mm-shadow-glow: 0 0 0 1px rgba(139, 92, 246, 0.2), 0 12px 30px rgba(59, 130, 246, 0.24);
+
+    --mm-color-canvas: 14 16 21;
+    --mm-color-surface: 21 24 33;
+    --mm-color-muted: 27 31 42;
+    --mm-color-border: 42 48 61;
+    --mm-color-border-light: 32 37 49;
+    --mm-color-accent: 59 130 246;
+    --mm-color-accent-hover: 96 165 250;
+    --mm-color-accent-soft: 24 39 66;
+    --mm-color-magic: 139 92 246;
+    --mm-color-magic-soft: 40 31 64;
+    --mm-color-cyan: 34 211 238;
+    --mm-color-cyan-soft: 20 44 56;
+    --mm-color-ink: 241 245 249;
+    --mm-color-secondary: 226 232 240;
+    --mm-color-text-muted: 148 163 184;
+    --mm-color-label: 100 116 139;
+    --mm-color-icon: 148 163 184;
+    --mm-color-danger: 239 68 68;
+    --mm-color-danger-soft: 56 26 29;
+    --mm-color-warn: 245 158 11;
+    --mm-color-warn-hover: 251 191 36;
+    --mm-color-warn-soft: 54 40 19;
+    --mm-color-success: 34 197 94;
+    --mm-color-success-soft: 20 48 34;
+  }
+}

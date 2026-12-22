@@ -9,7 +9,7 @@ import { waitForPresetCoreInjectionReady } from '@shared/preset-core-injection-g
 import { shouldSkipNonHtmlDocument } from '@/helpers/dom'
 import { detectDevelopModePresence, ensureWebScriptInitialized, getWebScriptId, isDevelopMode, isRemoteScript } from '@/helpers/env'
 import { GME_debug, GME_fail, GME_info } from '@/helpers/logger'
-import { fetchRulesFromCache, getMatchRule, setGlobalRules } from '@/rules'
+import { fetchRulesFromCache, getHasScriptRule, getMatchRule, setGlobalRules } from '@/rules'
 import {
   EDITOR_DEV_EVENT_KEY,
   getEditorDevHost,
@@ -83,6 +83,7 @@ function getPresetGlobal(): typeof globalThis & { matchRule?: (name: string, url
 function exposeMatchRule(): void {
   const g = getPresetGlobal()
   ;(g as any).matchRule = getMatchRule()
+  ;(g as any).hasScriptRule = getHasScriptRule()
 }
 
 /**
