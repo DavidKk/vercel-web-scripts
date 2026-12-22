@@ -8,10 +8,16 @@
 import { AGENT_RESPONSE_SOURCE, type AgentPermissionPromptMessage } from '@shared/agent/agent-bridge'
 import { runUnifiedAgentLoop } from '@shared/agent/agent-loop'
 import { defaultAgentPermissionGate } from '@shared/agent/agent-permission'
+import { generateBrowserAiTurn } from '@shared/agent/browser-ai-client'
+import { generateBrowserLocalTurn } from '@shared/agent/browser-local-client'
 import { AGENT_EXTENSION_TOOLS, AGENT_MAINTENANCE_PRINCIPLE, IN_PAGE_SANDBOX_TOOL, isBuiltinAgentToolName } from '@shared/agent/extension-tools'
 import { getActiveModelProfile } from '@shared/agent/model-profiles'
 import { streamOpenApiChat } from '@shared/agent/openapi-client'
 import { appendSharedAgentMessage, readSharedAgentSessions, subscribeSharedAgentSessions } from '@shared/agent/shared-sessions'
+import { COMPACT_SYSTEM_PROMPT_BODY } from '@shared/agent/system-prompt'
+import { lookupToolCatalogEntry } from '@shared/agent/tool-catalog'
+import { formatCompactToolSignature } from '@shared/agent/tool-code-parser'
+import { selectActiveToolsAsync } from '@shared/agent/tool-pruning'
 import type { AgentChatMessage, AgentToolDefinition, ModelChannelStore } from '@shared/agent/types'
 import {
   getStoredAgentPillEnabled,
@@ -108,6 +114,13 @@ function describeThinkingStatus(rawStatus: string, isZh: boolean): string {
   const lower = rawStatus.toLowerCase()
   if (lower.includes('connect')) return isZh ? '正在连接…' : 'Connecting…'
   if (lower.includes('think') || lower.includes('round')) return isZh ? '正在思考…' : 'Thinking…'
+  const runningMatch = /^running\s+([^\s…]+)[….]*$/i.exec(rawStatus.trim())
+  if (runningMatch?.[1]) return describeAgentPhase(runningMatch[1], isZh)
+  if (/\bdone$/i.test(rawStatus.trim())) return isZh ? '已完成' : 'Done'
+  if (/\bfailed$/i.test(rawStatus.trim())) return isZh ? '执行失败' : 'Failed'
+  if (lower.includes('written answer') || lower.includes('summariz')) return isZh ? '正在整理回复…' : 'Summarizing…'
+  if (lower.includes('finish')) return isZh ? '正在整理回复…' : 'Finishing…'
+  if (lower.includes('stop')) return isZh ? '已停止' : 'Stopped'
   return rawStatus
 }
 
@@ -1749,8 +1762,8 @@ export class VwsAgentPillElement extends HTMLElement {
       pageTools.length > 0
         ? `Detected WebMCP tools on this page (${pageTools.length}): ${pageTools
             .slice(0, 32)
-            .map((t) => `${t.name} [${t.provider === 'native' ? 'site-native' : t.name.startsWith('vws.page.') ? 'page-helper' : 'script'}]`)
-            .join(', ')}. Prefer site-native WebMCP and script tools over generic vws.page.* helpers.`
+            .map((t) => `${t.name.replace(/\./g, '__')} [${t.provider === 'native' ? 'site-native' : t.name.startsWith('vws.page.') ? 'page-helper' : 'script'}]`)
+            .join(', ')}. Prefer site-native WebMCP and script tools over generic vws__page__* helpers.`
         : 'No WebMCP tools were detected on this page right now.'
 
     // Match Skills from extension cache (full injection when explicitly picked via `/` or autoRun; compact passive hints otherwise)
@@ -1816,6 +1829,53 @@ export class VwsAgentPillElement extends HTMLElement {
 
     let accumulated = ''
     let useDirectFallback = false
+    try {
+      this.store = await loadWebModelProfiles()
+    } catch {
+      // Keep existing store if present
+    }
+    const activeProvider = this.store ? getActiveModelProfile(this.store).config.provider : null
+    const activeModel = this.store ? getActiveModelProfile(this.store).config.model : undefined
+    let onDeviceProvider: 'browser-ai' | 'browser-local' | null = activeProvider === 'browser-ai' || activeProvider === 'browser-local' ? activeProvider : null
+    let onDeviceModel: string | undefined = activeModel
+    let cachedCompactContext: { tools: AgentToolDefinition[]; systemContent: string } | null = null
+
+    const prepareCompactOnDeviceTurn = async (messages: AgentChatMessage[]) => {
+      if (!cachedCompactContext) {
+        const l1Defs = allTools.filter((tool) => {
+          const meta = lookupToolCatalogEntry(tool.function.name)
+          return !meta || meta.tier === 'L1'
+        })
+        const selection = await selectActiveToolsAsync({
+          query: prompt,
+          availableTools: l1Defs,
+          isCompactModel: true,
+        })
+        const capBlock = selection.tools.map((tool) => `- [tool] ${formatCompactToolSignature(tool)}: ${(tool.function.description || '').slice(0, 90)}`).join('\n')
+        const systemContent = [COMPACT_SYSTEM_PROMPT_BODY, pageContext, capBlock ? `## Available Tools\n${capBlock}` : '', skillsContext ? skillsContext.slice(0, 600) : '']
+          .filter(Boolean)
+          .join('\n\n')
+        cachedCompactContext = { tools: selection.tools, systemContent }
+      }
+      const rest = messages.filter((m) => m.role !== 'system')
+      return {
+        messages: [{ role: 'system' as const, content: cachedCompactContext.systemContent }, ...rest],
+        tools: cachedCompactContext.tools,
+      }
+    }
+
+    const runOnDeviceTurn = async (
+      provider: 'browser-ai' | 'browser-local',
+      model: string | undefined,
+      messages: AgentChatMessage[],
+      onDelta: (delta: string) => void,
+      signal?: AbortSignal
+    ) => {
+      const compact = await prepareCompactOnDeviceTurn(messages)
+      return provider === 'browser-ai'
+        ? generateBrowserAiTurn({ messages: compact.messages, tools: compact.tools, onDelta, signal })
+        : generateBrowserLocalTurn({ modelId: model ?? activeModel, messages: compact.messages, tools: compact.tools, onDelta, signal })
+    }
 
     try {
       await runUnifiedAgentLoop({
@@ -1823,6 +1883,9 @@ export class VwsAgentPillElement extends HTMLElement {
         tools: allTools,
         signal: abortController.signal,
         generateTurn: async ({ messages, tools, onDelta, signal }) => {
+          if (onDeviceProvider) {
+            return runOnDeviceTurn(onDeviceProvider, onDeviceModel, messages, onDelta, signal)
+          }
           if (!useDirectFallback) {
             const bridged = await streamAgentTurnViaBridge({
               messages,
@@ -1833,6 +1896,11 @@ export class VwsAgentPillElement extends HTMLElement {
             })
             if (bridged.available) {
               this.extensionBridgeKnown = true
+              if ('onDeviceRequired' in bridged) {
+                onDeviceProvider = bridged.onDeviceRequired.provider
+                onDeviceModel = bridged.onDeviceRequired.model ?? activeModel
+                return runOnDeviceTurn(onDeviceProvider, onDeviceModel, messages, onDelta, signal)
+              }
               return bridged.response
             }
             useDirectFallback = true

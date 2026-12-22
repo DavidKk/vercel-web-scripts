@@ -54,7 +54,12 @@ export interface AgentLlmStreamEventMessage {
   source: typeof AGENT_RESPONSE_SOURCE
   type: 'AGENT_LLM_STREAM_EVENT'
   requestId: string
-  payload: { kind: 'ack' } | { kind: 'delta'; delta: string } | { kind: 'done'; response: AgentCompletionResponse } | { kind: 'error'; error: string }
+  payload:
+    | { kind: 'ack' }
+    | { kind: 'delta'; delta: string }
+    | { kind: 'done'; response: AgentCompletionResponse }
+    | { kind: 'on_device_required'; provider: 'browser-ai' | 'browser-local'; model?: string }
+    | { kind: 'error'; error: string }
 }
 
 export interface AgentWebMcpListRequestMessage {
@@ -122,7 +127,10 @@ export type AgentLlmPortRequest =
     }
 
 export type AgentLlmPortEvent =
-  { type: 'delta'; requestId: string; delta: string } | { type: 'done'; requestId: string; response: AgentCompletionResponse } | { type: 'error'; requestId: string; error: string }
+  | { type: 'delta'; requestId: string; delta: string }
+  | { type: 'done'; requestId: string; response: AgentCompletionResponse }
+  | { type: 'on_device_required'; requestId: string; provider: 'browser-ai' | 'browser-local'; model?: string }
+  | { type: 'error'; requestId: string; error: string }
 
 /**
  * Type guard for agent tool execution messages from in-page UI.

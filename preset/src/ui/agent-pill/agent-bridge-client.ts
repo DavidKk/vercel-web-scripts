@@ -170,12 +170,28 @@ export async function executeDirectPageWebMcpTool(name: string, args: Record<str
     }
     return value
   }
+  const wrapResult = (raw: unknown): { ok: boolean; result?: unknown; error?: string } => {
+    const parsed = parse(raw)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && (parsed as { ok?: unknown }).ok === false) {
+      const errField = (parsed as { error?: unknown; message?: unknown }).error
+      const errMsg =
+        typeof errField === 'string'
+          ? errField
+          : errField && typeof errField === 'object' && typeof (errField as { message?: unknown }).message === 'string'
+            ? (errField as { message: string }).message
+            : typeof (parsed as { message?: unknown }).message === 'string'
+              ? (parsed as { message: string }).message
+              : `Tool "${name}" returned ok: false`
+      return { ok: false, result: parsed, error: errMsg }
+    }
+    return { ok: true, result: parsed }
+  }
 
   try {
     const liveMatch = getLivePageScopeTools().find((t) => t.name === name && typeof t.execute === 'function')
     if (liveMatch?.execute) {
       const result = await liveMatch.execute(args ?? {})
-      return { ok: true, result: parse(result) }
+      return wrapResult(result)
     }
     const invokeModelContext = async (ctx: WebMcpModelContextLike | null): Promise<{ hit: true; result: unknown } | null> => {
       if (!ctx) return null
@@ -216,15 +232,15 @@ export async function executeDirectPageWebMcpTool(name: string, args: Record<str
     const { testing, navCtx, docCtx } = getDirectWebMcpContexts()
     if (typeof testing?.executeTool === 'function') {
       const result = await testing.executeTool(name, JSON.stringify(args ?? {}))
-      return { ok: true, result: parse(result) }
+      return wrapResult(result)
     }
     const navRes = await invokeModelContext(navCtx)
     if (navRes?.hit) {
-      return { ok: true, result: parse(navRes.result) }
+      return wrapResult(navRes.result)
     }
     const docRes = await invokeModelContext(docCtx)
     if (docRes?.hit) {
-      return { ok: true, result: parse(docRes.result) }
+      return wrapResult(docRes.result)
     }
     return { ok: false, error: `WebMCP executeTool unavailable for "${name}".` }
   } catch (error) {
@@ -326,7 +342,11 @@ export async function streamAgentTurnViaBridge(input: {
   onDelta: (delta: string) => void
   signal?: AbortSignal
   connectTimeoutMs?: number
-}): Promise<{ available: true; response: AgentCompletionResponse } | { available: false }> {
+}): Promise<
+  | { available: true; response: AgentCompletionResponse }
+  | { available: true; onDeviceRequired: { provider: 'browser-ai' | 'browser-local'; model?: string } }
+  | { available: false }
+> {
   if (typeof window === 'undefined') {
     return { available: false }
   }
@@ -386,6 +406,13 @@ export async function streamAgentTurnViaBridge(input: {
         settled = true
         cleanup()
         resolve({ available: true, response: data.payload.response })
+        return
+      }
+      if (data.payload.kind === 'on_device_required') {
+        if (settled) return
+        settled = true
+        cleanup()
+        resolve({ available: true, onDeviceRequired: { provider: data.payload.provider, model: data.payload.model } })
         return
       }
       if (data.payload.kind === 'error') {

@@ -1013,13 +1013,13 @@
 
 .quick-card-approval {
   margin-bottom: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(245, 158, 11, 0.1);
-  border: 1px solid rgba(245, 158, 11, 0.35);
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.28);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .quick-card-approval.hidden {
@@ -1027,26 +1027,40 @@
 }
 
 .quick-card-approval-title {
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
-  color: #f59e0b;
+  color: #b45309;
 }
 
-.quick-card-approval-params {
+:host(:not([data-theme='light'])) .quick-card-approval-title {
+  color: #fbbf24;
+}
+
+.quick-card-approval-desc {
   margin: 0;
-  padding: 6px 8px;
-  border-radius: 6px;
-  font-size: 11px;
-  line-height: 1.4;
-  max-height: 120px;
-  overflow: auto;
-  background: rgba(0, 0, 0, 0.2);
+  font-size: 13px;
+  line-height: 1.5;
   color: var(--vws-card-text);
-  white-space: pre-wrap;
-  word-break: break-word;
+}
+
+.quick-card-approval-detail {
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--vws-card-text);
+  background: rgba(15, 23, 42, 0.05);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  word-break: break-all;
+}
+
+:host(:not([data-theme='light'])) .quick-card-approval-detail {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.1);
 }
 
 .quick-card-approval-actions {
+  margin-top: 4px;
   display: flex;
   justify-content: flex-end;
   gap: 8px;
@@ -1054,8 +1068,8 @@
 
 .btn-approval-allow,
 .btn-approval-deny {
-  padding: 4px 12px;
-  border-radius: 6px;
+  padding: 5px 14px;
+  border-radius: 8px;
   font-size: 12px;
   font-weight: 500;
   border: none;

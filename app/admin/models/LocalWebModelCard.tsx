@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { LuChrome, LuCpu, LuDownload, LuRefreshCw, LuSparkles, LuTrash2 } from 'react-icons/lu'
+import { LuCheck, LuChrome, LuCpu, LuDownload, LuLoaderCircle, LuRefreshCw, LuSparkles, LuTrash2, LuZap } from 'react-icons/lu'
 
 import { useWorkspaceAgent } from '@/components/agent/workspace-agent'
 import { ensureServiceLocalWorkers } from '@/components/agent/workspace-agent/localWorkers'
@@ -49,6 +49,7 @@ export function LocalWebModelCard() {
   const [browserAiStatus, setBrowserAiStatus] = useState<BrowserAiStatus>('unsupported')
   const [browserAiPercent, setBrowserAiPercent] = useState<number | undefined>(undefined)
   const [browserAiBusy, setBrowserAiBusy] = useState(false)
+  const [browserAiTestResult, setBrowserAiTestResult] = useState<{ ok: boolean; label: string } | null>(null)
 
   const [selectedModelId, setSelectedModelId] = useState<string>(LOCAL_BROWSER_MODELS[0].id)
   const [localMirror, setLocalMirror] = useState('')
@@ -104,6 +105,8 @@ export function LocalWebModelCard() {
 
   const handlePrepareBrowserAi = async () => {
     setBrowserAiBusy(true)
+    setBrowserAiTestResult(null)
+    const startedAt = Date.now()
     try {
       const session = await ensureBrowserAiSession({
         onStatusChange: (status, percent) => {
@@ -112,9 +115,12 @@ export function LocalWebModelCard() {
         },
       })
       session.destroy?.()
-      notifySuccess(isZh ? 'Chrome 内置模型 Gemini Nano 已就绪。' : 'Chrome built-in Gemini Nano is ready.')
+      const elapsed = Math.max(0, Date.now() - startedAt)
+      setBrowserAiTestResult({ ok: true, label: isZh ? `可用 · ${elapsed}ms` : `Ready · ${elapsed}ms` })
+      notifySuccess(isZh ? `Chrome 内置模型 Gemini Nano 已就绪（${elapsed}ms）。` : `Chrome built-in Gemini Nano is ready (${elapsed}ms).`)
     } catch (err) {
       const msg = err instanceof Error ? err.message : isZh ? '初始化 Chrome 内置模型失败。' : 'Failed to initialize Chrome Built-in AI.'
+      setBrowserAiTestResult({ ok: false, label: isZh ? '检测失败' : 'Failed' })
       notifyError(msg)
     } finally {
       setBrowserAiBusy(false)
@@ -283,17 +289,47 @@ export function LocalWebModelCard() {
             </button>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {browserAiTestResult ? (
+              <span
+                className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium ${
+                  browserAiTestResult.ok
+                    ? 'border-[var(--mm-success-border)] bg-[var(--mm-success-bg)] text-[var(--mm-success-text)]'
+                    : 'border-[var(--mm-danger-border)] bg-[var(--mm-danger-bg)] text-[var(--mm-danger-text)]'
+                }`}
+              >
+                {browserAiTestResult.ok ? <LuCheck className="h-3 w-3" aria-hidden="true" /> : null}
+                <span>{browserAiTestResult.label}</span>
+              </span>
+            ) : null}
             <Button variant="secondary" size="sm" onClick={handleUseBrowserAi} disabled={browserAiStatus === 'unsupported' || browserAiStatus === 'unavailable'}>
               <span>{isZh ? '设为 Kiki 当前模型' : 'Use in Kiki'}</span>
             </Button>
             <Button
-              variant="primary"
+              variant={browserAiStatus === 'available' ? 'secondary' : 'primary'}
               size="sm"
               onClick={() => void handlePrepareBrowserAi()}
               disabled={browserAiBusy || browserAiStatus === 'unsupported' || browserAiStatus === 'unavailable'}
             >
-              <LuDownload className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{browserAiStatus === 'available' ? (isZh ? '检测可用性' : 'Verify Ready') : isZh ? '下载 / 初始化' : 'Download / Init'}</span>
+              {browserAiBusy ? (
+                <LuLoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : browserAiStatus === 'available' ? (
+                <LuZap className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <LuDownload className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {browserAiBusy
+                  ? isZh
+                    ? '检测中…'
+                    : 'Testing…'
+                  : browserAiStatus === 'available'
+                    ? isZh
+                      ? '测试可用性'
+                      : 'Test Ready'
+                    : isZh
+                      ? '下载 / 初始化'
+                      : 'Download / Init'}
+              </span>
             </Button>
           </div>
         </div>

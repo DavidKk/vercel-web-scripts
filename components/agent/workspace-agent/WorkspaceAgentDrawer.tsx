@@ -53,7 +53,8 @@ interface QuoteDraft {
  * Persists open state, width, multi-session history, and `Session ID` / `Run ID` / `Trace ID` across pages and reloads.
  */
 export function WorkspaceAgentDrawer() {
-  const { open, close, width, adjustWidth, persistWidth, resetWidth, sessionId, messages, sending, currentRunId, currentTraceId, sendMessage, stopRun } = useWorkspaceAgent()
+  const { canUseAgent, open, close, width, adjustWidth, persistWidth, resetWidth, sessionId, messages, sending, currentRunId, currentTraceId, sendMessage, stopRun } =
+    useWorkspaceAgent()
   const { locale } = useLocale()
   const workspaceType = useWorkspaceType()
   const pathname = usePathname() || '/'
@@ -180,6 +181,8 @@ export function WorkspaceAgentDrawer() {
   }
 
   const canStop = sending && !draft.trim()
+
+  if (!canUseAgent) return null
 
   return (
     <>

@@ -1,5 +1,6 @@
 'use client'
 
+import { usePathname } from 'next/navigation'
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
 import { executeLivePageTool, getLivePageTools } from '@/initializer/webmcp'
@@ -20,6 +21,7 @@ import { recordAgentTrace } from '@/shared/logging/agentTraceStore'
 import { recordLocalLog } from '@/shared/logging/localLogStore'
 import type { AgentTraceToolExecution } from '@/shared/logging/types'
 
+import { isAgentBlockedRoute } from './agentAuthGate'
 import { ensureServiceLocalWorkers } from './localWorkers'
 import { createAgentId, deriveSessionTitle } from './telemetry'
 
@@ -116,6 +118,7 @@ export type WorkspaceAgentMessage = SharedAgentMessage
 export type WorkspaceAgentSession = SharedAgentSession
 
 interface WorkspaceAgentContextValue {
+  canUseAgent: boolean
   open: boolean
   setOpen: (next: boolean) => void
   toggle: () => void
@@ -176,7 +179,11 @@ function createEmptySession(sessionId?: string): WorkspaceAgentSession {
   }
 }
 
-export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
+export function WorkspaceAgentProvider({ children, initialAuthenticated = false }: { children: ReactNode; initialAuthenticated?: boolean }) {
+  const pathname = usePathname()
+  const canUseAgent = !isAgentBlockedRoute(pathname, initialAuthenticated)
+  const canUseAgentRef = useRef(canUseAgent)
+  canUseAgentRef.current = canUseAgent
   const [open, setOpenState] = useState(false)
   const [width, setWidthState] = useState(DEFAULT_AGENT_DRAWER_WIDTH)
   const widthRef = useRef(width)
@@ -268,7 +275,7 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
         setWidthState(clampAgentDrawerWidth(savedWidth))
       }
       const savedOpen = window.localStorage.getItem(OPEN_STORAGE_KEY)
-      if (savedOpen === '1') {
+      if (savedOpen === '1' && canUseAgentRef.current) {
         setOpenState(true)
       }
       const savedModelRaw = window.localStorage.getItem(SELECTED_MODEL_STORAGE_KEY)
@@ -310,7 +317,17 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
     writeSharedAgentSessions(activeSessionId, sessions, { source: 'drawer' })
   }, [hydrated, activeSessionId, sessions])
 
+  useEffect(() => {
+    if (!canUseAgent && open) {
+      setOpenState(false)
+    }
+  }, [canUseAgent, open])
+
   const setOpen = useCallback((next: boolean) => {
+    if (next && !canUseAgentRef.current) {
+      setOpenState(false)
+      return
+    }
     setOpenState(next)
     try {
       window.localStorage.setItem(OPEN_STORAGE_KEY, next ? '1' : '0')
@@ -938,7 +955,8 @@ export function WorkspaceAgentProvider({ children }: { children: ReactNode }) {
   return (
     <WorkspaceAgentContext.Provider
       value={{
-        open,
+        canUseAgent,
+        open: canUseAgent && open,
         setOpen,
         toggle,
         close,

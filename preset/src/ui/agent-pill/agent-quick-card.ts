@@ -3,7 +3,7 @@
  * inline approval banner, and Live Code block controls.
  */
 
-import { t } from '@shared/i18n'
+import { currentLocale, t } from '@shared/i18n'
 
 import { ensureScrollIndicator, refreshScrollIndicator } from '../shared/scroll-indicator'
 import { executeInPageSandbox, undoSandboxModifications } from './live-code-runner'
@@ -225,7 +225,7 @@ export class AgentQuickCardController {
   }
 
   /**
-   * Render an inline approval banner inside the Quick Card (replacing window.confirm).
+   * Render an inline natural-language approval banner inside the Quick Card (no raw JSON/code).
    * Resolves with true if user allows, false if denied or superseded.
    */
   showApprovalPrompt(tool: string, params: Record<string, unknown>): Promise<boolean> {
@@ -236,19 +236,19 @@ export class AgentQuickCardController {
 
     this.resolvePendingApproval(false)
 
-    const summary = JSON.stringify(params, null, 2)
-    const truncated = summary.length > 360 ? `${summary.slice(0, 360)}…` : summary
+    const isZh = currentLocale() === 'zh'
+    const promptCopy = formatHumanApprovalPrompt(tool, params, isZh)
 
     this.approvalEl.innerHTML = ''
     this.approvalEl.classList.remove('hidden')
 
     const header = document.createElement('div')
     header.className = 'quick-card-approval-title'
-    header.textContent = `Approval required: ${tool}`
+    header.textContent = promptCopy.title
 
-    const preview = document.createElement('pre')
-    preview.className = 'quick-card-approval-params'
-    preview.textContent = truncated
+    const desc = document.createElement('p')
+    desc.className = 'quick-card-approval-desc'
+    desc.textContent = promptCopy.description
 
     const actions = document.createElement('div')
     actions.className = 'quick-card-approval-actions'
@@ -256,15 +256,22 @@ export class AgentQuickCardController {
     const allowBtn = document.createElement('button')
     allowBtn.type = 'button'
     allowBtn.className = 'btn-approval-allow'
-    allowBtn.textContent = 'Allow'
+    allowBtn.textContent = isZh ? '允许' : 'Allow'
 
     const denyBtn = document.createElement('button')
     denyBtn.type = 'button'
     denyBtn.className = 'btn-approval-deny'
-    denyBtn.textContent = 'Deny'
+    denyBtn.textContent = isZh ? '拒绝' : 'Deny'
 
     actions.append(denyBtn, allowBtn)
-    this.approvalEl.append(header, preview, actions)
+    this.approvalEl.append(header, desc)
+    if (promptCopy.detail) {
+      const detail = document.createElement('div')
+      detail.className = 'quick-card-approval-detail'
+      detail.textContent = promptCopy.detail
+      this.approvalEl.append(detail)
+    }
+    this.approvalEl.append(actions)
 
     if (this.bodyEl) {
       refreshScrollIndicator(this.bodyEl)
@@ -358,5 +365,180 @@ export class AgentQuickCardController {
     if (this.bodyEl) {
       refreshScrollIndicator(this.bodyEl)
     }
+  }
+}
+
+function readStringParam(params: Record<string, unknown>, ...keys: string[]): string {
+  for (const key of keys) {
+    const val = params[key]
+    if (typeof val === 'string' && val.trim()) {
+      return val.trim()
+    }
+  }
+  return ''
+}
+
+function formatReadableValue(val: unknown, maxLen = 80): string {
+  if (typeof val === 'string') return val.length > maxLen ? `${val.slice(0, maxLen)}…` : val
+  if (typeof val === 'number' || typeof val === 'boolean') return String(val)
+  return ''
+}
+
+function formatFriendlyToolLabel(tool: string, isZh: boolean): string {
+  const lower = tool.toLowerCase()
+  if (/(goto|navigate|open_admin)/.test(lower)) return isZh ? '跳转页面' : 'Navigate'
+  if (/set_theme/.test(lower)) return isZh ? '切换主题' : 'Switch theme'
+  if (/set_locale/.test(lower)) return isZh ? '切换语言' : 'Switch language'
+  if (/popup_dismiss/.test(lower)) return isZh ? '关闭弹窗' : 'Close popup'
+  if (/tabs_manage/.test(lower)) return isZh ? '管理标签页' : 'Manage tabs'
+  if (/agent_drawer/.test(lower)) return isZh ? '开关侧栏' : 'Toggle sidebar'
+  if (/click/.test(lower)) return isZh ? '点击页面元素' : 'Click element'
+  if (/fill/.test(lower)) return isZh ? '填写表单内容' : 'Fill input'
+  if (/form_select/.test(lower)) return isZh ? '选择下拉选项' : 'Select option'
+  if (/keyboard_press/.test(lower)) return isZh ? '模拟按键' : 'Press key'
+  if (/scroll/.test(lower)) return isZh ? '滚动页面' : 'Scroll page'
+  if (/scripts_toggle/.test(lower)) return isZh ? '启停脚本' : 'Toggle script'
+  if (/scripts_upsert/.test(lower)) return isZh ? '修改脚本' : 'Update script'
+  if (/skills_toggle/.test(lower)) return isZh ? '启停技能' : 'Toggle skill'
+  if (/skills_upsert/.test(lower)) return isZh ? '修改技能' : 'Update skill'
+  if (/config_update/.test(lower)) return isZh ? '更新配置' : 'Update settings'
+  if (/delete/.test(lower)) return isZh ? '删除内容' : 'Delete item'
+  return tool
+    .replace(/^vws\.page\./, '')
+    .replace(/^mm_/, '')
+    .replace(/_/g, ' ')
+}
+
+function formatThemeLabel(value: string, isZh: boolean): string {
+  if (value === 'dark') return isZh ? '深色模式' : 'Dark mode'
+  if (value === 'light') return isZh ? '浅色模式' : 'Light mode'
+  if (value === 'auto') return isZh ? '跟随系统' : 'System'
+  return value
+}
+
+/**
+ * Convert a tool approval call into natural, user-facing prose without exposing raw JSON or code.
+ */
+function formatHumanApprovalPrompt(tool: string, params: Record<string, unknown>, isZh: boolean): { title: string; description: string; detail?: string } {
+  const lower = tool.toLowerCase()
+  const title = isZh ? '需要你的确认' : 'Confirmation needed'
+
+  // Navigation tools
+  if (lower === 'mm_nav_goto' || lower === 'page_navigate' || lower === 'app_navigate' || lower === 'ext_open_admin') {
+    const action = readStringParam(params, 'action')
+    if (lower === 'page_navigate' && action === 'reload') {
+      return { title, description: isZh ? '即将刷新当前页面，是否继续？' : 'About to reload the current page. Continue?' }
+    }
+    if (lower === 'page_navigate' && action === 'back') {
+      return { title, description: isZh ? '即将返回上一页，是否继续？' : 'About to go back to the previous page. Continue?' }
+    }
+    if (lower === 'page_navigate' && action === 'forward') {
+      return { title, description: isZh ? '即将前进到下一页，是否继续？' : 'About to go forward to the next page. Continue?' }
+    }
+    const target = readStringParam(params, 'path', 'url', 'view', 'page')
+    if (target) {
+      return {
+        title,
+        description: isZh ? '即将跳转到以下地址，是否允许？' : 'Allow navigating to this address?',
+        detail: target,
+      }
+    }
+    return { title, description: isZh ? '即将执行页面跳转，是否允许？' : 'Allow navigating to another page?' }
+  }
+
+  // Tab management
+  if (lower === 'tabs_manage') {
+    const action = readStringParam(params, 'action')
+    const url = readStringParam(params, 'url')
+    if (action === 'close') {
+      return { title, description: isZh ? '即将关闭当前或指定标签页，是否允许？' : 'Allow closing the tab?' }
+    }
+    if (url) {
+      return {
+        title,
+        description: isZh ? '即将在新标签页中打开以下地址，是否允许？' : 'Allow opening this address in a new tab?',
+        detail: url,
+      }
+    }
+  }
+
+  // Theme & locale
+  if (lower === 'mm_ui_set_theme' || lower === 'app_set_theme') {
+    const mode = readStringParam(params, 'preference', 'mode', 'theme')
+    const modeLabel = mode ? formatThemeLabel(mode, isZh) : ''
+    return {
+      title,
+      description: isZh ? `即将切换界面主题${modeLabel ? `为「${modeLabel}」` : ''}，是否允许？` : `Allow switching the theme${modeLabel ? ` to ${modeLabel}` : ''}?`,
+    }
+  }
+  if (lower === 'mm_ui_set_locale') {
+    const pref = readStringParam(params, 'preference', 'locale')
+    const label = pref === 'zh' ? '中文' : pref === 'en' ? 'English' : isZh ? '自动' : 'Auto'
+    return {
+      title,
+      description: isZh ? `即将将界面语言切换为「${label}」，是否允许？` : `Allow switching the language to ${label}?`,
+    }
+  }
+
+  // Popup dismiss
+  if (lower.endsWith('popup_dismiss')) {
+    const label = readStringParam(params, 'label')
+    return {
+      title,
+      description: isZh ? `即将关闭当前页面弹窗${label ? `（「${label}」）` : ''}，是否允许？` : `Allow closing the visible popup${label ? ` ("${label}")` : ''}?`,
+    }
+  }
+
+  // Sidebar drawer
+  if (lower === 'mm_agent_drawer') {
+    const action = readStringParam(params, 'action')
+    const actZh = action === 'open' ? '打开' : action === 'close' ? '收起' : '切换'
+    const actEn = action === 'open' ? 'open' : action === 'close' ? 'close' : 'toggle'
+    return {
+      title,
+      description: isZh ? `即将${actZh}右侧 Kiki 侧栏，是否允许？` : `Allow Kiki to ${actEn} the sidebar drawer?`,
+    }
+  }
+
+  // Click / fill / key / scripts / skills
+  if (lower.endsWith('click')) {
+    const target = readStringParam(params, 'label', 'text', 'selector')
+    return {
+      title,
+      description: isZh ? '即将点击页面上的目标元素，是否允许？' : 'Allow clicking an element on this page?',
+      ...(target ? { detail: target } : {}),
+    }
+  }
+  if (lower.endsWith('fill')) {
+    const target = readStringParam(params, 'label', 'selector')
+    return {
+      title,
+      description: isZh ? '即将在页面输入框中填写内容，是否允许？' : 'Allow entering text into a field on this page?',
+      ...(target ? { detail: target } : {}),
+    }
+  }
+  if (lower.includes('scripts_toggle') || lower.includes('skills_toggle')) {
+    const isScript = lower.includes('scripts_')
+    const enabled = typeof params.enabled === 'boolean' ? params.enabled : undefined
+    const name = readStringParam(params, 'name', 'file', 'scriptKey', 'id')
+    const verbZh = enabled === true ? '启用' : enabled === false ? '停用' : '切换'
+    const verbEn = enabled === true ? 'enable' : enabled === false ? 'disable' : 'toggle'
+    return {
+      title,
+      description: isZh ? `即将${verbZh}${isScript ? '脚本' : '技能'}，是否允许？` : `Allow Kiki to ${verbEn} this ${isScript ? 'script' : 'skill'}?`,
+      ...(name ? { detail: name } : {}),
+    }
+  }
+
+  // Natural-language fallback (compact human lines, never JSON code)
+  const friendly = formatFriendlyToolLabel(tool, isZh)
+  const summaryParts = Object.entries(params)
+    .map(([, val]) => formatReadableValue(val))
+    .filter(Boolean)
+    .slice(0, 2)
+  return {
+    title,
+    description: isZh ? `即将执行「${friendly}」操作，是否允许？` : `Allow Kiki to perform "${friendly}"?`,
+    ...(summaryParts.length > 0 ? { detail: summaryParts.join(' · ') } : {}),
   }
 }

@@ -7,6 +7,7 @@ describe('tool-catalog & bilingual BM25 retrieval', () => {
     expect(lookupToolCatalogEntry('popup_dismiss')?.tier).toBe('L1')
     expect(lookupToolCatalogEntry('vws.page.popup_dismiss')?.priority).toBe('P0')
     expect(lookupToolCatalogEntry('vws_page_dom_find')?.readOnly).toBe(true)
+    expect(lookupToolCatalogEntry('vws__page__dom_find')?.readOnly).toBe(true)
     expect(lookupToolCatalogEntry('page_vision_analyze')?.tier).toBe('L2')
     expect(lookupToolCatalogEntry('app_set_theme')?.priority).toBe('P0')
   })

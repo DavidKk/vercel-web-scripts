@@ -125,6 +125,16 @@ async function runStreamRequest(port: chrome.runtime.Port, request: Extract<Agen
   try {
     const profileConfig = await loadActiveProfileConfig()
 
+    if (profileConfig && (profileConfig.provider === 'browser-ai' || profileConfig.provider === 'browser-local')) {
+      safePost({
+        type: 'on_device_required',
+        requestId: request.requestId,
+        provider: profileConfig.provider,
+        model: profileConfig.model,
+      })
+      return
+    }
+
     // OpenAI-compatible channels (incl. CPA, Magpie, Ollama, LM Studio, gateways) stream natively via Zero-SDK fetch + SSE
     if (profileConfig && isOpenAiCompatProvider(profileConfig.provider)) {
       const preset = getModelPreset(profileConfig.provider)

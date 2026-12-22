@@ -57,6 +57,20 @@ function ensureStreamPort(): chrome.runtime.Port {
       return
     }
 
+    if (event.type === 'on_device_required') {
+      requestOrigins.delete(event.requestId)
+      window.postMessage(
+        {
+          source: AGENT_RESPONSE_SOURCE,
+          type: 'AGENT_LLM_STREAM_EVENT',
+          requestId: event.requestId,
+          payload: { kind: 'on_device_required', provider: event.provider, model: event.model },
+        } satisfies AgentLlmStreamEventMessage,
+        targetOrigin
+      )
+      return
+    }
+
     if (event.type === 'error') {
       requestOrigins.delete(event.requestId)
       window.postMessage(

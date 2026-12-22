@@ -940,6 +940,17 @@ export class VwsAgentDrawerElement extends HTMLElement {
           }
           const bridged = await streamAgentTurnViaBridge({ messages: turnInput.messages, tools: turnInput.tools, onDelta: turnInput.onDelta, signal: turnInput.signal })
           if (bridged.available) {
+            if ('onDeviceRequired' in bridged) {
+              return bridged.onDeviceRequired.provider === 'browser-ai'
+                ? generateBrowserAiTurn({ messages: turnInput.messages, tools: turnInput.tools, onDelta: turnInput.onDelta, signal: turnInput.signal })
+                : generateBrowserLocalTurn({
+                    modelId: bridged.onDeviceRequired.model ?? selected?.model,
+                    messages: turnInput.messages,
+                    tools: turnInput.tools,
+                    onDelta: turnInput.onDelta,
+                    signal: turnInput.signal,
+                  })
+            }
             return bridged.response
           }
           throw new Error('No active model channel configured. Switch to Browser AI (Gemini Nano) or configure a cloud model.')

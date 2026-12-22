@@ -17,6 +17,7 @@ interface GlobalShellContext {
   locale: string
   localePreference: string
   workspaceType: string
+  canUseAgent: boolean
   drawerOpen: boolean
   setTheme: (next: 'light' | 'dark' | 'auto') => void
   setLocale: (next: 'zh' | 'en' | 'auto') => void
@@ -25,9 +26,23 @@ interface GlobalShellContext {
   navigate: (href: string) => void
 }
 
-function isSafeInternalPath(href: string): boolean {
-  const trimmed = href.trim()
-  return trimmed.startsWith('/') && !trimmed.startsWith('//')
+function normalizeSafeInternalPath(rawCandidate: string): string | null {
+  const trimmed = rawCandidate.trim()
+  if (!trimmed) return null
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      const parsed = new URL(trimmed)
+      if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.origin === window.location.origin) {
+        return `${parsed.pathname}${parsed.search}${parsed.hash}`
+      }
+    } catch {
+      return null
+    }
+  }
+  return null
 }
 
 function buildGlobalShellTools(getContext: () => GlobalShellContext | null): WebMcpToolDefinition[] {
@@ -68,12 +83,13 @@ function buildGlobalShellTools(getContext: () => GlobalShellContext | null): Web
       execute(raw) {
         const ctx = getContext()
         if (!ctx) return { ok: false, error: { code: 'context_stale', message: 'App shell is not active.' } }
-        const path = typeof raw?.path === 'string' ? raw.path.trim() : ''
-        if (!isSafeInternalPath(path)) {
-          return { ok: false, error: { code: 'invalid_path', message: 'Path must be an internal route starting with "/".' } }
+        const rawPath = typeof raw?.path === 'string' && raw.path.trim() ? raw.path : typeof raw?.url === 'string' ? raw.url : ''
+        const safePath = normalizeSafeInternalPath(rawPath)
+        if (!safePath) {
+          return { ok: false, error: { code: 'invalid_path', message: 'Path must be an internal route starting with "/" or a same-origin URL.' } }
         }
-        ctx.navigate(path)
-        return { ok: true, navigatedTo: path }
+        ctx.navigate(safePath)
+        return { ok: true, navigatedTo: safePath }
       },
     },
     {
@@ -134,6 +150,7 @@ function buildGlobalShellTools(getContext: () => GlobalShellContext | null): Web
       execute(raw) {
         const ctx = getContext()
         if (!ctx) return { ok: false, error: { code: 'context_stale', message: 'App shell is not active.' } }
+        if (!ctx.canUseAgent) return { ok: false, error: { code: 'auth_required', message: 'Server Kiki drawer requires signing in.' } }
         const action = raw?.action
         if (action === 'open') {
           ctx.setDrawerOpen(true)
@@ -207,7 +224,7 @@ export function GlobalShellWebMcpHost() {
   const workspaceType = useWorkspaceType()
   const { theme, preference: themePreference, setTheme } = useTheme()
   const { locale, preference: localePreference, setLocale } = useLocale()
-  const { open: drawerOpen, setOpen: setDrawerOpen, toggle: toggleDrawer } = useWorkspaceAgent()
+  const { canUseAgent, open: drawerOpen, setOpen: setDrawerOpen, toggle: toggleDrawer } = useWorkspaceAgent()
 
   const ctxRef = useRef<GlobalShellContext | null>(null)
   ctxRef.current = {
@@ -217,6 +234,7 @@ export function GlobalShellWebMcpHost() {
     locale,
     localePreference,
     workspaceType,
+    canUseAgent,
     drawerOpen,
     setTheme,
     setLocale,
@@ -225,6 +243,9 @@ export function GlobalShellWebMcpHost() {
     navigate: (href) => router.push(href),
   }
 
-  usePageWebMcp('app-shell', () => buildGlobalShellTools(() => ctxRef.current))
+  usePageWebMcp('app-shell', () => {
+    const tools = buildGlobalShellTools(() => ctxRef.current)
+    return canUseAgent ? tools : tools.filter((tool) => tool.name !== 'mm_agent_drawer')
+  })
   return null
 }

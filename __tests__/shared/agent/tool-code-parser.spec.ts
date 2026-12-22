@@ -26,6 +26,20 @@ describe('tool-code-parser (on-device L1 tool calling)', () => {
     expect(parsed.text).toBe('')
   })
 
+  it('normalizes dotted and double-underscore tool names against allowedToolNames', () => {
+    const dottedRaw = '```tool_code\n{"name":"vws.page.dom_find","arguments":{"selector":"button"}}\n```'
+    const matchedEscaped = parseToolCodeCalls(dottedRaw, new Set(['vws__page__dom_find']))
+    expect(matchedEscaped.rejectedToolNames).toEqual([])
+    expect(matchedEscaped.toolCalls).toHaveLength(1)
+    expect(matchedEscaped.toolCalls[0].function.name).toBe('vws__page__dom_find')
+
+    const escapedRaw = '```tool_code\n{"name":"vws__page__dom_find","arguments":{"selector":"button"}}\n```'
+    const matchedDotted = parseToolCodeCalls(escapedRaw, new Set(['vws.page.dom_find']))
+    expect(matchedDotted.rejectedToolNames).toEqual([])
+    expect(matchedDotted.toolCalls).toHaveLength(1)
+    expect(matchedDotted.toolCalls[0].function.name).toBe('vws.page.dom_find')
+  })
+
   it('supports JSON array of multiple tool calls and leaves malformed JSON untouched', () => {
     const multi = '```tool_code\n[{"name":"app_set_theme","arguments":{"mode":"dark"}},{"name":"app_navigate","arguments":{"view":"scripts"}}]\n```'
     const parsedMulti = parseToolCodeCalls(multi, new Set(['app_set_theme', 'app_navigate']))

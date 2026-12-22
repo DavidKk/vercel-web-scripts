@@ -252,5 +252,9 @@ export function lookupToolCatalogEntry(toolName: string): ToolCatalogEntry | und
   if (toolName.startsWith(normalizedPrefix)) {
     return CATALOG_BY_NAME.get(toolName.slice(normalizedPrefix.length))
   }
+  const escapedPrefix = 'vws__page__'
+  if (toolName.startsWith(escapedPrefix)) {
+    return CATALOG_BY_NAME.get(toolName.slice(escapedPrefix.length))
+  }
   return undefined
 }

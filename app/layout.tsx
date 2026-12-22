@@ -13,11 +13,13 @@ import { LocaleProvider } from '@/components/i18n/LocaleProvider'
 import { ThemeProvider } from '@/components/theme/ThemeProvider'
 import { GlobalShellWebMcpHost } from '@/components/webmcp/GlobalShellWebMcpHost'
 import { WorkspaceProvider } from '@/components/workspace/WorkspaceProvider'
+import { AUTH_TOKEN_NAME } from '@/services/auth/constants'
 import { getTursoClient } from '@/services/turso/client'
 import { getWorkspaceType } from '@/services/turso/workspace'
 import { isLocalePreference, type Locale, LOCALE_COOKIE_KEY, LOCALE_HTML_LANG, localeForPreference, localeFromLanguageTags, type LocalePreference } from '@/shared/i18n'
 import type { WorkspaceType } from '@/shared/sync/extension-settings'
 import type { ThemeMode, ThemePreference } from '@/shared/theme'
+import { verifyToken } from '@/utils/jwt'
 
 const geistSans = Geist({
   variable: '--font-geist-sans',
@@ -77,29 +79,35 @@ async function resolveWorkspaceType(): Promise<WorkspaceType> {
   return getWorkspaceType(db).catch(() => 'personal')
 }
 
+async function resolveIsAuthenticated(): Promise<boolean> {
+  try {
+    const cookieStore = await cookies()
+    const token = cookieStore.get(AUTH_TOKEN_NAME)?.value
+    if (!token) return false
+    const payload = await verifyToken(token)
+    return Boolean(payload)
+  } catch {
+    return false
+  }
+}
+
 export default async function RootLayout(props: Readonly<RootLayoutProps>) {
   const { children } = props
-  const [{ theme, preference: themePreference }, { locale, preference: localePreference }, workspaceType] = await Promise.all([
+  const [{ theme, preference: themePreference }, { locale, preference: localePreference }, workspaceType, isAuthenticated] = await Promise.all([
     resolveInitialTheme(),
     resolveInitialLocale(),
     resolveWorkspaceType(),
+    resolveIsAuthenticated(),
   ])
 
   return (
-    <html
-      lang={LOCALE_HTML_LANG[locale]}
-      data-theme={theme}
-      data-magky-server-agent="1"
-      className={theme === 'dark' ? 'dark' : undefined}
-      style={{ colorScheme: theme }}
-      suppressHydrationWarning
-    >
+    <html lang={LOCALE_HTML_LANG[locale]} data-theme={theme} className={theme === 'dark' ? 'dark' : undefined} style={{ colorScheme: theme }} suppressHydrationWarning>
       <body suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen flex flex-col bg-[var(--mm-canvas)] text-[var(--mm-ink)]`}>
         <WorkspaceProvider workspaceType={workspaceType}>
           <ThemeProvider initialTheme={theme} initialPreference={themePreference}>
             <LocaleProvider initialLocale={locale} initialPreference={localePreference}>
               <DebugMenuProvider>
-                <WorkspaceAgentProvider>
+                <WorkspaceAgentProvider initialAuthenticated={isAuthenticated}>
                   <div className="flex h-screen w-full min-h-0 overflow-hidden">
                     <div className="min-w-0 flex-1 h-full overflow-y-auto overflow-x-hidden">{children}</div>
                     <WorkspaceAgentDrawer />

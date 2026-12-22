@@ -24,12 +24,23 @@ function makeCallId(index: number): string {
   return `local_tc_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 6)}`
 }
 
+function resolveAllowedToolName(name: string, allowedNames: ReadonlySet<string> | undefined): string | null {
+  if (!allowedNames || allowedNames.size === 0) return name
+  if (allowedNames.has(name)) return name
+  const escaped = name.replace(/\./g, '__')
+  if (allowedNames.has(escaped)) return escaped
+  const dotted = name.replace(/__/g, '.')
+  if (allowedNames.has(dotted)) return dotted
+  return null
+}
+
 function normalizeCandidateObject(raw: unknown, allowedNames: ReadonlySet<string> | undefined, nextIndex: () => number): AgentToolCall | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const record = raw as Record<string, unknown>
-  const name = typeof record.name === 'string' ? record.name.trim() : typeof record.tool === 'string' ? record.tool.trim() : ''
-  if (!name) return null
-  if (allowedNames && allowedNames.size > 0 && !allowedNames.has(name)) {
+  const rawName = typeof record.name === 'string' ? record.name.trim() : typeof record.tool === 'string' ? record.tool.trim() : ''
+  if (!rawName) return null
+  const name = resolveAllowedToolName(rawName, allowedNames)
+  if (!name) {
     return null
   }
   const rawArgs = record.arguments ?? record.args ?? record.parameters ?? {}

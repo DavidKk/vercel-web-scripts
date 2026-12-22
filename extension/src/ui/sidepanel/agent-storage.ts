@@ -36,6 +36,16 @@ export async function loadAgentLlmConfig(): Promise<AgentLlmConfig> {
   if (await hasStoredExtensionModelProfiles()) {
     const store = await loadExtensionModelProfilesStore()
     const active = getActiveModelProfile(store)
+    if (active.config.provider === 'browser-ai' || active.config.provider === 'browser-local') {
+      return normalizeAgentLlmConfig({
+        provider: 'openai',
+        apiKey: '',
+        model: active.config.model?.trim() ?? '',
+        baseUrl: '',
+        proxyEnabled: false,
+        proxyHeaders: {},
+      })
+    }
     const provider: AgentLlmConfig['provider'] =
       active.config.provider === 'claude' ? 'anthropic' : active.config.provider === 'gemini' ? 'gemini' : active.config.provider === 'ollama' ? 'ollama' : 'openai'
     const baseUrl = active.config.baseUrl?.trim() ?? ''
