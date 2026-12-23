@@ -17,9 +17,11 @@ import { formatCompactToolSignature } from '@/shared/agent/tool-code-parser'
 import { executeMagkyDiscoverTools, MAGKY_DISCOVER_TOOL_DEFINITION, MAGKY_DISCOVER_TOOL_NAME } from '@/shared/agent/tool-discovery'
 import { selectActiveToolsAsync } from '@/shared/agent/tool-pruning'
 import type { AgentChatMessage, AgentToolCall, AgentToolDefinition } from '@/shared/agent/types'
+import { currentLocale } from '@/shared/i18n'
 import { recordAgentTrace } from '@/shared/logging/agentTraceStore'
 import { recordLocalLog } from '@/shared/logging/localLogStore'
 import type { AgentTraceToolExecution } from '@/shared/logging/types'
+import { showCustomConfirm } from '@/shared/ui/confirm-dialog'
 
 import { isAgentBlockedRoute } from './agentAuthGate'
 import { ensureServiceLocalWorkers } from './localWorkers'
@@ -46,8 +48,53 @@ const BROWSER_LOCAL_OPTIONS: WorkspaceAgentModelOption[] = [
   })),
 ]
 
-const MAX_PAGE_TOOL_ROUNDS = 6
+const MAX_PAGE_TOOL_ROUNDS = 12
 const MAX_TOOL_RESULT_CHARS = 8_000
+
+const DESTRUCTIVE_PAGE_TOOLS = new Set(['mm_rules_delete', 'mm_rule_editor_delete', 'editor_delete_file', 'editor_delete_rule', 'editor_discard_changes', 'editor_publish_stable'])
+
+function describeDestructivePageTool(toolName: string, args: Record<string, unknown>, isZh: boolean): { title: string; message: string } {
+  const title = isZh ? '需要确认危险操作' : 'Confirm sensitive action'
+  const id = typeof args.id === 'string' && args.id.trim() ? args.id.trim() : ''
+  const file = typeof args.file === 'string' && args.file.trim() ? args.file.trim() : ''
+  switch (toolName) {
+    case 'mm_rules_delete':
+      return {
+        title,
+        message: isZh ? `即将删除一条 URL 规则${id ? `（${id}）` : ''}，是否继续？` : `About to delete a URL rule${id ? ` (${id})` : ''}. Continue?`,
+      }
+    case 'mm_rule_editor_delete':
+      return {
+        title,
+        message: isZh ? '即将删除当前正在编辑的规则，是否继续？' : 'About to delete the rule currently being edited. Continue?',
+      }
+    case 'editor_delete_file':
+      return {
+        title,
+        message: isZh ? `即将删除脚本文件${file ? `「${file}」` : ''}，是否继续？` : `About to delete script file${file ? ` "${file}"` : ''}. Continue?`,
+      }
+    case 'editor_delete_rule':
+      return {
+        title,
+        message: isZh ? '即将删除当前脚本关联的规则，是否继续？' : 'About to delete a rule associated with this script. Continue?',
+      }
+    case 'editor_discard_changes':
+      return {
+        title,
+        message: isZh ? '即将放弃未保存的编辑器修改，是否继续？' : 'About to discard unsaved editor changes. Continue?',
+      }
+    case 'editor_publish_stable':
+      return {
+        title,
+        message: isZh ? '即将发布当前脚本到正式版，是否继续？' : 'About to publish this script to stable. Continue?',
+      }
+    default:
+      return {
+        title,
+        message: isZh ? `即将执行敏感操作「${toolName}」，是否继续？` : `About to run sensitive action "${toolName}". Continue?`,
+      }
+  }
+}
 
 function getL1ClientPageTools(): AgentToolDefinition[] {
   return buildClientPageToolDefinitions().filter((tool) => {
@@ -56,8 +103,14 @@ function getL1ClientPageTools(): AgentToolDefinition[] {
   })
 }
 
-async function waitForRouteAndTools(targetPath: string, prevToolNames: ReadonlySet<string>, timeoutMs = 15_000): Promise<{ tools: AgentToolDefinition[]; arrived: boolean }> {
-  if (typeof window === 'undefined') return { tools: getL1ClientPageTools(), arrived: false }
+async function waitForRouteAndTools(
+  targetPath: string,
+  prevToolNames: ReadonlySet<string>,
+  options: { l1Only?: boolean; timeoutMs?: number } = {}
+): Promise<{ tools: AgentToolDefinition[]; arrived: boolean }> {
+  const { l1Only = true, timeoutMs = 15_000 } = options
+  const readTools = () => (l1Only ? getL1ClientPageTools() : buildClientPageToolDefinitions())
+  if (typeof window === 'undefined') return { tools: readTools(), arrived: false }
   const cleanTarget = targetPath.split('?')[0].split('#')[0]
   const deadline = Date.now() + timeoutMs
   let arrived = false
@@ -69,18 +122,18 @@ async function waitForRouteAndTools(targetPath: string, prevToolNames: ReadonlyS
     await new Promise((resolve) => setTimeout(resolve, 100))
   }
   if (!arrived) {
-    return { tools: getL1ClientPageTools(), arrived: false }
+    return { tools: readTools(), arrived: false }
   }
   // Wait briefly for newly mounted route components to register `usePageWebMcp` tools.
   const mountDeadline = Math.min(deadline, Date.now() + 2_500)
   while (Date.now() < mountDeadline) {
-    const fresh = getL1ClientPageTools()
+    const fresh = readTools()
     if (fresh.some((t) => !prevToolNames.has(t.function.name))) {
       return { tools: fresh, arrived: true }
     }
     await new Promise((resolve) => setTimeout(resolve, 100))
   }
-  return { tools: getL1ClientPageTools(), arrived: true }
+  return { tools: readTools(), arrived: true }
 }
 
 function buildClientPageToolDefinitions(): AgentToolDefinition[] {
@@ -811,6 +864,48 @@ export function WorkspaceAgentProvider({ children, initialAuthenticated = false 
             })
             let resultPayload: string
             try {
+              if (DESTRUCTIVE_PAGE_TOOLS.has(toolName)) {
+                const isZh = currentLocale() === 'zh'
+                const copy = describeDestructivePageTool(toolName, toolArgs, isZh)
+                const approved = await showCustomConfirm({
+                  title: copy.title,
+                  message: copy.message,
+                  confirmLabel: isZh ? '允许' : 'Allow',
+                  cancelLabel: isZh ? '拒绝' : 'Deny',
+                  danger: true,
+                })
+                if (!approved) {
+                  resultPayload = JSON.stringify({ ok: false, error: 'User denied this sensitive action.' })
+                  const toolDurationMs = Math.max(0, Date.now() - toolStartedAt)
+                  toolExecutions.push({
+                    name: toolName,
+                    args: toolArgs,
+                    ok: false,
+                    outputPreview: resultPayload.slice(0, 300),
+                    durationMs: toolDurationMs,
+                  })
+                  recordLocalLog({
+                    domain: 'service',
+                    level: 'warn',
+                    module: 'webmcp',
+                    message: `Tool denied by user: ${toolName}`,
+                    sessionId: targetSessionId,
+                    runId: resolvedRunId,
+                    traceId: resolvedTraceId,
+                    durationMs: toolDurationMs,
+                    meta: { tool: toolName },
+                  })
+                  turnMessages.push({
+                    role: 'tool',
+                    tool_call_id: call.id,
+                    name: toolName,
+                    content: resultPayload,
+                  })
+                  continue
+                }
+              }
+
+              const prevToolNames = new Set(allClientTools.map((t) => t.function.name))
               const output = toolName === MAGKY_DISCOVER_TOOL_NAME ? executeMagkyDiscoverTools(toolArgs, allClientTools) : await executeLivePageTool(toolName, toolArgs)
               if (toolName === MAGKY_DISCOVER_TOOL_NAME && output && typeof output === 'object' && 'ok' in output && output.ok === true && 'discoveredToolNames' in output) {
                 for (const name of (output as { discoveredToolNames: string[] }).discoveredToolNames) {
@@ -818,7 +913,29 @@ export function WorkspaceAgentProvider({ children, initialAuthenticated = false 
                 }
               }
               const isExplicitFailure = Boolean(output && typeof output === 'object' && 'ok' in output && (output as { ok?: unknown }).ok === false)
-              resultPayload = JSON.stringify(output ?? { ok: true })
+              const navTarget =
+                !isExplicitFailure && output && typeof output === 'object'
+                  ? typeof (output as { navigatedTo?: unknown }).navigatedTo === 'string'
+                    ? (output as { navigatedTo: string }).navigatedTo
+                    : typeof (output as { href?: unknown }).href === 'string'
+                      ? (output as { href: string }).href
+                      : null
+                  : null
+              let enrichedOutput: unknown = output ?? { ok: true }
+              if (navTarget && navTarget.startsWith('/')) {
+                const { tools: freshTools, arrived } = await waitForRouteAndTools(navTarget, prevToolNames, { l1Only: false })
+                const newlyMounted = freshTools.filter((t) => !prevToolNames.has(t.function.name)).map((t) => t.function.name)
+                for (const name of newlyMounted) {
+                  cloudDiscoveredNames.add(name)
+                }
+                enrichedOutput = {
+                  ...(output && typeof output === 'object' ? (output as Record<string, unknown>) : { ok: true }),
+                  currentPathname: typeof window !== 'undefined' ? window.location.pathname : navTarget,
+                  ...(newlyMounted.length > 0 ? { newlyMountedTools: newlyMounted } : {}),
+                  ...(!arrived ? { navigationTimedOut: true, note: 'Target page is still loading; do NOT claim completion.' } : {}),
+                }
+              }
+              resultPayload = JSON.stringify(enrichedOutput)
               const toolDurationMs = Math.max(0, Date.now() - toolStartedAt)
               toolExecutions.push({
                 name: toolName,
@@ -829,9 +946,9 @@ export function WorkspaceAgentProvider({ children, initialAuthenticated = false 
               })
               recordLocalLog({
                 domain: 'service',
-                level: 'ok',
+                level: isExplicitFailure ? 'error' : 'ok',
                 module: 'webmcp',
-                message: `Tool ok: ${toolName}`,
+                message: isExplicitFailure ? `Tool failed: ${toolName}` : `Tool ok: ${toolName}`,
                 sessionId: targetSessionId,
                 runId: resolvedRunId,
                 traceId: resolvedTraceId,
