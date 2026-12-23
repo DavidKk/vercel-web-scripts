@@ -1936,7 +1936,10 @@ export class VwsAgentPillElement extends HTMLElement {
             if (!allowAllForRun && webMcpMeta.readOnlyHint !== true && this.quickCardCtrl) {
               const approved = await this.quickCardCtrl.showApprovalPrompt(webMcpMeta.name, args)
               if (!approved) {
-                return { ok: false, error: `User denied WebMCP tool: ${webMcpMeta.name}` }
+                return {
+                  ok: false,
+                  error: `User denied WebMCP tool: ${webMcpMeta.name}. Do NOT retry or invoke other destructive tools in this turn; report honestly to the user.`,
+                }
               }
             }
             if (webMcpMeta.source === 'direct') {

@@ -735,6 +735,7 @@ export function WorkspaceAgentProvider({ children, initialAuthenticated = false 
         }
 
         const cloudDiscoveredNames = new Set<string>()
+        let destructiveDeniedThisTurn = false
         for (let round = 0; round < MAX_PAGE_TOOL_ROUNDS; round++) {
           const allClientTools = [...buildClientPageToolDefinitions(), MAGKY_DISCOVER_TOOL_DEFINITION]
           const activePathname = typeof window !== 'undefined' ? window.location.pathname : pathname || '/'
@@ -865,6 +866,40 @@ export function WorkspaceAgentProvider({ children, initialAuthenticated = false 
             let resultPayload: string
             try {
               if (DESTRUCTIVE_PAGE_TOOLS.has(toolName)) {
+                if (destructiveDeniedThisTurn) {
+                  resultPayload = JSON.stringify({
+                    ok: false,
+                    deniedByUser: true,
+                    skippedAfterDenial: true,
+                    error: 'Skipped because an earlier sensitive action in this turn was denied by the user.',
+                  })
+                  const toolDurationMs = Math.max(0, Date.now() - toolStartedAt)
+                  toolExecutions.push({
+                    name: toolName,
+                    args: toolArgs,
+                    ok: false,
+                    outputPreview: resultPayload.slice(0, 300),
+                    durationMs: toolDurationMs,
+                  })
+                  recordLocalLog({
+                    domain: 'service',
+                    level: 'warn',
+                    module: 'webmcp',
+                    message: `Tool skipped after denial: ${toolName}`,
+                    sessionId: targetSessionId,
+                    runId: resolvedRunId,
+                    traceId: resolvedTraceId,
+                    durationMs: toolDurationMs,
+                    meta: { tool: toolName },
+                  })
+                  turnMessages.push({
+                    role: 'tool',
+                    tool_call_id: call.id,
+                    name: toolName,
+                    content: resultPayload,
+                  })
+                  continue
+                }
                 const isZh = currentLocale() === 'zh'
                 const copy = describeDestructivePageTool(toolName, toolArgs, isZh)
                 const approved = await showCustomConfirm({
@@ -875,7 +910,13 @@ export function WorkspaceAgentProvider({ children, initialAuthenticated = false 
                   danger: true,
                 })
                 if (!approved) {
-                  resultPayload = JSON.stringify({ ok: false, error: 'User denied this sensitive action.' })
+                  destructiveDeniedThisTurn = true
+                  resultPayload = JSON.stringify({
+                    ok: false,
+                    deniedByUser: true,
+                    error:
+                      'User denied this sensitive action. Do NOT retry or invoke other destructive/bulk-delete/toggle tools in this turn; summarize honestly what was completed and what remains unchanged.',
+                  })
                   const toolDurationMs = Math.max(0, Date.now() - toolStartedAt)
                   toolExecutions.push({
                     name: toolName,
