@@ -97,11 +97,12 @@ describe('paired Script + Skill demo (video-auto-like)', () => {
       enabled: true,
     }
 
-    // 1. Matches YouTube via keyword + requiredTools (URL rules live separately in RULES, not Skill frontmatter!)
+    // 1. Matches YouTube via RULES URL (never YAML keywords or triggers.matches)
     const ytMatch = matchSkillsForContext([skill], {
       url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
       userText: 'auto like after 15 minutes',
       toolNames: ['vws.demo.like_video'],
+      skillRules: [{ script: skillFile, wildcard: '*://www.youtube.com/watch*', targetType: 'skill', enabled: true }],
       intent: 'agent',
     })
     expect(ytMatch).toHaveLength(1)

@@ -59,7 +59,7 @@ triggers:
 const CAPABILITY_DESIGN_SOP_CONTENT = `---
 name: magky-capability-design-sop
 description: Decision SOP for choosing Script Only, Skill Only, Hybrid Probe + Script Materialization, or Always-Agent Live Reasoning when building Magky capabilities.
-version: 1.2.0
+version: 1.3.0
 compactHint: Pick Pattern 1-4 first — 1 Script Only, 2 Skill Only, 3 Probe+Materialize (zero-cost reuse), 4 Always-Agent (MANDATORY second user confirmation for Token/resource cost).
 triggers:
   scope: global
@@ -105,8 +105,11 @@ Before writing code or creating a Skill, **choose one of the 4 patterns first**:
    - **L3 (iframe)**: detect cross-origin \`<iframe>\` sources and recommend/add a frame-targeted rule (\`all_frames\`) when needed.
 3. **Never fail silently.** Call \`GME_reportProbeStatus(reason, detail, script)\` on skips (e.g. \`no_video_element\`, \`canvas_detected\`, \`cross_origin_iframe\`).
 4. **Wake the Agent through the single generic bridge:** call \`GME_requestAgent({ skill, key, reason, context, mode: 'materialize' })\`. Send a compact, redacted candidate summary (never raw full HTML, cookies, or tokens).
-5. **Materialize reusable deterministic code:** when woken up, verify idempotency conditions (e.g. \`isLiked\` before clicking a toggle button), then save a small per-site adapter script via \`ext_scripts_upsert\` so future visits run at **zero LLM cost**.
-6. **Diagnosing "why didn't it trigger / adapt this page":** always call \`ext_probe_diagnose\` first to read real skip notes, cooldowns, pending wake, and live \`tabAudible\`. Explain the exact cause, offer to reset cooldown via \`ext_wake_reset\`, or patch the probe/adapter script in place.
+5. **Dual-layer dedupe (never duplicate or re-wake already-adapted sites):**
+   - **Probe-side fast skip:** each site adapter sets a lightweight page marker (e.g. \`document.documentElement.dataset.mmAdapted_<slug> = '1'\` or \`window.__MM_ADAPTED__[slug] = true\`). Before listening or calling \`GME_requestAgent\`, the global probe checks that marker and exits with \`GME_reportProbeStatus('already_adapted', { host: location.hostname, key }, script)\`.
+   - **Agent-side authoritative dedupe:** because page scripts have no \`GME_listScripts\` API, the companion Skill's **first step** on wake MUST call \`ext_scripts_list\`. If a site-specific adapter already exists for the host (enabled or disabled), **stop** without creating a duplicate and report its name and status.
+6. **Materialize reusable deterministic code:** when no adapter exists yet, verify idempotency conditions (e.g. \`isLiked\` before clicking a toggle button), then save a per-site adapter script via \`ext_scripts_upsert\` (matching **only** the target host, never \`*://*/*\`) so future visits run at **zero LLM cost**. Keep newly generated probe, adapter, and Skill in draft/disabled state (\`enabled: false\`, \`autoRun: ask\`) unless the user explicitly asks to enable or publish.
+7. **Diagnosing "why didn't it trigger / adapt this page":** always call \`ext_probe_diagnose\` first to read real skip notes, cooldowns, pending wake, and live \`tabAudible\`. Explain the exact cause, offer to reset cooldown via \`ext_wake_reset\`, or patch the probe/adapter script in place.
 
 ## Pattern 4 Rules (Always-Agent — Mandatory Second Confirmation)
 

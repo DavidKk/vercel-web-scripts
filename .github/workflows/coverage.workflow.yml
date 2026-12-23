@@ -33,6 +33,10 @@ jobs:
         shell: bash
         run: pnpm install
 
+      - name: Run agent guard checks
+        shell: bash
+        run: pnpm run check:guards
+
       - name: Run tests and collect coverage
         shell: bash
         run: pnpm ci:coverage

@@ -1,7 +1,8 @@
 /**
  * Contextual Skill matcher & prompt builder.
- * Ranks Skills by URL `@match` patterns, keyword hits, required tool overlap, and `alwaysInclude`,
- * then injects either compact hints (in-page pill / small models) or full SKILL.md bodies (Sidepanel).
+ * Ranks Skills deterministically by `RULES` URL patterns, required tool overlap, and `alwaysInclude`
+ * (no keyword-based user-intent detection), then injects either compact hints (in-page pill / small models)
+ * or full SKILL.md bodies (Sidepanel).
  */
 
 import { matchUrlPattern } from '@shared/url-pattern-match'
@@ -89,7 +90,6 @@ export function filterManualSkills(skills: SkillDescriptor[], query = ''): Skill
 export function matchSkillsForContext(skills: SkillDescriptor[], context: SkillMatchContext): MatchedSkillResult[] {
   const maxMatched = context.maxMatched ?? 3
   const url = context.url?.trim() || ''
-  const queryLower = (context.userText ?? '').toLowerCase()
   const toolSet = new Set((context.toolNames ?? []).map((name) => name.toLowerCase()))
 
   const scored: MatchedSkillResult[] = []
@@ -136,27 +136,7 @@ export function matchSkillsForContext(skills: SkillDescriptor[], context: SkillM
       }
     }
 
-    // 3. Keyword overlap against user prompt
-    if (queryLower && triggers?.keywords?.length) {
-      for (const kw of triggers.keywords) {
-        const needle = kw.trim().toLowerCase()
-        if (needle && queryLower.includes(needle)) {
-          score += 12
-          reasons.push(`keyword:${kw}`)
-        }
-      }
-    }
-
-    // 4. Skill name / description token match against user prompt
-    if (queryLower) {
-      const nameLower = skill.name.toLowerCase()
-      if (nameLower && queryLower.includes(nameLower)) {
-        score += 15
-        reasons.push('name')
-      }
-    }
-
-    // 5. Required tool availability overlap
+    // 3. Required tool availability overlap
     if (toolSet.size > 0 && triggers?.requiredTools?.length) {
       for (const reqTool of triggers.requiredTools) {
         if (toolSet.has(reqTool.toLowerCase())) {

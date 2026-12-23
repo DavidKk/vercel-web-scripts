@@ -6,4 +6,5 @@ module.exports = {
     if (filteredFiles.length === 0) return []
     return `eslint --config eslint.config.mjs --max-warnings 0 ${filteredFiles.join(' ')}`
   },
+  '**/*': () => 'node scripts/check-agent-guards.mjs',
 }

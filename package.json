@@ -41,6 +41,8 @@
     "test:extension:static-watch": "node extension/scripts/verify-static-watch.mjs",
     "check:i18n": "node scripts/check-i18n.mjs",
     "check:i18n:strict": "node scripts/check-i18n.mjs --strict",
+    "check:guards": "node scripts/check-agent-guards.mjs",
+    "check:all": "pnpm run check:i18n && pnpm run check:guards",
     "version:bump": "node scripts/bump-version-from-commits.mjs",
     "prepare": "husky"
   },

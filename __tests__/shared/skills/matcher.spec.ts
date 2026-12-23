@@ -29,7 +29,7 @@ describe('shared/skills matcher', () => {
 
   const skillRules = [{ script: 'bili.skill.md', wildcard: '*://www.bilibili.com/video/*', targetType: 'skill' as const, enabled: true }]
 
-  it('ranks URL (via RULES) + keyword + tool matched skills above alwaysInclude builtins and skips disabled skills', () => {
+  it('ranks URL (via RULES) + tool matched skills above alwaysInclude builtins without keyword intent matching', () => {
     const matched = matchSkillsForContext([...BUILTIN_SKILLS, disabledSkill, biliSkill], {
       url: 'https://www.bilibili.com/video/BV1xx411c7mD',
       userText: '帮我关掉弹幕',
@@ -39,8 +39,16 @@ describe('shared/skills matcher', () => {
     })
 
     expect(matched[0]?.skill.name).toBe('bilibili-clean')
-    expect(matched[0]?.reasons).toEqual(expect.arrayContaining(['url', 'keyword:弹幕', 'tool:vws.bili.toggle_danmaku']))
+    expect(matched[0]?.reasons).toEqual(expect.arrayContaining(['url', 'tool:vws.bili.toggle_danmaku']))
+    expect(matched[0]?.reasons.some((r) => r.startsWith('keyword:'))).toBe(false)
     expect(matched.some((m) => m.skill.name === 'disabled-skill')).toBe(false)
+
+    // Keywords alone must NOT match a skill when neither RULES URL nor requiredTools match
+    const keywordOnly = matchSkillsForContext([biliSkill], {
+      userText: '帮我关掉弹幕 净化 bilibili-clean',
+      intent: 'agent',
+    })
+    expect(keywordOnly).toEqual([])
   })
 
   it('renders both compact and full prompt variants with dependency metadata', () => {
