@@ -52,6 +52,46 @@
     display: none !important;
   }
 
+  .mm-sidepanel-channel-option {
+    @apply flex w-full cursor-pointer items-center justify-between gap-2 border-0 bg-transparent px-3 py-1.5 text-left transition-colors;
+    color: var(--mm-ink-strong);
+  }
+
+  .mm-sidepanel-channel-option:hover {
+    background-color: var(--mm-hover);
+  }
+
+  .mm-sidepanel-channel-option[aria-checked='true'] {
+    background-color: var(--mm-accent-soft);
+    color: var(--mm-accent-text);
+  }
+
+  .mm-sidepanel-channel-copy {
+    @apply flex min-w-0 flex-1 flex-col;
+  }
+
+  .mm-sidepanel-channel-check,
+  .mm-sidepanel-channel-check svg {
+    @apply h-3.5 w-3.5 shrink-0;
+    color: var(--mm-accent-text);
+  }
+
+  .mm-sidepanel-channel-footer {
+    @apply flex w-full cursor-pointer items-center gap-1.5 border-0 border-t border-solid bg-transparent px-3 py-2 text-left text-mm-ui transition-colors;
+    border-color: var(--mm-border);
+    color: var(--mm-ink-muted);
+  }
+
+  .mm-sidepanel-channel-footer:hover {
+    background-color: var(--mm-hover);
+    color: var(--mm-ink-strong);
+  }
+
+  .mm-sidepanel-channel-footer .mm-icon-slot,
+  .mm-sidepanel-channel-footer .mm-icon-slot svg {
+    @apply h-3.5 w-3.5 shrink-0;
+  }
+
   .mm-sidepanel-session-menu .mm-scroll-indicator-shell,
   .mm-sidepanel-model-menu .mm-scroll-indicator-shell {
     @apply min-h-0 w-full;

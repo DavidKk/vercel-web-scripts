@@ -27,9 +27,22 @@
                   <div class="mm-sidepanel-session-empty" data-ref="session-empty" data-i18n="sidepanel.noChats">No chats yet</div>
                 </div>
               </div>
-              <button type="button" data-action="open-settings" class="mm-sidepanel-icon-btn" title="Model Channels" data-i18n-title="agents.channels" aria-label="Model Channels">
-                <span data-icon="settings" class="mm-icon-slot"></span>
-              </button>
+              <div class="mm-sidepanel-session-picker" data-ref="channel-picker">
+                <button
+                  type="button"
+                  class="mm-sidepanel-icon-btn mm-sidepanel-session-trigger"
+                  data-ref="channel-trigger"
+                  aria-haspopup="menu"
+                  aria-expanded="false"
+                  data-mm-tooltip="Select model"
+                  data-i18n-tooltip="sidepanel.selectModel"
+                  data-mm-tooltip-placement="bottom"
+                  aria-label="Select model"
+                >
+                  <span data-icon="settings" class="mm-icon-slot" aria-hidden="true"></span>
+                </button>
+                <div class="mm-sidepanel-session-menu" data-ref="channel-menu" hidden role="menu" aria-label="Models"></div>
+              </div>
             </div>
           </div>
         </div>

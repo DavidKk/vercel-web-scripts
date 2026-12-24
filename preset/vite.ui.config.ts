@@ -69,7 +69,7 @@ export default defineConfig({
     },
     target: 'esnext',
     minify: IS_WATCH_MODE ? false : 'esbuild',
-    sourcemap: IS_WATCH_MODE ? 'inline' : false,
+    sourcemap: IS_WATCH_MODE ? true : false,
   },
   resolve: {
     alias: {

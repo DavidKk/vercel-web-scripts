@@ -290,6 +290,77 @@ export function classifyExtensionOutboundUrl(
 }
 
 /**
+ * Minimal configured service descriptor used to validate internal Preset Runtime requests.
+ */
+export interface ConfiguredRuntimeServiceEndpoint {
+  baseUrl: string
+  scriptKey: string
+  enabled?: boolean
+  developMode?: boolean
+}
+
+/**
+ * Return true when an extension-internal Preset Runtime `GM_XHR` (executed outside user-script
+ * permission scope) targets a strictly allowlisted runtime endpoint (`/api/tampermonkey/<key>/rule`,
+ * `/static/<key>/*`, or dev-mode `/tampermonkey/compile`) on an enabled user-configured Magky service.
+ *
+ * Never permits `/api/curl`, admin APIs, disabled services, or arbitrary localhost/LAN ports.
+ */
+export function isTrustedPresetRuntimeServiceUrl(rawUrl: string, method: string, services: readonly ConfiguredRuntimeServiceEndpoint[]): boolean {
+  let parsedUrl: URL
+  try {
+    parsedUrl = new URL(rawUrl)
+  } catch {
+    return false
+  }
+  if ((parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') || parsedUrl.username || parsedUrl.password) {
+    return false
+  }
+
+  const upperMethod = (method || 'GET').toUpperCase()
+  const isReadMethod = upperMethod === 'GET' || upperMethod === 'HEAD'
+
+  for (const service of services) {
+    if (!service || service.enabled === false) {
+      continue
+    }
+    const rawBase = service.baseUrl?.trim().replace(/\/+$/, '')
+    const rawKey = service.scriptKey?.trim()
+    if (!rawBase || !rawKey) {
+      continue
+    }
+    let parsedBase: URL
+    try {
+      parsedBase = new URL(rawBase)
+    } catch {
+      continue
+    }
+    if (parsedUrl.origin !== parsedBase.origin) {
+      continue
+    }
+
+    const basePath = parsedBase.pathname.replace(/\/+$/, '')
+    if (basePath && !parsedUrl.pathname.startsWith(`${basePath}/`) && parsedUrl.pathname !== basePath) {
+      continue
+    }
+    const relPath = parsedUrl.pathname.slice(basePath.length) || '/'
+    const encodedKey = encodeURIComponent(rawKey)
+
+    if (isReadMethod && (relPath === `/api/tampermonkey/${encodedKey}/rule` || relPath === `/api/tampermonkey/${rawKey}/rule`)) {
+      return true
+    }
+    if (isReadMethod && (relPath.startsWith(`/static/${encodedKey}/`) || relPath.startsWith(`/static/${rawKey}/`))) {
+      return true
+    }
+    if (upperMethod === 'POST' && service.developMode === true && relPath === '/tampermonkey/compile') {
+      return true
+    }
+  }
+
+  return false
+}
+
+/**
  * Return a copy of request headers with sensitive auth/cookie headers removed when crossing origins.
  */
 export function stripSensitiveHeadersForCrossOrigin(headers: Record<string, string> | undefined, fromUrl: string, toUrl: string): Record<string, string> | undefined {

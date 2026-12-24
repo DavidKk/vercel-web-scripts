@@ -218,6 +218,10 @@ export class MmSidepanelApp extends HTMLElement {
     this.querySelector('[data-action="open-settings"]')?.addEventListener('click', () => {
       this.openModelChannelsAdmin()
     })
+    this.querySelector('[data-ref="channel-trigger"]')?.addEventListener('click', (event) => {
+      event.stopPropagation()
+      void this.toggleChannelMenu()
+    })
     this.querySelector('[data-ref="model-trigger"]')?.addEventListener('click', (event) => {
       event.stopPropagation()
       void this.onModelTriggerClick()
@@ -236,9 +240,13 @@ export class MmSidepanelApp extends HTMLElement {
     document.addEventListener('click', (event) => {
       const target = event.target as Node | null
       const sessionPicker = this.querySelector('[data-ref="session-picker"]')
+      const channelPicker = this.querySelector('[data-ref="channel-picker"]')
       const modelPicker = this.querySelector('[data-ref="model-picker"]')
       if (!sessionPicker?.contains(target)) {
         this.hideSessionMenu()
+      }
+      if (!channelPicker?.contains(target)) {
+        this.hideChannelMenu()
       }
       if (!modelPicker?.contains(target)) {
         this.hideModelMenu()
@@ -567,6 +575,7 @@ export class MmSidepanelApp extends HTMLElement {
     }
     const open = menu.hidden
     this.hideModelMenu()
+    this.hideChannelMenu()
     if (open) {
       this.renderSessionMenu()
       picker.setAttribute('open', '')
@@ -575,6 +584,131 @@ export class MmSidepanelApp extends HTMLElement {
     } else {
       this.hideSessionMenu()
     }
+  }
+
+  private hideChannelMenu(): void {
+    const picker = this.querySelector('[data-ref="channel-picker"]') as HTMLElement | null
+    const menu = this.querySelector('[data-ref="channel-menu"]') as HTMLElement | null
+    const trigger = this.querySelector('[data-ref="channel-trigger"]') as HTMLButtonElement | null
+    if (!picker || !menu || !trigger) {
+      return
+    }
+    picker.removeAttribute('open')
+    menu.hidden = true
+    trigger.setAttribute('aria-expanded', 'false')
+  }
+
+  private async toggleChannelMenu(): Promise<void> {
+    const picker = this.querySelector('[data-ref="channel-picker"]') as HTMLElement | null
+    const menu = this.querySelector('[data-ref="channel-menu"]') as HTMLElement | null
+    const trigger = this.querySelector('[data-ref="channel-trigger"]') as HTMLButtonElement | null
+    if (!picker || !menu || !trigger) {
+      return
+    }
+    const willOpen = menu.hidden
+    this.hideSessionMenu()
+    this.hideModelMenu()
+    if (!willOpen) {
+      this.hideChannelMenu()
+      return
+    }
+    await this.renderChannelMenu()
+    picker.setAttribute('open', '')
+    menu.hidden = false
+    trigger.setAttribute('aria-expanded', 'true')
+  }
+
+  private async renderChannelMenu(): Promise<void> {
+    const menu = this.querySelector('[data-ref="channel-menu"]') as HTMLElement | null
+    if (!menu) {
+      return
+    }
+    menu.replaceChildren()
+
+    const head = document.createElement('div')
+    head.className = 'mm-sidepanel-session-menu-head'
+    const title = document.createElement('span')
+    title.className = 'text-mm-caption font-medium text-mm-text-muted'
+    title.textContent = t('sidepanel.selectModel')
+    head.append(title)
+    menu.append(head)
+
+    const hasProfiles = await hasStoredExtensionModelProfiles()
+    const store = hasProfiles ? await loadExtensionModelProfilesStore() : null
+    const listWrap = document.createElement('div')
+    listWrap.className = 'py-1'
+
+    if (!store || store.profiles.length === 0) {
+      const empty = document.createElement('div')
+      empty.className = 'mm-sidepanel-session-empty'
+      empty.textContent = t('agents.modelsNav')
+      listWrap.append(empty)
+    } else {
+      const active = getActiveModelProfile(store)
+      for (const profile of store.profiles) {
+        const isActive = profile.id === active.id
+        const option = document.createElement('button')
+        option.type = 'button'
+        option.className = 'mm-sidepanel-channel-option'
+        option.setAttribute('role', 'menuitemradio')
+        option.setAttribute('aria-checked', String(isActive))
+
+        const copy = document.createElement('span')
+        copy.className = 'mm-sidepanel-channel-copy'
+        const nameEl = document.createElement('span')
+        nameEl.className = 'truncate text-mm-ui font-medium'
+        nameEl.textContent = profile.name || profile.config.provider
+        const subEl = document.createElement('span')
+        subEl.className = 'truncate text-mm-caption text-mm-text-muted'
+        subEl.textContent = profile.config.model?.trim() || profile.config.provider
+        copy.append(nameEl, subEl)
+
+        option.append(copy)
+        if (isActive) {
+          const check = document.createElement('span')
+          check.className = 'mm-icon-slot mm-sidepanel-channel-check'
+          check.setAttribute('data-icon', 'check')
+          check.setAttribute('aria-hidden', 'true')
+          option.append(check)
+          hydrateIconSlot(check)
+        }
+
+        option.addEventListener('click', (event) => {
+          event.stopPropagation()
+          void (async () => {
+            if (!isActive) {
+              const nextStore = setActiveModelProfile(store, profile.id)
+              await saveExtensionModelProfilesStore(nextStore)
+              await this.syncFromModelChannels()
+            }
+            this.hideChannelMenu()
+          })()
+        })
+        listWrap.append(option)
+      }
+    }
+
+    menu.append(listWrap)
+
+    const footer = document.createElement('button')
+    footer.type = 'button'
+    footer.className = 'mm-sidepanel-channel-footer'
+    const footerIcon = document.createElement('span')
+    footerIcon.className = 'mm-icon-slot'
+    footerIcon.setAttribute('data-icon', 'settings')
+    footerIcon.setAttribute('aria-hidden', 'true')
+    const footerLabel = document.createElement('span')
+    footerLabel.textContent = t('agents.modelsNav')
+    footer.append(footerIcon, footerLabel)
+    hydrateIconSlot(footerIcon)
+    footer.addEventListener('click', (event) => {
+      event.stopPropagation()
+      this.hideChannelMenu()
+      this.openModelChannelsAdmin()
+    })
+    menu.append(footer)
+
+    ensureMenuScrollIndicatorShared(listWrap, { classPrefix: 'mm', scrollerClassName: 'mm-sidepanel-session-menu-scroll' })
   }
 
   private renderSessionMenu(): void {
@@ -929,6 +1063,8 @@ export class MmSidepanelApp extends HTMLElement {
       return
     }
 
+    this.hideSessionMenu()
+    this.hideChannelMenu()
     this.renderModelMenu()
     picker.setAttribute('open', '')
     menu.hidden = false

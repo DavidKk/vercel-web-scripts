@@ -1,4 +1,4 @@
-import { classifyExtensionOutboundUrl, stripSensitiveHeadersForCrossOrigin } from '@shared/security/url-risk'
+import { classifyExtensionOutboundUrl, isTrustedPresetRuntimeServiceUrl, stripSensitiveHeadersForCrossOrigin } from '@shared/security/url-risk'
 
 describe('classifyExtensionOutboundUrl', () => {
   it('allows normal external public URLs', () => {
@@ -95,5 +95,43 @@ describe('classifyExtensionOutboundUrl', () => {
     expect(stripSensitiveHeadersForCrossOrigin(headers, 'https://a.example.com/1', 'https://b.example.com/2')).toEqual({
       Accept: 'application/json',
     })
+  })
+})
+
+describe('isTrustedPresetRuntimeServiceUrl', () => {
+  const key = '701d358ddd5420fb9d99a1e7a439b3e6082cf21c61d3dd69b8afd1d15bb63b0c'
+  const services = [
+    {
+      baseUrl: 'http://localhost:7272',
+      scriptKey: key,
+      enabled: true,
+      developMode: true,
+    },
+    {
+      baseUrl: 'http://192.168.1.20:7272/magky',
+      scriptKey: 'lan-key',
+      enabled: false,
+      developMode: false,
+    },
+  ]
+
+  it('allows rule, static bundle, optional UI, and dev compile endpoints on an enabled configured service', () => {
+    expect(isTrustedPresetRuntimeServiceUrl(`http://localhost:7272/api/tampermonkey/${key}/rule`, 'GET', services)).toBe(true)
+    expect(isTrustedPresetRuntimeServiceUrl(`http://localhost:7272/static/${key}/tampermonkey-remote.js`, 'GET', services)).toBe(true)
+    expect(isTrustedPresetRuntimeServiceUrl(`http://localhost:7272/static/${key}/400be474bf840145c50aa4e11f382440ed891806/tampermonkey-remote.js`, 'GET', services)).toBe(true)
+    expect(isTrustedPresetRuntimeServiceUrl(`http://localhost:7272/static/${key}/module-manifest.json`, 'GET', services)).toBe(true)
+    expect(isTrustedPresetRuntimeServiceUrl(`http://localhost:7272/static/${key}/__pending__/preset-ui.js`, 'GET', services)).toBe(true)
+    expect(isTrustedPresetRuntimeServiceUrl(`http://localhost:7272/static/${key}/tampermonkey.user.js`, 'HEAD', services)).toBe(true)
+    expect(isTrustedPresetRuntimeServiceUrl('http://localhost:7272/tampermonkey/compile', 'POST', services)).toBe(true)
+  })
+
+  it('rejects non-runtime paths, mismatched script keys, disabled services, and other localhost ports', () => {
+    expect(isTrustedPresetRuntimeServiceUrl('http://localhost:7272/api/curl', 'POST', services)).toBe(false)
+    expect(isTrustedPresetRuntimeServiceUrl('http://localhost:7272/api/admin/models', 'GET', services)).toBe(false)
+    expect(isTrustedPresetRuntimeServiceUrl('http://localhost:7272/api/tampermonkey/other-key/rule', 'GET', services)).toBe(false)
+    expect(isTrustedPresetRuntimeServiceUrl(`http://localhost:7272/api/tampermonkey/${key}/rule`, 'POST', services)).toBe(false)
+    expect(isTrustedPresetRuntimeServiceUrl('http://192.168.1.20:7272/magky/api/tampermonkey/lan-key/rule', 'GET', services)).toBe(false)
+    expect(isTrustedPresetRuntimeServiceUrl(`http://localhost:11434/static/${key}/preset-ui.js`, 'GET', services)).toBe(false)
+    expect(isTrustedPresetRuntimeServiceUrl(`http://user:pass@localhost:7272/static/${key}/preset-ui.js`, 'GET', services)).toBe(false)
   })
 })

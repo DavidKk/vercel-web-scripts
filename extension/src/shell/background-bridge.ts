@@ -1,9 +1,15 @@
 import { defaultDevelopModeForBaseUrl } from '@ext/shared/extension-services'
-import { syncRulesFromServer, upsertService } from '@ext/shared/extension-storage'
+import { ensureExtensionServicesState, syncRulesFromServer, upsertService } from '@ext/shared/extension-storage'
 import type { ShellMessage, ShellResponse } from '@ext/shared/messages'
 import type { ExtensionConfig } from '@ext/types'
 import { PERMISSION_DENIED_CODE, permissionResourceMatchesUrl } from '@shared/script-permission'
-import { classifyExtensionOutboundUrl, MAX_GM_XHR_REDIRECTS, REDIRECT_STATUS_CODES, stripSensitiveHeadersForCrossOrigin } from '@shared/security/url-risk'
+import {
+  classifyExtensionOutboundUrl,
+  isTrustedPresetRuntimeServiceUrl,
+  MAX_GM_XHR_REDIRECTS,
+  REDIRECT_STATUS_CODES,
+  stripSensitiveHeadersForCrossOrigin,
+} from '@shared/security/url-risk'
 
 import type { DebugLogAppendInput } from '../shared/debug-log-types'
 import { buildDebugLogMetaFromTab } from '../shared/debug-log-utils'
@@ -66,8 +72,13 @@ export async function handleBridgeXhr(details: Extract<ShellMessage, { type: 'GM
       throw new Error(PERMISSION_DENIED_CODE)
     }
   } else if (currentRisk.isLocalOrPrivate) {
-    // No tab context available to confirm local/private access.
-    throw new Error(`SSRF_BLOCKED: ${currentRisk.reason}`)
+    // Preset Runtime itself runs outside user-script permission scope (`details.permission` is unset)
+    // and legitimately fetches rules, script bundles, and optional UI modules from user-configured
+    // local/LAN Magky services. All other un-scoped local/private targets remain SSRF-blocked.
+    const servicesState = await ensureExtensionServicesState()
+    if (!isTrustedPresetRuntimeServiceUrl(currentUrl, currentMethod, servicesState.services)) {
+      throw new Error(`SSRF_BLOCKED: ${currentRisk.reason}`)
+    }
   }
 
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : undefined
@@ -116,9 +127,14 @@ export async function handleBridgeXhr(details: Extract<ShellMessage, { type: 'GM
         throw new Error(`SSRF_BLOCKED: ${nextRisk.reason}`)
       }
 
+      const nextMethod = res.status === 303 || ((res.status === 301 || res.status === 302) && currentMethod === 'POST') ? 'GET' : currentMethod
+
       if (nextRisk.targetHost !== currentRisk.targetHost || nextRisk.kind === 'redirect-local') {
         if (nextRisk.isLocalOrPrivate && (tabId == null || !details.permission)) {
-          throw new Error(`SSRF_BLOCKED: Redirected to local/private host ${nextRisk.targetHost}`)
+          const servicesState = await ensureExtensionServicesState()
+          if (!isTrustedPresetRuntimeServiceUrl(nextUrl, nextMethod, servicesState.services)) {
+            throw new Error(`SSRF_BLOCKED: Redirected to local/private host ${nextRisk.targetHost}`)
+          }
         }
         if (tabId != null && details.permission) {
           const hopAllowed = await ensureScriptPermissionForTab(
@@ -138,8 +154,8 @@ export async function handleBridgeXhr(details: Extract<ShellMessage, { type: 'GM
       }
 
       currentHeaders = stripSensitiveHeadersForCrossOrigin(currentHeaders, currentUrl, nextUrl)
-      if (res.status === 303 || ((res.status === 301 || res.status === 302) && currentMethod === 'POST')) {
-        currentMethod = 'GET'
+      if (nextMethod !== currentMethod) {
+        currentMethod = nextMethod
         currentBody = undefined
       }
       currentUrl = nextUrl

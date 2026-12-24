@@ -286,7 +286,12 @@ async function requestPresetFetch(
     if (!shouldApplyPresetCoreUpgrade(remoteHash, localPresetHash || activeHash, hasLocalCache, manifest, ctx.acceptAlpha, ctx.otaManualUpdate)) {
       return { ok: true, presetText: presetCode || res.responseText, hash: localPresetHash || remoteHash, contentChanged: false }
     }
-    const contentChanged = await persistPresetCache(ctx.scopedKeys, res.responseText, remoteHash, pendingManifestEtag)
+    let contentChanged = false
+    try {
+      contentChanged = await persistPresetCache(ctx.scopedKeys, res.responseText, remoteHash, pendingManifestEtag)
+    } catch (cacheError) {
+      ctx.log.warn(`${ctx.logPrefix} preset-core:cache-write-failed`, cacheError)
+    }
     return { ok: true, presetText: res.responseText, hash: remoteHash, contentChanged }
   }
   return { ok: false }

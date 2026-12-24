@@ -17,9 +17,9 @@ const PRESET_DEV_SERVER_URL = process.env.PRESET_DEV_SERVER_URL || 'http://local
 const IS_WATCH_MODE = process.argv.includes('--watch')
 
 /** 40-char placeholder for preset build hash (SHA-1 hex length); replaced in writeBundle with actual hash. */
-const PRESET_BUILD_HASH_PLACEHOLDER = '0'.repeat(40)
+const PRESET_BUILD_HASH_PLACEHOLDER = `__VWS_PRESET_HASH__${'0'.repeat(21)}`
 /** 13-char placeholder for preset build timestamp (ms); replaced in writeBundle with Date.now(). */
-const PRESET_UPDATED_AT_PLACEHOLDER = '0'.repeat(13)
+const PRESET_UPDATED_AT_PLACEHOLDER = '__VWS_TIME_00'
 /** Placeholder for project version; replaced in writeBundle (avoids define not applied in lib output). */
 const PROJECT_VERSION_PLACEHOLDER = '__VWS_PROJECT_VERSION_PLACEHOLDER__'
 
@@ -168,7 +168,7 @@ const presetConfig = defineConfig({
     },
     target: 'esnext',
     minify: IS_WATCH_MODE ? false : 'esbuild',
-    sourcemap: IS_WATCH_MODE ? 'inline' : false,
+    sourcemap: IS_WATCH_MODE ? true : false,
   },
   resolve: {
     alias: {
