@@ -3,28 +3,36 @@ import { gmStorageKey } from '@ext/shared/extension-storage'
 /**
  * Read scoped GM value with legacy fallback from chrome.storage.local.
  */
-export async function readScopedGmValue(scopedKey: string, legacyKey: string, defaultValue: unknown): Promise<unknown> {
+export async function readScopedGmValue(scopedKey: string, legacyKey: string, defaultValue: unknown, gmScope?: string): Promise<unknown> {
   const keys = [gmStorageKey(scopedKey), gmStorageKey(legacyKey)]
-  const result = await chrome.storage.local.get(keys)
-  const scoped = result[gmStorageKey(scopedKey)]
-  if (scoped !== null && scoped !== undefined && scoped !== '') {
-    return scoped
+  if (gmScope?.trim()) {
+    const p = `${gmScope.trim()}_`
+    keys.unshift(gmStorageKey(`${p}${scopedKey}`), gmStorageKey(`${p}${legacyKey}`))
   }
-  const legacy = result[gmStorageKey(legacyKey)]
-  if (legacy !== null && legacy !== undefined && legacy !== '') {
-    return legacy
+  const result = await chrome.storage.local.get(keys)
+  for (const k of keys) {
+    const v = result[k]
+    if (v !== null && v !== undefined && v !== '') {
+      return v
+    }
   }
   return defaultValue
 }
 
 /**
- * Write scoped GM value and legacy mirror key.
+ * Write scoped GM value and legacy mirror key (plus `{gmScope}_` namespace mirror when provided).
  */
-export async function writeScopedGmValue(scopedKey: string, legacyKey: string, value: unknown): Promise<void> {
-  await chrome.storage.local.set({
+export async function writeScopedGmValue(scopedKey: string, legacyKey: string, value: unknown, gmScope?: string): Promise<void> {
+  const payload: Record<string, unknown> = {
     [gmStorageKey(scopedKey)]: value,
     [gmStorageKey(legacyKey)]: value,
-  })
+  }
+  if (gmScope?.trim()) {
+    const p = `${gmScope.trim()}_`
+    payload[gmStorageKey(`${p}${scopedKey}`)] = value
+    payload[gmStorageKey(`${p}${legacyKey}`)] = value
+  }
+  await chrome.storage.local.set(payload)
 }
 
 /**

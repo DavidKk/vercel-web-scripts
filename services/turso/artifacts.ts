@@ -315,13 +315,14 @@ export async function promoteAlphaToStable(userId: string, artifactId: string, d
   if (!alpha || alpha.userId !== userId) {
     return null
   }
+  const promotedContent = alpha.compiledContent.replace(/^(\/\/ vws-wrapper:\d+\n)\/\/ vws-track:alpha\n/, '$1// vws-track:stable\n')
   const stable = await upsertCompiledArtifact(
     {
       artifactId,
       userId,
       track: 'stable',
       commitSha: alpha.commitSha,
-      compiledContent: alpha.compiledContent,
+      compiledContent: promotedContent,
       wrapperVersion: alpha.wrapperVersion,
     },
     client

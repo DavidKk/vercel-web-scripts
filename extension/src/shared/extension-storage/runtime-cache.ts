@@ -9,9 +9,12 @@ import {
   PRESET_PROJECT_VERSION_KEY,
   PRESET_UPDATE_CHANNEL_KEY,
   PRESET_UPDATED_NOTIFY_KEY,
+  REMOTE_SCRIPT_CACHE_KEY,
+  REMOTE_SCRIPT_ETAG_KEY,
   RUNTIME_OTA_STAGE_KEY,
   RUNTIME_SCRIPT_LOAD_MODE_KEY,
   RUNTIME_SCRIPT_MODULES_KEY,
+  RUNTIME_SCRIPT_POLICIES_KEY,
   RUNTIME_STATE_KEY_PREFIX,
   SCRIPT_BUNDLE_URL_KEY,
   SCRIPT_MODULE_CACHE_KEY,
@@ -89,6 +92,9 @@ function scopedKeys(config: ExtensionConfig): string[] {
     `${SCRIPT_BUNDLE_URL_KEY}:${scope}`,
     `${RUNTIME_SCRIPT_LOAD_MODE_KEY}:${scope}`,
     `${RUNTIME_SCRIPT_MODULES_KEY}:${scope}`,
+    `${RUNTIME_SCRIPT_POLICIES_KEY}:${scope}`,
+    `${REMOTE_SCRIPT_CACHE_KEY}:${scope}`,
+    `${REMOTE_SCRIPT_ETAG_KEY}:${scope}`,
   ]
 }
 
@@ -104,14 +110,22 @@ export async function clearRuntimeModuleCache(config: ExtensionConfig): Promise<
     RUNTIME_OTA_STAGE_KEY,
     MODULE_MANIFEST_ETAG_KEY,
     SCRIPT_BUNDLE_URL_KEY,
+    RUNTIME_SCRIPT_LOAD_MODE_KEY,
+    RUNTIME_SCRIPT_MODULES_KEY,
+    RUNTIME_SCRIPT_POLICIES_KEY,
+    REMOTE_SCRIPT_CACHE_KEY,
+    REMOTE_SCRIPT_ETAG_KEY,
   ]
+  const scope = encodeURIComponent(`${config.baseUrl}|${config.scriptKey}`)
+  const gmScope = config.scriptKey.trim() ? await loadGmScopeForScriptKey(config.scriptKey, config.baseUrl) : ''
   const gmRemoves: string[] = []
   for (const k of keysToRemove) {
     gmRemoves.push(gmStorageKey(k))
+    if (gmScope) {
+      gmRemoves.push(gmStorageKey(`${gmScope}_${k}`))
+    }
   }
 
-  const scope = encodeURIComponent(`${config.baseUrl}|${config.scriptKey}`)
-  const gmScope = config.scriptKey.trim() ? await loadGmScopeForScriptKey(config.scriptKey, config.baseUrl) : ''
   const moduleCachePrefix = gmScope ? `${gmScope}_${SCRIPT_MODULE_CACHE_KEY}:${scope}:` : `${SCRIPT_MODULE_CACHE_KEY}:${scope}:`
   const legacyModuleCachePrefix = `${SCRIPT_MODULE_CACHE_KEY}:${scope}:`
   const all = await chrome.storage.local.get(null)

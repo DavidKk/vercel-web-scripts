@@ -46,7 +46,7 @@ export interface GMApi {
   GM_xmlhttpRequest: (details: GMRequestDetails) => void
   GM_registerMenuCommand: (caption: string, onClick: () => void) => string
   GM_unregisterMenuCommand: (menuCmdId: string | number) => void
-  GM_addElement: (tagName: string, attributes?: Record<string, unknown>) => HTMLElement
+  GM_addElement: (parentOrTagName: Node | string, tagNameOrAttributes?: string | Record<string, unknown>, attributes?: Record<string, unknown>) => HTMLElement
   GM_addStyle: (css: string) => HTMLStyleElement
   GM_log: (...messages: unknown[]) => void
   GM_notification: (details: string | { text?: string; title?: string; timeout?: number; onclick?: () => void }, ondone?: () => void) => void

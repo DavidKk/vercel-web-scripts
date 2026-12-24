@@ -93,6 +93,22 @@ function resolveUnversionedRemoteScriptFallback(url: string): string {
   return fallback
 }
 
+function extractVersionedRemoteBundleHash(url: string): string {
+  const match = url.match(/\/([a-f0-9]{40})\/tampermonkey-remote(?:\.alpha)?\.js(?:$|[?#])/i)
+  return match?.[1] ? match[1].toLowerCase() : ''
+}
+
+function isRemoteCacheStaleForUrl(cached: RemoteScriptCacheRecord | null, scriptUrl: string): boolean {
+  const urlHash = extractVersionedRemoteBundleHash(scriptUrl)
+  if (!urlHash) {
+    return false
+  }
+  if (!cached?.etag) {
+    return true
+  }
+  return normalizeRemoteEtag(cached.etag).toLowerCase() !== urlHash
+}
+
 function normalizeRemoteEtag(etag: string): string {
   if (!etag || typeof etag !== 'string') return ''
   return etag.trim().replace(/^W\//i, '').replace(/^"|"$/g, '')
@@ -409,29 +425,34 @@ async function refreshRemoteScriptInBackground(url: string, previousCache: Remot
   GM_setValue(REMOTE_SCRIPT_REFRESH_LOCK_KEY, now + REMOTE_SCRIPT_REFRESH_LOCK_TTL_MS)
   try {
     const headers: Record<string, string> = {}
-    if (previousCache?.etag) {
-      headers['If-None-Match'] = previousCache.etag
+    const urlHash = extractVersionedRemoteBundleHash(url)
+    const cachedEtag = previousCache?.etag ? normalizeRemoteEtag(previousCache.etag) : ''
+    // Content-addressed URLs (/static/<key>/<hash>/tampermonkey-remote.js) are served with
+    // immutable 1-year HTTP Cache-Control, so re-fetching the old hash URL would hit Chrome's
+    // disk cache forever instead of discovering new server builds. Always revalidate against
+    // the unversioned endpoint (or the new hash URL when urlHash already advanced past cachedEtag).
+    const unversionedUrl = resolveUnversionedRemoteScriptFallback(url)
+    const useNewVersionedUrl = Boolean(urlHash && (!cachedEtag || cachedEtag.toLowerCase() !== urlHash))
+    let requestUrl = useNewVersionedUrl ? url : unversionedUrl || url
+    if (!useNewVersionedUrl && cachedEtag) {
+      headers['If-None-Match'] = cachedEtag
     }
-    let requestUrl = url
     let response = await GME_fetch(requestUrl, { method: 'GET', headers })
     if (response.status === 304) {
       GME_debug('[Remote script] refresh:not-modified')
       return
     }
-    if (!response.ok) {
-      const fallbackUrl = resolveUnversionedRemoteScriptFallback(requestUrl)
-      if (fallbackUrl) {
-        GME_debug(`[Remote script] refresh:stale-hash status=${response.status} fallback=${shortUrlLabel(fallbackUrl)}`)
-        requestUrl = fallbackUrl
-        response = await GME_fetch(requestUrl, { method: 'GET' })
-      }
+    if (!response.ok && unversionedUrl && requestUrl !== unversionedUrl) {
+      GME_debug(`[Remote script] refresh:stale-hash status=${response.status} fallback=${shortUrlLabel(unversionedUrl)}`)
+      requestUrl = unversionedUrl
+      response = await GME_fetch(requestUrl, { method: 'GET' })
     }
     if (!response.ok) {
       GME_debug(`[Remote script] refresh:skip status=${response.status}`)
       return
     }
 
-    const etag = normalizeRemoteEtag(String(response.headers.get('etag') || ''))
+    const etag = normalizeRemoteEtag(String(response.headers.get('etag') || '')) || (requestUrl === url ? urlHash : '')
     const content = prepareRemoteBundleContent(await response.text())
     if (!content) return
 
@@ -465,24 +486,33 @@ export async function executeRemoteScript(url?: string): Promise<void> {
   }
   const cached = readRemoteScriptCache()
   logRemoteScriptCacheInventory(cached, scriptUrl)
+  const ota = readRemoteOtaContext()
+  const staleHash = isRemoteCacheStaleForUrl(cached, scriptUrl)
 
   if (cached?.content && isShellNetworkEffectivelyEnabled()) {
-    const executable = prepareRemoteBundleContent(cached.content)
-    if (!isRemoteBundleWithoutModules(executable)) {
-      GME_debug(`[Remote script] load:cache-first bytes=${executable.length} modules=${countCompiledRemoteModules(executable)} rules=${getRulesCacheStats().ruleCount}`)
-      GME_debug(`[Remote script] execute:start bytes=${executable.length} modules=${countCompiledRemoteModules(executable)} scripts=${getRulesCacheStats().scriptCount}`)
-      GME_ok('Remote script ready.')
-      await executeScript(executable)
-      void refreshRemoteScriptInBackground(scriptUrl, cached)
-      return
+    if (ota.manualUpdate || staleHash) {
+      GME_debug(
+        `[Remote script] load:cache-bypass reason=${ota.manualUpdate ? 'manual-update' : 'hash-mismatch'} cachedEtag=${shortCacheLabel(cached.etag)} url=${shortUrlLabel(scriptUrl)}`
+      )
+    } else {
+      const executable = prepareRemoteBundleContent(cached.content)
+      if (!isRemoteBundleWithoutModules(executable)) {
+        GME_debug(`[Remote script] load:cache-first bytes=${executable.length} modules=${countCompiledRemoteModules(executable)} rules=${getRulesCacheStats().ruleCount}`)
+        GME_debug(`[Remote script] execute:start bytes=${executable.length} modules=${countCompiledRemoteModules(executable)} scripts=${getRulesCacheStats().scriptCount}`)
+        GME_ok('Remote script ready.')
+        await executeScript(executable)
+        void refreshRemoteScriptInBackground(scriptUrl, cached)
+        return
+      }
+      GME_debug(`[Remote script] load:cache-bypass empty-modules bytes=${executable.length} — refetch remote bundle`)
     }
-    GME_debug(`[Remote script] load:cache-bypass empty-modules bytes=${executable.length} — refetch remote bundle`)
   }
 
   let content: string | null = cached?.content ?? null
-  if (content && isRemoteBundleWithoutModules(content) && isShellNetworkEffectivelyEnabled()) {
+  if (content && (isRemoteBundleWithoutModules(content) || ota.manualUpdate || staleHash) && isShellNetworkEffectivelyEnabled()) {
     content = null
   }
+  const expectedUrlHash = extractVersionedRemoteBundleHash(scriptUrl)
   if (!isShellNetworkEffectivelyEnabled()) {
     if (content) {
       GME_debug('[Remote script] Shell network off, using cached remote script')
@@ -492,7 +522,7 @@ export async function executeRemoteScript(url?: string): Promise<void> {
         const fetched = await fetchScript(scriptUrl)
         if (fetched) {
           content = prepareRemoteBundleContent(fetched)
-          writeRemoteScriptCache(content, '')
+          writeRemoteScriptCache(content, expectedUrlHash)
           GME_debug('[Remote script] Bootstrap fetch succeeded, remote script cached')
         }
       } catch (error: unknown) {
@@ -504,17 +534,22 @@ export async function executeRemoteScript(url?: string): Promise<void> {
   } else {
     GME_debug('[Remote script] load:remote-first no local cache — fetch from server before execute url=' + shortUrlLabel(scriptUrl, 120))
     try {
+      let resolvedEtag = expectedUrlHash
       let fetched = await fetchScript(scriptUrl)
       if (!fetched || isRemoteBundleWithoutModules(fetched)) {
         const fallbackUrl = resolveUnversionedRemoteScriptFallback(scriptUrl)
         if (fallbackUrl) {
           GME_debug(`[Remote script] load:remote-first stale-or-empty fallback=${shortUrlLabel(fallbackUrl)}`)
-          fetched = await fetchScript(fallbackUrl)
+          const resp = await GME_fetch(fallbackUrl, { method: 'GET' })
+          if (resp.ok) {
+            resolvedEtag = normalizeRemoteEtag(String(resp.headers.get('etag') || ''))
+            fetched = await resp.text()
+          }
         }
       }
       if (fetched) {
         content = prepareRemoteBundleContent(fetched)
-        writeRemoteScriptCache(content, '')
+        writeRemoteScriptCache(content, resolvedEtag)
         GME_debug(`[Remote script] load:remote-first fetch:success bytes=${content.length}`)
       }
     } catch (error: unknown) {
@@ -522,10 +557,15 @@ export async function executeRemoteScript(url?: string): Promise<void> {
       if (fallbackUrl) {
         try {
           GME_debug(`[Remote script] load:remote-first fetch-error fallback=${shortUrlLabel(fallbackUrl)}`)
-          const fetched = await fetchScript(fallbackUrl)
+          const resp = await GME_fetch(fallbackUrl, { method: 'GET' })
+          if (!resp.ok) {
+            throw new Error(`HTTP ${resp.status}`)
+          }
+          const resolvedEtag = normalizeRemoteEtag(String(resp.headers.get('etag') || ''))
+          const fetched = await resp.text()
           if (fetched) {
             content = prepareRemoteBundleContent(fetched)
-            writeRemoteScriptCache(content, '')
+            writeRemoteScriptCache(content, resolvedEtag)
             GME_debug(`[Remote script] load:remote-first fetch:success bytes=${content.length}`)
           }
         } catch (fallbackError: unknown) {

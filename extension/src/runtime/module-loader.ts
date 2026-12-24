@@ -101,11 +101,11 @@ function extractScriptBundleModule(data: LoaderModuleManifest | null, acceptAlph
   return data.modules.find((m) => m?.id === 'script-bundle') ?? null
 }
 
-async function consumeManualUpdateFlag(cacheScope: string): Promise<boolean> {
+async function consumeManualUpdateFlag(cacheScope: string, gmScope?: string): Promise<boolean> {
   const scoped = `${OTA_MANUAL_UPDATE_KEY}:${cacheScope}`
-  const flag = await readScopedGmValue(scoped, OTA_MANUAL_UPDATE_KEY, '')
+  const flag = await readScopedGmValue(scoped, OTA_MANUAL_UPDATE_KEY, '', gmScope)
   if (flag) {
-    await writeScopedGmValue(scoped, OTA_MANUAL_UPDATE_KEY, '')
+    await writeScopedGmValue(scoped, OTA_MANUAL_UPDATE_KEY, '', gmScope)
     return true
   }
   return false
@@ -133,20 +133,20 @@ async function readCachedScriptPolicies(cacheScope: string): Promise<Record<stri
   }
 }
 
-async function persistProjectVersionFromManifest(data: LoaderModuleManifest | null | undefined, cacheScope: string): Promise<void> {
+async function persistProjectVersionFromManifest(data: LoaderModuleManifest | null | undefined, cacheScope: string, gmScope?: string): Promise<void> {
   const version = data?.projectVersion
   if (typeof version === 'string' && version.trim()) {
-    await writeScopedGmValue(`${PRESET_PROJECT_VERSION_KEY}:${cacheScope}`, PRESET_PROJECT_VERSION_KEY, version.trim())
+    await writeScopedGmValue(`${PRESET_PROJECT_VERSION_KEY}:${cacheScope}`, PRESET_PROJECT_VERSION_KEY, version.trim(), gmScope)
   }
   const stage = data?.runtime?.stage === 'alpha' ? 'alpha' : 'stable'
-  await writeScopedGmValue(`${RUNTIME_OTA_STAGE_KEY}:${cacheScope}`, RUNTIME_OTA_STAGE_KEY, stage)
+  await writeScopedGmValue(`${RUNTIME_OTA_STAGE_KEY}:${cacheScope}`, RUNTIME_OTA_STAGE_KEY, stage, gmScope)
   const scriptLoadMode = data?.runtime?.scriptLoadMode === 'match-fallback' ? 'match-fallback' : 'aggregate'
-  await writeScopedGmValue(`${RUNTIME_SCRIPT_LOAD_MODE_KEY}:${cacheScope}`, RUNTIME_SCRIPT_LOAD_MODE_KEY, scriptLoadMode)
+  await writeScopedGmValue(`${RUNTIME_SCRIPT_LOAD_MODE_KEY}:${cacheScope}`, RUNTIME_SCRIPT_LOAD_MODE_KEY, scriptLoadMode, gmScope)
   if (data?.scriptPolicies && typeof data.scriptPolicies === 'object' && !Array.isArray(data.scriptPolicies)) {
-    await writeScopedGmValue(`${RUNTIME_SCRIPT_POLICIES_KEY}:${cacheScope}`, RUNTIME_SCRIPT_POLICIES_KEY, JSON.stringify(data.scriptPolicies))
+    await writeScopedGmValue(`${RUNTIME_SCRIPT_POLICIES_KEY}:${cacheScope}`, RUNTIME_SCRIPT_POLICIES_KEY, JSON.stringify(data.scriptPolicies), gmScope)
   }
   if (Array.isArray(data?.scriptModules)) {
-    await writeScopedGmValue(`${RUNTIME_SCRIPT_MODULES_KEY}:${cacheScope}`, RUNTIME_SCRIPT_MODULES_KEY, JSON.stringify(data.scriptModules))
+    await writeScopedGmValue(`${RUNTIME_SCRIPT_MODULES_KEY}:${cacheScope}`, RUNTIME_SCRIPT_MODULES_KEY, JSON.stringify(data.scriptModules), gmScope)
   }
 }
 
@@ -155,14 +155,15 @@ async function applyScriptBundleUrlFromManifest(
   manifestNotModified: boolean,
   acceptAlpha: boolean,
   scopedScriptBundleUrlKey: string,
-  cachedUrl: string
+  cachedUrl: string,
+  gmScope?: string
 ): Promise<string> {
   if (manifestNotModified) {
     return cachedUrl
   }
   const sb = extractScriptBundleModule(data, acceptAlpha)
   if (sb?.url) {
-    await writeScopedGmValue(scopedScriptBundleUrlKey, SCRIPT_BUNDLE_URL_KEY, sb.url)
+    await writeScopedGmValue(scopedScriptBundleUrlKey, SCRIPT_BUNDLE_URL_KEY, sb.url, gmScope)
     return sb.url
   }
   return cachedUrl
@@ -350,8 +351,8 @@ async function loadWithNetwork(ctx: LoadContext, presetCode: string, localPreset
       const mres = await fetchModuleManifestWithConditional(moduleManifestUrl, '', true, ctx.logPrefix, ctx.log)
       if (!mres.notModified) {
         lastManifest = mres.data
-        await persistProjectVersionFromManifest(mres.data, ctx.cacheScope)
-        runtimeScriptUrl = await applyScriptBundleUrlFromManifest(mres.data, false, ctx.acceptAlpha, ctx.scopedScriptBundleUrlKey, runtimeScriptUrl)
+        await persistProjectVersionFromManifest(mres.data, ctx.cacheScope, ctx.entry.gmScope)
+        runtimeScriptUrl = await applyScriptBundleUrlFromManifest(mres.data, false, ctx.acceptAlpha, ctx.scopedScriptBundleUrlKey, runtimeScriptUrl, ctx.entry.gmScope)
         scriptLoadMode = mres.data.runtime?.scriptLoadMode === 'match-fallback' ? 'match-fallback' : 'aggregate'
       }
       const presetMod = extractPresetCoreModule(lastManifest)
@@ -386,11 +387,11 @@ async function loadWithNetwork(ctx: LoadContext, presetCode: string, localPreset
     if (!mres.notModified) {
       lastManifest = mres.data
       pendingManifestEtag = mres.etag
-      await persistProjectVersionFromManifest(mres.data, ctx.cacheScope)
-      runtimeScriptUrl = await applyScriptBundleUrlFromManifest(mres.data, false, ctx.acceptAlpha, ctx.scopedScriptBundleUrlKey, runtimeScriptUrl)
+      await persistProjectVersionFromManifest(mres.data, ctx.cacheScope, ctx.entry.gmScope)
+      runtimeScriptUrl = await applyScriptBundleUrlFromManifest(mres.data, false, ctx.acceptAlpha, ctx.scopedScriptBundleUrlKey, runtimeScriptUrl, ctx.entry.gmScope)
       scriptLoadMode = mres.data.runtime?.scriptLoadMode === 'match-fallback' ? 'match-fallback' : 'aggregate'
     } else {
-      runtimeScriptUrl = await applyScriptBundleUrlFromManifest(null, true, ctx.acceptAlpha, ctx.scopedScriptBundleUrlKey, runtimeScriptUrl)
+      runtimeScriptUrl = await applyScriptBundleUrlFromManifest(null, true, ctx.acceptAlpha, ctx.scopedScriptBundleUrlKey, runtimeScriptUrl, ctx.entry.gmScope)
       const modeRaw = await readScopedGmValue(`${RUNTIME_SCRIPT_LOAD_MODE_KEY}:${ctx.cacheScope}`, RUNTIME_SCRIPT_LOAD_MODE_KEY, 'aggregate')
       scriptLoadMode = modeRaw === 'match-fallback' ? 'match-fallback' : 'aggregate'
       if (presetCode) {
@@ -469,7 +470,7 @@ export async function loadRuntimeEntry(entry: RuntimeLoadEntry, networkEnabled: 
     acceptAlpha,
     urls,
     cacheScope,
-    otaManualUpdate: await consumeManualUpdateFlag(cacheScope),
+    otaManualUpdate: await consumeManualUpdateFlag(cacheScope, entry.gmScope),
     scopedScriptBundleUrlKey,
     scopedKeys: {
       scopedPresetCacheKey,
@@ -480,7 +481,7 @@ export async function loadRuntimeEntry(entry: RuntimeLoadEntry, networkEnabled: 
     },
   }
 
-  let runtimeScriptUrl = (await readScopedGmValue(scopedScriptBundleUrlKey, SCRIPT_BUNDLE_URL_KEY, '')) as string
+  let runtimeScriptUrl = (await readScopedGmValue(scopedScriptBundleUrlKey, SCRIPT_BUNDLE_URL_KEY, '', entry.gmScope)) as string
   const presetCode = (await readScopedGmValue(scopedPresetCacheKey, PRESET_CACHE_KEY, '')) as string
   const localPresetHash = normalizeEtag((await readScopedGmValue(scopedPresetEtagKey, PRESET_ETAG_KEY, '')) as string)
   const manifestEtagStored = normalizeEtag((await readScopedGmValue(scopedModuleManifestEtagKey, MODULE_MANIFEST_ETAG_KEY, '')) as string)
@@ -507,14 +508,19 @@ export async function loadRuntimeEntry(entry: RuntimeLoadEntry, networkEnabled: 
   }
 
   if (presetCode && !ctx.otaManualUpdate) {
-    const modeRaw = await readScopedGmValue(`${RUNTIME_SCRIPT_LOAD_MODE_KEY}:${cacheScope}`, RUNTIME_SCRIPT_LOAD_MODE_KEY, 'aggregate')
+    const modeRaw = await readScopedGmValue(`${RUNTIME_SCRIPT_LOAD_MODE_KEY}:${cacheScope}`, RUNTIME_SCRIPT_LOAD_MODE_KEY, 'aggregate', entry.gmScope)
     const scriptLoadMode = modeRaw === 'match-fallback' ? 'match-fallback' : 'aggregate'
+    const initialScriptUrl = runtimeScriptUrl || String(urls.globals.__SCRIPT_URL__ || '')
     // Stale-while-revalidate: inject cached preset immediately with zero network stall,
-    // then refresh manifest/preset in background and notify the tab only when bytes changed.
+    // then refresh manifest/preset in background and notify the tab when preset or script-bundle changed.
     void loadWithNetwork(ctx, presetCode, localPresetHash, manifestEtagStored)
       .then((result) => {
-        if (result.type === 'ready' && result.presetContentChanged && typeof chrome !== 'undefined' && chrome?.tabs?.sendMessage) {
-          const payload = { ...result }
+        if (result.type !== 'ready') {
+          return
+        }
+        const scriptBundleChanged = Boolean(result.runtimeScriptUrl && result.runtimeScriptUrl !== initialScriptUrl)
+        if ((result.presetContentChanged || scriptBundleChanged) && typeof chrome !== 'undefined' && chrome?.tabs?.sendMessage) {
+          const payload = { ...result, ...(scriptBundleChanged ? { scriptBundleChanged: true } : {}) }
           delete (payload as { type?: string }).type
           void chrome.tabs.sendMessage(tabId, { type: RUNTIME_PRESET_READY_MESSAGE_TYPE, payload }).catch(() => undefined)
         }

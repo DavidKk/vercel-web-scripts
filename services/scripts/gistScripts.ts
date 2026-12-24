@@ -2,7 +2,19 @@ import { createHash } from 'crypto'
 import * as ts from 'typescript'
 
 import { EXCLUDED_FILES, isManagedScriptFilename, SCRIPT_INDEX_FILE } from '@/constants/file'
+import {
+  type ActiveGitTursoContext,
+  listWorkspaceSourceFiles,
+  lockArtifactVersion,
+  publishArtifactStable,
+  readWorkspaceArtifactSource,
+  resolveActiveGitTursoContext,
+  saveWorkspaceArtifacts,
+  unlockArtifactVersion,
+  updateScriptArtifactMetadata,
+} from '@/services/artifacts/gitTursoStore'
 import { fetchGist, getGistInfo, readGistFile, writeGistFiles } from '@/services/gist'
+import { type ArtifactRecord, getArtifactByKey, getCompiledArtifact, listArtifactsForUser } from '@/services/turso/artifacts'
 import {
   buildReleaseSnapshotPath,
   LEGACY_SCRIPT_OTA_DEFAULTS,
@@ -519,11 +531,76 @@ async function writeManagedScriptFilesWithIndex(
 
 export { isManagedScriptFilename } from '@/constants/file'
 
+function extractAliasesAndKeywordsFromMetaJson(metaJson: string): { aliases?: string[]; keywords?: string[] } {
+  try {
+    const parsed = JSON.parse(metaJson || '{}') as { aliases?: unknown; keywords?: unknown }
+    const aliases = Array.isArray(parsed.aliases) ? uniqueSorted(parsed.aliases.filter((v): v is string => typeof v === 'string')) : undefined
+    const keywords = Array.isArray(parsed.keywords) ? uniqueSorted(parsed.keywords.filter((v): v is string => typeof v === 'string')) : undefined
+    return {
+      ...(aliases && aliases.length > 0 ? { aliases } : {}),
+      ...(keywords && keywords.length > 0 ? { keywords } : {}),
+    }
+  } catch {
+    return {}
+  }
+}
+
+function buildScriptFileMetaFromArtifact(record: ArtifactRecord, content: string): ScriptFileMeta {
+  const manual = extractAliasesAndKeywordsFromMetaJson(record.metaJson)
+  const ota = resolveScriptOtaPolicy({
+    stage: record.otaStage,
+    autoUpgrade: record.autoUpgrade,
+    ...(record.lockedVersion ? { lockedVersion: record.lockedVersion } : {}),
+  })
+  return {
+    filename: record.filename,
+    byteLength: Buffer.byteLength(content, 'utf8'),
+    contentHash: sha256(content),
+    updatedAt: record.updatedAt,
+    ...parseUserscriptHeader(content),
+    ...manual,
+    ota,
+  }
+}
+
+async function listScriptMetasFromGitTurso(ctx: ActiveGitTursoContext, options?: { skipCache?: boolean }): Promise<ListScriptFilesResult> {
+  const [rows, workspace] = await Promise.all([
+    listArtifactsForUser(ctx.userId, { type: 'script' }, ctx.db),
+    listWorkspaceSourceFiles(ctx.userId, { db: ctx.db, target: ctx.target, skipCache: options?.skipCache }),
+  ])
+  const files: ScriptFileMeta[] = []
+  let latestUpdated = workspace.updatedAt || 0
+
+  for (const row of rows) {
+    if (!isManagedScriptFilename(row.filename)) {
+      continue
+    }
+    const sourceEntry = workspace.files[row.filename]
+    if (!sourceEntry) {
+      continue
+    }
+    if (row.updatedAt > latestUpdated) {
+      latestUpdated = row.updatedAt
+    }
+    files.push(buildScriptFileMetaFromArtifact(row, sourceEntry.content))
+  }
+
+  files.sort((a, b) => a.filename.localeCompare(b.filename))
+  return {
+    files,
+    gistUpdatedAt: latestUpdated || Date.now(),
+  }
+}
+
 /**
- * List managed script files from the configured Gist.
+ * List managed script files from the active Git+Turso workspace (or fallback Gist).
  * @returns File names and sizes (not full content)
  */
 export async function listManagedScriptFiles(): Promise<ListScriptFilesResult> {
+  const ctx = await resolveActiveGitTursoContext()
+  if (ctx) {
+    return listScriptMetasFromGitTurso(ctx)
+  }
   const { gistId, gistToken } = getGistInfo()
   const gist = await fetchGist({ gistId, gistToken })
   const index = buildScriptIndex(gist.files, gist.updated_at)
@@ -663,6 +740,14 @@ export async function getManagedScriptFile(filename: string): Promise<{ filename
   if (!isManagedScriptFilename(filename)) {
     throw new Error('File is not a managed script path')
   }
+  const ctx = await resolveActiveGitTursoContext()
+  if (ctx) {
+    const found = await readWorkspaceArtifactSource(ctx.userId, filename, { db: ctx.db, target: ctx.target })
+    if (!found) {
+      throw new Error(`File ${filename} not found in workspace repository`)
+    }
+    return { filename, content: found.content }
+  }
   const { gistId, gistToken } = getGistInfo()
   const content = await readGistFile({ gistId, gistToken, fileName: filename })
   return { filename, content }
@@ -674,14 +759,34 @@ export async function getManagedScriptFile(filename: string): Promise<{ filename
  * @returns Search matches with bounded context
  */
 export async function searchManagedScriptFiles(options: ScriptSearchOptions): Promise<{ matches: ScriptSearchMatch[] }> {
-  const { gistId, gistToken } = getGistInfo()
-  const gist = await fetchGist({ gistId, gistToken })
   const matcher = buildSearchRegExp(options.query, options.regex, options.caseSensitive)
   const contextLines = Math.max(0, Math.min(options.contextLines ?? 1, 5))
   const maxResults = Math.max(1, Math.min(options.maxResults ?? 50, 200))
   const matches: ScriptSearchMatch[] = []
 
-  for (const [filename, { content }] of Object.entries(gist.files).sort(([a], [b]) => a.localeCompare(b))) {
+  const ctx = await resolveActiveGitTursoContext()
+  let entries: Array<[string, { content: string }]>
+  if (ctx) {
+    if (options.filename) {
+      if (!isManagedScriptFilename(options.filename)) {
+        return { matches: [] }
+      }
+      const single = await readWorkspaceArtifactSource(ctx.userId, options.filename, { db: ctx.db, target: ctx.target })
+      entries = single ? [[options.filename, { content: single.content }]] : []
+    } else {
+      const workspace = await listWorkspaceSourceFiles(ctx.userId, { db: ctx.db, target: ctx.target })
+      entries = Object.entries(workspace.files)
+        .filter(([file, info]) => info.type === 'script' && isManagedScriptFilename(file))
+        .map(([file, info]): [string, { content: string }] => [file, { content: info.content }])
+        .sort(([a], [b]) => a.localeCompare(b))
+    }
+  } else {
+    const { gistId, gistToken } = getGistInfo()
+    const gist = await fetchGist({ gistId, gistToken })
+    entries = Object.entries(gist.files).sort(([a], [b]) => a.localeCompare(b))
+  }
+
+  for (const [filename, { content }] of entries) {
     if (!isManagedScriptFilename(filename) || (options.filename && filename !== options.filename)) {
       continue
     }
@@ -715,7 +820,18 @@ export async function searchManagedScriptFiles(options: ScriptSearchOptions): Pr
  * @returns Ranked script matches
  */
 export async function findManagedScriptFiles(options: ScriptFindOptions): Promise<{ results: ScriptFindResult[]; indexUpdatedAt: string }> {
-  const index = await readPersistedScriptIndex()
+  const ctx = await resolveActiveGitTursoContext()
+  let scripts: ScriptFileMeta[]
+  let indexUpdatedAt: string
+  if (ctx) {
+    const listed = await listScriptMetasFromGitTurso(ctx)
+    scripts = listed.files
+    indexUpdatedAt = new Date(listed.gistUpdatedAt).toISOString()
+  } else {
+    const index = await readPersistedScriptIndex()
+    scripts = index.scripts
+    indexUpdatedAt = index.updatedAt
+  }
   const maxResults = Math.max(1, Math.min(options.maxResults ?? 20, 100))
   const query = options.caseSensitive ? options.query.trim() : options.query.trim().toLowerCase()
 
@@ -725,7 +841,7 @@ export async function findManagedScriptFiles(options: ScriptFindOptions): Promis
 
   const results: ScriptFindResult[] = []
 
-  for (const script of index.scripts) {
+  for (const script of scripts) {
     const weightedFields: Array<{ label: string; value?: string | string[]; weight: number }> = [
       { label: 'filename', value: script.filename, weight: 4 },
       { label: 'name', value: script.name, weight: 6 },
@@ -761,15 +877,24 @@ export async function findManagedScriptFiles(options: ScriptFindOptions): Promis
 
   return {
     results: results.slice(0, maxResults),
-    indexUpdatedAt: index.updatedAt,
+    indexUpdatedAt,
   }
 }
 
 /**
- * Rebuild and persist the generated script index from current Gist files.
+ * Rebuild and persist the generated script index from current workspace or Gist files.
  * @returns Rebuilt index
  */
 export async function rebuildManagedScriptIndex(): Promise<ScriptIndexFile> {
+  const ctx = await resolveActiveGitTursoContext()
+  if (ctx) {
+    const listed = await listScriptMetasFromGitTurso(ctx, { skipCache: true })
+    return {
+      version: 1,
+      updatedAt: new Date(listed.gistUpdatedAt).toISOString(),
+      scripts: listed.files,
+    }
+  }
   const { gistId, gistToken } = getGistInfo()
   const gist = await fetchGist({ gistId, gistToken })
   const index = buildScriptIndex(gist.files)
@@ -791,6 +916,25 @@ export async function rebuildManagedScriptIndex(): Promise<ScriptIndexFile> {
 export async function updateManagedScriptIndexMetadata(options: ScriptIndexMetadataOptions): Promise<ScriptFileMeta> {
   if (!isManagedScriptFilename(options.filename)) {
     throw new Error('File is not a managed script path')
+  }
+
+  const ctx = await resolveActiveGitTursoContext()
+  if (ctx) {
+    const source = await readWorkspaceArtifactSource(ctx.userId, options.filename, { db: ctx.db, target: ctx.target })
+    if (!source) {
+      throw new Error(`File ${options.filename} not found in workspace repository`)
+    }
+    const updatedRecord = await updateScriptArtifactMetadata(
+      ctx.userId,
+      options.filename,
+      {
+        aliases: options.aliases,
+        keywords: options.keywords,
+        ota: options.ota,
+      },
+      ctx.db
+    )
+    return buildScriptFileMetaFromArtifact(updatedRecord, source.content)
   }
 
   const { gistId, gistToken } = getGistInfo()
@@ -855,6 +999,16 @@ export async function upsertManagedScriptFile(filename: string, content: string,
     throw new Error(validation.diagnostics.join('; '))
   }
 
+  const ctx = await resolveActiveGitTursoContext()
+  if (ctx) {
+    await saveWorkspaceArtifacts(ctx.userId, [{ file: filename, content }], {
+      actorKind: 'mcp',
+      db: ctx.db,
+      target: ctx.target,
+    })
+    return
+  }
+
   const { gistId, gistToken } = getGistInfo()
   const gist = await fetchGist({ gistId, gistToken })
   const isNew = !gist.files[filename]
@@ -873,6 +1027,28 @@ export async function upsertManagedScriptFile(filename: string, content: string,
  * @returns Rebuilt script index
  */
 export async function saveManagedScriptFiles(writes: Array<{ file: string; content: string | null }>, options?: { saveAsDebug?: boolean }): Promise<ScriptIndexFile> {
+  const ctx = await resolveActiveGitTursoContext()
+  if (ctx) {
+    const managedWrites = writes.filter(({ file, content }) => isManagedScriptFilename(file) && content !== null)
+    for (const { file, content } of managedWrites) {
+      const validation = validateScriptContent(content!, file)
+      if (!validation.ok) {
+        throw new Error(`${file}: ${validation.diagnostics.join('; ')}`)
+      }
+    }
+    await saveWorkspaceArtifacts(ctx.userId, writes, {
+      actorKind: 'mcp',
+      db: ctx.db,
+      target: ctx.target,
+    })
+    const listed = await listScriptMetasFromGitTurso(ctx)
+    return {
+      version: 1,
+      updatedAt: new Date(listed.gistUpdatedAt).toISOString(),
+      scripts: listed.files,
+    }
+  }
+
   const overrides = new Map<string, ManualScriptIndexMeta>()
   if (options?.saveAsDebug === true && writes.length > 0) {
     const { gistId, gistToken } = getGistInfo()
@@ -935,7 +1111,16 @@ export async function replaceManagedScriptFile(
     throw new Error(validation.diagnostics.join('; '))
   }
 
-  await writeManagedScriptFilesWithIndex([{ file: filename, content: nextContent }])
+  const ctx = await resolveActiveGitTursoContext()
+  if (ctx) {
+    await saveWorkspaceArtifacts(ctx.userId, [{ file: filename, content: nextContent }], {
+      actorKind: 'mcp',
+      db: ctx.db,
+      target: ctx.target,
+    })
+  } else {
+    await writeManagedScriptFilesWithIndex([{ file: filename, content: nextContent }])
+  }
   return {
     ok: true,
     filename,
@@ -961,7 +1146,16 @@ export async function patchManagedScriptFile(
     throw new Error(validation.diagnostics.join('; '))
   }
 
-  await writeManagedScriptFilesWithIndex([{ file: filename, content: patched.content }])
+  const ctx = await resolveActiveGitTursoContext()
+  if (ctx) {
+    await saveWorkspaceArtifacts(ctx.userId, [{ file: filename, content: patched.content }], {
+      actorKind: 'mcp',
+      db: ctx.db,
+      target: ctx.target,
+    })
+  } else {
+    await writeManagedScriptFilesWithIndex([{ file: filename, content: patched.content }])
+  }
   return {
     ok: true,
     filename,
@@ -1000,7 +1194,20 @@ export async function batchPatchManagedScriptFiles(
     })
   }
 
-  await writeManagedScriptFilesWithIndex(results.map(({ filename, content }) => ({ file: filename, content })))
+  const ctx = await resolveActiveGitTursoContext()
+  if (ctx) {
+    await saveWorkspaceArtifacts(
+      ctx.userId,
+      results.map(({ filename, content }) => ({ file: filename, content })),
+      {
+        actorKind: 'mcp',
+        db: ctx.db,
+        target: ctx.target,
+      }
+    )
+  } else {
+    await writeManagedScriptFilesWithIndex(results.map(({ filename, content }) => ({ file: filename, content })))
+  }
 
   return {
     ok: true,
@@ -1021,6 +1228,15 @@ export async function batchPatchManagedScriptFiles(
 export async function deleteManagedScriptFile(filename: string): Promise<void> {
   if (!isManagedScriptFilename(filename)) {
     throw new Error('File is not a managed script path')
+  }
+  const ctx = await resolveActiveGitTursoContext()
+  if (ctx) {
+    await saveWorkspaceArtifacts(ctx.userId, [{ file: filename, content: null }], {
+      actorKind: 'mcp',
+      db: ctx.db,
+      target: ctx.target,
+    })
+    return
   }
   await writeManagedScriptFilesWithIndex([{ file: filename, content: null }])
 }
@@ -1045,6 +1261,44 @@ export async function renameManagedScriptFile(fromFilename: string, toFilename: 
   }
 
   const { content } = await getManagedScriptFile(fromFilename)
+  const ctx = await resolveActiveGitTursoContext()
+  if (ctx) {
+    const oldRecord = await getArtifactByKey(ctx.userId, 'script', fromFilename, ctx.db)
+    await saveWorkspaceArtifacts(
+      ctx.userId,
+      [
+        { file: toFilename, content },
+        { file: fromFilename, content: null },
+      ],
+      {
+        actorKind: 'mcp',
+        db: ctx.db,
+        target: ctx.target,
+      }
+    )
+    if (oldRecord) {
+      const manual = extractAliasesAndKeywordsFromMetaJson(oldRecord.metaJson)
+      await updateScriptArtifactMetadata(
+        ctx.userId,
+        toFilename,
+        {
+          aliases: manual.aliases,
+          keywords: manual.keywords,
+          ota: {
+            stage: oldRecord.otaStage,
+            autoUpgrade: oldRecord.autoUpgrade,
+            lockedVersion: oldRecord.lockedVersion ?? undefined,
+          },
+        },
+        ctx.db
+      )
+      if (oldRecord.otaStage === 'stable') {
+        await publishArtifactStable(ctx.userId, toFilename, { db: ctx.db })
+      }
+    }
+    return { ok: true as const, fromFilename, toFilename }
+  }
+
   const { gistId, gistToken } = getGistInfo()
   const gist = await fetchGist({ gistId, gistToken })
   const manual = parseScriptIndex(gist.files[SCRIPT_INDEX_FILE]?.content).get(fromFilename)
@@ -1069,11 +1323,20 @@ export async function renameManagedScriptFile(fromFilename: string, toFilename: 
  * @returns Parsed script index including runtime OTA policy
  */
 export async function readManagedScriptIndex(): Promise<ScriptIndexFile> {
+  const ctx = await resolveActiveGitTursoContext()
+  if (ctx) {
+    const listed = await listScriptMetasFromGitTurso(ctx)
+    return {
+      version: 1,
+      updatedAt: new Date(listed.gistUpdatedAt).toISOString(),
+      scripts: listed.files,
+    }
+  }
   return readPersistedScriptIndex()
 }
 
 /**
- * Publish a managed script to stable: write releases snapshot and set OTA policy.
+ * Publish a managed script to stable: promote compiled alpha artifact (or write legacy releases snapshot) and set OTA policy.
  * @param filename Managed script filename
  * @returns Updated script index entry
  */
@@ -1086,6 +1349,25 @@ export async function publishManagedScriptStable(filename: string): Promise<Scri
   const headerMeta = parseUserscriptHeader(content)
   if (!headerMeta.version || !isStrictSemverVersion(headerMeta.version)) {
     throw new Error(`publish stable requires @version x.x.x (got "${headerMeta.version ?? ''}")`)
+  }
+
+  const ctx = await resolveActiveGitTursoContext()
+  if (ctx) {
+    let record = await getArtifactByKey(ctx.userId, 'script', filename, ctx.db)
+    const alphaCompiled = record ? await getCompiledArtifact(record.id, 'alpha', ctx.db) : null
+    if (!record || !alphaCompiled) {
+      await saveWorkspaceArtifacts(ctx.userId, [{ file: filename, content }], {
+        actorKind: 'mcp',
+        db: ctx.db,
+        target: ctx.target,
+      })
+    }
+    await publishArtifactStable(ctx.userId, filename, { db: ctx.db })
+    record = await getArtifactByKey(ctx.userId, 'script', filename, ctx.db)
+    if (!record) {
+      throw new Error(`File ${filename} not found in Turso artifacts after publish`)
+    }
+    return buildScriptFileMetaFromArtifact(record, content)
   }
 
   const snapshotPath = buildReleaseSnapshotPath(filename, headerMeta.version)
@@ -1130,6 +1412,12 @@ export async function lockManagedScriptVersion(filename: string, version?: strin
     throw new Error(`lock requires a valid @version (got "${lockedVersion ?? ''}")`)
   }
 
+  const ctx = await resolveActiveGitTursoContext()
+  if (ctx) {
+    const lockedRecord = await lockArtifactVersion(ctx.userId, filename, lockedVersion, { db: ctx.db })
+    return buildScriptFileMetaFromArtifact(lockedRecord, content)
+  }
+
   const snapshotPath = buildReleaseSnapshotPath(filename, lockedVersion)
   const overrides = new Map<string, ManualScriptIndexMeta>()
   overrides.set(filename, {
@@ -1163,6 +1451,13 @@ export async function lockManagedScriptVersion(filename: string, version?: strin
 export async function unlockManagedScriptVersion(filename: string): Promise<ScriptFileMeta> {
   if (!isManagedScriptFilename(filename)) {
     throw new Error('File is not a managed script path')
+  }
+
+  const ctx = await resolveActiveGitTursoContext()
+  if (ctx) {
+    const { content } = await getManagedScriptFile(filename)
+    const unlockedRecord = await unlockArtifactVersion(ctx.userId, filename, { db: ctx.db })
+    return buildScriptFileMetaFromArtifact(unlockedRecord, content)
   }
 
   const { gistId, gistToken } = getGistInfo()

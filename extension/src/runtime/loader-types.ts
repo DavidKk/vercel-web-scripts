@@ -56,6 +56,8 @@ export interface RuntimePresetReadyPayload {
   presetText?: string
   /** True when background upgraded preset while a prior revision may already be running. */
   presetContentChanged?: boolean
+  /** True when background SWR manifest refresh discovered a new script-bundle hash URL. */
+  scriptBundleChanged?: boolean
 }
 
 export interface RuntimeLoadFailedPayload {

@@ -5,6 +5,7 @@
 import { gmLogger, permissionLogger } from '@ext/shared/logger'
 import { setCachedShellLogOutputMode } from '@ext/shared/shell-log-output-cache'
 import { appendAdoptedStyles } from '@shared/adopted-page-styles'
+import { getPageScriptNonce, isTrustedTypesAssignmentError, requestExtensionUserScriptExecute } from '@shared/csp-script-executor'
 import { LEGACY_AUTO_UPDATE_SCRIPT_KEY, SHELL_LOG_PERSIST_ENABLED_KEY, SHELL_NETWORK_ENABLED_KEY } from '@shared/launcher-constants'
 import type { ScriptPermissionRequest } from '@shared/script-permission'
 import { normalizePermissionNetworkHost } from '@shared/script-permission'
@@ -24,6 +25,43 @@ const changeListeners = new Map<string, Map<string, (name: string, oldValue: GMV
 let listenerSeq = 0
 let activeGmScope: string | null = null
 const GM_GLOBAL_KEYS = new Set<string>([SHELL_NETWORK_ENABLED_KEY, SHELL_LOG_PERSIST_ENABLED_KEY, SHELL_LOG_OUTPUT_MODE_KEY, LEGACY_AUTO_UPDATE_SCRIPT_KEY])
+
+interface TrustedScriptPolicyLike {
+  createScript(input: string): unknown
+}
+
+interface TrustedTypesFactoryWithScript {
+  createPolicy?: (name: string, rules: { createScript: (input: string) => string }) => TrustedScriptPolicyLike
+  defaultPolicy?: { createScript?: (input: string) => unknown } | null
+}
+
+let cachedTrustedScriptPolicy: TrustedScriptPolicyLike | null | undefined
+
+function tryCreateTrustedScriptValue(code: string): unknown {
+  if (typeof window === 'undefined') return code
+  if (cachedTrustedScriptPolicy === undefined) {
+    cachedTrustedScriptPolicy = null
+    const factory = (window as Window & { trustedTypes?: TrustedTypesFactoryWithScript }).trustedTypes
+    if (factory?.createPolicy) {
+      try {
+        cachedTrustedScriptPolicy = factory.createPolicy('vwsTrustedScript', { createScript: (input: string) => input })
+      } catch {
+        if (typeof factory.defaultPolicy?.createScript === 'function') {
+          const def = factory.defaultPolicy
+          cachedTrustedScriptPolicy = { createScript: (input: string) => def.createScript!(input) }
+        }
+      }
+    }
+  }
+  if (cachedTrustedScriptPolicy) {
+    try {
+      return cachedTrustedScriptPolicy.createScript(code)
+    } catch {
+      return code
+    }
+  }
+  return code
+}
 
 /**
  * Set GM namespace for the current launcher execution (`{gmScope}_{key}` in storage).
@@ -422,18 +460,71 @@ export function installGmApiOnPage(): GMApi {
     GM_unregisterMenuCommand(menuCmdId: string | number): void {
       menuCommands.delete(String(menuCmdId))
     },
-    GM_addElement(tagName: string, attributes: Record<string, unknown> = {}): HTMLElement {
+    GM_addElement(parentOrTagName: Node | string, tagNameOrAttributes?: string | Record<string, unknown>, maybeAttributes?: Record<string, unknown>): HTMLElement {
+      let parentNode: Node | null
+      let tagName: string
+      let attributes: Record<string, unknown>
+      if (typeof parentOrTagName === 'string') {
+        tagName = parentOrTagName
+        attributes = tagNameOrAttributes && typeof tagNameOrAttributes === 'object' ? tagNameOrAttributes : {}
+        parentNode = document.head || document.documentElement
+      } else {
+        parentNode = parentOrTagName || document.head || document.documentElement
+        tagName = typeof tagNameOrAttributes === 'string' ? tagNameOrAttributes : 'div'
+        attributes = maybeAttributes && typeof maybeAttributes === 'object' ? maybeAttributes : {}
+      }
+
       const el = document.createElement(tagName)
+      const isScript = tagName.toLowerCase() === 'script'
+      let inlineScriptCode: string | null = null
+
       for (const [key, value] of Object.entries(attributes)) {
         if (key === 'textContent') {
-          el.textContent = String(value ?? '')
+          if (isScript) {
+            inlineScriptCode = String(value ?? '')
+          } else {
+            el.textContent = String(value ?? '')
+          }
         } else if (key in el) {
-          ;(el as unknown as Record<string, unknown>)[key] = value
+          try {
+            ;(el as unknown as Record<string, unknown>)[key] = value
+          } catch {
+            if (value !== undefined && value !== null) {
+              el.setAttribute(key, String(value))
+            }
+          }
         } else if (value !== undefined && value !== null) {
           el.setAttribute(key, String(value))
         }
       }
-      document.documentElement.appendChild(el)
+
+      if (isScript && inlineScriptCode !== null) {
+        const scriptEl = el as HTMLScriptElement
+        if (!scriptEl.nonce) {
+          const nonce = getPageScriptNonce()
+          if (nonce) scriptEl.nonce = nonce
+        }
+        try {
+          try {
+            scriptEl.textContent = inlineScriptCode
+          } catch (err) {
+            if (!isTrustedTypesAssignmentError(err)) {
+              throw err
+            }
+            scriptEl.textContent = tryCreateTrustedScriptValue(inlineScriptCode) as string
+          }
+          parentNode?.appendChild(scriptEl)
+          return scriptEl
+        } catch (err) {
+          if (isTrustedTypesAssignmentError(err)) {
+            void requestExtensionUserScriptExecute({ mode: 'global', withBody: inlineScriptCode }).catch(() => undefined)
+            return scriptEl
+          }
+          throw err
+        }
+      }
+
+      parentNode?.appendChild(el)
       return el
     },
     GM_addStyle(css: string): HTMLStyleElement {

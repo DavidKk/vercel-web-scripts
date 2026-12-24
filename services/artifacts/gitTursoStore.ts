@@ -9,7 +9,6 @@
 import type { Client } from '@libsql/client'
 import { randomUUID } from 'crypto'
 
-import { getCurrentSessionUser } from '@/services/auth/session'
 import { deleteGitHubFile, type GitHubRepoTarget, readGitHubFile, upsertGitHubFile } from '@/services/git/githubRepo'
 import { compileRemoteScriptModulePayload } from '@/services/tampermonkey/remoteScriptBundle.server'
 import {
@@ -29,6 +28,7 @@ import { requireTursoClient } from '@/services/turso/client'
 import { getResolvedGitConnection } from '@/services/turso/gitConnections'
 import { resolvePrimaryAdminUserId } from '@/services/turso/userSettings'
 import { ENTRY_SCRIPT_RULES_FILE, isManagedScriptFilename } from '@/shared/managed-script-files'
+import { resolveScriptOtaPolicy, type ScriptOtaPolicy } from '@/shared/script-ota-policy'
 import { isManagedSkillFilename } from '@/shared/skills/filenames'
 import { parseSkillMarkdown } from '@/shared/skills/parser'
 
@@ -103,17 +103,176 @@ async function recordAudit(
   }
 }
 
-function extractScriptMeta(filename: string, source: string): { name: string; description: string; version: string | null; metaJson: string } {
+function extractScriptMeta(filename: string, source: string, existingMetaJson?: string): { name: string; description: string; version: string | null; metaJson: string } {
   const nameMatch = source.match(/@name\s+([^\r\n]+)/)
   const descMatch = source.match(/@description\s+([^\r\n]+)/)
   const versionMatch = source.match(/@version\s+([^\r\n]+)/)
   const matches = Array.from(source.matchAll(/@match\s+([^\r\n]+)/g)).map((m) => m[1].trim())
+  let preserved: Record<string, unknown> = {}
+  if (existingMetaJson) {
+    try {
+      const parsed = JSON.parse(existingMetaJson) as unknown
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        preserved = { ...(parsed as Record<string, unknown>) }
+      }
+    } catch {
+      preserved = {}
+    }
+  }
   return {
     name: nameMatch?.[1]?.trim() || filename,
     description: descMatch?.[1]?.trim() || '',
     version: versionMatch?.[1]?.trim() || null,
-    metaJson: JSON.stringify({ matches }),
+    metaJson: JSON.stringify({ ...preserved, matches }),
   }
+}
+
+/**
+ * Active GitHub + Turso workspace context when both Turso and a GitHub repo connection are configured.
+ */
+export interface ActiveGitTursoContext {
+  /** Connected Turso database client */
+  db: Client
+  /** Resolved workspace owner user id */
+  userId: string
+  /** Connected GitHub repository target */
+  target: GitHubRepoTarget
+}
+
+/**
+ * Resolve active GitHub + Turso workspace context, or return null when unconfigured (e.g. legacy Gist mode).
+ * @param dbOverride Optional Turso client override
+ * @returns Resolved workspace context or null
+ */
+export async function resolveActiveGitTursoContext(dbOverride?: Client): Promise<ActiveGitTursoContext | null> {
+  try {
+    if (!dbOverride && !process.env.TURSO_DATABASE_URL?.trim()) {
+      return null
+    }
+    const { getTursoClient } = await import('@/services/turso/client')
+    const db = dbOverride ?? getTursoClient()
+    if (!db) {
+      return null
+    }
+    const userId = await resolveWorkspaceOwnerUserId(db)
+    const target = await resolveRepoTarget(userId, db)
+    return { db, userId, target }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Read a single managed artifact's raw source content from cache or GitHub Repo.
+ * @param userId Workspace owner user id
+ * @param filename Managed script, skill, or config filename
+ * @param options Optional database and GitHub target overrides
+ * @returns Source content + Turso artifact row, or null when not found
+ */
+export async function readWorkspaceArtifactSource(
+  userId: string,
+  filename: string,
+  options?: { db?: Client; target?: GitHubRepoTarget }
+): Promise<{ content: string; record: ArtifactRecord | null } | null> {
+  const classified = classifyArtifactFilename(filename)
+  if (!classified) {
+    return null
+  }
+  const db = options?.db ?? requireTursoClient()
+  const record = await getArtifactByKey(userId, classified.type, filename, db)
+  if (record && record.deletedAt !== null) {
+    return null
+  }
+
+  const cached = sourceCache.get(userId)
+  if (cached && Date.now() - cached.fetchedAt < SOURCE_CACHE_TTL_MS && cached.files[filename]) {
+    return { content: cached.files[filename].content, record }
+  }
+
+  const target = options?.target ?? (await resolveRepoTarget(userId, db))
+  const gitFile = await readGitHubFile(target, record?.gitPath || classified.gitPath)
+  if (!gitFile) {
+    return null
+  }
+  return { content: gitFile.content, record }
+}
+
+/**
+ * Update human-maintained search aliases, keywords, and OTA policy fields on a Turso script artifact row.
+ * @param userId Workspace owner user id
+ * @param filename Managed script filename
+ * @param metadata Aliases, keywords, and/or partial OTA policy overrides
+ * @param db Optional Turso client override
+ * @returns Updated Turso artifact row
+ */
+export async function updateScriptArtifactMetadata(
+  userId: string,
+  filename: string,
+  metadata: { aliases?: string[]; keywords?: string[]; ota?: Partial<ScriptOtaPolicy> },
+  db?: Client
+): Promise<ArtifactRecord> {
+  const client = db ?? requireTursoClient()
+  const existing = await getArtifactByKey(userId, 'script', filename, client)
+  if (!existing || existing.deletedAt !== null) {
+    throw new Error(`Script not found: ${filename}`)
+  }
+
+  let parsedMeta: Record<string, unknown> = {}
+  try {
+    const raw = JSON.parse(existing.metaJson || '{}') as unknown
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      parsedMeta = { ...(raw as Record<string, unknown>) }
+    }
+  } catch {
+    parsedMeta = {}
+  }
+
+  if (metadata.aliases !== undefined) {
+    const clean = [...new Set(metadata.aliases.map((v) => v.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+    if (clean.length > 0) {
+      parsedMeta.aliases = clean
+    } else {
+      delete parsedMeta.aliases
+    }
+  }
+
+  if (metadata.keywords !== undefined) {
+    const clean = [...new Set(metadata.keywords.map((v) => v.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+    if (clean.length > 0) {
+      parsedMeta.keywords = clean
+    } else {
+      delete parsedMeta.keywords
+    }
+  }
+
+  const currentOta = resolveScriptOtaPolicy({
+    stage: existing.otaStage,
+    autoUpgrade: existing.autoUpgrade,
+    ...(existing.lockedVersion ? { lockedVersion: existing.lockedVersion } : {}),
+  })
+  const nextOta = metadata.ota ? resolveScriptOtaPolicy({ ...currentOta, ...metadata.ota }) : currentOta
+
+  return upsertArtifact(
+    {
+      userId,
+      type: 'script',
+      filename: existing.filename,
+      gitPath: existing.gitPath,
+      name: existing.name,
+      description: existing.description,
+      version: existing.version,
+      headCommitSha: existing.headCommitSha,
+      stableCommitSha: existing.stableCommitSha,
+      contentHash: existing.contentHash,
+      byteLength: existing.byteLength,
+      metaJson: JSON.stringify(parsedMeta),
+      otaStage: nextOta.stage,
+      autoUpgrade: nextOta.autoUpgrade,
+      lockedVersion: metadata.ota && 'lockedVersion' in metadata.ota ? (metadata.ota.lockedVersion ?? null) : (nextOta.lockedVersion ?? null),
+      enabled: existing.enabled,
+    },
+    client
+  )
 }
 
 /**
@@ -121,7 +280,7 @@ function extractScriptMeta(filename: string, source: string): { name: string; de
  */
 export async function resolveWorkspaceOwnerUserId(db?: Client): Promise<string> {
   const client = db ?? requireTursoClient()
-  const session = await getCurrentSessionUser().catch(() => null)
+  const session = await import('@/services/auth/session').then((m) => m.getCurrentSessionUser()).catch(() => null)
   if (session?.user.id) {
     return session.user.id
   }
@@ -245,7 +404,8 @@ export async function saveWorkspaceArtifacts(
       version = parsed.version ?? null
       metaJson = JSON.stringify({ compactHint: parsed.compactHint, triggers: parsed.triggers })
     } else if (type === 'script') {
-      const extracted = extractScriptMeta(write.file, write.content)
+      const existingScript = await getArtifactByKey(userId, 'script', write.file, db)
+      const extracted = extractScriptMeta(write.file, write.content, existingScript?.metaJson)
       name = extracted.name
       description = extracted.description
       version = extracted.version

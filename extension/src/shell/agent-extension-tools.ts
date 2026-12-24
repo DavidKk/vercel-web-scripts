@@ -4,6 +4,7 @@
  */
 
 import {
+  clearRuntimeModuleCachesForEnabledScriptKeys,
   ensureExtensionServicesState,
   loadScriptEnabledMapForScriptKey,
   loadScriptKeyScriptsGroupsFromCache,
@@ -16,6 +17,7 @@ import { invalidateTabMatchCache } from '@ext/shared/tab-match-cache'
 import { AGENT_PILL_ENABLED_STORAGE_KEY } from '@shared/agent/web-storage-client'
 import { isManagedScriptFilename } from '@shared/managed-script-files'
 import { formatSecretFindings, hasBlockingSecrets, maskSensitiveTokens, scanContentForSecrets } from '@shared/security/secret-rules'
+import { isStrictSemverVersion } from '@shared/semver-compare'
 import type { ShellLogOutputMode } from '@shared/shell-log-output'
 
 import { refreshShellLogOutputModeCache } from '../shared/shell-log-output-cache'
@@ -185,9 +187,25 @@ export async function handleAgentScriptsUpsert(details: { scriptKey?: string; fi
       return { ok: false, error: `Failed to save script "${file}" (HTTP ${res.status}): ${maskSensitiveTokens(text).slice(0, 300)}` }
     }
 
+    const versionMatch = content.match(/^\s*\/\/\s*@version\s+([^\r\n]+)/m)
+    const parsedVersion = versionMatch?.[1]?.trim() ?? ''
+    let publishedStable = false
+    if (parsedVersion && isStrictSemverVersion(parsedVersion)) {
+      const otaRes = await fetch(`${service.baseUrl}/api/v1/scripts/${encodeURIComponent(file)}/ota`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'publish-stable' }),
+      }).catch(() => null)
+      publishedStable = Boolean(otaRes?.ok)
+    }
+
+    await setScriptEnabled(service.scriptKey, file, true).catch(() => undefined)
+    await clearRuntimeModuleCachesForEnabledScriptKeys().catch(() => undefined)
     await refreshScriptListsForEnabledScriptKeys().catch(() => undefined)
     await invalidateTabMatchCache().catch(() => undefined)
-    return { ok: true, data: { scriptKey: service.scriptKey, file, saved: true, baseUrl: service.baseUrl } }
+    await refreshAllBadges().catch(() => undefined)
+    return { ok: true, data: { scriptKey: service.scriptKey, file, saved: true, publishedStable, baseUrl: service.baseUrl } }
   } catch (error) {
     return { ok: false, error: maskSensitiveTokens(error instanceof Error ? error.message : String(error)) }
   }

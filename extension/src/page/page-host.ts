@@ -296,6 +296,7 @@ export function startPageHost(gm: GMApi, options: PageHostStartOptions): void {
     if (payload.scriptKey !== scriptKey) {
       return
     }
+    const previousScriptUrl = runtimeScriptUrl
     runtimeScriptUrl = payload.runtimeScriptUrl || runtimeScriptUrl
     lastScriptPolicies = payload.scriptPolicies
     otaManualUpdateForLoad = payload.otaManualUpdate
@@ -304,6 +305,12 @@ export function startPageHost(gm: GMApi, options: PageHostStartOptions): void {
 
     if (payload.presetContentChanged && presetExecuted) {
       handlePassiveOtaUpdate('preset-core', otaManualUpdateForLoad, 'refresh:preset-changed reload')
+      return
+    }
+
+    if ((payload.scriptBundleChanged || (runtimeScriptUrl && previousScriptUrl && runtimeScriptUrl !== previousScriptUrl)) && presetExecuted) {
+      ;(globalThis as Record<string, unknown>).__SCRIPT_URL__ = runtimeScriptUrl
+      handlePassiveOtaUpdate('remote-script', otaManualUpdateForLoad, 'refresh:script-bundle-changed reload')
       return
     }
 
