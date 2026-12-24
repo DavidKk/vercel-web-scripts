@@ -104,6 +104,7 @@ function assertNoModuleSyntax(): void {
 function extensionDefine(devReloadSseUrl: string): UserConfig['define'] {
   return {
     __EXTENSION_DEV_RELOAD_SSE__: JSON.stringify(devReloadSseUrl),
+    __EXTENSION_IS_DEV_BUILD__: JSON.stringify(Boolean(devReloadSseUrl)),
   }
 }
 

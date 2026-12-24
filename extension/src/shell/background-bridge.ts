@@ -19,6 +19,9 @@ import { getActiveTab, reloadTab } from './background-tab-utils'
 import { captureVisibleTabThrottled } from './capture-visible-tab-throttle'
 import { ensureScriptPermissionForTab } from './permission-manager'
 
+declare const __EXTENSION_IS_DEV_BUILD__: boolean | undefined
+const IS_LOCAL_DEV_BUILD = typeof __EXTENSION_IS_DEV_BUILD__ === 'boolean' && __EXTENSION_IS_DEV_BUILD__ === true
+
 export function enrichDebugLogFromSender(entry: DebugLogAppendInput, sender: chrome.runtime.MessageSender): DebugLogAppendInput {
   const tab = sender.tab
   if (!tab) {
@@ -77,7 +80,10 @@ export async function handleBridgeXhr(details: Extract<ShellMessage, { type: 'GM
     // and legitimately fetches rules, script bundles, and optional UI modules from user-configured
     // local/LAN Magky services. All other un-scoped local/private targets remain SSRF-blocked.
     const servicesState = await ensureExtensionServicesState()
-    if (!isTrustedPresetRuntimeServiceUrl(currentUrl, currentMethod, servicesState.services) && !isDevelopModeAllowlistedHost(currentUrl, servicesState.services)) {
+    if (
+      !isTrustedPresetRuntimeServiceUrl(currentUrl, currentMethod, servicesState.services) &&
+      !isDevelopModeAllowlistedHost(currentUrl, servicesState.services, { isLocalDevBuild: IS_LOCAL_DEV_BUILD })
+    ) {
       throw new Error(`SSRF_BLOCKED: ${currentRisk.reason}`)
     }
   }

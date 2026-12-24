@@ -152,20 +152,33 @@ describe('isDevelopModeAllowlistedHost', () => {
     },
   ]
 
-  it('allows :7272 loopback hosts and enabled developMode service hosts without prompting', () => {
-    expect(isDevelopModeAllowlistedHost('localhost:7272', devServices)).toBe(true)
-    expect(isDevelopModeAllowlistedHost('127.0.0.1:7272', devServices)).toBe(true)
-    expect(isDevelopModeAllowlistedHost('[::1]:7272', devServices)).toBe(true)
-    expect(isDevelopModeAllowlistedHost('http://localhost:7272/api/curl', devServices)).toBe(true)
-    expect(isDevelopModeAllowlistedHost('127.0.0.1:7373', devServices)).toBe(true)
+  it('allows :7272 loopback hosts and enabled developMode service hosts without prompting in local dev builds', () => {
+    expect(isDevelopModeAllowlistedHost('localhost:7272', devServices, { isLocalDevBuild: true })).toBe(true)
+    expect(isDevelopModeAllowlistedHost('127.0.0.1:7272', devServices, { isLocalDevBuild: true })).toBe(true)
+    expect(isDevelopModeAllowlistedHost('[::1]:7272', devServices, { isLocalDevBuild: true })).toBe(true)
+    expect(isDevelopModeAllowlistedHost('http://localhost:7272/api/curl', devServices, { isLocalDevBuild: true })).toBe(true)
+    expect(isDevelopModeAllowlistedHost('127.0.0.1:7373', devServices, { isLocalDevBuild: true })).toBe(true)
+  })
+
+  it('always returns false in production builds even when developMode is enabled on :7272', () => {
+    expect(isDevelopModeAllowlistedHost('localhost:7272', devServices, { isLocalDevBuild: false })).toBe(false)
+    expect(isDevelopModeAllowlistedHost('127.0.0.1:7272', devServices, { isLocalDevBuild: false })).toBe(false)
+    expect(isDevelopModeAllowlistedHost('http://localhost:7272/api/curl', devServices, { isLocalDevBuild: false })).toBe(false)
+    expect(isDevelopModeAllowlistedHost('127.0.0.1:7373', devServices, { isLocalDevBuild: false })).toBe(false)
   })
 
   it('blocks non-dev ports, wildcards, userinfo URLs, and inactive developMode configs', () => {
-    expect(isDevelopModeAllowlistedHost('localhost:6379', devServices)).toBe(false)
-    expect(isDevelopModeAllowlistedHost('localhost:11434', devServices)).toBe(false)
-    expect(isDevelopModeAllowlistedHost('*', devServices)).toBe(false)
-    expect(isDevelopModeAllowlistedHost('http://user:pass@localhost:7272/api', devServices)).toBe(false)
-    expect(isDevelopModeAllowlistedHost('localhost:7272', [{ baseUrl: 'http://localhost:7272', scriptKey: 'prod-key', enabled: true, developMode: false }])).toBe(false)
-    expect(isDevelopModeAllowlistedHost('localhost:7272', [{ baseUrl: 'http://localhost:7272', scriptKey: 'disabled-dev', enabled: false, developMode: true }])).toBe(false)
+    expect(isDevelopModeAllowlistedHost('localhost:6379', devServices, { isLocalDevBuild: true })).toBe(false)
+    expect(isDevelopModeAllowlistedHost('localhost:11434', devServices, { isLocalDevBuild: true })).toBe(false)
+    expect(isDevelopModeAllowlistedHost('*', devServices, { isLocalDevBuild: true })).toBe(false)
+    expect(isDevelopModeAllowlistedHost('http://user:pass@localhost:7272/api', devServices, { isLocalDevBuild: true })).toBe(false)
+    expect(
+      isDevelopModeAllowlistedHost('localhost:7272', [{ baseUrl: 'http://localhost:7272', scriptKey: 'prod-key', enabled: true, developMode: false }], { isLocalDevBuild: true })
+    ).toBe(false)
+    expect(
+      isDevelopModeAllowlistedHost('localhost:7272', [{ baseUrl: 'http://localhost:7272', scriptKey: 'disabled-dev', enabled: false, developMode: true }], {
+        isLocalDevBuild: true,
+      })
+    ).toBe(false)
   })
 })

@@ -39,6 +39,9 @@ import {
 import { ensureExtensionServicesState, loadPermissionModeForScriptKey } from '../shared/extension-storage/services-state'
 import { permissionLogger } from '../shared/logger'
 
+declare const __EXTENSION_IS_DEV_BUILD__: boolean | undefined
+const IS_LOCAL_DEV_BUILD = typeof __EXTENSION_IS_DEV_BUILD__ === 'boolean' && __EXTENSION_IS_DEV_BUILD__ === true
+
 export const PERMISSION_MODAL_MESSAGE_TYPE = 'VWS_PERMISSION_MODAL_SHOW'
 export const PERMISSION_MODAL_RESULT_MESSAGE_TYPE = 'VWS_PERMISSION_MODAL_RESULT'
 export const PERMISSION_REGISTRY_CHANGED_MESSAGE_TYPE = 'VWS_PERMISSION_REGISTRY_CHANGED'
@@ -505,7 +508,7 @@ export async function ensureScriptPermissionForTab(tabId: number, request: Scrip
     (request.capability === 'network' || request.capability === 'open-tab' || request.capability === 'download' || request.capability === 'capture-screenshot')
   ) {
     const servicesState = await ensureExtensionServicesState()
-    if (isDevelopModeAllowlistedHost(request.resource, servicesState.services)) {
+    if (isDevelopModeAllowlistedHost(request.resource, servicesState.services, { isLocalDevBuild: IS_LOCAL_DEV_BUILD })) {
       if (sessionDenyKeys.get(tabId)?.has(key)) {
         return false
       }

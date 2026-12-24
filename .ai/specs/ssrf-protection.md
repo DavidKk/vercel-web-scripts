@@ -81,6 +81,6 @@
 - **非常规 IP 归一化**：支持十进制整数（`2130706433`）、十六进制（`0x7f000001`）、八进制（`0177.0.0.1`）、简写（`127.1`）以及 IPv4-mapped IPv6（`::ffff:127.0.0.1`）。
 - **逐跳重定向校验（`redirect: 'manual'`，最多 3 跳）**：在 [`extension/src/shell/background-bridge.ts`](../../extension/src/shell/background-bridge.ts) 中逐跳解析 `Location` 并重新分类；跨源自动剥离 `Authorization` / `Cookie` / `Proxy-Authorization`；任何重定向落入回环/内网地址升级为 `redirect-local`（高危 SSRF）。
 - **分级二次确认与禁默认授权**：
-  - `loopback` / `private` / `redirect-local`：**绕过 `trust` 模式与通配符 `*`**（精确绑定 `host[:port]`）；弹窗标红并默认选中「拒绝」；所有权限弹窗均提供「始终允许」快捷入口，但任何「始终允许」操作均强制弹出二次风险确认框说明严重性后才可持久化授权（开发模式下指向 `:7272` 及对应开发服务除外，默认白名单放行）。
+  - `loopback` / `private` / `redirect-local`：**绕过 `trust` 模式与通配符 `*`**（精确绑定 `host[:port]`）；弹窗标红并默认选中「拒绝」；所有权限弹窗均提供「始终允许」快捷入口，但任何「始终允许」操作均强制弹出二次风险确认框说明严重性后才可持久化授权（仅本地开发监听构建 `__EXTENSION_IS_DEV_BUILD__ === true` 且开启 `developMode` 时，指向 `:7272` 及对应开发服务的直连请求走开发白名单免弹窗；生产构建一律正常弹窗）。
   - `same-origin`（与当前标签页 `sender.tab.url` 同 host[:port]）：绕过 `trust` 自动放行，弹窗以琥珀色提示本域风险。
 - **单测**：[`__tests__/shared/url-risk.spec.ts`](../../__tests__/shared/url-risk.spec.ts)。

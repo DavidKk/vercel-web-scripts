@@ -364,14 +364,18 @@ export function isTrustedPresetRuntimeServiceUrl(rawUrl: string, method: string,
 const DEV_MODE_DEFAULT_LOOPBACK_HOSTS: readonly string[] = ['localhost:7272', '127.0.0.1:7272', '[::1]:7272']
 
 /**
- * Return true when Develop Mode is active on at least one enabled Magky service AND `hostOrUrl`
- * targets either the default local dev server (`localhost:7272` / `127.0.0.1:7272` / `[::1]:7272`)
- * or an enabled `developMode: true` service's configured `baseUrl` host[:port].
+ * Return true ONLY in local watch/dev extension builds (`options.isLocalDevBuild === true`) when
+ * Develop Mode is active on at least one enabled Magky service AND `hostOrUrl` targets either the
+ * default local dev server (`localhost:7272` / `127.0.0.1:7272` / `[::1]:7272`) or an enabled
+ * `developMode: true` service's configured `baseUrl` host[:port].
  *
- * Non-dev ports (e.g. `:6379`, `:11434`, `:8080`), wildcard `*`, userinfo URLs, and production
- * setups where no enabled service has `developMode: true` always return `false`.
+ * Production extension builds (`isLocalDevBuild: false`), non-dev ports (e.g. `:6379`, `:11434`),
+ * wildcard `*`, userinfo URLs, and configs without an enabled `developMode` service always return `false`.
  */
-export function isDevelopModeAllowlistedHost(hostOrUrl: string, services: readonly ConfiguredRuntimeServiceEndpoint[]): boolean {
+export function isDevelopModeAllowlistedHost(hostOrUrl: string, services: readonly ConfiguredRuntimeServiceEndpoint[], options: { isLocalDevBuild: boolean }): boolean {
+  if (!options.isLocalDevBuild) {
+    return false
+  }
   const raw = hostOrUrl?.trim()
   if (!raw || raw === '*') {
     return false
