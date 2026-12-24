@@ -9,18 +9,29 @@ import { showMmNotification } from '@ext/ui/mm-notification'
 import { updateMmTooltip } from '@ext/ui/shared/mm-tooltip'
 import { BROWSER_AI_MODEL_ID, BROWSER_AI_MODEL_NAME } from '@shared/agent/browser-ai-client'
 import { LOCAL_BROWSER_MODELS } from '@shared/agent/local-models'
-import { getActiveModelProfile, MODEL_PROFILES_STORAGE_KEY, setActiveModelProfile } from '@shared/agent/model-profiles'
+import { isModelAllowed } from '@shared/agent/model-filter'
+import { getActiveModelProfile, MODEL_PROFILES_STORAGE_KEY, parseModelProfiles, setActiveModelProfile, upsertModelProfile } from '@shared/agent/model-profiles'
+import { getModelPreset } from '@shared/agent/presets'
+import { buildProfileModelSelectOptions, QuickModelPopoverController } from '@shared/agent/quick-model-popover'
 import { mountUpgradeCountdownBanner, type UpgradeBannerHandle } from '@shared/agent/sidebar-view/sidebar-upgrade-banner'
 import { shouldSuggestModelUpgrade } from '@shared/agent/task-complexity'
+import type { ModelChannelStore } from '@shared/agent/types'
 import { formatAbsoluteTime24h, formatRelativeTime } from '@shared/format-relative-time'
-import { autoLocalize, t } from '@shared/i18n'
+import { autoLocalize, LOCALE_STORAGE_KEY, readStoredLocale, t } from '@shared/i18n'
 import { currentThemePreference, setTheme, subscribeTheme, themeIconSvg, type ThemePreference } from '@shared/theme'
 import { ensureMenuScrollIndicator as ensureMenuScrollIndicatorShared } from '@shared/ui/scroll-indicator'
 
 import { type AgentUiMessage, runAgentLoop } from './agent-loop'
 import { renderAgentMarkdownToHtml } from './agent-markdown'
 import { bindMmScrollIndicatorByRef, createMmScrollIndicatorShell, refreshScrollIndicator } from './agent-scroll'
-import { type AgentChatSession, type AgentChatSessionStore, createEmptySession, loadAgentSessionStore, saveAgentSessionStore } from './agent-session-storage'
+import {
+  type AgentChatSession,
+  type AgentChatSessionStore,
+  createEmptySession,
+  loadAgentSessionStore,
+  saveAgentSessionStore,
+  VWS_AGENT_CHAT_SESSIONS_KEY,
+} from './agent-session-storage'
 import { loadAgentLlmConfig, loadAgentPrefs, updateActiveModelId } from './agent-storage'
 import { createThinkingCardElement, finalizeThinkingCard, updateThinkingCard } from './agent-thinking-card'
 import { filterToolsForAgent } from './agent-tools'
@@ -59,6 +70,8 @@ export class MmSidepanelApp extends HTMLElement {
   private preferredModelId = ''
   private modelOptions: AgentLlmModelInfo[] = []
   private modelsLoaded = false
+  private profileStore: ModelChannelStore = parseModelProfiles(null)
+  private modelPopoverCtrl: QuickModelPopoverController | null = null
   /** Last models.list / refresh failure for tooltip + notification. */
   private modelsError = ''
   /** Shared in-flight models refresh so clicks wait instead of no-op. */
@@ -131,6 +144,16 @@ export class MmSidepanelApp extends HTMLElement {
         if (area === 'local' && changes[MODEL_PROFILES_STORAGE_KEY]) {
           void this.syncFromModelChannels()
         }
+        if (area === 'local' && changes[VWS_AGENT_CHAT_SESSIONS_KEY] && !this.chatAbort) {
+          void loadAgentSessionStore().then((nextStore) => {
+            this.sessionStore = nextStore
+            if (nextStore.activeSessionId) {
+              this.draftSession = null
+            }
+            this.renderSessionMenu()
+            this.renderChatLog()
+          })
+        }
       }
       chrome.storage.onChanged.addListener(this.storageListener)
     }
@@ -157,6 +180,8 @@ export class MmSidepanelApp extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    this.modelPopoverCtrl?.destroy()
+    this.modelPopoverCtrl = null
     this.unsubscribeAutoLocalize?.()
     this.unsubscribeAutoLocalize = undefined
     this.unsubscribeTheme?.()
@@ -218,10 +243,81 @@ export class MmSidepanelApp extends HTMLElement {
     this.querySelector('[data-action="open-settings"]')?.addEventListener('click', () => {
       this.openModelChannelsAdmin()
     })
-    this.querySelector('[data-ref="channel-trigger"]')?.addEventListener('click', (event) => {
-      event.stopPropagation()
-      void this.toggleChannelMenu()
-    })
+    const channelTrigger = this.querySelector<HTMLElement>('[data-ref="channel-trigger"]')
+    if (channelTrigger) {
+      this.modelPopoverCtrl = new QuickModelPopoverController({
+        mountRoot: document.body,
+        triggerEl: channelTrigger,
+        side: 'bottom',
+        onOpenChange: (open) => {
+          const picker = this.querySelector('[data-ref="channel-picker"]')
+          if (open) {
+            this.hideSessionMenu()
+            this.hideModelMenu()
+            picker?.setAttribute('open', '')
+          } else {
+            picker?.removeAttribute('open')
+          }
+        },
+        onBeforeOpen: async () => {
+          await this.reloadProfileStore()
+          if (!this.modelsLoaded && !this.modelsLoading) {
+            void this.refreshGeminiModels({ force: true })
+          }
+        },
+        getState: () => {
+          const active = getActiveModelProfile(this.profileStore)
+          const channels = this.profileStore.profiles.map((p) => ({
+            value: p.id,
+            label: p.name || getModelPreset(p.config.provider).name || p.config.provider,
+          }))
+          const presetModels =
+            active.config.provider === 'browser-ai'
+              ? [{ id: BROWSER_AI_MODEL_ID, name: BROWSER_AI_MODEL_NAME }]
+              : active.config.provider === 'browser-local'
+                ? LOCAL_BROWSER_MODELS
+                : getModelPreset(active.config.provider).models
+          const remoteModels = this.modelsLoaded && this.modelOptions.length > 0 ? this.modelOptions.map((m) => ({ id: m.id, name: m.displayName || m.id })) : undefined
+          const currentModel = this.preferredModelId || active.config.model
+          const models = buildProfileModelSelectOptions(active.config.provider, currentModel, presetModels, remoteModels, (m) => isModelAllowed(m, active.filter))
+          return {
+            channels,
+            selectedChannelId: active.id,
+            models,
+            selectedModelId: currentModel || models[0]?.value || '',
+            loadingModels: this.modelsLoading,
+          }
+        },
+        onSelectChannel: async (channelId) => {
+          const store = (await hasStoredExtensionModelProfiles()) ? await loadExtensionModelProfilesStore() : this.profileStore
+          if (store.activeProfileId === channelId) return
+          const nextStore = setActiveModelProfile(store, channelId)
+          this.profileStore = nextStore
+          await saveExtensionModelProfilesStore(nextStore)
+          await this.syncFromModelChannels()
+        },
+        onSelectModel: async (modelId) => {
+          await this.selectModel(modelId)
+          const active = getActiveModelProfile(this.profileStore)
+          const nextStore = upsertModelProfile(this.profileStore, {
+            ...active,
+            config: {
+              ...active.config,
+              model: modelId,
+            },
+          })
+          this.profileStore = nextStore
+          await saveExtensionModelProfilesStore(nextStore)
+        },
+        onOpenSettings: () => {
+          this.openModelChannelsAdmin()
+        },
+      })
+      channelTrigger.addEventListener('click', (event) => {
+        event.stopPropagation()
+        this.modelPopoverCtrl?.toggle()
+      })
+    }
     this.querySelector('[data-ref="model-trigger"]')?.addEventListener('click', (event) => {
       event.stopPropagation()
       void this.onModelTriggerClick()
@@ -365,8 +461,22 @@ export class MmSidepanelApp extends HTMLElement {
     this.syncComposerSendState()
   }
 
+  private async reloadProfileStore(): Promise<void> {
+    if (await hasStoredExtensionModelProfiles()) {
+      this.profileStore = await loadExtensionModelProfilesStore()
+    } else {
+      this.profileStore = parseModelProfiles(null)
+    }
+    this.modelPopoverCtrl?.update()
+  }
+
   private async bootstrap(): Promise<void> {
+    const storedLoc = readStoredLocale()
+    if (storedLoc && typeof chrome !== 'undefined' && chrome.storage?.local) {
+      void chrome.storage.local.set({ [LOCALE_STORAGE_KEY]: storedLoc }).catch(() => undefined)
+    }
     this.sessionStore = await loadAgentSessionStore()
+    await this.reloadProfileStore()
     const llm = await loadAgentLlmConfig()
     this.preferredModelId = llm.model
     this.syncModelLabel()
@@ -378,14 +488,17 @@ export class MmSidepanelApp extends HTMLElement {
   }
 
   private async syncFromModelChannels(): Promise<void> {
+    await this.reloadProfileStore()
     const llm = await loadAgentLlmConfig()
     this.preferredModelId = llm.model
     this.modelsLoaded = false
     this.syncModelLabel()
+    this.modelPopoverCtrl?.update()
     await this.refreshGeminiModelsIfConfigured()
   }
 
   private openModelChannelsAdmin(): void {
+    this.modelPopoverCtrl?.close()
     this.hideModelMenu()
     this.hideSessionMenu()
     void sendShellMessage({ type: 'OPEN_ADMIN_PAGE', page: 'admin.html#agents/models' })
@@ -587,15 +700,13 @@ export class MmSidepanelApp extends HTMLElement {
   }
 
   private hideChannelMenu(): void {
+    this.modelPopoverCtrl?.close()
     const picker = this.querySelector('[data-ref="channel-picker"]') as HTMLElement | null
     const menu = this.querySelector('[data-ref="channel-menu"]') as HTMLElement | null
     const trigger = this.querySelector('[data-ref="channel-trigger"]') as HTMLButtonElement | null
-    if (!picker || !menu || !trigger) {
-      return
-    }
-    picker.removeAttribute('open')
-    menu.hidden = true
-    trigger.setAttribute('aria-expanded', 'false')
+    picker?.removeAttribute('open')
+    if (menu) menu.hidden = true
+    trigger?.setAttribute('aria-expanded', 'false')
   }
 
   private async toggleChannelMenu(): Promise<void> {
@@ -1139,6 +1250,7 @@ export class MmSidepanelApp extends HTMLElement {
     // Show Loading immediately so Refresh clicks always produce visible feedback.
     this.modelsLoading = true
     this.syncModelLabel()
+    this.modelPopoverCtrl?.update()
     try {
       if (await hasStoredExtensionModelProfiles()) {
         const store = await loadExtensionModelProfilesStore()
@@ -1224,6 +1336,7 @@ export class MmSidepanelApp extends HTMLElement {
       if (generation === this.modelsRefreshGeneration) {
         this.modelsLoading = false
         this.syncModelLabel()
+        this.modelPopoverCtrl?.update()
         const menu = this.querySelector('[data-ref="model-menu"]') as HTMLElement | null
         if (menu && !menu.hidden) {
           this.renderModelMenu()

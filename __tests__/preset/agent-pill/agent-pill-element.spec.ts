@@ -54,17 +54,15 @@ describe('VwsAgentPillElement', () => {
     expect(typewriter.textContent).toBe('Kiki')
   })
 
-  it('does NOT contain "Allow Once" in the bar and settings button is present', () => {
+  it('should omit "Allow Once" in the bar and render model popover trigger plus sidebar toggle', () => {
     const shadow = element.shadowRoot!
-    // Verify "Allow Once" is completely removed from the bar
     expect(shadow.querySelector('.agent-allow-all-label')).toBeNull()
     expect(shadow.querySelector('.cb-allow-all')).toBeNull()
     expect(shadow.textContent).not.toContain('允许本次')
     expect(shadow.textContent).not.toContain('Allow Once')
 
-    // Settings gear button is present in the bar and opens admin
-    expect(shadow.querySelector('.btn-model-settings')).not.toBeNull()
-    expect(shadow.querySelector('.agent-model-popover')).toBeNull()
+    expect(shadow.querySelector('.btn-model-popover')).not.toBeNull()
+    expect(shadow.querySelector('.btn-open-sidebar')).not.toBeNull()
   })
 
   it('supports drag, pointermove threshold, and double-click to snap back', () => {
@@ -313,24 +311,41 @@ describe('VwsAgentPillElement', () => {
     expect(bar.classList.contains('is-card-open')).toBe(false)
   })
 
-  it('opens extension admin pages directly on gear click and on bar right-click', () => {
+  it('should open the Models & Platform popover on sliders click, open model settings on popover gear click, and toggle sidebar on sidebar button click', () => {
     const shadow = element.shadowRoot!
-    const openSpy = jest.spyOn(element, 'openExtensionAdmin').mockImplementation(() => {})
+    const openAdminSpy = jest.spyOn(element, 'openExtensionAdmin').mockImplementation(() => {})
+    const openSidebarSpy = jest.spyOn(element, 'openSidebar').mockImplementation(() => {})
 
-    // Direct click on gear button -> opens admin inpage config directly
-    const settingsBtn = shadow.querySelector('.btn-model-settings') as HTMLButtonElement
-    expect(settingsBtn).not.toBeNull()
-    settingsBtn.click()
-    expect(openSpy).toHaveBeenCalledWith('admin.html#agents/inpage')
+    // Left-click on sliders button -> opens Models & Platform quick popover instead of navigating directly
+    const popoverBtn = shadow.querySelector('.btn-model-popover') as HTMLButtonElement
+    const popupEl = shadow.querySelector('.vws-qmp-popup') as HTMLElement
+    expect(popoverBtn).not.toBeNull()
+    expect(popupEl).not.toBeNull()
+    expect(popupEl.hidden).toBe(true)
 
-    // Context menu / right-click on gear button -> opens admin inpage config directly
-    settingsBtn.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
-    expect(openSpy).toHaveBeenCalledWith('admin.html#agents/inpage')
+    popoverBtn.click()
+    expect(popupEl.hidden).toBe(false)
+    expect(openAdminSpy).not.toHaveBeenCalled()
+    expect(popupEl.querySelector('[data-qmp-select="channel"]')).not.toBeNull()
+    expect(popupEl.querySelector('[data-qmp-select="model"]')).not.toBeNull()
 
-    // Right-click on bar -> opens admin inpage config
+    // Clicking the gear icon inside the Models & Platform popover navigates to Model Channels
+    const gearBtn = popupEl.querySelector('[data-action="qmp-open-settings"]') as HTMLButtonElement
+    expect(gearBtn).not.toBeNull()
+    gearBtn.click()
+    expect(popupEl.hidden).toBe(true)
+    expect(openAdminSpy).toHaveBeenCalledWith('admin.html#agents/models')
+
+    // Sidebar button on the right side of the pill bar opens the sidebar
+    const sidebarBtn = shadow.querySelector('.btn-open-sidebar') as HTMLButtonElement
+    expect(sidebarBtn).not.toBeNull()
+    sidebarBtn.click()
+    expect(openSidebarSpy).toHaveBeenCalledTimes(1)
+
+    // Right-click on bar -> still opens admin inpage config shortcut
     const bar = shadow.querySelector('.agent-pill-bar') as HTMLElement
     bar.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
-    expect(openSpy).toHaveBeenCalledWith('admin.html#agents/inpage')
+    expect(openAdminSpy).toHaveBeenCalledWith('admin.html#agents/inpage')
   })
 
   it('dispatches custom event and window message when openExtensionAdmin is called', () => {

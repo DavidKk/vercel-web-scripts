@@ -1,11 +1,75 @@
 import { MODEL_PROFILES_STORAGE_KEY } from '@shared/agent/model-profiles'
 import { AGENT_INJECTED_DRAWER_STORAGE_KEY, AGENT_PILL_ENABLED_STORAGE_KEY } from '@shared/agent/web-storage-client'
+import { isLocale, type Locale, LOCALE_STORAGE_KEY, localeFromLanguageTags } from '@shared/i18n'
 
 import { ensureExtensionServicesState, getShellGloballyEnabled } from '../shared/extension-storage'
 import type { ShellResponse } from '../shared/messages'
 import { mergeWebModelProfilesPreservingSealedKeys, stripSecretsFromModelProfilesJson } from '../shared/model-profiles-vault'
 import { WEB_MESSAGE_SOURCE, WEB_RESPONSE_SOURCE } from './constants'
 import { getExtensionVersion, getRuntimeId, isExtensionContextInvalidated } from './extension-context'
+
+const EXT_CHAT_SESSIONS_KEY = 'vws_agent_chat_sessions'
+
+interface StoredExtUiMessage {
+  id: string
+  kind: 'user' | 'assistant' | 'tool'
+  text?: string
+  createdAt?: number
+}
+
+interface StoredExtChatSession {
+  id: string
+  title: string
+  messages: StoredExtUiMessage[]
+  createdAt: number
+  updatedAt: number
+}
+
+interface StoredExtSessionStore {
+  activeSessionId: string | null
+  sessions: StoredExtChatSession[]
+}
+
+export function resolveEffectiveBridgeLocale(rawLocale: unknown): Locale {
+  if (isLocale(rawLocale)) {
+    return rawLocale
+  }
+  const tags: string[] = []
+  try {
+    const uiLang = chrome.i18n?.getUILanguage?.()
+    if (uiLang) tags.push(uiLang)
+  } catch {
+    // Ignore
+  }
+  if (typeof navigator !== 'undefined') {
+    tags.push(navigator.language, ...(navigator.languages ?? []))
+  }
+  return localeFromLanguageTags(tags)
+}
+
+export function extractActiveExtSessionSnapshot(raw: unknown): {
+  sessionId: string | null
+  messages: Array<{ kind: 'user' | 'assistant'; text: string; createdAt: number }>
+} {
+  if (!raw || typeof raw !== 'object') {
+    return { sessionId: null, messages: [] }
+  }
+  const store = raw as Partial<StoredExtSessionStore>
+  const sessions = Array.isArray(store.sessions) ? store.sessions : []
+  if (!store.activeSessionId) {
+    return { sessionId: null, messages: [] }
+  }
+  const active = sessions.find((s) => s && s.id === store.activeSessionId)
+  if (!active || !Array.isArray(active.messages)) {
+    return { sessionId: null, messages: [] }
+  }
+  const messages = active.messages
+    .filter((m): m is StoredExtUiMessage & { kind: 'user' | 'assistant'; text: string } =>
+      Boolean(m && (m.kind === 'user' || m.kind === 'assistant') && typeof m.text === 'string')
+    )
+    .map((m) => ({ kind: m.kind, text: m.text, createdAt: typeof m.createdAt === 'number' ? m.createdAt : active.updatedAt || Date.now() }))
+  return { sessionId: active.id, messages }
+}
 
 type WebInstallMessage =
   | {
@@ -50,6 +114,24 @@ type WebInstallMessage =
       requestId?: string
       payload?: Record<string, unknown>
     }
+  | {
+      source: typeof WEB_MESSAGE_SOURCE
+      type: 'MAGICKMONKEY_LIST_ACTIVE_MODELS'
+      requestId?: string
+      payload?: Record<string, unknown>
+    }
+  | {
+      source: typeof WEB_MESSAGE_SOURCE
+      type: 'MAGICKMONKEY_GET_ACTIVE_AGENT_SESSION'
+      requestId?: string
+      payload?: Record<string, unknown>
+    }
+  | {
+      source: typeof WEB_MESSAGE_SOURCE
+      type: 'MAGICKMONKEY_APPEND_AGENT_TURN'
+      requestId?: string
+      payload?: { userText?: string; assistantText?: string }
+    }
 
 function normalizeBaseUrl(value: string): string {
   return value.trim().replace(/\/+$/, '')
@@ -71,7 +153,8 @@ async function isServiceConnected(baseUrl: string, scriptKey: string): Promise<b
 }
 
 function postWebResponse(event: MessageEvent, type: string, requestId: string | undefined, payload: Record<string, unknown>): void {
-  window.postMessage({ source: WEB_RESPONSE_SOURCE, type, requestId, payload }, event.origin)
+  const targetOrigin = event.origin && event.origin !== 'null' ? event.origin : '*'
+  window.postMessage({ source: WEB_RESPONSE_SOURCE, type, requestId, payload }, targetOrigin)
 }
 
 function postWebInstallFailure(event: MessageEvent, data: WebInstallMessage, payload: { ok: false; installed: boolean; error: string; extensionVersion: string }): void {
@@ -92,7 +175,10 @@ export function isWebInstallMessage(data: unknown): data is WebInstallMessage {
       message.type === 'MAGICKMONKEY_SAVE_MODEL_PROFILES' ||
       message.type === 'MAGICKMONKEY_GET_PILL_CONFIG' ||
       message.type === 'MAGICKMONKEY_SAVE_PILL_CONFIG' ||
-      message.type === 'MAGICKMONKEY_OPEN_AGENT_SIDEPANEL')
+      message.type === 'MAGICKMONKEY_OPEN_AGENT_SIDEPANEL' ||
+      message.type === 'MAGICKMONKEY_LIST_ACTIVE_MODELS' ||
+      message.type === 'MAGICKMONKEY_GET_ACTIVE_AGENT_SESSION' ||
+      message.type === 'MAGICKMONKEY_APPEND_AGENT_TURN')
   )
 }
 
@@ -112,12 +198,14 @@ export async function handleWebInstallMessage(event: MessageEvent, data: WebInst
     }
 
     if (data.type === 'MAGICKMONKEY_GET_MODEL_PROFILES') {
-      const result = await chrome.storage.local.get(MODEL_PROFILES_STORAGE_KEY)
+      const result = await chrome.storage.local.get([MODEL_PROFILES_STORAGE_KEY, LOCALE_STORAGE_KEY])
       const raw = result[MODEL_PROFILES_STORAGE_KEY] as string | undefined
+      const locale = resolveEffectiveBridgeLocale(result[LOCALE_STORAGE_KEY])
       postWebResponse(event, 'MAGICKMONKEY_GET_MODEL_PROFILES_PONG', data.requestId, {
         ok: true,
         installed: true,
         raw: stripSecretsFromModelProfilesJson(raw),
+        locale,
         extensionVersion,
       })
       return
@@ -141,15 +229,20 @@ export async function handleWebInstallMessage(event: MessageEvent, data: WebInst
     }
 
     if (data.type === 'MAGICKMONKEY_GET_PILL_CONFIG') {
-      const [result, shellEnabled] = await Promise.all([chrome.storage.local.get([AGENT_PILL_ENABLED_STORAGE_KEY, AGENT_INJECTED_DRAWER_STORAGE_KEY]), getShellGloballyEnabled()])
+      const [result, shellEnabled] = await Promise.all([
+        chrome.storage.local.get([AGENT_PILL_ENABLED_STORAGE_KEY, AGENT_INJECTED_DRAWER_STORAGE_KEY, LOCALE_STORAGE_KEY]),
+        getShellGloballyEnabled(),
+      ])
       const enabled = result[AGENT_PILL_ENABLED_STORAGE_KEY] !== false
       const injectedDrawerEnabled = result[AGENT_INJECTED_DRAWER_STORAGE_KEY] === true
+      const locale = resolveEffectiveBridgeLocale(result[LOCALE_STORAGE_KEY])
       postWebResponse(event, 'MAGICKMONKEY_GET_PILL_CONFIG_PONG', data.requestId, {
         ok: true,
         installed: true,
         enabled,
         injectedDrawerEnabled,
         shellEnabled,
+        locale,
         extensionVersion,
       })
       return
@@ -171,6 +264,89 @@ export async function handleWebInstallMessage(event: MessageEvent, data: WebInst
         installed: true,
         extensionVersion,
       })
+      return
+    }
+
+    if (data.type === 'MAGICKMONKEY_GET_ACTIVE_AGENT_SESSION') {
+      const stored = await chrome.storage.local.get(EXT_CHAT_SESSIONS_KEY)
+      const snapshot = extractActiveExtSessionSnapshot(stored[EXT_CHAT_SESSIONS_KEY])
+      postWebResponse(event, 'MAGICKMONKEY_GET_ACTIVE_AGENT_SESSION_RESULT', data.requestId, {
+        ok: true,
+        installed: true,
+        ...snapshot,
+        extensionVersion,
+      })
+      return
+    }
+
+    if (data.type === 'MAGICKMONKEY_APPEND_AGENT_TURN') {
+      const userText = typeof data.payload?.userText === 'string' ? data.payload.userText.trim() : ''
+      const assistantText = typeof data.payload?.assistantText === 'string' ? data.payload.assistantText.trim() : ''
+      if (userText || assistantText) {
+        const stored = await chrome.storage.local.get(EXT_CHAT_SESSIONS_KEY)
+        const rawStore = stored[EXT_CHAT_SESSIONS_KEY] as Partial<StoredExtSessionStore> | undefined
+        const sessions: StoredExtChatSession[] = Array.isArray(rawStore?.sessions) ? [...rawStore!.sessions] : []
+        const now = Date.now()
+        let active = rawStore?.activeSessionId ? sessions.find((s) => s.id === rawStore.activeSessionId) : undefined
+        if (!active) {
+          const title = (userText || assistantText).replace(/\s+/g, ' ').slice(0, 42) || 'New chat'
+          active = {
+            id: typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `sess_${now}`,
+            title,
+            messages: [],
+            createdAt: now,
+            updatedAt: now,
+          }
+          sessions.unshift(active)
+        }
+        if (userText) {
+          active.messages.push({ id: `u_${now}_${Math.random().toString(36).slice(2, 7)}`, kind: 'user', text: userText, createdAt: now })
+        }
+        if (assistantText) {
+          active.messages.push({ id: `a_${now + 1}_${Math.random().toString(36).slice(2, 7)}`, kind: 'assistant', text: assistantText, createdAt: now + 1 })
+        }
+        if ((!active.title || active.title === 'New chat') && userText) {
+          active.title = userText.replace(/\s+/g, ' ').slice(0, 42)
+        }
+        active.updatedAt = now + 1
+        await chrome.storage.local.set({
+          [EXT_CHAT_SESSIONS_KEY]: {
+            activeSessionId: active.id,
+            sessions: sessions.filter((s) => Array.isArray(s.messages) && s.messages.length > 0).slice(0, 50),
+          },
+        })
+      }
+      postWebResponse(event, 'MAGICKMONKEY_APPEND_AGENT_TURN_RESULT', data.requestId, {
+        ok: true,
+        installed: true,
+        extensionVersion,
+      })
+      return
+    }
+
+    if (data.type === 'MAGICKMONKEY_LIST_ACTIVE_MODELS') {
+      try {
+        const response = (await chrome.runtime.sendMessage({ type: 'AGENT_LLM_LIST_MODELS' })) as ShellResponse
+        const models =
+          response?.ok && 'agentLlmModels' in response && Array.isArray(response.agentLlmModels)
+            ? response.agentLlmModels.map((m) => ({ id: m.id, name: m.displayName || m.id }))
+            : []
+        postWebResponse(event, 'MAGICKMONKEY_LIST_ACTIVE_MODELS_RESULT', data.requestId, {
+          ok: response?.ok === true,
+          installed: true,
+          models,
+          error: response?.ok === false ? response.error : undefined,
+          extensionVersion,
+        })
+      } catch (err) {
+        postWebResponse(event, 'MAGICKMONKEY_LIST_ACTIVE_MODELS_RESULT', data.requestId, {
+          ok: false,
+          installed: true,
+          models: [],
+          error: err instanceof Error ? err.message : 'Failed to list active channel models.',
+          extensionVersion,
+        })
+      }
       return
     }
 

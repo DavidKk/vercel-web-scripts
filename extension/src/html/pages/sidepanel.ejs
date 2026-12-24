@@ -32,16 +32,15 @@
                   type="button"
                   class="mm-sidepanel-icon-btn mm-sidepanel-session-trigger"
                   data-ref="channel-trigger"
-                  aria-haspopup="menu"
+                  aria-haspopup="dialog"
                   aria-expanded="false"
-                  data-mm-tooltip="Select model"
-                  data-i18n-tooltip="sidepanel.selectModel"
+                  data-mm-tooltip="Models & Platform"
+                  data-i18n-tooltip="agent.quickSwitchModel"
                   data-mm-tooltip-placement="bottom"
-                  aria-label="Select model"
+                  aria-label="Models & Platform"
                 >
-                  <span data-icon="settings" class="mm-icon-slot" aria-hidden="true"></span>
+                  <span data-icon="sliders" class="mm-icon-slot" aria-hidden="true"></span>
                 </button>
-                <div class="mm-sidepanel-session-menu" data-ref="channel-menu" hidden role="menu" aria-label="Models"></div>
               </div>
             </div>
           </div>
@@ -103,25 +102,6 @@
               <div class="mm-sidepanel-composer-footer">
                 <p class="mm-sidepanel-chat-status" data-ref="chat-status" role="status"></p>
                 <div class="mm-sidepanel-composer-actions">
-                  <div class="mm-sidepanel-model-picker" data-ref="model-picker">
-                    <button
-                      type="button"
-                      class="mm-sidepanel-model-trigger"
-                      data-ref="model-trigger"
-                      aria-haspopup="listbox"
-                      aria-expanded="false"
-                      title="Select model"
-                      data-i18n-title="sidepanel.selectModel"
-                      aria-label="Select Gemini model"
-                    >
-                      <span class="mm-sidepanel-model-status" data-ref="model-status" data-icon="alertCircle" hidden aria-hidden="true"></span>
-                      <span class="mm-sidepanel-model-label" data-ref="model-label">Refresh</span>
-                      <span class="mm-sidepanel-model-chevron" data-ref="model-chevron" data-icon="chevronDown" hidden aria-hidden="true"></span>
-                    </button>
-                    <div class="mm-sidepanel-model-menu" data-ref="model-menu" hidden role="listbox" aria-label="Models">
-                      <div class="mm-sidepanel-model-empty" data-ref="model-empty">Configure model channels in Admin</div>
-                    </div>
-                  </div>
                   <button type="button" data-action="stop-chat" class="mm-sidepanel-stop-btn hidden" title="Stop" data-i18n-title="sidepanel.stop" aria-label="Stop generating">
                     <span data-icon="stop" class="mm-icon-slot text-white"></span>
                   </button>

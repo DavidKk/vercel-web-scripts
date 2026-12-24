@@ -8,11 +8,15 @@
 import { AGENT_RESPONSE_SOURCE, type AgentPermissionPromptMessage } from '@shared/agent/agent-bridge'
 import { runUnifiedAgentLoop } from '@shared/agent/agent-loop'
 import { defaultAgentPermissionGate } from '@shared/agent/agent-permission'
-import { generateBrowserAiTurn } from '@shared/agent/browser-ai-client'
+import { BROWSER_AI_MODEL_ID, BROWSER_AI_MODEL_NAME, generateBrowserAiTurn } from '@shared/agent/browser-ai-client'
 import { generateBrowserLocalTurn } from '@shared/agent/browser-local-client'
 import { AGENT_EXTENSION_TOOLS, AGENT_MAINTENANCE_PRINCIPLE, IN_PAGE_SANDBOX_TOOL, isBuiltinAgentToolName } from '@shared/agent/extension-tools'
-import { getActiveModelProfile } from '@shared/agent/model-profiles'
+import { LOCAL_BROWSER_MODELS } from '@shared/agent/local-models'
+import { isModelAllowed } from '@shared/agent/model-filter'
+import { getActiveModelProfile, parseModelProfiles, setActiveModelProfile, upsertModelProfile } from '@shared/agent/model-profiles'
 import { streamOpenApiChat } from '@shared/agent/openapi-client'
+import { getModelPreset } from '@shared/agent/presets'
+import { buildProfileModelSelectOptions, QMP_SLIDERS_ICON_SVG, QuickModelPopoverController } from '@shared/agent/quick-model-popover'
 import { appendSharedAgentMessage, readSharedAgentSessions, subscribeSharedAgentSessions } from '@shared/agent/shared-sessions'
 import { COMPACT_SYSTEM_PROMPT_BODY } from '@shared/agent/system-prompt'
 import { lookupToolCatalogEntry } from '@shared/agent/tool-catalog'
@@ -20,11 +24,17 @@ import { formatCompactToolSignature } from '@shared/agent/tool-code-parser'
 import { selectActiveToolsAsync } from '@shared/agent/tool-pruning'
 import type { AgentChatMessage, AgentToolDefinition, ModelChannelStore } from '@shared/agent/types'
 import {
+  appendExtensionAgentTurn,
+  type ExtensionActiveSessionSnapshot,
+  fetchExtensionActiveAgentSession,
+  fetchExtensionActiveChannelModels,
   getStoredAgentPillEnabled,
   getStoredInjectedDrawerEnabled,
   loadWebAgentPillEnabled,
   loadWebInjectedDrawerEnabled,
   loadWebModelProfiles,
+  saveWebModelProfiles,
+  subscribeExtensionAgentSession,
   subscribeWebAgentPillEnabled,
   subscribeWebInjectedDrawerEnabled,
   subscribeWebModelProfiles,
@@ -68,7 +78,37 @@ const SYSTEM_PROMPT = [
 const FULL_LABEL = 'Kiki'
 const ALLOW_ALL_STORAGE_KEY = 'vws.agent.allow-all.v1'
 const PILL_THEME_STORAGE_KEY = 'vws.agent.pill.theme'
+const SERVER_SELECTED_MODEL_KEY = 'magickmonkey.agent.selectedModel'
+const SERVER_MODEL_CHANGED_EVENT = 'mm:workspace-agent-model-changed'
 const BACKTICK_DOUBLE_MS = 500
+
+interface ServerModelCatalogItem {
+  channelId: string
+  channelName: string
+  provider: string
+  id: string
+  name: string
+  isDefault?: boolean
+}
+
+const SERVER_LOCAL_FALLBACK_MODELS: ServerModelCatalogItem[] = [
+  {
+    channelId: 'browser-ai',
+    channelName: 'Browser AI',
+    provider: 'browser-ai',
+    id: BROWSER_AI_MODEL_ID,
+    name: BROWSER_AI_MODEL_NAME,
+    isDefault: false,
+  },
+  ...LOCAL_BROWSER_MODELS.map((m) => ({
+    channelId: 'browser-local',
+    channelName: 'Web Local',
+    provider: 'browser-local',
+    id: m.id,
+    name: m.name,
+    isDefault: false,
+  })),
+]
 
 function escapeCommandHtml(raw: string): string {
   return raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
@@ -137,7 +177,6 @@ function parseCommandModeInput(value: string): { active: boolean; mode: MenuMode
 
 const SVG_CLOSE = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`
 const SVG_SPARKLES = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/><path d="M5 3v4"/><path d="M19 17v4"/><path d="M3 5h4"/><path d="M17 19h4"/></svg>`
-const SVG_SETTINGS = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`
 const SVG_SIDEBAR = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>`
 const SVG_SEND = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>`
 const SVG_MINUS = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>`
@@ -153,16 +192,25 @@ export class VwsAgentPillElement extends HTMLElement {
   private typewriterEl: HTMLElement | null = null
   private promptInput: HTMLInputElement | null = null
   private restoreBtn: HTMLButtonElement | null = null
-  private modelSettingsBtn: HTMLButtonElement | null = null
+  private modelPopoverBtn: HTMLButtonElement | null = null
+  private openSidebarBtn: HTMLButtonElement | null = null
+  private modelPopoverCtrl: QuickModelPopoverController | null = null
   private quickCardSidebarBtn: HTMLButtonElement | null = null
   private sendBtn: HTMLButtonElement | null = null
   private sendIcon: HTMLElement | null = null
   private sendSpinner: HTMLElement | null = null
 
+  private remoteModelsByProfileId = new Map<string, Array<{ id: string; name: string }>>()
+  private loadingPopoverModels = false
+  private serverModels: ServerModelCatalogItem[] = [...SERVER_LOCAL_FALLBACK_MODELS]
+  private serverModelsLoaded = false
+  private serverSelectedChannelId = ''
+  private serverSelectedModelId = ''
+  private serverModelEventListener: ((e: Event) => void) | undefined
+
   private vanishGhostEl: HTMLElement | null = null
   private reappearGhostEl: HTMLElement | null = null
   private quickCardEl: HTMLElement | null = null
-  private quickCardSpinner: HTMLElement | null = null
   private quickCardCtrl: AgentQuickCardController | null = null
   private commandMenuEl: HTMLElement | null = null
   private commandListEl: HTMLUListElement | null = null
@@ -182,6 +230,7 @@ export class VwsAgentPillElement extends HTMLElement {
   private lastBacktickTime = 0
   private unsubscribeCommands: (() => void) | undefined
   private unsubscribeSharedSessions: (() => void) | undefined
+  private unsubscribeExtensionSessions: (() => void) | undefined
 
   private store: ModelChannelStore | null = null
   private position: PillPosition | null = null
@@ -301,14 +350,28 @@ export class VwsAgentPillElement extends HTMLElement {
 
     void loadWebModelProfiles().then((store) => {
       this.store = store
+      this.modelPopoverCtrl?.update()
     })
 
     this.unsubscribeStore = subscribeWebModelProfiles((nextStore) => {
       this.store = nextStore
+      this.modelPopoverCtrl?.update()
+      if (this.modelPopoverCtrl?.openState) {
+        const active = getActiveModelProfile(nextStore)
+        if (active.config.provider !== 'browser-ai' && active.config.provider !== 'browser-local') {
+          void fetchExtensionActiveChannelModels(4000).then((remote) => {
+            if (remote && remote.length > 0) {
+              this.remoteModelsByProfileId.set(active.id, remote)
+              this.modelPopoverCtrl?.update()
+            }
+          })
+        }
+      }
     })
 
     this.unsubscribeLocale = subscribeLocale(() => {
       this.updateLocalizedStrings()
+      this.modelPopoverCtrl?.update()
       if (this.isCommandMenuOpen) {
         this.renderCommandMenu()
       }
@@ -321,11 +384,45 @@ export class VwsAgentPillElement extends HTMLElement {
     })
 
     if (this.isServerAgentOwned()) {
+      this.hydrateServerModelSelection()
+      this.serverModelEventListener = (e: Event) => {
+        const detail = (e as CustomEvent<{ channelId?: string; modelId?: string }>).detail
+        if (detail?.channelId && detail?.modelId) {
+          this.serverSelectedChannelId = detail.channelId
+          this.serverSelectedModelId = detail.modelId
+          this.modelPopoverCtrl?.update()
+        }
+      }
+      window.addEventListener(SERVER_MODEL_CHANGED_EVENT, this.serverModelEventListener)
       this.syncFromSharedSession()
       this.unsubscribeSharedSessions = subscribeSharedAgentSessions(() => {
         this.syncFromSharedSession()
       })
+    } else {
+      void fetchExtensionActiveAgentSession().then((snap) => {
+        if (snap) this.applyExtensionSessionSnapshot(snap)
+      })
+      this.unsubscribeExtensionSessions = subscribeExtensionAgentSession((snap) => {
+        this.applyExtensionSessionSnapshot(snap)
+      })
     }
+  }
+
+  private applyExtensionSessionSnapshot(snap: ExtensionActiveSessionSnapshot): void {
+    if (this.isProcessing) return
+    if (snap.sessionId) {
+      this.pillSessionId = snap.sessionId
+    }
+    this.conversationHistory = snap.messages.slice(-16).map((m) => ({
+      role: m.kind,
+      content: m.text,
+    }))
+    const lastAssistant = [...snap.messages].reverse().find((m) => m.kind === 'assistant' && m.text.trim())
+    this.lastAssistantMessage = lastAssistant ? lastAssistant.text : null
+    if (!this.lastAssistantMessage) {
+      this.quickCardCtrl?.reset()
+    }
+    this.updateAssistantState(Boolean(this.lastAssistantMessage), this.isProcessing)
   }
 
   private syncFromSharedSession(): void {
@@ -348,12 +445,19 @@ export class VwsAgentPillElement extends HTMLElement {
   disconnectedCallback(): void {
     this.activeAbort?.abort()
     this.activeAbort = null
+    this.modelPopoverCtrl?.destroy()
+    this.modelPopoverCtrl = null
     this.clearAllTimers()
     this.unsubscribeStore?.()
     this.unsubscribePillEnabled?.()
     this.unsubscribeLocale?.()
     this.unsubscribeCommands?.()
     this.unsubscribeSharedSessions?.()
+    this.unsubscribeExtensionSessions?.()
+    if (this.serverModelEventListener) {
+      window.removeEventListener(SERVER_MODEL_CHANGED_EVENT, this.serverModelEventListener)
+      this.serverModelEventListener = undefined
+    }
     if (this.mediaQueryList && this.mediaQueryListener) {
       this.mediaQueryList.removeEventListener?.('change', this.mediaQueryListener)
     }
@@ -442,16 +546,16 @@ export class VwsAgentPillElement extends HTMLElement {
   }
 
   private applyTheme(): void {
-    let effective: 'light' | 'dark' = 'dark'
-    if (this.themePref === 'light') {
-      effective = 'light'
-    } else if (this.themePref === 'dark') {
-      effective = 'dark'
-    } else {
-      const isDark = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)').matches : false
-      effective = isDark ? 'dark' : 'light'
-    }
+    const effective: 'light' | 'dark' =
+      this.themePref === 'light'
+        ? 'light'
+        : this.themePref === 'dark'
+          ? 'dark'
+          : typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light'
     this.setAttribute('data-theme', effective)
+    this.modelPopoverCtrl?.update()
   }
 
   private handleConfigChanged(payload: unknown): void {
@@ -513,8 +617,6 @@ export class VwsAgentPillElement extends HTMLElement {
         <div class="quick-card-title">
           ${SVG_SPARKLES}
           <span>${t('agent.quickCardTitle')}</span>
-          <span class="quick-card-status hidden"></span>
-          <span class="quick-card-spinner hidden">${SVG_SPINNER}</span>
         </div>
         <div class="quick-card-controls">
           <button type="button" class="quick-card-ctrl-btn" data-action="open-sidebar" title="${currentLocale() === 'zh' ? '打开侧栏' : 'Open sidebar'}" aria-label="${currentLocale() === 'zh' ? '打开侧栏' : 'Open sidebar'}">${SVG_SIDEBAR}</button>
@@ -526,6 +628,10 @@ export class VwsAgentPillElement extends HTMLElement {
         <div class="quick-card-approval hidden"></div>
         <div class="quick-card-tools hidden"></div>
         <div class="quick-card-stream-text"></div>
+        <div class="quick-card-status hidden" role="status" aria-live="polite">
+          <span class="quick-card-spinner">${SVG_SPINNER}</span>
+          <span class="quick-card-status-text"></span>
+        </div>
         <button type="button" class="quick-card-open-sidebar hidden" data-action="open-full-sidebar">
           ${SVG_SIDEBAR}
           <span>${currentLocale() === 'zh' ? '在侧栏查看全部' : 'Open full reply in sidebar'}</span>
@@ -545,7 +651,6 @@ export class VwsAgentPillElement extends HTMLElement {
     `
     shadow.appendChild(cardEl)
     this.quickCardEl = cardEl
-    this.quickCardSpinner = cardEl.querySelector('.quick-card-spinner')
 
     this.quickCardCtrl = new AgentQuickCardController(cardEl, {
       onOpenSidebar: () => {
@@ -591,9 +696,14 @@ export class VwsAgentPillElement extends HTMLElement {
           ${SVG_SPARKLES}
         </button>
 
-        <!-- Settings Button: Directly opens extension in-page agent configuration -->
-        <button type="button" class="btn-model-settings" title="${t('agent.openAgentSettings')}" aria-label="${t('agent.openAgentSettings')}">
-          ${SVG_SETTINGS}
+        <!-- Models & Platform Popover Button (YGGIT Sliders) -->
+        <button type="button" class="btn-model-popover" title="${t('agent.quickSwitchModel')}" aria-label="${t('agent.quickSwitchModel')}" aria-haspopup="dialog" aria-expanded="false">
+          ${QMP_SLIDERS_ICON_SVG}
+        </button>
+
+        <!-- Sidebar Toggle Button -->
+        <button type="button" class="btn-open-sidebar" title="${t('popup.agentSidePanel')}" aria-label="${t('popup.agentSidePanel')}">
+          ${SVG_SIDEBAR}
         </button>
 
         <!-- Send Button -->
@@ -656,11 +766,201 @@ export class VwsAgentPillElement extends HTMLElement {
     this.skillChipEl = bar.querySelector('.agent-skill-chip')
     this.promptInput = bar.querySelector('.agent-prompt-input')
     this.restoreBtn = bar.querySelector('.btn-restore-answer')
-    this.modelSettingsBtn = bar.querySelector('.btn-model-settings')
+    this.modelPopoverBtn = bar.querySelector('.btn-model-popover')
+    this.openSidebarBtn = bar.querySelector('.btn-open-sidebar')
     this.quickCardSidebarBtn = cardEl.querySelector('[data-action="open-sidebar"]')
     this.sendBtn = bar.querySelector('.btn-send-prompt')
     this.sendIcon = bar.querySelector('.send-icon')
     this.sendSpinner = bar.querySelector('.send-spinner')
+
+    if (this.modelPopoverBtn) {
+      this.modelPopoverCtrl = new QuickModelPopoverController({
+        mountRoot: shadow,
+        triggerEl: this.modelPopoverBtn,
+        side: 'top',
+        onBeforeOpen: async () => {
+          await this.refreshPopoverModels()
+        },
+        getState: () => this.buildModelPopoverState(),
+        onSelectChannel: async (channelId) => {
+          await this.handleSelectPopoverChannel(channelId)
+        },
+        onSelectModel: async (modelId) => {
+          await this.handleSelectPopoverModel(modelId)
+        },
+        onOpenSettings: () => {
+          this.openModelSettings()
+        },
+      })
+    }
+  }
+
+  private hydrateServerModelSelection(): void {
+    try {
+      const raw = window.localStorage.getItem(SERVER_SELECTED_MODEL_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw) as { channelId?: unknown; modelId?: unknown }
+        if (typeof parsed.channelId === 'string' && typeof parsed.modelId === 'string' && parsed.modelId.trim()) {
+          this.serverSelectedChannelId = parsed.channelId
+          this.serverSelectedModelId = parsed.modelId.trim()
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  private persistServerModelSelection(channelId: string, modelId: string): void {
+    this.serverSelectedChannelId = channelId
+    this.serverSelectedModelId = modelId
+    try {
+      window.localStorage.setItem(SERVER_SELECTED_MODEL_KEY, JSON.stringify({ channelId, modelId }))
+    } catch {
+      // Ignore storage errors
+    }
+    window.dispatchEvent(new CustomEvent(SERVER_MODEL_CHANGED_EVENT, { detail: { channelId, modelId } }))
+  }
+
+  private async ensureServerModelsLoaded(force = false): Promise<void> {
+    if (this.serverModelsLoaded && !force) return
+    this.loadingPopoverModels = true
+    this.modelPopoverCtrl?.update()
+    try {
+      const res = await fetch('/api/ai/models', { method: 'GET', credentials: 'include', cache: 'no-store' })
+      if (res.ok) {
+        const json = (await res.json().catch(() => null)) as { data?: { models?: ServerModelCatalogItem[] } } | null
+        const remote = Array.isArray(json?.data?.models) ? json!.data!.models : []
+        this.serverModels = [...remote, ...SERVER_LOCAL_FALLBACK_MODELS]
+        this.serverModelsLoaded = true
+        const valid =
+          this.serverSelectedChannelId &&
+          this.serverSelectedModelId &&
+          this.serverModels.some((m) => m.channelId === this.serverSelectedChannelId && m.id === this.serverSelectedModelId)
+        if (!valid) {
+          const def = remote.find((m) => m.isDefault) ?? remote[0] ?? SERVER_LOCAL_FALLBACK_MODELS[0]
+          if (def) {
+            this.serverSelectedChannelId = def.channelId
+            this.serverSelectedModelId = def.id
+          }
+        }
+      }
+    } catch {
+      // Keep local fallback models
+    } finally {
+      this.loadingPopoverModels = false
+      this.modelPopoverCtrl?.update()
+    }
+  }
+
+  private async refreshPopoverModels(): Promise<void> {
+    if (this.isServerAgentOwned()) {
+      this.hydrateServerModelSelection()
+      await this.ensureServerModelsLoaded(false)
+      return
+    }
+    this.store = await loadWebModelProfiles().catch(() => this.store ?? parseModelProfiles(null))
+    this.modelPopoverCtrl?.update()
+    const active = getActiveModelProfile(this.store)
+    if (active.config.provider === 'browser-ai' || active.config.provider === 'browser-local') {
+      return
+    }
+    this.loadingPopoverModels = true
+    this.modelPopoverCtrl?.update()
+    try {
+      const remote = await fetchExtensionActiveChannelModels(4000)
+      if (remote && remote.length > 0) {
+        this.remoteModelsByProfileId.set(active.id, remote)
+      }
+    } finally {
+      this.loadingPopoverModels = false
+      this.modelPopoverCtrl?.update()
+    }
+  }
+
+  private buildModelPopoverState() {
+    const themeAttr = this.getAttribute('data-theme') === 'light' ? ('light' as const) : ('dark' as const)
+    if (this.isServerAgentOwned()) {
+      const channelMap = new Map<string, string>()
+      for (const item of this.serverModels) {
+        if (!channelMap.has(item.channelId)) {
+          channelMap.set(item.channelId, item.channelName || item.channelId)
+        }
+      }
+      const channels = Array.from(channelMap.entries()).map(([value, label]) => ({ value, label }))
+      const activeChannelId = this.serverSelectedChannelId && channelMap.has(this.serverSelectedChannelId) ? this.serverSelectedChannelId : (channels[0]?.value ?? 'browser-ai')
+      const modelsForChannel = this.serverModels.filter((m) => m.channelId === activeChannelId).map((m) => ({ value: m.id, label: m.name || m.id }))
+      const activeModelId =
+        this.serverSelectedModelId && modelsForChannel.some((m) => m.value === this.serverSelectedModelId) ? this.serverSelectedModelId : (modelsForChannel[0]?.value ?? '')
+      return {
+        channels,
+        selectedChannelId: activeChannelId,
+        models: modelsForChannel,
+        selectedModelId: activeModelId,
+        loadingModels: this.loadingPopoverModels,
+        theme: themeAttr,
+      }
+    }
+
+    const store = this.store ?? parseModelProfiles(null)
+    const active = getActiveModelProfile(store)
+    const channels = store.profiles.map((p) => ({
+      value: p.id,
+      label: p.name || getModelPreset(p.config.provider).name || p.config.provider,
+    }))
+    const presetModels =
+      active.config.provider === 'browser-ai'
+        ? [{ id: BROWSER_AI_MODEL_ID, name: BROWSER_AI_MODEL_NAME }]
+        : active.config.provider === 'browser-local'
+          ? LOCAL_BROWSER_MODELS
+          : getModelPreset(active.config.provider).models
+    const remoteModels = this.remoteModelsByProfileId.get(active.id)
+    const models = buildProfileModelSelectOptions(active.config.provider, active.config.model, presetModels, remoteModels, (m) => isModelAllowed(m, active.filter))
+    return {
+      channels,
+      selectedChannelId: active.id,
+      models,
+      selectedModelId: active.config.model || models[0]?.value || '',
+      loadingModels: this.loadingPopoverModels,
+      theme: themeAttr,
+    }
+  }
+
+  private async handleSelectPopoverChannel(channelId: string): Promise<void> {
+    if (this.isServerAgentOwned()) {
+      const targetModels = this.serverModels.filter((m) => m.channelId === channelId)
+      const nextModel = (targetModels.find((m) => m.isDefault) ?? targetModels[0])?.id ?? ''
+      if (nextModel) {
+        this.persistServerModelSelection(channelId, nextModel)
+      }
+      return
+    }
+    const store = this.store ?? (await loadWebModelProfiles().catch(() => parseModelProfiles(null)))
+    if (store.activeProfileId === channelId) return
+    const nextStore = setActiveModelProfile(store, channelId)
+    this.store = nextStore
+    await saveWebModelProfiles(nextStore)
+    await this.refreshPopoverModels()
+  }
+
+  private async handleSelectPopoverModel(modelId: string): Promise<void> {
+    if (!modelId) return
+    if (this.isServerAgentOwned()) {
+      const ch = this.serverSelectedChannelId || this.serverModels[0]?.channelId || 'browser-ai'
+      this.persistServerModelSelection(ch, modelId)
+      return
+    }
+    const store = this.store ?? (await loadWebModelProfiles().catch(() => parseModelProfiles(null)))
+    const active = getActiveModelProfile(store)
+    if (active.config.model === modelId) return
+    const nextStore = upsertModelProfile(store, {
+      ...active,
+      config: {
+        ...active.config,
+        model: modelId,
+      },
+    })
+    this.store = nextStore
+    await saveWebModelProfiles(nextStore)
   }
 
   private initPosition(): void {
@@ -882,21 +1182,31 @@ export class VwsAgentPillElement extends HTMLElement {
       }
     })
 
-    // Settings Button: Server pages navigate to Server settings; third-party pages open extension admin
     this.quickCardSidebarBtn?.addEventListener('click', (e) => {
       e.stopPropagation()
       this.openSidebar()
     })
 
-    this.modelSettingsBtn?.addEventListener('click', (e) => {
+    // Sliders Button: Opens YGGIT-aligned "Models & Platform" quick popover
+    this.modelPopoverBtn?.addEventListener('click', (e) => {
       e.preventDefault()
       e.stopPropagation()
-      this.openAgentSettings()
+      this.closeCommandMenu()
+      this.modelPopoverCtrl?.toggle()
     })
-    this.modelSettingsBtn?.addEventListener('contextmenu', (e) => {
+    this.modelPopoverBtn?.addEventListener('contextmenu', (e) => {
       e.preventDefault()
       e.stopPropagation()
-      this.openAgentSettings()
+      this.modelPopoverCtrl?.close()
+      this.openModelSettings()
+    })
+
+    // Sidebar Toggle Button on the right side of the pill bar
+    this.openSidebarBtn?.addEventListener('click', (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      this.modelPopoverCtrl?.close()
+      this.openSidebar()
     })
 
     // Right-click anywhere on the pill bar opens settings directly
@@ -979,7 +1289,10 @@ export class VwsAgentPillElement extends HTMLElement {
           this.lastBacktickTime = now
         }
       } else if (e.key === 'Escape') {
-        if (this.isCommandMenuOpen) {
+        if (this.modelPopoverCtrl?.openState) {
+          e.preventDefault()
+          this.modelPopoverCtrl.close()
+        } else if (this.isCommandMenuOpen) {
           e.preventDefault()
           this.closeCommandMenu()
           if (this.promptInput) this.promptInput.value = ''
@@ -1027,6 +1340,23 @@ export class VwsAgentPillElement extends HTMLElement {
         setLocale(event.data.payload.locale)
       } else if (event.data?.type === 'MAGICKMONKEY_PILL_CONFIG_CHANGED' && event.data.payload) {
         this.handleConfigChanged(event.data.payload)
+      } else if (event.data?.type === 'MAGICKMONKEY_SIDEPANEL_STATE' && !this.isServerAgentOwned()) {
+        const sidePanelOpen = Boolean(event.data.payload?.open)
+        if (sidePanelOpen) {
+          this.modelPopoverCtrl?.close()
+          this.quickCardCtrl?.hide()
+          this.closeBar()
+          this.style.display = 'none'
+        } else {
+          this.style.display = ''
+          void loadWebModelProfiles().then((store) => {
+            this.store = store
+            this.modelPopoverCtrl?.update()
+          })
+          void fetchExtensionActiveAgentSession().then((snap) => {
+            if (snap) this.applyExtensionSessionSnapshot(snap)
+          })
+        }
       } else if (
         event.data?.source === AGENT_RESPONSE_SOURCE &&
         event.data?.type === 'AGENT_PERMISSION_PROMPT' &&
@@ -1058,6 +1388,7 @@ export class VwsAgentPillElement extends HTMLElement {
 
     // Click outside to collapse if empty
     this.pointerDownListener = (e: PointerEvent) => {
+      if (this.modelPopoverCtrl?.containsEvent(e)) return
       const path = e.composedPath()
 
       if (!this.isExpanded && !this.quickCardCtrl?.isVisible()) return
@@ -1453,6 +1784,7 @@ export class VwsAgentPillElement extends HTMLElement {
   closeBar(): void {
     if (this.isClosing || !this.bar) return
     this.clearAllTimers()
+    this.modelPopoverCtrl?.close()
     this.closeCommandMenu()
     this.contentVisible = false
     this.bar.classList.remove('content-visible')
@@ -1564,8 +1896,10 @@ export class VwsAgentPillElement extends HTMLElement {
     this.promptInput?.setAttribute('placeholder', t('agent.barPlaceholder'))
     this.restoreBtn?.setAttribute('title', t('agent.restoreQuickAnswer'))
     this.restoreBtn?.setAttribute('aria-label', t('agent.restoreQuickAnswer'))
-    this.modelSettingsBtn?.setAttribute('title', t('agent.openAgentSettings'))
-    this.modelSettingsBtn?.setAttribute('aria-label', t('agent.openAgentSettings'))
+    this.modelPopoverBtn?.setAttribute('title', t('agent.quickSwitchModel'))
+    this.modelPopoverBtn?.setAttribute('aria-label', t('agent.quickSwitchModel'))
+    this.openSidebarBtn?.setAttribute('title', t('popup.agentSidePanel'))
+    this.openSidebarBtn?.setAttribute('aria-label', t('popup.agentSidePanel'))
     const sidebarLabel = currentLocale() === 'zh' ? '打开侧栏' : 'Open sidebar'
     this.quickCardSidebarBtn?.setAttribute('title', sidebarLabel)
     this.quickCardSidebarBtn?.setAttribute('aria-label', sidebarLabel)
@@ -1648,14 +1982,6 @@ export class VwsAgentPillElement extends HTMLElement {
         this.restoreBtn.classList.remove('hidden')
       } else {
         this.restoreBtn.classList.add('hidden')
-      }
-    }
-
-    if (this.quickCardSpinner) {
-      if (isBusy) {
-        this.quickCardSpinner.classList.remove('hidden')
-      } else {
-        this.quickCardSpinner.classList.add('hidden')
       }
     }
 
@@ -1829,13 +2155,25 @@ export class VwsAgentPillElement extends HTMLElement {
 
     let accumulated = ''
     let useDirectFallback = false
-    try {
-      this.store = await loadWebModelProfiles()
-    } catch {
-      // Keep existing store if present
+    const isServerPage = this.isServerAgentOwned()
+    if (isServerPage) {
+      this.hydrateServerModelSelection()
+      await this.ensureServerModelsLoaded(false)
+    } else {
+      try {
+        this.store = await loadWebModelProfiles()
+      } catch {
+        // Keep existing store if present
+      }
     }
-    const activeProvider = this.store ? getActiveModelProfile(this.store).config.provider : null
-    const activeModel = this.store ? getActiveModelProfile(this.store).config.model : undefined
+    const activeProvider = isServerPage
+      ? this.serverSelectedChannelId === 'browser-ai' || this.serverSelectedChannelId === 'browser-local'
+        ? this.serverSelectedChannelId
+        : 'server'
+      : this.store
+        ? getActiveModelProfile(this.store).config.provider
+        : null
+    const activeModel = isServerPage ? this.serverSelectedModelId || undefined : this.store ? getActiveModelProfile(this.store).config.model : undefined
     let onDeviceProvider: 'browser-ai' | 'browser-local' | null = activeProvider === 'browser-ai' || activeProvider === 'browser-local' ? activeProvider : null
     let onDeviceModel: string | undefined = activeModel
     let cachedCompactContext: { tools: AgentToolDefinition[]; systemContent: string } | null = null
@@ -1885,6 +2223,35 @@ export class VwsAgentPillElement extends HTMLElement {
         generateTurn: async ({ messages, tools, onDelta, signal }) => {
           if (onDeviceProvider) {
             return runOnDeviceTurn(onDeviceProvider, onDeviceModel, messages, onDelta, signal)
+          }
+          if (isServerPage) {
+            const resp = await fetch('/api/ai/chat', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' },
+              signal,
+              body: JSON.stringify({
+                messages: messages.filter((m) => m.role !== 'system'),
+                tools,
+                channelId: this.serverSelectedChannelId || undefined,
+                model: this.serverSelectedModelId || undefined,
+                pathname: typeof window !== 'undefined' ? window.location.pathname : '/',
+                sessionId,
+                runId,
+                traceId,
+              }),
+            })
+            const json = (await resp.json().catch(() => null)) as {
+              code?: number
+              message?: string
+              data?: { reply?: string; toolCalls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }> }
+            } | null
+            if (!resp.ok || (json?.code && json.code !== 0)) {
+              throw new Error(json?.message || `Server AI chat failed (${resp.status})`)
+            }
+            const replyText = json?.data?.reply ?? ''
+            if (replyText) onDelta(replyText)
+            return { text: replyText, toolCalls: json?.data?.toolCalls ?? [] }
           }
           if (!useDirectFallback) {
             const bridged = await streamAgentTurnViaBridge({
@@ -1965,6 +2332,9 @@ export class VwsAgentPillElement extends HTMLElement {
             case 'delta':
               accumulated = event.fullText
               this.lastAssistantMessage = accumulated
+              if (accumulated.trim()) {
+                this.quickCardCtrl?.setStatus('')
+              }
               this.quickCardCtrl?.updateStream(accumulated)
               break
             case 'tool_start':
@@ -2014,6 +2384,7 @@ export class VwsAgentPillElement extends HTMLElement {
               })
               accumulated = accumulated ? `${accumulated}\n\n[${event.message}]` : `[请求出错]: ${event.message}`
               this.lastAssistantMessage = accumulated
+              this.quickCardCtrl?.setStatus('')
               this.quickCardCtrl?.updateStream(accumulated)
               break
             case 'done': {
@@ -2056,6 +2427,8 @@ export class VwsAgentPillElement extends HTMLElement {
                   durationMs: runDurationMs,
                   createdAt: Date.now(),
                 })
+              } else if (!this.isServerAgentOwned() && accumulated.trim()) {
+                void appendExtensionAgentTurn(prompt, accumulated)
               }
               this.quickCardCtrl?.setStatus('')
               break
@@ -2080,6 +2453,8 @@ export class VwsAgentPillElement extends HTMLElement {
             durationMs: Math.max(0, Date.now() - turnStartedAt),
             createdAt: Date.now(),
           })
+        } else {
+          void appendExtensionAgentTurn(prompt, accumulated)
         }
       }
       this.quickCardCtrl?.setStatus('')
@@ -2148,6 +2523,17 @@ export class VwsAgentPillElement extends HTMLElement {
       return
     }
     this.openExtensionAdmin('admin.html#agents/inpage')
+  }
+
+  /**
+   * Open Model Channels configuration (invoked from the gear icon inside the Models & Platform popover).
+   */
+  openModelSettings(): void {
+    if (this.isServerAgentOwned()) {
+      this.openAgentSettings()
+      return
+    }
+    this.openExtensionAdmin('admin.html#agents/models')
   }
 
   /**

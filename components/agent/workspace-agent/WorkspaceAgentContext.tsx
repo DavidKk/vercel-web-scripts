@@ -209,6 +209,7 @@ interface WorkspaceAgentContextValue {
 const WIDTH_STORAGE_KEY = 'magickmonkey.agent.drawerWidth'
 const OPEN_STORAGE_KEY = 'magickmonkey.agent.drawerOpen'
 const SELECTED_MODEL_STORAGE_KEY = 'magickmonkey.agent.selectedModel'
+const WORKSPACE_MODEL_CHANGED_EVENT = 'mm:workspace-agent-model-changed'
 const MAX_SESSIONS = 20
 const MAX_MESSAGES_PER_SESSION = 60
 
@@ -315,6 +316,7 @@ export function WorkspaceAgentProvider({ children, initialAuthenticated = false 
     setActiveModel(modelId)
     try {
       window.localStorage.setItem(SELECTED_MODEL_STORAGE_KEY, JSON.stringify({ channelId, modelId }))
+      window.dispatchEvent(new CustomEvent(WORKSPACE_MODEL_CHANGED_EVENT, { detail: { channelId, modelId } }))
     } catch {
       // Ignore storage errors
     }
@@ -356,12 +358,25 @@ export function WorkspaceAgentProvider({ children, initialAuthenticated = false 
     setHydrated(true)
 
     // Keep drawer in real-time sync with the Kiki pill (mini sidebar) and other tabs.
+    const onExternalModelChange = (event: Event) => {
+      const detail = (event as CustomEvent<{ channelId?: string; modelId?: string }>).detail
+      if (!detail?.channelId || !detail?.modelId) return
+      if (detail.channelId === selectedChannelIdRef.current && detail.modelId === selectedModelRef.current) return
+      setSelectedChannelId(detail.channelId)
+      setSelectedModel(detail.modelId)
+      setActiveModel(detail.modelId)
+    }
+    window.addEventListener(WORKSPACE_MODEL_CHANGED_EVENT, onExternalModelChange)
+
     const unsubscribe = subscribeSharedAgentSessions((snapshot, source) => {
       if (source === 'drawer' || !snapshot) return
       setSessions(snapshot.sessions)
       setActiveSessionId(snapshot.activeSessionId)
     })
-    return unsubscribe
+    return () => {
+      window.removeEventListener(WORKSPACE_MODEL_CHANGED_EVENT, onExternalModelChange)
+      unsubscribe()
+    }
   }, [])
 
   // Persist sessions whenever they change after hydration (tagged `source: 'drawer'` so self-echo is ignored while pill updates live).

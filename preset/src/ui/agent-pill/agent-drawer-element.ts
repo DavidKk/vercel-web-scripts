@@ -10,8 +10,11 @@ import { BROWSER_AI_MODEL_ID, BROWSER_AI_MODEL_NAME, generateBrowserAiTurn } fro
 import { generateBrowserLocalTurn } from '@shared/agent/browser-local-client'
 import { AGENT_EXTENSION_TOOLS, AGENT_MAINTENANCE_PRINCIPLE, isBuiltinAgentToolName } from '@shared/agent/extension-tools'
 import { LOCAL_BROWSER_MODELS } from '@shared/agent/local-models'
-import { getActiveModelProfile } from '@shared/agent/model-profiles'
+import { isModelAllowed } from '@shared/agent/model-filter'
+import { getActiveModelProfile, parseModelProfiles, setActiveModelProfile, upsertModelProfile } from '@shared/agent/model-profiles'
 import { streamOpenApiChat } from '@shared/agent/openapi-client'
+import { getModelPreset } from '@shared/agent/presets'
+import { buildProfileModelSelectOptions, QuickModelPopoverController } from '@shared/agent/quick-model-popover'
 import { appendSharedAgentMessage, readSharedAgentSessions, type SharedAgentSession, subscribeSharedAgentSessions } from '@shared/agent/shared-sessions'
 import {
   type AgentThinkingOutcome,
@@ -31,7 +34,7 @@ import { formatCompactToolSignature } from '@shared/agent/tool-code-parser'
 import { executeMagkyDiscoverTools, MAGKY_DISCOVER_TOOL_DEFINITION, MAGKY_DISCOVER_TOOL_NAME } from '@shared/agent/tool-discovery'
 import { selectActiveToolsAsync } from '@shared/agent/tool-pruning'
 import type { AgentChatMessage, AgentToolDefinition, ModelChannelStore } from '@shared/agent/types'
-import { loadWebModelProfiles, subscribeWebModelProfiles } from '@shared/agent/web-storage-client'
+import { fetchExtensionActiveChannelModels, loadWebModelProfiles, saveWebModelProfiles, subscribeWebModelProfiles } from '@shared/agent/web-storage-client'
 import { t } from '@shared/i18n'
 import { recordAgentTrace } from '@shared/logging/agentTraceStore'
 import type { AgentTraceToolExecution } from '@shared/logging/types'
@@ -116,6 +119,10 @@ export class VwsAgentDrawerElement extends HTMLElement {
   private modelTriggerEl: HTMLButtonElement | null = null
   private modelLabelEl: HTMLElement | null = null
   private modelMenuEl: HTMLElement | null = null
+  private modelPopoverTriggerEl: HTMLButtonElement | null = null
+  private modelPopoverCtrl: QuickModelPopoverController | null = null
+  private remoteModelsByProfileId = new Map<string, Array<{ id: string; name: string }>>()
+  private loadingPopoverModels = false
 
   private isOpen = false
   private isRunning = false
@@ -186,6 +193,8 @@ export class VwsAgentDrawerElement extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    this.modelPopoverCtrl?.destroy()
+    this.modelPopoverCtrl = null
     this.activeUpgradeBanner?.cancel()
     this.activeUpgradeBanner = null
     this.restoreHostLayoutPush()
@@ -242,6 +251,7 @@ export class VwsAgentDrawerElement extends HTMLElement {
 
   close(): void {
     this.isOpen = false
+    this.modelPopoverCtrl?.close()
     this.setSessionMenuOpen(false)
     this.setModelMenuOpen(false)
     this.drawerEl?.classList.remove('is-open')
@@ -386,6 +396,7 @@ export class VwsAgentDrawerElement extends HTMLElement {
 
   private syncTheme(): void {
     this.setAttribute('data-theme', detectTheme())
+    this.modelPopoverCtrl?.update()
   }
 
   private renderShell(): void {
@@ -406,6 +417,28 @@ export class VwsAgentDrawerElement extends HTMLElement {
     this.modelTriggerEl = this.shadow.querySelector('[data-ref="model-trigger"]')
     this.modelLabelEl = this.shadow.querySelector('[data-ref="model-label"]')
     this.modelMenuEl = this.shadow.querySelector('[data-ref="model-menu"]')
+    this.modelPopoverTriggerEl = this.shadow.querySelector('[data-ref="model-popover-trigger"]')
+    if (this.modelPopoverTriggerEl) {
+      this.modelPopoverCtrl = new QuickModelPopoverController({
+        mountRoot: this.shadow,
+        triggerEl: this.modelPopoverTriggerEl,
+        side: 'bottom',
+        onOpenChange: (open) => {
+          if (open) this.setSessionMenuOpen(false)
+        },
+        onBeforeOpen: async () => {
+          await this.refreshActiveProfileRemoteModels()
+        },
+        getState: () => this.buildQuickPopoverState(),
+        onSelectChannel: async (channelId) => {
+          await this.handleSelectQuickChannel(channelId)
+        },
+        onSelectModel: async (modelId) => {
+          await this.handleSelectQuickModel(modelId)
+        },
+        onOpenSettings: () => this.openSettings(),
+      })
+    }
     this.hidden = true
   }
 
@@ -463,6 +496,10 @@ export class VwsAgentDrawerElement extends HTMLElement {
       this.inputEl?.focus()
     })
     this.shadow.querySelector('[data-action="open-settings"]')?.addEventListener('click', () => this.openSettings())
+    this.modelPopoverTriggerEl?.addEventListener('click', (e) => {
+      e.stopPropagation()
+      this.modelPopoverCtrl?.toggle()
+    })
     this.shadow.querySelector('[data-action="native-panel"]')?.addEventListener('click', () => {
       const openFn = (globalThis as Record<string, unknown>).GME_openAgentSidePanel
       if (typeof openFn === 'function') {
@@ -660,6 +697,82 @@ export class VwsAgentDrawerElement extends HTMLElement {
       this.selectedValue = opts[0].value
     }
     this.renderModelMenu()
+    this.modelPopoverCtrl?.update()
+  }
+
+  private async refreshActiveProfileRemoteModels(): Promise<void> {
+    const store = await loadWebModelProfiles().catch(() => this.store ?? parseModelProfiles(null))
+    this.store = store
+    this.modelPopoverCtrl?.update()
+    const active = getActiveModelProfile(store)
+    if (active.config.provider === 'browser-ai' || active.config.provider === 'browser-local') {
+      return
+    }
+    this.loadingPopoverModels = true
+    this.modelPopoverCtrl?.update()
+    try {
+      const remote = await fetchExtensionActiveChannelModels(4000)
+      if (remote && remote.length > 0) {
+        this.remoteModelsByProfileId.set(active.id, remote)
+      }
+    } finally {
+      this.loadingPopoverModels = false
+      this.modelPopoverCtrl?.update()
+    }
+  }
+
+  private buildQuickPopoverState() {
+    const theme = this.getAttribute('data-theme') === 'dark' ? ('dark' as const) : ('light' as const)
+    const store = this.store ?? parseModelProfiles(null)
+    const active = getActiveModelProfile(store)
+    const channels = store.profiles.map((p) => ({
+      value: p.id,
+      label: p.name || getModelPreset(p.config.provider).name || p.config.provider,
+    }))
+    const presetModels =
+      active.config.provider === 'browser-ai'
+        ? [{ id: BROWSER_AI_MODEL_ID, name: BROWSER_AI_MODEL_NAME }]
+        : active.config.provider === 'browser-local'
+          ? LOCAL_BROWSER_MODELS
+          : getModelPreset(active.config.provider).models
+    const remoteModels = this.remoteModelsByProfileId.get(active.id)
+    const models = buildProfileModelSelectOptions(active.config.provider, active.config.model, presetModels, remoteModels, (m) => isModelAllowed(m, active.filter))
+    return {
+      channels,
+      selectedChannelId: active.id,
+      models,
+      selectedModelId: active.config.model || models[0]?.value || '',
+      loadingModels: this.loadingPopoverModels,
+      theme,
+    }
+  }
+
+  private async handleSelectQuickChannel(channelId: string): Promise<void> {
+    const store = this.store ?? (await loadWebModelProfiles().catch(() => parseModelProfiles(null)))
+    if (store.activeProfileId === channelId) return
+    const nextStore = setActiveModelProfile(store, channelId)
+    this.store = nextStore
+    this.userSelectedModel = false
+    this.rebuildModelOptions()
+    await saveWebModelProfiles(nextStore)
+    await this.refreshActiveProfileRemoteModels()
+  }
+
+  private async handleSelectQuickModel(modelId: string): Promise<void> {
+    if (!modelId) return
+    const store = this.store ?? (await loadWebModelProfiles().catch(() => parseModelProfiles(null)))
+    const active = getActiveModelProfile(store)
+    const nextStore = upsertModelProfile(store, {
+      ...active,
+      config: {
+        ...active.config,
+        model: modelId,
+      },
+    })
+    this.store = nextStore
+    this.userSelectedModel = false
+    this.rebuildModelOptions()
+    await saveWebModelProfiles(nextStore)
   }
 
   private renderModelMenu(): void {

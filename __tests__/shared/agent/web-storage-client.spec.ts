@@ -8,7 +8,7 @@
 
 import { DEFAULT_MODEL_PROFILE, MODEL_PROFILES_STORAGE_KEY, serializeModelProfiles } from '@/shared/agent/model-profiles'
 import type { ModelChannelStore } from '@/shared/agent/types'
-import { loadWebModelProfiles, saveWebModelProfiles, subscribeWebModelProfiles } from '@/shared/agent/web-storage-client'
+import { loadWebModelProfiles, saveWebModelProfiles, subscribeExtensionAgentSession, subscribeWebModelProfiles } from '@/shared/agent/web-storage-client'
 
 describe('web-storage-client', () => {
   beforeEach(() => {
@@ -72,5 +72,64 @@ describe('web-storage-client', () => {
     expect(listener).toHaveBeenCalledWith(customStore)
 
     unsubscribe()
+  })
+
+  it('should notify subscribers when extension pushes model profile and active session updates', () => {
+    const profileListener = jest.fn()
+    const sessionListener = jest.fn()
+    const unsubProfiles = subscribeWebModelProfiles(profileListener)
+    const unsubSessions = subscribeExtensionAgentSession(sessionListener)
+
+    const syncedStore: ModelChannelStore = {
+      activeProfileId: 'free-1',
+      profiles: [
+        {
+          id: 'free-1',
+          name: 'Free',
+          config: {
+            provider: 'custom',
+            model: 'workbuddy/hy4flash-free',
+            baseUrl: 'https://example.com/v1',
+          },
+        },
+      ],
+    }
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          source: 'MAGICKMONKEY_EXTENSION',
+          type: 'MAGICKMONKEY_MODEL_PROFILES_CHANGED',
+          payload: { raw: serializeModelProfiles(syncedStore) },
+        },
+      })
+    )
+    expect(profileListener).toHaveBeenCalledWith(expect.objectContaining({ activeProfileId: 'free-1' }))
+
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          source: 'MAGICKMONKEY_EXTENSION',
+          type: 'MAGICKMONKEY_AGENT_SESSIONS_CHANGED',
+          payload: {
+            sessionId: 'sess-123',
+            messages: [
+              { kind: 'user', text: 'Hello Kiki', createdAt: 1000 },
+              { kind: 'assistant', text: 'Hi there!', createdAt: 1001 },
+            ],
+          },
+        },
+      })
+    )
+    expect(sessionListener).toHaveBeenCalledWith({
+      sessionId: 'sess-123',
+      messages: [
+        { kind: 'user', text: 'Hello Kiki', createdAt: 1000 },
+        { kind: 'assistant', text: 'Hi there!', createdAt: 1001 },
+      ],
+    })
+
+    unsubProfiles()
+    unsubSessions()
   })
 })

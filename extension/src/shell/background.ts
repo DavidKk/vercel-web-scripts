@@ -71,7 +71,7 @@ function initAgentContextMenu(): void {
   }
 }
 
-async function reinjectContentBridgeIntoOpenTabs(): Promise<void> {
+async function ensureContentBridgeInOpenTabs(): Promise<void> {
   if (!chrome.scripting?.executeScript || !chrome.tabs?.query) {
     return
   }
@@ -81,6 +81,14 @@ async function reinjectContentBridgeIntoOpenTabs(): Promise<void> {
       tabs.map(async (tab) => {
         if (tab.id == null || tab.discarded) {
           return
+        }
+        try {
+          const pong = (await chrome.tabs.sendMessage(tab.id, { type: 'MAGICKMONKEY_BRIDGE_PING' })) as { ok?: boolean } | undefined
+          if (pong?.ok) {
+            return
+          }
+        } catch {
+          // Content script missing or invalidated after extension reload — reinject below
         }
         try {
           await chrome.scripting.executeScript({
@@ -100,7 +108,7 @@ async function reinjectContentBridgeIntoOpenTabs(): Promise<void> {
 chrome.runtime.onInstalled.addListener(() => {
   void initExtensionInstall()
   initAgentContextMenu()
-  void reinjectContentBridgeIntoOpenTabs()
+  void ensureContentBridgeInOpenTabs()
   void ensureOllamaOriginBypassRules().catch((error) => {
     extensionLogger.warn('Ollama Origin bypass DNR install failed onInstalled', error)
   })
@@ -190,6 +198,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
 })
 
 chrome.runtime.onMessage.addListener((message: ShellMessage, sender, sendResponse) => {
+  if ((message as unknown as { type?: string })?.type === 'GET_SIDEPANEL_OPEN_STATE') {
+    sendResponse({ ok: true, open: activeSidePanelPorts.size > 0 } as unknown as ShellResponse)
+    return false
+  }
   void (async (): Promise<void> => {
     try {
       const response = await handleShellMessage(message, sender)
@@ -210,16 +222,29 @@ registerWebMcpSidePanelCommandListener()
 // Track live Side Panel presence so `<vws-agent-pill>` hides while the sidebar is open (matching Server).
 const SIDEPANEL_OPEN_SESSION_KEY = 'magickmonkey.sidePanelOpen'
 const activeSidePanelPorts = new Set<chrome.runtime.Port>()
+
+function broadcastSidePanelState(open: boolean): void {
+  void chrome.storage.session?.set?.({ [SIDEPANEL_OPEN_SESSION_KEY]: open })
+  void chrome.tabs?.query?.({ url: ['http://*/*', 'https://*/*'] }).then((tabs) => {
+    for (const tab of tabs) {
+      if (tab.id != null) {
+        chrome.tabs.sendMessage(tab.id, { type: 'MAGICKMONKEY_SIDEPANEL_STATE', payload: { open } }).catch(() => undefined)
+      }
+    }
+  })
+}
+
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== 'magky-sidepanel-presence') return
   activeSidePanelPorts.add(port)
-  void chrome.storage.session?.set?.({ [SIDEPANEL_OPEN_SESSION_KEY]: true })
+  broadcastSidePanelState(true)
   port.onDisconnect.addListener(() => {
     activeSidePanelPorts.delete(port)
-    void chrome.storage.session?.set?.({ [SIDEPANEL_OPEN_SESSION_KEY]: activeSidePanelPorts.size > 0 })
+    broadcastSidePanelState(activeSidePanelPorts.size > 0)
   })
 })
 void chrome.storage.session?.set?.({ [SIDEPANEL_OPEN_SESSION_KEY]: false })
+void ensureContentBridgeInOpenTabs()
 
 void restoreAdminPageAfterDevReload()
 installPassiveOtaListener()

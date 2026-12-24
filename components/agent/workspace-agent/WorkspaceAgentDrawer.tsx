@@ -225,29 +225,11 @@ export function WorkspaceAgentDrawer() {
           <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-[var(--mm-border)] bg-[var(--mm-header)] px-3 select-none">
             <div className="flex min-w-0 items-center gap-1.5">
               <span className="truncate text-xs font-semibold text-[var(--mm-ink-strong)]">Kiki</span>
-              {sending ? (
-                <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[var(--mm-accent-text)]">
-                  <LuLoaderCircle className="h-3 w-3 animate-spin" aria-hidden="true" />
-                  <span>{isZh ? '分析中…' : 'Working…'}</span>
-                </span>
-              ) : null}
             </div>
 
             <div className="flex shrink-0 items-center gap-0.5">
               <KikiSessionPopover isZh={isZh} />
-              <Tooltip content={isZh ? '模型设置' : 'Model Settings'} placement="bottom">
-                <Link
-                  href={modelsHref}
-                  onClick={(e) => {
-                    e.currentTarget.blur()
-                    close()
-                  }}
-                  aria-label={isZh ? '模型设置' : 'Model Settings'}
-                  className="inline-flex h-6 w-6 items-center justify-center rounded text-[var(--mm-ink-muted)] transition-colors hover:bg-[var(--mm-hover)] hover:text-[var(--mm-ink-strong)]"
-                >
-                  <LuSettings className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              </Tooltip>
+              <KikiModelSwitcher modelsHref={modelsHref} isZh={isZh} onNavigate={close} />
               <Tooltip content={isZh ? '收起 (Esc)' : 'Close (Esc)'} placement="bottom">
                 <button
                   type="button"
@@ -511,9 +493,8 @@ export function WorkspaceAgentDrawer() {
                 ) : null}
               </div>
 
-              {/* Right action: Model switcher + Stop/Send */}
+              {/* Right action: Stop/Send (aligned 1:1 with YGGIT AgentWorkspace) */}
               <div className="flex min-w-0 shrink-0 items-center gap-1.5">
-                <KikiModelSwitcher modelsHref={modelsHref} isZh={isZh} onNavigate={close} />
                 <Tooltip content={canStop ? (isZh ? '停止' : 'Stop') : isZh ? '发送' : 'Send'} placement="top">
                   <button
                     type="button"

@@ -24,6 +24,7 @@ export class AgentQuickCardController {
   private element: HTMLElement
   private streamContainer: HTMLElement
   private statusEl: HTMLElement | null = null
+  private statusTextEl: HTMLElement | null = null
   private toolsEl: HTMLElement | null = null
   private approvalEl: HTMLElement | null = null
   private codeBox: HTMLElement
@@ -48,6 +49,7 @@ export class AgentQuickCardController {
     this.bodyEl = this.element.querySelector('.quick-card-body') as HTMLElement | null
     this.streamContainer = this.element.querySelector('.quick-card-stream-text') || this.element
     this.statusEl = this.element.querySelector('.quick-card-status') as HTMLElement | null
+    this.statusTextEl = this.element.querySelector('.quick-card-status-text') as HTMLElement | null
     this.toolsEl = this.element.querySelector('.quick-card-tools') as HTMLElement | null
     this.approvalEl = this.element.querySelector('.quick-card-approval') as HTMLElement | null
     this.codeBox = this.element.querySelector('.live-code-box') || document.createElement('div')
@@ -153,7 +155,8 @@ export class AgentQuickCardController {
    */
   hasContent(): boolean {
     if (this.streamContainer.textContent?.trim()) return true
-    if (this.statusEl && !this.statusEl.classList.contains('hidden') && this.statusEl.textContent?.trim()) return true
+    const statusTarget = this.statusTextEl ?? this.statusEl
+    if (this.statusEl && !this.statusEl.classList.contains('hidden') && statusTarget?.textContent?.trim()) return true
     if (this.toolsEl && !this.toolsEl.classList.contains('hidden') && this.toolsEl.childElementCount > 0) return true
     if (this.approvalEl && !this.approvalEl.classList.contains('hidden') && this.approvalEl.childElementCount > 0) return true
     if (!this.codeBox.classList.contains('hidden') && this.currentCode.trim()) return true
@@ -182,13 +185,20 @@ export class AgentQuickCardController {
   }
 
   /**
-   * Update subtle live phase status text inside the card header.
+   * Update live thinking / phase status row inside the card content body.
    */
   setStatus(text: string): void {
     if (!this.statusEl) return
     const trimmed = text.trim()
-    this.statusEl.textContent = trimmed
+    if (this.statusTextEl) {
+      this.statusTextEl.textContent = trimmed
+    } else {
+      this.statusEl.textContent = trimmed
+    }
     this.statusEl.classList.toggle('hidden', !trimmed)
+    if (this.bodyEl) {
+      refreshScrollIndicator(this.bodyEl)
+    }
   }
 
   /**

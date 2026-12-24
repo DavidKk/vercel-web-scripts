@@ -10,11 +10,11 @@ export const MODEL_PROFILES_STORAGE_KEY = 'vws.agent.model-profiles.v1'
 
 export const DEFAULT_MODEL_PROFILE: AgentModelProfile = {
   id: 'default',
-  name: 'DeepSeek Official',
+  name: 'Browser AI',
   config: {
-    provider: 'deepseek',
-    model: 'deepseek-chat',
-    baseUrl: AGENT_PRESETS.deepseek.baseUrl,
+    provider: 'browser-ai',
+    model: AGENT_PRESETS['browser-ai'].defaultModel,
+    baseUrl: AGENT_PRESETS['browser-ai'].baseUrl,
     stream: true,
   },
   isDefault: true,
@@ -110,6 +110,21 @@ export function parseModelProfiles(raw: string | null): ModelChannelStore {
     }
 
     if (validProfiles.length === 0) {
+      return {
+        activeProfileId: DEFAULT_MODEL_PROFILE.id,
+        profiles: [{ ...DEFAULT_MODEL_PROFILE }],
+      }
+    }
+
+    // Purge legacy unconfigured mock "DeepSeek Official" fallback cached in stale localStorage
+    if (
+      validProfiles.length === 1 &&
+      validProfiles[0].id === 'default' &&
+      validProfiles[0].name === 'DeepSeek Official' &&
+      validProfiles[0].config.provider === 'deepseek' &&
+      !validProfiles[0].config.apiKey &&
+      !(data.profiles[0] as { config?: { hasApiKey?: boolean } } | undefined)?.config?.hasApiKey
+    ) {
       return {
         activeProfileId: DEFAULT_MODEL_PROFILE.id,
         profiles: [{ ...DEFAULT_MODEL_PROFILE }],

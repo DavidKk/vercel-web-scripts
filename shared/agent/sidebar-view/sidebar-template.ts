@@ -100,12 +100,14 @@ export function buildInjectedDrawerShellHtml(avatarUrl: string): string {
               </button>
               <button
                 type="button"
-                data-action="open-settings"
+                data-ref="model-popover-trigger"
                 class="mm-sidepanel-icon-btn"
-                title="${escapeHtml(t('agents.modelsNav'))}"
-                aria-label="${escapeHtml(t('agents.modelsNav'))}"
+                aria-haspopup="dialog"
+                aria-expanded="false"
+                title="${escapeHtml(t('agent.quickSwitchModel'))}"
+                aria-label="${escapeHtml(t('agent.quickSwitchModel'))}"
               >
-                <span class="mm-icon-slot">${SIDEBAR_ICONS.settings}</span>
+                <span class="mm-icon-slot">${SIDEBAR_ICONS.sliders}</span>
               </button>
               <button
                 type="button"
@@ -147,21 +149,6 @@ export function buildInjectedDrawerShellHtml(avatarUrl: string): string {
               <div class="mm-sidepanel-composer-footer">
                 <p class="mm-sidepanel-chat-status" data-ref="chat-status" role="status"></p>
                 <div class="mm-sidepanel-composer-actions">
-                  <div class="mm-sidepanel-model-picker" data-ref="model-picker">
-                    <button
-                      type="button"
-                      class="mm-sidepanel-model-trigger"
-                      data-ref="model-trigger"
-                      aria-haspopup="listbox"
-                      aria-expanded="false"
-                      title="${escapeHtml(t('sidepanel.selectModel'))}"
-                      aria-label="${escapeHtml(t('sidepanel.selectModel'))}"
-                    >
-                      <span class="mm-sidepanel-model-label" data-ref="model-label">Nano</span>
-                      <span class="mm-sidepanel-model-chevron" aria-hidden="true">${SIDEBAR_ICONS.chevronDown}</span>
-                    </button>
-                    <div class="mm-sidepanel-model-menu" data-ref="model-menu" hidden role="listbox" aria-label="Models"></div>
-                  </div>
                   <button
                     type="button"
                     data-action="stop-chat"

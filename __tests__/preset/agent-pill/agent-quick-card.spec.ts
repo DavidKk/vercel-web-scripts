@@ -18,14 +18,23 @@ describe('agent-quick-card', () => {
   beforeEach(() => {
     document.body.innerHTML = `
       <div class="agent-quick-card hidden">
-        <button data-action="close-card">Close</button>
-        <button data-action="minimize-card">Min</button>
-        <div class="quick-card-stream-text"></div>
-        <div class="live-code-box hidden">
-          <pre class="live-code-content"></pre>
-          <button data-action="run-code">Run</button>
-          <button data-action="undo-code">Undo</button>
-          <button data-action="save-code">Save</button>
+        <div class="quick-card-head">
+          <div class="quick-card-title"><span>Kiki</span></div>
+          <button data-action="close-card">Close</button>
+          <button data-action="minimize-card">Min</button>
+        </div>
+        <div class="quick-card-body">
+          <div class="quick-card-stream-text"></div>
+          <div class="quick-card-status hidden">
+            <span class="quick-card-spinner"></span>
+            <span class="quick-card-status-text"></span>
+          </div>
+          <div class="live-code-box hidden">
+            <pre class="live-code-content"></pre>
+            <button data-action="run-code">Run</button>
+            <button data-action="undo-code">Undo</button>
+            <button data-action="save-code">Save</button>
+          </div>
         </div>
       </div>
     `
@@ -74,5 +83,22 @@ Let me know if you need modifications.`
     saveBtn.click()
 
     expect(onSaveScript).toHaveBeenCalledWith('console.log("hello");')
+  })
+
+  it('should render thinking status inside the content body rather than the title header', () => {
+    controller.show()
+    controller.setStatus('Thinking…')
+
+    const headEl = cardEl.querySelector('.quick-card-head') as HTMLElement
+    const bodyStatusEl = cardEl.querySelector('.quick-card-body .quick-card-status') as HTMLElement
+    const bodyStatusTextEl = cardEl.querySelector('.quick-card-body .quick-card-status-text') as HTMLElement
+
+    expect(headEl.textContent).not.toContain('Thinking…')
+    expect(bodyStatusEl.classList.contains('hidden')).toBe(false)
+    expect(bodyStatusTextEl.textContent).toBe('Thinking…')
+    expect(controller.hasContent()).toBe(true)
+
+    controller.setStatus('')
+    expect(bodyStatusEl.classList.contains('hidden')).toBe(true)
   })
 })

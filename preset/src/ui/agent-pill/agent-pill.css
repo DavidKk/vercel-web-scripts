@@ -238,7 +238,7 @@
     opacity: 0.9;
   }
   100% {
-    width: min(90vw, 500px);
+    width: min(90vw, 528px);
     transform: translateX(-50%) scale(1);
     opacity: 1;
   }
@@ -246,7 +246,7 @@
 
 @keyframes bottom-bar-vanish {
   0% {
-    width: min(90vw, 500px);
+    width: min(90vw, 528px);
     transform: translateX(-50%) scale(1);
     opacity: 1;
   }
@@ -411,7 +411,7 @@
 
 /* Expanded State */
 .agent-pill-bar.is-expanded {
-  width: min(90vw, 500px);
+  width: min(90vw, 528px);
   padding-left: 5px;
   padding-right: 6px;
   cursor: default;
@@ -654,8 +654,9 @@
   }
 }
 
-/* Settings Button (Opens extension config) */
-.btn-model-settings {
+/* Model & Platform Popover Trigger + Sidebar Toggle Button */
+.btn-model-popover,
+.btn-open-sidebar {
   display: flex;
   width: 28px;
   height: 28px;
@@ -671,12 +672,19 @@
   padding: 0;
 }
 
-.btn-model-settings:hover {
+.btn-model-popover:hover,
+.btn-open-sidebar:hover {
   background: var(--vws-pill-hover-bg);
   color: var(--vws-pill-text);
 }
 
-.btn-model-settings:active {
+.btn-model-popover[data-popup-open] {
+  background: color-mix(in srgb, var(--vws-pill-accent) 16%, transparent);
+  color: var(--vws-pill-accent);
+}
+
+.btn-model-popover:active,
+.btn-open-sidebar:active {
   transform: scale(0.92);
 }
 
@@ -721,10 +729,15 @@
 }
 
 .btn-send-prompt:disabled {
-  background: rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.25);
+  background: var(--vws-pill-hover-bg);
+  color: var(--vws-pill-text-muted);
   cursor: not-allowed;
   transform: none;
+}
+
+.agent-pill-bar.is-working .btn-send-prompt:disabled {
+  background: color-mix(in srgb, var(--vws-pill-accent) 16%, transparent);
+  color: var(--vws-pill-accent);
 }
 
 .btn-send-prompt .send-spinner.hidden {
@@ -744,7 +757,7 @@
   bottom: calc(20px + 48px);
   left: 50%;
   transform: translateX(-50%);
-  width: min(90vw, 500px);
+  width: min(90vw, 528px);
   max-height: 420px;
   background: var(--vws-card-bg);
   backdrop-filter: blur(20px);
@@ -799,6 +812,14 @@
   gap: 6px;
   font-size: 12px;
   font-weight: 600;
+  color: var(--vws-pill-accent);
+}
+
+.quick-card-spinner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   color: var(--vws-pill-accent);
 }
 
@@ -959,16 +980,26 @@
   background: rgba(37, 99, 235, 0.4);
 }
 
-/* Tool execution chips & inline approval banner */
+/* Body thinking status row, tool execution chips & inline approval banner */
 .quick-card-status {
-  font-size: 11px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+  font-size: 12px;
   font-weight: 400;
   color: var(--vws-card-text-muted);
-  margin-inline-start: 4px;
-  white-space: nowrap;
+}
+
+.quick-card-stream-text:not(:empty) + .quick-card-status {
+  margin-top: 8px;
+}
+
+.quick-card-status-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 180px;
+  white-space: nowrap;
 }
 
 .quick-card-status.hidden {
