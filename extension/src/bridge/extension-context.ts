@@ -53,3 +53,32 @@ export function getExtensionResourceUrl(path: string): string | null {
     return null
   }
 }
+
+let lastOpenAdminAt = 0
+let lastOpenAdminPage = ''
+
+/**
+ * Safely ask the extension background to open or focus an Admin page (`admin.html#...`),
+ * deduplicating multi-channel bursts (`vws:open_admin_page` + `postMessage`) and never throwing
+ * when an orphaned content script's extension context has been invalidated.
+ */
+export function requestOpenAdminPage(page = 'admin.html#agents/inpage'): boolean {
+  if (!getRuntimeId()) {
+    return false
+  }
+  const now = Date.now()
+  if (page === lastOpenAdminPage && now - lastOpenAdminAt < 300) {
+    return true
+  }
+  lastOpenAdminAt = now
+  lastOpenAdminPage = page
+  try {
+    void chrome.runtime.sendMessage({ type: 'OPEN_ADMIN_PAGE', page }).catch((error) => {
+      isExtensionContextInvalidated(error)
+    })
+    return true
+  } catch (error) {
+    isExtensionContextInvalidated(error)
+    return false
+  }
+}

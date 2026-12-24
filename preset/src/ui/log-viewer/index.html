@@ -33,17 +33,17 @@
       </div>
     </div>
     <div class="log-viewer__footer" part="footer">
-      <label class="log-viewer__persist">
+      <div class="log-viewer__persist">
         <span class="log-viewer__persist-text">
           <span class="log-viewer__persist-label">Persist logs</span>
           <span class="log-viewer__persist-hint">IndexedDB · this site only</span>
         </span>
-        <span class="log-viewer__switch" aria-hidden="true">
-          <input type="checkbox" class="log-viewer__persist-input" data-action="persist" role="switch" />
-          <span class="log-viewer__switch-track"></span>
-          <span class="log-viewer__switch-thumb"></span>
-        </span>
-      </label>
+        <label class="log-viewer__switch">
+          <input type="checkbox" class="log-viewer__persist-input" data-action="persist" role="switch" aria-label="Persist logs" />
+          <span class="log-viewer__switch-track" aria-hidden="true"></span>
+          <span class="log-viewer__switch-thumb" aria-hidden="true"></span>
+        </label>
+      </div>
     </div>
   </div>
 </div>

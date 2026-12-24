@@ -50,6 +50,7 @@ export interface PopupMessages {
   resetConfirm: string
   shellNetwork: string
   logger: string
+  openLogsPage: string
   loggerConsole: string
   loggerViewer: string
   loggerOff: string
@@ -295,10 +296,15 @@ export interface PermissionsMessages {
   modalRememberAlways: string
   modalDenyAll: string
   modalAllowOnce: string
+  modalAllowAlways: string
   modalConfirm: string
   modalAllow: string
   modalDeny: string
   modalNoPersistentWarn: string
+  confirmAlwaysTitle: string
+  confirmAlwaysDesc: string
+  confirmAlwaysCriticalTitle: string
+  confirmAlwaysCriticalDesc: string
   riskBadgeRedirectLocal: string
   riskDescRedirectLocal: string
   riskBadgeLoopback: string

@@ -1,4 +1,4 @@
-import { classifyExtensionOutboundUrl, isTrustedPresetRuntimeServiceUrl, stripSensitiveHeadersForCrossOrigin } from '@shared/security/url-risk'
+import { classifyExtensionOutboundUrl, isDevelopModeAllowlistedHost, isTrustedPresetRuntimeServiceUrl, stripSensitiveHeadersForCrossOrigin } from '@shared/security/url-risk'
 
 describe('classifyExtensionOutboundUrl', () => {
   it('allows normal external public URLs', () => {
@@ -133,5 +133,39 @@ describe('isTrustedPresetRuntimeServiceUrl', () => {
     expect(isTrustedPresetRuntimeServiceUrl('http://192.168.1.20:7272/magky/api/tampermonkey/lan-key/rule', 'GET', services)).toBe(false)
     expect(isTrustedPresetRuntimeServiceUrl(`http://localhost:11434/static/${key}/preset-ui.js`, 'GET', services)).toBe(false)
     expect(isTrustedPresetRuntimeServiceUrl(`http://user:pass@localhost:7272/static/${key}/preset-ui.js`, 'GET', services)).toBe(false)
+  })
+})
+
+describe('isDevelopModeAllowlistedHost', () => {
+  const devServices = [
+    {
+      baseUrl: 'http://localhost:7272',
+      scriptKey: 'dev-key',
+      enabled: true,
+      developMode: true,
+    },
+    {
+      baseUrl: 'http://127.0.0.1:7373',
+      scriptKey: 'custom-dev-key',
+      enabled: true,
+      developMode: true,
+    },
+  ]
+
+  it('allows :7272 loopback hosts and enabled developMode service hosts without prompting', () => {
+    expect(isDevelopModeAllowlistedHost('localhost:7272', devServices)).toBe(true)
+    expect(isDevelopModeAllowlistedHost('127.0.0.1:7272', devServices)).toBe(true)
+    expect(isDevelopModeAllowlistedHost('[::1]:7272', devServices)).toBe(true)
+    expect(isDevelopModeAllowlistedHost('http://localhost:7272/api/curl', devServices)).toBe(true)
+    expect(isDevelopModeAllowlistedHost('127.0.0.1:7373', devServices)).toBe(true)
+  })
+
+  it('blocks non-dev ports, wildcards, userinfo URLs, and inactive developMode configs', () => {
+    expect(isDevelopModeAllowlistedHost('localhost:6379', devServices)).toBe(false)
+    expect(isDevelopModeAllowlistedHost('localhost:11434', devServices)).toBe(false)
+    expect(isDevelopModeAllowlistedHost('*', devServices)).toBe(false)
+    expect(isDevelopModeAllowlistedHost('http://user:pass@localhost:7272/api', devServices)).toBe(false)
+    expect(isDevelopModeAllowlistedHost('localhost:7272', [{ baseUrl: 'http://localhost:7272', scriptKey: 'prod-key', enabled: true, developMode: false }])).toBe(false)
+    expect(isDevelopModeAllowlistedHost('localhost:7272', [{ baseUrl: 'http://localhost:7272', scriptKey: 'disabled-dev', enabled: false, developMode: true }])).toBe(false)
   })
 })

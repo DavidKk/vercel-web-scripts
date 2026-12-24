@@ -377,6 +377,9 @@ export class MmPopupApp extends HTMLElement {
     this.querySelector('[data-action="rules-page"]')?.addEventListener('click', () => {
       void sendShellMessage({ type: 'OPEN_RULES_PAGE' })
     })
+    this.querySelector('[data-action="logs-page"]')?.addEventListener('click', () => {
+      void sendShellMessage({ type: 'OPEN_ADMIN_PAGE', page: 'admin.html#logs' })
+    })
     this.querySelector('[data-action="rules"]')?.addEventListener('click', () => {
       void this.openRulesView()
     })

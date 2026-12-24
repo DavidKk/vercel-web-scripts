@@ -4,6 +4,7 @@ import iconAlertCircleOutline from '~icons/mdi/alert-circle-outline?raw'
 import iconAlertOutline from '~icons/mdi/alert-outline?raw'
 import iconArrowCollapseDown from '~icons/mdi/arrow-collapse-down?raw'
 import iconArrowLeft from '~icons/mdi/arrow-left?raw'
+import iconArrowTopRight from '~icons/mdi/arrow-top-right?raw'
 import iconArrowUp from '~icons/mdi/arrow-up?raw'
 import iconAsterisk from '~icons/mdi/asterisk?raw'
 import iconAutoFix from '~icons/mdi/auto-fix?raw'
@@ -81,6 +82,7 @@ export const mmPopupIcons = {
   rulesManage: iconRulesAsterisk,
   network: iconWeb,
   logs: iconClipboardTextOutline,
+  externalLink: iconArrowTopRight,
   fingerprint: iconFingerprint,
   quickRules: iconLightningBoltOutline,
   plus: iconPlus,

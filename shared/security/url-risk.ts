@@ -360,6 +360,65 @@ export function isTrustedPresetRuntimeServiceUrl(rawUrl: string, method: string,
   return false
 }
 
+/** Default Magky local dev server hosts (`:7272`) allowlisted automatically while Develop Mode is active. */
+const DEV_MODE_DEFAULT_LOOPBACK_HOSTS: readonly string[] = ['localhost:7272', '127.0.0.1:7272', '[::1]:7272']
+
+/**
+ * Return true when Develop Mode is active on at least one enabled Magky service AND `hostOrUrl`
+ * targets either the default local dev server (`localhost:7272` / `127.0.0.1:7272` / `[::1]:7272`)
+ * or an enabled `developMode: true` service's configured `baseUrl` host[:port].
+ *
+ * Non-dev ports (e.g. `:6379`, `:11434`, `:8080`), wildcard `*`, userinfo URLs, and production
+ * setups where no enabled service has `developMode: true` always return `false`.
+ */
+export function isDevelopModeAllowlistedHost(hostOrUrl: string, services: readonly ConfiguredRuntimeServiceEndpoint[]): boolean {
+  const raw = hostOrUrl?.trim()
+  if (!raw || raw === '*') {
+    return false
+  }
+
+  const activeDevServices = services.filter((s) => s && s.enabled !== false && s.developMode === true)
+  if (activeDevServices.length === 0) {
+    return false
+  }
+
+  let parsedTarget: URL
+  try {
+    parsedTarget = raw.includes('://') ? new URL(raw) : new URL(`http://${raw}`)
+  } catch {
+    return false
+  }
+  if ((parsedTarget.protocol !== 'http:' && parsedTarget.protocol !== 'https:') || parsedTarget.username || parsedTarget.password) {
+    return false
+  }
+
+  const targetHost = formatNormalizedHost(parsedTarget)
+  if (!targetHost) {
+    return false
+  }
+
+  if (DEV_MODE_DEFAULT_LOOPBACK_HOSTS.includes(targetHost)) {
+    return true
+  }
+
+  for (const service of activeDevServices) {
+    const rawBase = service.baseUrl?.trim()
+    if (!rawBase) {
+      continue
+    }
+    try {
+      const parsedBase = new URL(rawBase)
+      if ((parsedBase.protocol === 'http:' || parsedBase.protocol === 'https:') && formatNormalizedHost(parsedBase) === targetHost) {
+        return true
+      }
+    } catch {
+      // Ignore malformed service URL
+    }
+  }
+
+  return false
+}
+
 /**
  * Return a copy of request headers with sensitive auth/cookie headers removed when crossing origins.
  */

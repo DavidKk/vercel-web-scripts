@@ -48,6 +48,7 @@ export const fr: MessageTree = {
     resetConfirm: "Réinitialiser l'état d'exécution et recharger ?",
     shellNetwork: 'Réseau shell',
     logger: 'Journal',
+    openLogsPage: 'Ouvrir les journaux',
     loggerConsole: 'Console',
     loggerViewer: 'Visionneuse',
     loggerOff: 'Désactivé',
@@ -290,10 +291,17 @@ export const fr: MessageTree = {
     modalRememberAlways: 'Toujours',
     modalDenyAll: 'Tout refuser',
     modalAllowOnce: 'Autoriser une fois',
+    modalAllowAlways: 'Toujours autoriser',
     modalConfirm: 'Confirmer',
     modalAllow: 'Autoriser',
     modalDeny: 'Refuser',
-    modalNoPersistentWarn: "Inclut des requêtes à haut risque locales/privées/redirigées — l'option « Toujours » est désactivée pour prévenir le SSRF.",
+    modalNoPersistentWarn: 'Inclut des requêtes locales/privées/redirigées à haut risque — « Toujours autoriser » exige une double confirmation SSRF.',
+    confirmAlwaysTitle: 'Avertissement de sécurité : toujours autoriser cette capacité sensible ?',
+    confirmAlwaysDesc:
+      "Vous êtes sur le point d'accorder une autorisation permanente pour :\n\n{items}\n\nGravité : une fois accordée, ce script exécutera automatiquement ces capacités sensibles (accès à window/session, requêtes cross-origin, captures d'écran ou presse-papiers) sur toutes les pages correspondantes sans redemander. Confirmez uniquement si vous faites confiance au script (révocable à tout moment dans Administration → Autorisations).",
+    confirmAlwaysCriticalTitle: "Alerte critique : toujours autoriser l'accès local/réseau privé ?",
+    confirmAlwaysCriticalDesc:
+      "Vous êtes sur le point d'accorder un accès permanent à des cibles locales/LAN ou redirigées à haut risque :\n\n{items}\n\nGravité critique (risque SSRF) : l'autorisation permanente permet au script d'interroger silencieusement votre machine locale ou votre intranet sans nouvelle alerte. Un script compromis pourrait exposer des jetons locaux, scanner des ports internes ou appeler des API locales. Confirmez uniquement si vous faites entièrement confiance au script et au service cible.",
     riskBadgeRedirectLocal: 'RISQUE ÉLEVÉ · Redirection vers Local/LAN (SSRF)',
     riskDescRedirectLocal:
       "Redirigé de {from} vers l'hôte local/privé {to}. Il s'agit d'un vecteur SSRF classique — n'autorisez que si vous faites entièrement confiance à la cible.",

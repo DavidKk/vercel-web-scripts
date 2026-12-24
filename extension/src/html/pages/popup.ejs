@@ -68,23 +68,32 @@
             </div>
 
             <div class="mm-card">
-              <label class="mm-switch-row">
+              <div class="mm-switch-row">
                 <span class="flex min-w-0 items-center gap-2.5">
                   <span data-icon="network"></span>
                   <span class="text-mm-body text-mm-secondary" data-i18n="popup.shellNetwork">Shell network</span>
                 </span>
-                <span class="mm-switch">
+                <label class="mm-switch">
                   <input type="checkbox" data-ref="network" class="mm-switch-input" role="switch" />
                   <span class="mm-switch-track" aria-hidden="true"></span>
                   <span class="mm-switch-thumb" aria-hidden="true"></span>
-                </span>
-              </label>
+                </label>
+              </div>
               <div class="h-px bg-mm-canvas" aria-hidden="true"></div>
               <div class="mm-popup-settings-row">
-                <span class="flex min-w-0 items-center gap-2.5">
+                <button
+                  type="button"
+                  data-action="logs-page"
+                  class="mm-popup-inline-link"
+                  title="Open logs"
+                  data-i18n-title="popup.openLogsPage"
+                  aria-label="Open logs"
+                  data-i18n-aria="popup.openLogsPage"
+                >
                   <span data-icon="logs" aria-hidden="true"></span>
-                  <span class="text-mm-body text-mm-secondary" data-i18n="popup.logger">Logger</span>
-                </span>
+                  <span class="truncate" data-i18n="popup.logger">Logger</span>
+                  <span data-icon="externalLink" class="mm-popup-inline-link-arrow" aria-hidden="true"></span>
+                </button>
                 <nav class="mm-admin-nav mm-popup-log-nav is-indicator-ready" data-ref="log-output-tabs" role="tablist" aria-label="Logger output">
                   <button type="button" role="tab" class="mm-admin-nav-link" data-log-mode="console" aria-current="page" data-i18n="popup.loggerConsole">Console</button>
                   <button type="button" role="tab" class="mm-admin-nav-link" data-log-mode="logviewer" data-i18n="popup.loggerViewer">Viewer</button>
@@ -110,17 +119,17 @@
             </div>
 
             <div class="mm-card divide-y divide-mm-border-light">
-              <label class="mm-switch-row">
+              <div class="mm-switch-row">
                 <span class="flex min-w-0 items-center gap-2.5">
                   <span data-icon="agentAvatar"></span>
                   <span class="text-mm-body text-mm-secondary" data-i18n="popup.inPageAgentPill">Show In-Page Agent</span>
                 </span>
-                <span class="mm-switch">
+                <label class="mm-switch">
                   <input type="checkbox" data-ref="inpage-agent-enabled" class="mm-switch-input" role="switch" checked />
                   <span class="mm-switch-track" aria-hidden="true"></span>
                   <span class="mm-switch-thumb" aria-hidden="true"></span>
-                </span>
-              </label>
+                </label>
+              </div>
               <button type="button" data-action="open-inpage-agent" class="mm-row-btn">
                 <span data-icon="chatSparkle"></span>
                 <span data-i18n="popup.summonInPageAgent">Summon In-Page Agent (⌘J)</span>

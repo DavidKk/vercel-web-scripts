@@ -71,9 +71,36 @@ function initAgentContextMenu(): void {
   }
 }
 
+async function reinjectContentBridgeIntoOpenTabs(): Promise<void> {
+  if (!chrome.scripting?.executeScript || !chrome.tabs?.query) {
+    return
+  }
+  try {
+    const tabs = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] })
+    await Promise.all(
+      tabs.map(async (tab) => {
+        if (tab.id == null || tab.discarded) {
+          return
+        }
+        try {
+          await chrome.scripting.executeScript({
+            target: { tabId: tab.id },
+            files: ['content-bridge.js'],
+          })
+        } catch {
+          // Ignore restricted tabs (e.g. Chrome Web Store, error pages)
+        }
+      })
+    )
+  } catch {
+    // Ignore tab query errors during reload
+  }
+}
+
 chrome.runtime.onInstalled.addListener(() => {
   void initExtensionInstall()
   initAgentContextMenu()
+  void reinjectContentBridgeIntoOpenTabs()
   void ensureOllamaOriginBypassRules().catch((error) => {
     extensionLogger.warn('Ollama Origin bypass DNR install failed onInstalled', error)
   })

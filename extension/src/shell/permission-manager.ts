@@ -12,7 +12,7 @@ import {
   type ScriptPermissionRequest,
   TRUST_TIER1_PERMISSION_SEEDS,
 } from '@shared/script-permission'
-import type { OutboundUrlRiskKind } from '@shared/security/url-risk'
+import { isDevelopModeAllowlistedHost, type OutboundUrlRiskKind } from '@shared/security/url-risk'
 
 import { getEnabledScriptKeys, getPermissionModeForScriptKey, normalizeScriptKey } from '../shared/extension-services'
 import { loadManagedScriptListFromCacheForScriptKey } from '../shared/extension-storage/script-list-cache'
@@ -495,19 +495,45 @@ export async function ensureScriptPermissionForTab(tabId: number, request: Scrip
   const riskKind = options?.riskKind
   const disallowPersistent = options?.disallowPersistent === true || riskKind === 'loopback' || riskKind === 'private' || riskKind === 'redirect-local'
   const requiresStrictConfirm = disallowPersistent || riskKind === 'same-origin'
+  const key = requestKey(request)
 
-  // For local/private/redirect-local targets, honor explicit user denies, but NEVER trust-auto-allow
-  // or auto-allow from persistent registry grants (SSRF defense).
+  // Develop-mode service allowlist: when an enabled service has `developMode: true`, direct requests
+  // pointing to the local Magky dev server (`:7272` or the dev service's own host[:port]) are allowed
+  // by default without prompting (unless explicitly denied by the user/admin or via cross-host redirect).
+  if (
+    riskKind !== 'redirect-local' &&
+    (request.capability === 'network' || request.capability === 'open-tab' || request.capability === 'download' || request.capability === 'capture-screenshot')
+  ) {
+    const servicesState = await ensureExtensionServicesState()
+    if (isDevelopModeAllowlistedHost(request.resource, servicesState.services)) {
+      if (sessionDenyKeys.get(tabId)?.has(key)) {
+        return false
+      }
+      const registry = await readScriptPermissionRegistry()
+      if (resolvePersistentPermissionDecision(registry, request) === 'deny') {
+        return false
+      }
+      permissionLogger.debug('ensure:dev-mode-allowlist', { tabId, file: request.file, capability: request.capability, resource: request.resource })
+      return true
+    }
+  }
+
+  // For local/private/redirect-local targets, NEVER auto-allow via `Full trust` mode; only honor
+  // explicit user decisions (denies, session allows on non-redirect targets, or secondary-confirmed persistent grants).
   if (disallowPersistent) {
-    const key = requestKey(request)
     if (sessionDenyKeys.get(tabId)?.has(key)) {
       permissionLogger.debug('ensure:local-session-deny', { tabId, file: request.file, resource: request.resource, riskKind })
       return false
     }
     const registry = await readScriptPermissionRegistry()
-    if (resolvePersistentPermissionDecision(registry, request) === 'deny') {
+    const persistentDecision = resolvePersistentPermissionDecision(registry, request)
+    if (persistentDecision === 'deny') {
       permissionLogger.debug('ensure:local-registry-deny', { tabId, file: request.file, resource: request.resource, riskKind })
       return false
+    }
+    if (!options?.forcePrompt && persistentDecision === 'allow') {
+      permissionLogger.debug('ensure:local-registry-allow', { tabId, file: request.file, resource: request.resource, riskKind })
+      return true
     }
     if (!options?.forcePrompt && riskKind !== 'redirect-local' && sessionAllowKeys.get(tabId)?.has(key)) {
       permissionLogger.debug('ensure:local-session-allow', { tabId, file: request.file, resource: request.resource, riskKind })
@@ -565,8 +591,7 @@ export async function applyPermissionModalResult(payload: PermissionModalResultP
     }
     resolved.add(row.requestId)
     const key = requestKey(pending.request)
-    // Defense-in-depth: never persist an "allow" grant for local/private/redirect-local targets.
-    const effectiveRemember: ScriptPermissionRemember = pending.disallowPersistent && row.decision === 'allow' && row.remember === 'persistent' ? 'once' : row.remember
+    const effectiveRemember: ScriptPermissionRemember = row.remember
     historyEntries.push({
       id: `${row.requestId}:${decidedAt}`,
       tabId,

@@ -1,5 +1,6 @@
 import { t } from '@shared/i18n'
 import { type ScriptPermissionCapability, type ScriptPermissionDecision, type ScriptPermissionRemember } from '@shared/script-permission'
+import { showCustomConfirm } from '@shared/ui/confirm-dialog'
 
 import { permissionLogger } from '../shared/logger'
 import {
@@ -9,6 +10,7 @@ import {
   type PermissionModalItem,
   type PermissionModalShowPayload,
 } from '../shell/permission-manager'
+import { getRuntimeId, isExtensionContextInvalidated } from './extension-context'
 
 const MODAL_HOST_ID = 'vws-permission-modal-host'
 
@@ -55,8 +57,12 @@ function localizeCapability(capability: ScriptPermissionCapability): string {
   }
 }
 
-function hasDisallowedPersistent(payload: PermissionModalShowPayload): boolean {
-  return payload.items.some((item) => item.disallowPersistent === true || item.riskKind === 'loopback' || item.riskKind === 'private' || item.riskKind === 'redirect-local')
+function isCriticalRiskItem(item: PermissionModalItem): boolean {
+  return item.disallowPersistent === true || item.riskKind === 'loopback' || item.riskKind === 'private' || item.riskKind === 'redirect-local'
+}
+
+function hasCriticalRiskItems(payload: PermissionModalShowPayload): boolean {
+  return payload.items.some((item) => isCriticalRiskItem(item))
 }
 
 function resolveRiskBanner(item: PermissionModalItem): { level: 'critical' | 'warn'; badge: string; desc: string } | null {
@@ -184,6 +190,7 @@ function mountModalShell(shadow: ShadowRoot, payload: PermissionModalShowPayload
       border-radius: 8px; padding: 7px 12px; font-size: 12px; font-weight: 500; cursor: pointer;
     }
     button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+    button.always { background: #fff7ed; color: #c2410c; border-color: #fdba74; }
     button.danger { background: #fff; color: #b91c1c; border-color: #fecaca; }
     @media (prefers-color-scheme: dark) {
       .panel { background: #0f172a; color: #f8fafc; border-color: #334155; }
@@ -196,6 +203,7 @@ function mountModalShell(shadow: ShadowRoot, payload: PermissionModalShowPayload
       .no-persist-warn { background: rgba(127, 29, 29, 0.35); border-color: #ef4444; color: #fecaca; }
       .row-decision select, .remember select, button { background: #1e293b; color: #f8fafc; border-color: #475569; }
       button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+      button.always { background: rgba(154, 52, 18, 0.28); color: #fdba74; border-color: #c2410c; }
       button.danger { background: #1e293b; color: #fca5a5; border-color: #7f1d1d; }
     }
   `
@@ -230,29 +238,45 @@ function mountModalShell(shadow: ShadowRoot, payload: PermissionModalShowPayload
   actions.className = 'actions'
 
   const denyAllBtn = document.createElement('button')
+  denyAllBtn.type = 'button'
   denyAllBtn.className = 'danger'
   denyAllBtn.textContent = t('permissions.modalDenyAll')
   denyAllBtn.addEventListener('click', () => {
     setAllDecisions(list, 'deny')
-    submitDecisions(shadow, payload, list, 'session')
+    void submitDecisions(shadow, payload, list, 'session')
   })
 
   const allowOnceBtn = document.createElement('button')
+  allowOnceBtn.type = 'button'
   allowOnceBtn.textContent = t('permissions.modalAllowOnce')
   allowOnceBtn.addEventListener('click', () => {
     setAllDecisions(list, 'allow')
-    submitDecisions(shadow, payload, list, 'once')
+    void submitDecisions(shadow, payload, list, 'once')
+  })
+
+  const allowAlwaysBtn = document.createElement('button')
+  allowAlwaysBtn.type = 'button'
+  allowAlwaysBtn.className = 'always'
+  allowAlwaysBtn.textContent = t('permissions.modalAllowAlways')
+  allowAlwaysBtn.addEventListener('click', () => {
+    setAllDecisions(list, 'allow')
+    const select = rememberRow.querySelector<HTMLSelectElement>('select[data-ref="remember"]')
+    if (select) {
+      select.value = 'persistent'
+    }
+    void submitDecisions(shadow, payload, list, 'persistent')
   })
 
   const confirmBtn = document.createElement('button')
+  confirmBtn.type = 'button'
   confirmBtn.className = 'primary'
   confirmBtn.textContent = t('permissions.modalConfirm')
   confirmBtn.addEventListener('click', () => {
-    const remember = readRemember(rememberRow, payload)
-    submitDecisions(shadow, payload, list, remember)
+    const remember = readRemember(rememberRow)
+    void submitDecisions(shadow, payload, list, remember)
   })
 
-  actions.append(denyAllBtn, allowOnceBtn, confirmBtn)
+  actions.append(denyAllBtn, allowOnceBtn, allowAlwaysBtn, confirmBtn)
   panel.append(title, desc, list, rememberRow, noPersistWarn, actions)
   backdrop.appendChild(panel)
   shadow.append(style, backdrop)
@@ -267,7 +291,7 @@ function syncRememberControls(shadow: ShadowRoot, payload: PermissionModalShowPa
   if (!rememberRow) {
     return
   }
-  const blockPersistent = hasDisallowedPersistent(payload)
+  const hasCritical = hasCriticalRiskItems(payload)
   const prevSelect = rememberRow.querySelector<HTMLSelectElement>('select[data-ref="remember"]')
   const prevVal = prevSelect?.value ?? 'once'
 
@@ -285,19 +309,17 @@ function syncRememberControls(shadow: ShadowRoot, payload: PermissionModalShowPa
   optSession.value = 'session'
   optSession.textContent = t('permissions.modalRememberTab')
 
-  select.append(optOnce, optSession)
-  if (!blockPersistent) {
-    const optPersistent = document.createElement('option')
-    optPersistent.value = 'persistent'
-    optPersistent.textContent = t('permissions.modalRememberAlways')
-    select.append(optPersistent)
-  }
+  const optPersistent = document.createElement('option')
+  optPersistent.value = 'persistent'
+  optPersistent.textContent = t('permissions.modalRememberAlways')
 
-  select.value = blockPersistent && prevVal === 'persistent' ? 'once' : prevVal === 'session' || prevVal === 'persistent' ? prevVal : 'once'
+  select.append(optOnce, optSession, optPersistent)
+
+  select.value = prevVal === 'session' || prevVal === 'persistent' ? prevVal : 'once'
   rememberRow.replaceChildren(label, select)
 
   if (noPersistWarn) {
-    noPersistWarn.style.display = blockPersistent ? 'block' : 'none'
+    noPersistWarn.style.display = hasCritical ? 'block' : 'none'
   }
 }
 
@@ -385,10 +407,10 @@ function setAllDecisions(list: HTMLUListElement, decision: ScriptPermissionDecis
   }
 }
 
-function readRemember(rememberRow: HTMLElement, payload: PermissionModalShowPayload): ScriptPermissionRemember {
+function readRemember(rememberRow: HTMLElement): ScriptPermissionRemember {
   const select = rememberRow.querySelector<HTMLSelectElement>('select[data-ref="remember"]')
   const value = select?.value
-  if (value === 'persistent' && !hasDisallowedPersistent(payload)) {
+  if (value === 'persistent') {
     return 'persistent'
   }
   if (value === 'session') {
@@ -397,27 +419,57 @@ function readRemember(rememberRow: HTMLElement, payload: PermissionModalShowPayl
   return 'once'
 }
 
-function submitDecisions(shadow: ShadowRoot, payload: PermissionModalShowPayload, list: HTMLUListElement, remember: ScriptPermissionRemember): void {
-  const blockPersistent = hasDisallowedPersistent(payload)
-  const effectiveRemember: ScriptPermissionRemember = blockPersistent && remember === 'persistent' ? 'once' : remember
+function formatAllowedItemsSummary(items: readonly PermissionModalItem[]): string {
+  const maxShown = 4
+  const lines = items.slice(0, maxShown).map((item) => `• ${item.file} — ${localizeCapability(item.capability)}：${item.resource}`)
+  if (items.length > maxShown) {
+    lines.push(`• … (+${items.length - maxShown})`)
+  }
+  return lines.join('\n')
+}
+
+async function submitDecisions(shadow: ShadowRoot, payload: PermissionModalShowPayload, list: HTMLUListElement, remember: ScriptPermissionRemember): Promise<void> {
   const decisions = payload.items.map((item) => {
     const select = list.querySelector<HTMLSelectElement>(`select[data-request-id="${item.requestId}"]`)
-    const decision = select?.value === 'deny' ? 'deny' : 'allow'
-    return { requestId: item.requestId, decision, remember: decision === 'allow' ? effectiveRemember : remember }
+    const decision: ScriptPermissionDecision = select?.value === 'deny' ? 'deny' : 'allow'
+    return { item, requestId: item.requestId, decision, remember }
   })
 
-  void chrome.runtime
-    .sendMessage({
+  const allowedPersistentItems = remember === 'persistent' ? decisions.filter((d) => d.decision === 'allow').map((d) => d.item) : []
+  if (allowedPersistentItems.length > 0) {
+    const isCritical = allowedPersistentItems.some((item) => isCriticalRiskItem(item))
+    const itemsSummary = formatAllowedItemsSummary(allowedPersistentItems)
+    const confirmed = await showCustomConfirm({
+      title: t(isCritical ? 'permissions.confirmAlwaysCriticalTitle' : 'permissions.confirmAlwaysTitle'),
+      message: t(isCritical ? 'permissions.confirmAlwaysCriticalDesc' : 'permissions.confirmAlwaysDesc', { items: itemsSummary }),
+      confirmLabel: t('permissions.modalAllowAlways'),
+      cancelLabel: t('common.cancel'),
+      danger: true,
+    })
+    if (!confirmed) {
+      return
+    }
+  }
+
+  if (!getRuntimeId()) {
+    removeHost()
+    return
+  }
+
+  try {
+    await chrome.runtime.sendMessage({
       type: PERMISSION_MODAL_RESULT_MESSAGE_TYPE,
       payload: {
         batchId: payload.batchId,
-        decisions,
+        decisions: decisions.map(({ requestId, decision, remember: rem }) => ({ requestId, decision, remember: rem })),
       },
     })
-    .finally(() => {
-      removeHost()
-      void shadow
-    })
+  } catch (error) {
+    isExtensionContextInvalidated(error)
+  } finally {
+    removeHost()
+    void shadow
+  }
 }
 
 /** Wire permission modal display (content script + extension admin pages). */

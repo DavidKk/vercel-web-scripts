@@ -5,6 +5,7 @@ import type { ExtensionConfig } from '@ext/types'
 import { PERMISSION_DENIED_CODE, permissionResourceMatchesUrl } from '@shared/script-permission'
 import {
   classifyExtensionOutboundUrl,
+  isDevelopModeAllowlistedHost,
   isTrustedPresetRuntimeServiceUrl,
   MAX_GM_XHR_REDIRECTS,
   REDIRECT_STATUS_CODES,
@@ -76,7 +77,7 @@ export async function handleBridgeXhr(details: Extract<ShellMessage, { type: 'GM
     // and legitimately fetches rules, script bundles, and optional UI modules from user-configured
     // local/LAN Magky services. All other un-scoped local/private targets remain SSRF-blocked.
     const servicesState = await ensureExtensionServicesState()
-    if (!isTrustedPresetRuntimeServiceUrl(currentUrl, currentMethod, servicesState.services)) {
+    if (!isTrustedPresetRuntimeServiceUrl(currentUrl, currentMethod, servicesState.services) && !isDevelopModeAllowlistedHost(currentUrl, servicesState.services)) {
       throw new Error(`SSRF_BLOCKED: ${currentRisk.reason}`)
     }
   }
@@ -144,7 +145,6 @@ export async function handleBridgeXhr(details: Extract<ShellMessage, { type: 'GM
               riskKind: nextRisk.kind,
               redirectFromHost: nextRisk.redirectFromHost,
               disallowPersistent: nextRisk.blockPersistentAllow,
-              forcePrompt: nextRisk.kind === 'redirect-local',
             }
           )
           if (!hopAllowed) {

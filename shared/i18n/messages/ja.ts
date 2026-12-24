@@ -48,6 +48,7 @@ export const ja: MessageTree = {
     resetConfirm: 'ランタイム状態をリセットして再読み込みしますか？',
     shellNetwork: 'シェルネットワーク',
     logger: 'ロガー',
+    openLogsPage: 'ログ画面を開く',
     loggerConsole: 'コンソール',
     loggerViewer: 'ビューアー',
     loggerOff: 'オフ',
@@ -289,10 +290,17 @@ export const ja: MessageTree = {
     modalRememberAlways: '常に許可',
     modalDenyAll: 'すべて拒否',
     modalAllowOnce: '今回のみ許可',
+    modalAllowAlways: '常に許可',
     modalConfirm: '確認',
     modalAllow: '許可',
     modalDeny: '拒否',
-    modalNoPersistentWarn: 'ローカル/プライベート/リダイレクトの高リスクなリクエストが含まれているため、SSRF 防止のため「常に許可」は無効になっています。',
+    modalNoPersistentWarn: 'ローカル/プライベート/リダイレクトの高リスクなリクエストが含まれます — 「常に許可」には二次リスク確認が必要です。',
+    confirmAlwaysTitle: 'セキュリティ通知：この機密権限を常に許可しますか？',
+    confirmAlwaysDesc:
+      '次の機密機能に永続的な権限を付与しようとしています：\n\n{items}\n\nリスクの説明：許可すると、今後一致するすべてのページでこのスクリプトが確認なしに自動的にこれらの機能（ページ window/セッションへのアクセス、クロスオリジン通信、スクリーンショット、クリップボード操作など）を実行できるようになります。スクリプトを完全に信頼できる場合のみ許可してください（「管理 → 権限」からいつでも取り消せます）。',
+    confirmAlwaysCriticalTitle: '高リスク警告：ローカル/LAN アクセスを常に許可しますか？',
+    confirmAlwaysCriticalDesc:
+      '次の高リスクなローカル/LAN またはリダイレクト先に永続的なアクセス権を付与しようとしています：\n\n{items}\n\n重大度（SSRF リスク）：永続的に許可すると、このスクリプトは今後確認なしでローカルマシンや社内ネットワークのサービスへ静かに通信できるようになります。悪意あるスクリプトや改ざんされたスクリプトにより、ローカルトークンの漏洩、内部ポート探索、ローカル API の不正呼び出しが発生する恐れがあります。本当に許可しますか？（「管理 → 権限」からいつでも取り消せます）',
     riskBadgeRedirectLocal: '高リスク · ローカル/LAN へのリダイレクト (SSRF)',
     riskDescRedirectLocal:
       '{from} からローカル/プライベートホスト {to} へリダイレクトされました。これは典型的な SSRF ベクターです — 接続先を完全に信頼できる場合のみ許可してください。',

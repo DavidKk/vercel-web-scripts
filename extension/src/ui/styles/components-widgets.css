@@ -311,7 +311,7 @@
   }
 
   .mm-switch-component {
-    @apply inline-flex cursor-pointer items-center gap-3;
+    @apply inline-flex items-center gap-3;
   }
 
   .mm-switch-control {

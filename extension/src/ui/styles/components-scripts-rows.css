@@ -231,15 +231,36 @@
   }
 
   .mm-popup-settings-row {
-    @apply flex min-h-9 items-center justify-between gap-2.5 px-3 py-1.5;
+    @apply flex min-h-9 items-center justify-between gap-2 px-3 py-1.5;
+  }
+
+  .mm-popup-inline-link {
+    @apply -ml-1.5 inline-flex min-w-0 cursor-pointer items-center gap-2.5 rounded border-0 bg-transparent px-1.5 py-1 text-left text-mm-body leading-none text-mm-secondary outline-none transition-colors hover:bg-mm-muted hover:text-mm-ink focus-visible:ring-2 focus-visible:ring-mm-accent/40 active:bg-mm-canvas/60;
+  }
+
+  .mm-popup-inline-link-arrow {
+    @apply -ml-1.5 inline-flex h-3 w-3 shrink-0 items-center justify-center text-mm-text-muted opacity-65 transition-[opacity,transform,color];
+  }
+
+  .mm-popup-inline-link-arrow svg {
+    @apply block h-3 w-3 shrink-0;
+  }
+
+  .mm-popup-inline-link:hover .mm-popup-inline-link-arrow {
+    @apply -translate-y-px translate-x-px opacity-100;
+    color: var(--mm-accent-text);
   }
 
   .mm-switch-row {
-    @apply flex min-h-9 cursor-pointer items-center justify-between gap-2.5 px-3 py-2 transition-colors hover:bg-mm-accent-soft/60;
+    @apply flex min-h-9 items-center justify-between gap-2.5 px-3 py-2;
   }
 
   .mm-switch {
-    @apply relative inline-block h-5 w-9 shrink-0;
+    @apply relative inline-block h-5 w-9 shrink-0 cursor-pointer;
+  }
+
+  .mm-switch:has(.mm-switch-input:disabled) {
+    @apply cursor-not-allowed opacity-50;
   }
 
   .mm-switch-input {
