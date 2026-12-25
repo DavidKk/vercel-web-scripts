@@ -15,6 +15,6 @@ export const GET = api<Params>(async (_, context) => {
     return josnNotFound()
   }
 
-  const { scripts, gistUpdatedAt } = await getScriptsWithMeta()
-  return jsonSuccess({ scripts, gistUpdatedAt })
+  const { scripts, skills, gistUpdatedAt } = await getScriptsWithMeta()
+  return jsonSuccess({ scripts, skills, gistUpdatedAt })
 })

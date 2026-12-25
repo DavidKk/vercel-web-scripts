@@ -25,7 +25,17 @@ type LocaleContextValue = {
   t: (key: MessageKey, params?: MessageParams) => string
 }
 
-const LocaleContext = createContext<LocaleContextValue | null>(null)
+const LOCALE_CONTEXT_GLOBAL_KEY = Symbol.for('magky.react.localeContext')
+
+function getSharedLocaleContext() {
+  const g = globalThis as unknown as Record<symbol, ReturnType<typeof createContext<LocaleContextValue | null>> | undefined>
+  if (!g[LOCALE_CONTEXT_GLOBAL_KEY]) {
+    g[LOCALE_CONTEXT_GLOBAL_KEY] = createContext<LocaleContextValue | null>(null)
+  }
+  return g[LOCALE_CONTEXT_GLOBAL_KEY]!
+}
+
+const LocaleContext = getSharedLocaleContext()
 
 interface LocaleProviderProps {
   children: ReactNode
@@ -92,12 +102,24 @@ export function useLocaleCode(): Locale {
 }
 
 /**
- * Hook to access full locale context.
+ * Hook to access full locale context, with safe SSR/HMR fallback if evaluated across split Webpack chunks.
+ * @returns Active `LocaleContextValue`
  */
 export function useLocale(): LocaleContextValue {
   const ctx = useContext(LocaleContext)
-  if (!ctx) throw new Error('useLocale must be used within LocaleProvider')
-  return ctx
+  if (ctx) return ctx
+  const fallbackLocale: Locale = DEFAULT_LOCALE
+  return {
+    locale: fallbackLocale,
+    preference: 'auto',
+    ready: typeof window !== 'undefined',
+    setLocale: (next: LocalePreference) => {
+      if (typeof window !== 'undefined') {
+        writeStoredLocale(next)
+      }
+    },
+    t: (key: MessageKey, params?: MessageParams) => translate(MESSAGES[fallbackLocale] || MESSAGES.en, key, params),
+  }
 }
 
 /**

@@ -35,7 +35,7 @@ const mmPalette = {
 
 export default {
   darkMode: ['class', '[data-theme="dark"]'],
-  content: [path.join(__dirname, 'src/**/*.{ts,html,ejs}')],
+  content: [path.join(__dirname, 'src/**/*.{ts,html,ejs}'), path.join(__dirname, '../shared/agent/**/*.{ts,tsx}'), path.join(__dirname, '../shared/ui/**/*.ts')],
   safelist: ['mm-script-stage-badge--stable', 'mm-script-stage-badge--alpha'],
   corePlugins: {
     preflight: false,

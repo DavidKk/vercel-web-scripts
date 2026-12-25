@@ -7,6 +7,12 @@ import { inferRuleTargetType, isRuleConfig, isRuleTargetType, type RuleConfig } 
 
 export const dynamic = 'force-dynamic'
 
+function normalizeRuleWildcardInput(raw: string): string {
+  const trimmed = raw.trim()
+  const tripleSlash = /^(\*|https?):\/\/\/(.*)$/i.exec(trimmed)
+  return tripleSlash ? `${tripleSlash[1]}://*/${tripleSlash[2]}` : trimmed
+}
+
 /**
  * GET /api/settings/rules — fetch URL matching rules stored in Turso `user_settings`.
  */
@@ -35,7 +41,7 @@ export async function PUT(request: NextRequest) {
 
   const valid = body.rules.filter(isRuleConfig).map((r) => ({
     id: r.id.trim() || crypto.randomUUID(),
-    wildcard: r.wildcard.trim(),
+    wildcard: normalizeRuleWildcardInput(r.wildcard),
     script: r.script.trim(),
     targetType: inferRuleTargetType(r),
   }))
@@ -59,7 +65,7 @@ export async function POST(request: NextRequest) {
   }
 
   const body = (await request.json().catch(() => null)) as { wildcard?: unknown; script?: unknown; targetType?: unknown } | null
-  const wildcard = typeof body?.wildcard === 'string' ? body.wildcard.trim() : ''
+  const wildcard = typeof body?.wildcard === 'string' ? normalizeRuleWildcardInput(body.wildcard) : ''
   const script = typeof body?.script === 'string' ? body.script.trim() : ''
   if (!wildcard || !script) {
     return NextResponse.json({ code: 400, message: 'wildcard and script are required.', data: null }, { status: 400 })
@@ -89,7 +95,7 @@ export async function PATCH(request: NextRequest) {
 
   const body = (await request.json().catch(() => null)) as { id?: unknown; wildcard?: unknown; script?: unknown; targetType?: unknown } | null
   const id = typeof body?.id === 'string' ? body.id.trim() : ''
-  const wildcard = typeof body?.wildcard === 'string' ? body.wildcard.trim() : ''
+  const wildcard = typeof body?.wildcard === 'string' ? normalizeRuleWildcardInput(body.wildcard) : ''
   const script = typeof body?.script === 'string' ? body.script.trim() : ''
   if (!id || !wildcard || !script) {
     return NextResponse.json({ code: 400, message: 'id, wildcard, and script are required.', data: null }, { status: 400 })

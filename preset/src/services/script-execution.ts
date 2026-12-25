@@ -12,6 +12,7 @@ import { filterScriptModulesByUrl, type RuntimeScriptModuleCatalogEntry, topoSor
 import type { ScriptOtaPolicy } from '@shared/script-ota-policy'
 import { buildWithGlobalExecutionSandbox } from '@shared/with-global-sandbox'
 
+import { consumePrivilegedScriptRuntimeApis } from '@/helpers/agent-wake'
 import { isExtensionPageContext } from '@/helpers/env'
 import { GME_fetch } from '@/helpers/http'
 import {
@@ -246,7 +247,10 @@ export async function executeScript(content: string): Promise<void> {
     if (typeof scriptCreateGMELogger === 'function') {
       g.createGMELogger = scriptCreateGMELogger
     }
-    const withGlobal = buildWithGlobalExecutionSandbox(g, { __IS_REMOTE_EXECUTE__: true })
+    const withGlobal = buildWithGlobalExecutionSandbox(g, {
+      __IS_REMOTE_EXECUTE__: true,
+      ...consumePrivilegedScriptRuntimeApis(),
+    })
     try {
       executeMode = isExtensionPageContext()
         ? await executeWithGlobalResilient(withGlobal, executableContent, { preferUserScript: true })

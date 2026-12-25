@@ -54,6 +54,33 @@
                     </div>
                     <kbd class="shrink-0 rounded border border-solid border-mm-border-light bg-mm-canvas px-2 py-0.5 font-mono text-xs font-medium text-mm-ink shadow-sm">⌘J / Ctrl+J</kbd>
                   </div>
+
+                  <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="min-w-0">
+                      <label for="inpageScriptModelPolicySelect" class="text-xs font-medium text-mm-ink" data-i18n="agents.scriptModelPolicyTitle">Background Script Model Policy</label>
+                      <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="agents.scriptModelPolicyDesc">Controls how userscripts call models for lightweight checks (prioritizes Small Models; chooses fallback or confirmation when only a single Large Model is configured).</p>
+                    </div>
+                    <div class="w-full shrink-0 sm:w-72">
+                      <mm-select id="inpageScriptModelPolicySelect" class="w-full">
+                        <input type="hidden" data-ref="script-model-policy" value="small_auto_large_confirm" />
+                        <button type="button" class="mm-select-trigger w-full" data-ref="select-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Background Script Model Policy">
+                          <span class="mm-select-value" data-ref="select-value" data-i18n="agents.scriptModelPolicySmallAutoLargeConfirm">Small Model Auto · Ask Before Large Model (Recommended)</span>
+                          <%- include('../mm-select-chevron') %>
+                        </button>
+                        <div class="mm-select-menu" role="listbox">
+                          <button type="button" class="mm-select-option" data-value="small_auto_large_confirm" aria-selected="true">
+                            <span class="mm-select-option-label" data-i18n="agents.scriptModelPolicySmallAutoLargeConfirm">Small Model Auto · Ask Before Large Model (Recommended)</span>
+                          </button>
+                          <button type="button" class="mm-select-option" data-value="auto_small_to_large" aria-selected="false">
+                            <span class="mm-select-option-label" data-i18n="agents.scriptModelPolicyAutoSmallToLarge">Auto Small-to-Large Background Fallback</span>
+                          </button>
+                          <button type="button" class="mm-select-option" data-value="confirm_or_manual" aria-selected="false">
+                            <span class="mm-select-option-label" data-i18n="agents.scriptModelPolicyConfirmOrManual">Always Ask or Manual /skill Only</span>
+                          </button>
+                        </div>
+                      </mm-select>
+                    </div>
+                  </div>
                 </div>
 
                 <!-- Group 2: Position & Appearance -->

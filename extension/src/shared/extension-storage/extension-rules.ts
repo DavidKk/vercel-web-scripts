@@ -3,6 +3,7 @@ import { scriptKeyRulesStorageKey } from '../extension-multi-service-pure'
 import { formatScriptSelectLabel, getEnabledScriptKeys, normalizeBaseUrl, normalizeScriptKey, resolveOtaEndpoint } from '../extension-services'
 import { matchUrl } from '../match-url'
 import { RULES_STORAGE_KEY } from './constants'
+import { clearGmRuleCaches } from './runtime-cache'
 import { dedupeManagedScriptListByFile, loadManagedScriptListFromCacheForScriptKey, loadScriptKeyScriptsGroupsFromCache } from './script-list-cache'
 import { ensureExtensionServicesState, serviceProfileToExtensionConfig } from './services-state'
 import type { ExtensionRuleEntry, QuickAddRuleContextItem } from './types'
@@ -98,6 +99,7 @@ export async function addScriptKeyRule(scriptKey: string, script: string, wildca
     },
   ]
   await saveScriptKeyRules(normalizedScriptKey, next)
+  await clearGmRuleCaches()
   const { invalidateTabMatchCache } = await import('../tab-match-cache')
   await invalidateTabMatchCache()
   return true
@@ -119,6 +121,7 @@ export async function removeScriptKeyRule(scriptKey: string, script: string, wil
   }
 
   await saveScriptKeyRules(normalizedScriptKey, next)
+  await clearGmRuleCaches()
   const { invalidateTabMatchCache } = await import('../tab-match-cache')
   await invalidateTabMatchCache()
   return true
@@ -320,6 +323,7 @@ export async function syncRulesFromServer(config: ExtensionConfig): Promise<Exte
     targetType: inferEntryTargetType(r.script, r.targetType),
   }))
   await saveScriptKeyRules(scriptKey, rules)
+  await clearGmRuleCaches()
   const { invalidateTabMatchCache } = await import('../tab-match-cache')
   await invalidateTabMatchCache()
   return rules

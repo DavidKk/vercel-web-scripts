@@ -8,17 +8,17 @@ const HIDE_DELAY_MS = 120
  */
 export function createFloatingBarElement(displayText: string, onClose: () => void, variant: 'select' | 'mark' = 'select'): HTMLElement {
   const bar = document.createElement('div')
-  bar.className = `node-selector-floating-bar node-selector-floating-bar--${variant}`
+  bar.className = `node-selector-floating-bar node-selector-floating-bar--${variant} fixed z-[2147483647] inline-flex max-w-[min(280px,calc(100vw-16px))] items-center rounded-md py-0.5 pr-0.5 pl-2 whitespace-nowrap pointer-events-auto`
   bar.setAttribute('data-placement', 'above')
 
   const callerEl = document.createElement('span')
-  callerEl.className = 'node-selector-floating-bar__caller'
+  callerEl.className = 'node-selector-floating-bar__caller min-w-0 flex-1 truncate py-0.5 pr-1.5 text-mm-micro font-medium leading-[1.2] select-none'
   callerEl.textContent = displayText
   callerEl.title = displayText
 
   const closeBtn = document.createElement('button')
   closeBtn.type = 'button'
-  closeBtn.className = 'node-selector-floating-bar__close'
+  closeBtn.className = 'node-selector-floating-bar__close relative h-[18px] w-[18px] shrink-0 rounded-sm border-0 bg-transparent p-0 text-inherit cursor-pointer'
   closeBtn.setAttribute('aria-label', 'Close')
   closeBtn.setAttribute('title', 'Close')
   closeBtn.addEventListener('click', (e) => {

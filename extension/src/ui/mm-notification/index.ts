@@ -96,7 +96,7 @@ class MmNotificationHost extends HTMLElement {
 }
 
 function defineNotificationHost(): void {
-  if (typeof customElements === 'undefined' || customElements.get(HOST_TAG)) {
+  if (typeof customElements === 'undefined' || !customElements || customElements.get(HOST_TAG)) {
     return
   }
   customElements.define(HOST_TAG, MmNotificationHost)

@@ -26,7 +26,8 @@ import {
 } from '@/services/turso/artifacts'
 import { requireTursoClient } from '@/services/turso/client'
 import { getResolvedGitConnection } from '@/services/turso/gitConnections'
-import { resolvePrimaryAdminUserId } from '@/services/turso/userSettings'
+import { getGlobalUserSetting, resolvePrimaryAdminUserId, setGlobalUserSetting, URL_RULES_SETTING_KEY } from '@/services/turso/userSettings'
+import { buildCapabilitySkillFilename, normalizeCapabilitySlug, resolveScriptProvenance, type ScriptProvenanceMeta } from '@/shared/capabilities/capability-metadata'
 import { ENTRY_SCRIPT_RULES_FILE, isManagedScriptFilename } from '@/shared/managed-script-files'
 import { resolveScriptOtaPolicy, type ScriptOtaPolicy } from '@/shared/script-ota-policy'
 import { isManagedSkillFilename } from '@/shared/skills/filenames'
@@ -69,8 +70,8 @@ export function classifyArtifactFilename(filename: string): { type: ArtifactType
   return null
 }
 
-async function resolveRepoTarget(userId: string, db: Client): Promise<GitHubRepoTarget> {
-  const conn = await getResolvedGitConnection(userId, db)
+async function resolveRepoTarget(userId: string, db: Client, forceRefresh = false): Promise<GitHubRepoTarget> {
+  const conn = await getResolvedGitConnection(userId, db, forceRefresh ? { forceRefresh: true } : undefined)
   if (!conn || !conn.repoOwner || !conn.repoName || !conn.accessToken) {
     throw new Error('GitHub source repository is not connected. Configure it in /admin -> Git & Auth.')
   }
@@ -79,6 +80,24 @@ async function resolveRepoTarget(userId: string, db: Client): Promise<GitHubRepo
     repo: conn.repoName,
     branch: conn.defaultBranch || 'main',
     token: conn.accessToken,
+  }
+}
+
+function isGitAuthCredentialError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error)
+  return /bad credentials|http 401\b/i.test(msg)
+}
+
+async function withGitAuthRetry<T>(userId: string, db: Client, explicitTarget: GitHubRepoTarget | undefined, run: (target: GitHubRepoTarget) => Promise<T>): Promise<T> {
+  const target = explicitTarget ?? (await resolveRepoTarget(userId, db, false))
+  try {
+    return await run(target)
+  } catch (error) {
+    if (explicitTarget || !isGitAuthCredentialError(error)) {
+      throw error
+    }
+    const refreshedTarget = await resolveRepoTarget(userId, db, true)
+    return run(refreshedTarget)
   }
 }
 
@@ -119,11 +138,18 @@ function extractScriptMeta(filename: string, source: string, existingMetaJson?: 
       preserved = {}
     }
   }
+  const prevProvenance =
+    preserved.provenance && typeof preserved.provenance === 'object' && !Array.isArray(preserved.provenance) ? (preserved.provenance as Partial<ScriptProvenanceMeta>) : undefined
+  const provenance = resolveScriptProvenance({
+    filename,
+    content: source,
+    storedMeta: prevProvenance,
+  })
   return {
     name: nameMatch?.[1]?.trim() || filename,
     description: descMatch?.[1]?.trim() || '',
     version: versionMatch?.[1]?.trim() || null,
-    metaJson: JSON.stringify({ ...preserved, matches }),
+    metaJson: JSON.stringify({ ...preserved, matches, provenance }),
   }
 }
 
@@ -189,8 +215,7 @@ export async function readWorkspaceArtifactSource(
     return { content: cached.files[filename].content, record }
   }
 
-  const target = options?.target ?? (await resolveRepoTarget(userId, db))
-  const gitFile = await readGitHubFile(target, record?.gitPath || classified.gitPath)
+  const gitFile = await withGitAuthRetry(userId, db, options?.target, (target) => readGitHubFile(target, record?.gitPath || classified.gitPath))
   if (!gitFile) {
     return null
   }
@@ -327,23 +352,30 @@ export async function listWorkspaceSourceFiles(
     return { files: cached.files, updatedAt: cached.updatedAt }
   }
 
-  const target = options?.target ?? (await resolveRepoTarget(userId, db))
-  const files: Record<string, { content: string; commitSha: string | null; type: ArtifactType }> = {}
   let latestUpdated = 0
-
-  await Promise.all(
-    rows.map(async (row) => {
-      if (row.updatedAt > latestUpdated) latestUpdated = row.updatedAt
-      const gitFile = await readGitHubFile(target, row.gitPath)
-      if (gitFile) {
-        files[row.filename] = {
-          content: gitFile.content,
-          commitSha: row.headCommitSha,
-          type: row.type,
+  const files = await withGitAuthRetry(userId, db, options?.target, async (target) => {
+    const nextFiles: Record<string, { content: string; commitSha: string | null; type: ArtifactType }> = {}
+    await Promise.all(
+      rows.map(async (row) => {
+        if (row.updatedAt > latestUpdated) latestUpdated = row.updatedAt
+        // Reuse previously fetched file source when its Git headCommitSha has not changed
+        const prevCached = !options?.skipCache ? cached?.files[row.filename] : undefined
+        if (prevCached && row.headCommitSha && prevCached.commitSha === row.headCommitSha) {
+          nextFiles[row.filename] = prevCached
+          return
         }
-      }
-    })
-  )
+        const gitFile = await readGitHubFile(target, row.gitPath)
+        if (gitFile) {
+          nextFiles[row.filename] = {
+            content: gitFile.content,
+            commitSha: row.headCommitSha,
+            type: row.type,
+          }
+        }
+      })
+    )
+    return nextFiles
+  })
 
   const updatedAt = latestUpdated || Date.now()
   sourceCache.set(userId, { fingerprint, fetchedAt: Date.now(), files, updatedAt })
@@ -365,106 +397,107 @@ export async function saveWorkspaceArtifacts(
   }
 ): Promise<{ saved: ArtifactRecord[]; deleted: string[] }> {
   const db = options?.db ?? requireTursoClient()
-  const target = options?.target ?? (await resolveRepoTarget(userId, db))
   const actorKind = options?.actorKind ?? 'user'
   const builtAt = Date.now()
 
-  const saved: ArtifactRecord[] = []
-  const deleted: string[] = []
+  return withGitAuthRetry(userId, db, options?.target, async (target) => {
+    const saved: ArtifactRecord[] = []
+    const deleted: string[] = []
 
-  for (const write of writes) {
-    const classified = classifyArtifactFilename(write.file)
-    if (!classified) {
-      continue
-    }
-
-    const { type, gitPath } = classified
-    if (write.content === null) {
-      await deleteGitHubFile(target, gitPath, write.message || `chore(${type}): delete ${write.file}`)
-      await softDeleteArtifact(userId, type, write.file, db)
-      await recordAudit(db, userId, actorKind, `${type}.delete`, type, write.file, { gitPath }, options?.traceId)
-      deleted.push(write.file)
-      continue
-    }
-
-    const commitMsg = write.message || `chore(${type}): update ${write.file}`
-    const written = await upsertGitHubFile(target, gitPath, write.content, commitMsg)
-    const contentHash = sha1Hex(write.content)
-    const byteLength = Buffer.byteLength(write.content, 'utf8')
-
-    let name = write.file
-    let description = ''
-    let version: string | null = null
-    let metaJson = '{}'
-
-    if (type === 'skill') {
-      const parsed = parseSkillMarkdown(write.content)
-      name = parsed.name
-      description = parsed.description
-      version = parsed.version ?? null
-      metaJson = JSON.stringify({ compactHint: parsed.compactHint, triggers: parsed.triggers })
-    } else if (type === 'script') {
-      const existingScript = await getArtifactByKey(userId, 'script', write.file, db)
-      const extracted = extractScriptMeta(write.file, write.content, existingScript?.metaJson)
-      name = extracted.name
-      description = extracted.description
-      version = extracted.version
-      metaJson = extracted.metaJson
-    }
-
-    const record = await upsertArtifact(
-      {
-        userId,
-        type,
-        filename: write.file,
-        gitPath,
-        name,
-        description,
-        version,
-        headCommitSha: written.commitSha,
-        contentHash,
-        byteLength,
-        metaJson,
-        otaStage: 'alpha',
-      },
-      db
-    )
-
-    if (type === 'script') {
-      const compiled = await compileRemoteScriptModulePayload(write.file, write.content, 'alpha', builtAt)
-      if (!compiled) {
-        throw new Error(`Script ${write.file} compiled to empty output.`)
+    for (const write of writes) {
+      const classified = classifyArtifactFilename(write.file)
+      if (!classified) {
+        continue
       }
-      await upsertCompiledArtifact(
+
+      const { type, gitPath } = classified
+      if (write.content === null) {
+        await deleteGitHubFile(target, gitPath, write.message || `chore(${type}): delete ${write.file}`)
+        await softDeleteArtifact(userId, type, write.file, db)
+        await recordAudit(db, userId, actorKind, `${type}.delete`, type, write.file, { gitPath }, options?.traceId)
+        deleted.push(write.file)
+        continue
+      }
+
+      const commitMsg = write.message || `chore(${type}): update ${write.file}`
+      const written = await upsertGitHubFile(target, gitPath, write.content, commitMsg)
+      const contentHash = sha1Hex(write.content)
+      const byteLength = Buffer.byteLength(write.content, 'utf8')
+
+      let name = write.file
+      let description = ''
+      let version: string | null = null
+      let metaJson = '{}'
+
+      if (type === 'skill') {
+        const parsed = parseSkillMarkdown(write.content)
+        name = parsed.name
+        description = parsed.description
+        version = parsed.version ?? null
+        metaJson = JSON.stringify({ compactHint: parsed.compactHint, triggers: parsed.triggers })
+      } else if (type === 'script') {
+        const existingScript = await getArtifactByKey(userId, 'script', write.file, db)
+        const extracted = extractScriptMeta(write.file, write.content, existingScript?.metaJson)
+        name = extracted.name
+        description = extracted.description
+        version = extracted.version
+        metaJson = extracted.metaJson
+      }
+
+      const record = await upsertArtifact(
         {
-          artifactId: record.id,
           userId,
-          track: 'alpha',
-          commitSha: written.commitSha,
-          compiledContent: compiled.content,
+          type,
+          filename: write.file,
+          gitPath,
+          name,
+          description,
+          version,
+          headCommitSha: written.commitSha,
+          contentHash,
+          byteLength,
+          metaJson,
+          otaStage: 'alpha',
         },
         db
       )
-    } else {
-      // Cache active Skill / Config body in Turso so extension reads never hit GitHub API.
-      await upsertCompiledArtifact(
-        {
-          artifactId: record.id,
-          userId,
-          track: 'alpha',
-          commitSha: written.commitSha,
-          compiledContent: write.content,
-        },
-        db
-      )
+
+      if (type === 'script') {
+        const compiled = await compileRemoteScriptModulePayload(write.file, write.content, 'alpha', builtAt)
+        if (!compiled) {
+          throw new Error(`Script ${write.file} compiled to empty output.`)
+        }
+        await upsertCompiledArtifact(
+          {
+            artifactId: record.id,
+            userId,
+            track: 'alpha',
+            commitSha: written.commitSha,
+            compiledContent: compiled.content,
+          },
+          db
+        )
+      } else {
+        // Cache active Skill / Config body in Turso so extension reads never hit GitHub API.
+        await upsertCompiledArtifact(
+          {
+            artifactId: record.id,
+            userId,
+            track: 'alpha',
+            commitSha: written.commitSha,
+            compiledContent: write.content,
+          },
+          db
+        )
+      }
+
+      await recordAudit(db, userId, actorKind, `${type}.save`, type, record.id, { filename: write.file, commitSha: written.commitSha }, options?.traceId)
+      saved.push(record)
     }
 
-    await recordAudit(db, userId, actorKind, `${type}.save`, type, record.id, { filename: write.file, commitSha: written.commitSha }, options?.traceId)
-    saved.push(record)
-  }
-
-  invalidateWorkspaceSourceCache(userId)
-  return { saved, deleted }
+    invalidateWorkspaceSourceCache(userId)
+    return { saved, deleted }
+  })
 }
 
 /**
@@ -667,5 +700,103 @@ export async function getHotScriptBundle(
     hash: sha1Hex(content),
     count: parts.length,
     track,
+  }
+}
+
+/**
+ * Atomically delete an entire Capability Suite (`Skill + Probe Listener + Dynamic Site Adapters`)
+ * from GitHub + Turso AND remove all URL matching rules bound to any of those deleted artifacts.
+ * @param userId Workspace owner user ID
+ * @param capabilityId Capability slug or skill filename
+ * @param options Optional explicit file list, database override, and traceId
+ * @returns Summary of deleted files and cleaned URL rules
+ */
+export async function deleteWorkspaceCapabilitySuite(
+  userId: string,
+  capabilityId: string,
+  options?: { explicitFiles?: string[]; db?: Client; traceId?: string }
+): Promise<{ capabilityId: string; deletedFiles: string[]; deletedRulesCount: number }> {
+  const slug = normalizeCapabilitySlug(capabilityId)
+  if (!slug) {
+    throw new Error('Invalid capability identifier.')
+  }
+
+  const db = options?.db ?? requireTursoClient()
+  const allRows = await listArtifactsForUser(userId, undefined, db)
+  const knownSlugs = new Set<string>([
+    slug,
+    ...allRows
+      .filter((r) => r.type === 'skill')
+      .map((r) => normalizeCapabilitySlug(r.filename))
+      .filter(Boolean),
+  ])
+
+  const targetFiles = new Set<string>()
+  const canonicalSkill = buildCapabilitySkillFilename(slug)
+  for (const row of allRows) {
+    if (row.type === 'skill' && (row.filename.toLowerCase() === canonicalSkill.toLowerCase() || normalizeCapabilitySlug(row.filename) === slug)) {
+      targetFiles.add(row.filename)
+      continue
+    }
+    if (row.type === 'script') {
+      let storedProv: Partial<ScriptProvenanceMeta> | undefined
+      try {
+        const parsed = JSON.parse(row.metaJson || '{}') as { provenance?: Partial<ScriptProvenanceMeta> }
+        storedProv = parsed.provenance
+      } catch {
+        storedProv = undefined
+      }
+      const prov = resolveScriptProvenance({
+        filename: row.filename,
+        storedMeta: storedProv,
+        knownCapabilitySlugs: knownSlugs,
+      })
+      if (prov.capabilityId === slug) {
+        targetFiles.add(row.filename)
+      }
+    }
+  }
+
+  for (const extra of options?.explicitFiles ?? []) {
+    const trimmed = extra.trim()
+    if (trimmed && classifyArtifactFilename(trimmed)) {
+      targetFiles.add(trimmed)
+    }
+  }
+
+  const deletedFiles = Array.from(targetFiles).sort((a, b) => a.localeCompare(b))
+  if (deletedFiles.length > 0) {
+    await saveWorkspaceArtifacts(
+      userId,
+      deletedFiles.map((file) => ({ file, content: null, message: `chore(capability): remove suite ${slug} (${file})` })),
+      {
+        db,
+        actorKind: 'user',
+        traceId: options?.traceId,
+      }
+    )
+  }
+
+  let deletedRulesCount = 0
+  const rawRules = await getGlobalUserSetting<Array<{ id?: string; wildcard?: string; script?: string; targetType?: string }>>(URL_RULES_SETTING_KEY, db).catch(() => null)
+  if (Array.isArray(rawRules) && rawRules.length > 0) {
+    const deletedLower = new Set(deletedFiles.map((f) => f.toLowerCase()))
+    const remaining = rawRules.filter((rule) => {
+      const scriptName = typeof rule?.script === 'string' ? rule.script.trim().toLowerCase() : ''
+      if (scriptName && deletedLower.has(scriptName)) {
+        deletedRulesCount += 1
+        return false
+      }
+      return true
+    })
+    if (deletedRulesCount > 0) {
+      await setGlobalUserSetting(userId, URL_RULES_SETTING_KEY, remaining, db)
+    }
+  }
+
+  return {
+    capabilityId: slug,
+    deletedFiles,
+    deletedRulesCount,
   }
 }

@@ -14,7 +14,22 @@ const DISMISS_WORDS_RE =
   /\b(close|dismiss|skip|got\s*it|no\s*thanks|not\s*now|later|accept\s*essential|reject\s*all|decline|cancel)\b|关闭|知道了|我知道了|跳过|以后再说|稍后|暂不|取消|拒绝|忽略/i
 const SAFE_KEYS = new Set(['Escape', 'Enter', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Space', 'Backspace'])
 const SENSITIVE_STORAGE_KEY_RE = /(token|secret|password|passwd|auth|cookie|session|jwt|bearer|api[_-]?key|credential|refresh)/i
-const SAFE_ATTRS = ['aria-label', 'aria-expanded', 'aria-checked', 'aria-selected', 'href', 'src', 'title', 'role', 'placeholder', 'alt', 'type', 'disabled'] as const
+const SAFE_ATTRS = [
+  'aria-label',
+  'aria-pressed',
+  'aria-expanded',
+  'aria-checked',
+  'aria-selected',
+  'aria-current',
+  'href',
+  'src',
+  'title',
+  'role',
+  'placeholder',
+  'alt',
+  'type',
+  'disabled',
+] as const
 
 const CONSOLE_ERROR_BUFFER: Array<{ t: number; type: 'error' | 'rejection'; message: string }> = []
 const WATCHER_STATE: {
@@ -55,13 +70,93 @@ function compactText(value: string | null | undefined, maxLen = 160): string {
   return cleaned.length > maxLen ? `${cleaned.slice(0, maxLen - 1)}…` : cleaned
 }
 
+function escapeCssIdent(raw: string): string {
+  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+    return CSS.escape(raw)
+  }
+  return raw.replace(/([^a-zA-Z0-9_-])/g, '\\$1')
+}
+
+function buildAncestorContext(el: Element): string | undefined {
+  const parts: string[] = []
+  let cur = el.parentElement
+  let depth = 0
+  while (cur && depth < 10 && parts.length < 4) {
+    const tag = cur.tagName.toLowerCase()
+    if (tag === 'html' || tag === 'body') break
+    const id = cur.id?.trim()
+    const role = cur.getAttribute('role')?.trim()
+    const isCustomEl = tag.includes('-')
+    const isLandmark = tag === 'main' || tag === 'header' || tag === 'nav' || tag === 'aside' || tag === 'footer' || tag === 'section' || tag === 'article'
+    if (id) {
+      parts.unshift(`${tag}#${id}`)
+    } else if (isCustomEl || isLandmark) {
+      parts.unshift(tag)
+    } else if (role) {
+      parts.unshift(`${tag}[role="${role}"]`)
+    }
+    cur = cur.parentElement
+    depth += 1
+  }
+  return parts.length > 0 ? parts.join(' > ') : undefined
+}
+
+function countSafeQueryMatches(doc: Document | null, selector: string): number {
+  if (!doc) return 0
+  try {
+    return doc.querySelectorAll(selector).length
+  } catch {
+    return 0
+  }
+}
+
 function buildCompactSelector(el: Element): string {
-  if (el.id) return `#${el.id}`
+  const doc = el.ownerDocument
   const tag = el.tagName.toLowerCase()
+  if (el.id) {
+    const idSel = `#${escapeCssIdent(el.id)}`
+    if (countSafeQueryMatches(doc, idSel) === 1) {
+      return idSel
+    }
+  }
   const testId = el.getAttribute('data-testid')
-  if (testId) return `${tag}[data-testid="${testId}"]`
+  if (testId) {
+    const testSel = `${tag}[data-testid="${testId.replace(/"/g, '\\"')}"]`
+    if (countSafeQueryMatches(doc, testSel) === 1) {
+      return testSel
+    }
+  }
+
+  // Prefer custom-element or unique-#id ancestor chain when available (disambiguates primary vs comment controls)
+  const customAncestors: string[] = []
+  let cur = el.parentElement
+  let depth = 0
+  while (cur && depth < 8 && customAncestors.length < 2) {
+    const pTag = cur.tagName.toLowerCase()
+    if (pTag === 'html' || pTag === 'body') break
+    if (cur.id && countSafeQueryMatches(doc, `#${escapeCssIdent(cur.id)}`) === 1) {
+      customAncestors.unshift(`#${escapeCssIdent(cur.id)}`)
+      break
+    }
+    if (pTag.includes('-')) {
+      customAncestors.unshift(pTag)
+    }
+    cur = cur.parentElement
+    depth += 1
+  }
+
+  const leafIdOrTag = el.id ? `${tag}#${escapeCssIdent(el.id)}` : tag
+  if (customAncestors.length > 0) {
+    const scopedSel = `${customAncestors.join(' ')} ${leafIdOrTag}`
+    const scopedCount = countSafeQueryMatches(doc, scopedSel)
+    if (scopedCount >= 1 && scopedCount <= 3) {
+      return scopedSel
+    }
+  }
+
+  if (el.id) return `${tag}#${escapeCssIdent(el.id)}`
   const aria = el.getAttribute('aria-label')
-  if (aria && aria.length < 40) return `${tag}[aria-label="${aria.replace(/"/g, '\\"')}"]`
+  if (aria && aria.length < 64) return `${tag}[aria-label="${aria.replace(/"/g, '\\"')}"]`
   const cls = Array.from(el.classList).slice(0, 2)
   return cls.length > 0 ? `${tag}.${cls.join('.')}` : tag
 }
@@ -111,18 +206,33 @@ function queryMatches(
 }
 
 export function domFind(doc: Document, input: { selector?: string; text?: string; role?: string; label?: string; placeholder?: string; visibleOnly?: boolean; limit?: number }) {
-  const matches = queryMatches(doc, input).map((el) => ({
-    tag: el.tagName.toLowerCase(),
-    role: el.getAttribute('role') || undefined,
-    selector: buildCompactSelector(el),
-    text: compactText(el.textContent || el.getAttribute('aria-label') || el.getAttribute('placeholder'), 120),
-    rect: safeRect(el),
-  }))
+  const matches = queryMatches(doc, input).map((el) => {
+    const ariaLabel = el.getAttribute('aria-label')
+    const ariaPressed = el.getAttribute('aria-pressed')
+    const ariaChecked = el.getAttribute('aria-checked')
+    const title = el.getAttribute('title')
+    const ancestors = buildAncestorContext(el)
+    return {
+      tag: el.tagName.toLowerCase(),
+      ...(el.getAttribute('role') ? { role: el.getAttribute('role')! } : {}),
+      selector: buildCompactSelector(el),
+      text: compactText(el.textContent || ariaLabel || el.getAttribute('placeholder'), 120),
+      ...(ariaLabel ? { ariaLabel: compactText(ariaLabel, 140) } : {}),
+      ...(ariaPressed !== null ? { ariaPressed } : {}),
+      ...(ariaChecked !== null ? { ariaChecked } : {}),
+      ...(title ? { title: compactText(title, 100) } : {}),
+      ...(ancestors ? { ancestors } : {}),
+      rect: safeRect(el),
+    }
+  })
   return { ok: true, count: matches.length, matches }
 }
 
 export function domGetText(doc: Document, input: { selector?: string; text?: string; includeAttributes?: boolean }) {
-  const [el] = queryMatches(doc, { selector: input.selector, text: input.text, limit: 1 })
+  let [el] = queryMatches(doc, { selector: input.selector, text: input.text, limit: 1 })
+  if (!el && input.selector?.trim()) {
+    ;[el] = queryMatches(doc, { selector: input.selector, text: input.text, visibleOnly: false, limit: 1 })
+  }
   if (!el) return { ok: false, error: 'not_found', message: 'No matching element found.' }
   const isPassword = el.tagName.toLowerCase() === 'input' && (el as HTMLInputElement).type.toLowerCase() === 'password'
   const rawValue = 'value' in el && typeof (el as HTMLInputElement).value === 'string' ? (el as HTMLInputElement).value : undefined

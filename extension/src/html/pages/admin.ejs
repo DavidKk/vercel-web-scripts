@@ -19,25 +19,13 @@
                   class="mm-admin-subnav-item"
                   data-subnav-target="scripts"
                   aria-current="page"
-                  data-mm-tooltip="Scripts"
-                  data-i18n-tooltip="nav.scripts"
+                  data-mm-tooltip="Capabilities"
+                  data-i18n-tooltip="nav.capabilities"
                   data-mm-tooltip-placement="right"
-                  data-i18n-title="nav.scripts"
-                  aria-label="Scripts"
+                  data-i18n-title="nav.capabilities"
+                  aria-label="Capabilities"
                 >
-                  <span class="mm-icon-slot" data-icon="scripts"></span>
-                </button>
-                <button
-                  type="button"
-                  class="mm-admin-subnav-item"
-                  data-subnav-target="skills"
-                  data-mm-tooltip="Skills"
-                  data-i18n-tooltip="agents.skillsNav"
-                  data-mm-tooltip-placement="right"
-                  data-i18n-title="agents.skillsNav"
-                  aria-label="Skills"
-                >
-                  <span class="mm-icon-slot" data-icon="skills"></span>
+                  <span class="mm-icon-slot" data-icon="capabilities"></span>
                 </button>
                 <button
                   type="button"
@@ -70,11 +58,6 @@
                 <mm-scripts-app class="mm-admin-view-host" data-loading>
 <%- include('../partials/views/scripts-panel') %>
                 </mm-scripts-app>
-              </div>
-              <div class="mm-admin-subnav-pane" data-subview="skills" hidden>
-                <mm-skills-app class="mm-admin-view-host">
-<%- include('../partials/views/skills-panel') %>
-                </mm-skills-app>
               </div>
               <div class="mm-admin-subnav-pane" data-subview="permissions" hidden>
                 <mm-permissions-app class="mm-admin-view-host">

@@ -42,6 +42,138 @@ export interface FileStateContextValue {
   initializeFiles: (files: Record<string, string>) => void
   /** Load files from storage (Atomic restoration of full metadata) */
   loadStoredFiles: (files: FileStateRecord) => void
+  /** Non-destructively reconcile local files with latest online files (preserving local unsaved/unpublished edits) */
+  mergeOnlineFiles: (onlineFiles: Record<string, string>) => void
+  /** Non-destructively upsert a single fetched online file (e.g. fast `?file=...` deep-link hydration) */
+  upsertOnlineFile: (path: string, content: string) => void
+}
+
+/**
+ * Reconcile local IndexedDB file states with the latest online workspace snapshot.
+ * Local unpublished edits (`ModifiedUnsaved`, `ModifiedSaved`, `NewUnsaved`, `NewSaved`, `Deleted`)
+ * always take priority so user work is never overwritten, while newly created, updated, or deleted
+ * online files sync into `Unchanged` entries automatically.
+ * @param prev Current local file state record
+ * @param onlineFiles Latest online filename -> source content map
+ * @param now Timestamp in epoch ms for newly added/updated entries
+ * @returns Reconciled file state record (returns `prev` by reference when no state changed)
+ */
+export function reconcileLocalWithOnlineFiles(prev: FileStateRecord, onlineFiles: Record<string, string>, now = Date.now()): FileStateRecord {
+  const next: FileStateRecord = {}
+  let changed = false
+
+  for (const [path, local] of Object.entries(prev)) {
+    const hasRemote = Object.prototype.hasOwnProperty.call(onlineFiles, path)
+    const remoteContent = hasRemote ? onlineFiles[path] : undefined
+
+    if (local.status === FileStatus.Unchanged) {
+      if (!hasRemote) {
+        // File was deleted online and had no local edits -> prune
+        changed = true
+        continue
+      }
+      if (local.content.modifiedContent !== remoteContent || local.content.originalContent !== remoteContent) {
+        next[path] = {
+          path,
+          status: FileStatus.Unchanged,
+          content: {
+            originalContent: remoteContent!,
+            modifiedContent: remoteContent!,
+          },
+          updatedAt: now,
+        }
+        changed = true
+      } else {
+        next[path] = local
+      }
+      continue
+    }
+
+    if (local.status === FileStatus.Deleted) {
+      if (!hasRemote) {
+        // Already deleted online as well -> clean up local tombstone
+        changed = true
+        continue
+      }
+      if (local.content.originalContent !== remoteContent) {
+        next[path] = {
+          ...local,
+          content: {
+            ...local.content,
+            originalContent: remoteContent!,
+          },
+        }
+        changed = true
+      } else {
+        next[path] = local
+      }
+      continue
+    }
+
+    // Local has unpublished edits: ModifiedUnsaved, ModifiedSaved, NewUnsaved, or NewSaved
+    if (hasRemote) {
+      if (local.content.modifiedContent === remoteContent) {
+        next[path] = {
+          path,
+          status: FileStatus.Unchanged,
+          content: {
+            originalContent: remoteContent!,
+            modifiedContent: remoteContent!,
+          },
+          updatedAt: now,
+        }
+        changed = true
+      } else {
+        const nextStatus = local.status === FileStatus.NewUnsaved ? FileStatus.ModifiedUnsaved : local.status === FileStatus.NewSaved ? FileStatus.ModifiedSaved : local.status
+        if (local.content.originalContent !== remoteContent || nextStatus !== local.status) {
+          next[path] = {
+            ...local,
+            status: nextStatus,
+            content: {
+              originalContent: remoteContent!,
+              modifiedContent: local.content.modifiedContent,
+            },
+          }
+          changed = true
+        } else {
+          next[path] = local
+        }
+      }
+    } else {
+      // Remote does not have this file: preserve local draft; if remote deleted an edited file, keep draft as New*
+      const nextStatus = local.status === FileStatus.ModifiedUnsaved ? FileStatus.NewUnsaved : local.status === FileStatus.ModifiedSaved ? FileStatus.NewSaved : local.status
+      if (local.content.originalContent !== '' || nextStatus !== local.status) {
+        next[path] = {
+          ...local,
+          status: nextStatus,
+          content: {
+            originalContent: '',
+            modifiedContent: local.content.modifiedContent,
+          },
+        }
+        changed = true
+      } else {
+        next[path] = local
+      }
+    }
+  }
+
+  for (const [path, remoteContent] of Object.entries(onlineFiles)) {
+    if (!Object.prototype.hasOwnProperty.call(prev, path)) {
+      next[path] = {
+        path,
+        status: FileStatus.Unchanged,
+        content: {
+          originalContent: remoteContent,
+          modifiedContent: remoteContent,
+        },
+        updatedAt: now,
+      }
+      changed = true
+    }
+  }
+
+  return changed ? next : prev
 }
 
 /**
@@ -438,6 +570,54 @@ export function FileStateProvider({ initialFiles = {}, children }: FileStateProv
     setFiles(storedFiles)
   }, [])
 
+  /**
+   * Reconcile current local state with latest online files without overwriting local edits.
+   * @param onlineFiles Latest online filename -> content map
+   */
+  const mergeOnlineFiles = useCallback((onlineFiles: Record<string, string>) => {
+    setFiles((prev) => reconcileLocalWithOnlineFiles(prev, onlineFiles))
+  }, [])
+
+  /**
+   * Upsert a single online file when absent or unchanged locally (for fast `?file=...` deep-link open).
+   * @param path File path
+   * @param content Online file content
+   */
+  const upsertOnlineFile = useCallback((path: string, content: string) => {
+    setFiles((prev) => {
+      const existing = prev[path]
+      if (!existing) {
+        return {
+          ...prev,
+          [path]: {
+            path,
+            status: FileStatus.Unchanged,
+            content: {
+              originalContent: content,
+              modifiedContent: content,
+            },
+            updatedAt: Date.now(),
+          },
+        }
+      }
+      if (existing.status === FileStatus.Unchanged && existing.content.modifiedContent !== content) {
+        return {
+          ...prev,
+          [path]: {
+            path,
+            status: FileStatus.Unchanged,
+            content: {
+              originalContent: content,
+              modifiedContent: content,
+            },
+            updatedAt: Date.now(),
+          },
+        }
+      }
+      return prev
+    })
+  }, [])
+
   const value = useMemo<FileStateContextValue>(
     () => ({
       files,
@@ -457,6 +637,8 @@ export function FileStateProvider({ initialFiles = {}, children }: FileStateProv
       getUnsavedFiles,
       initializeFiles,
       loadStoredFiles,
+      mergeOnlineFiles,
+      upsertOnlineFile,
     }),
     [
       files,
@@ -476,6 +658,8 @@ export function FileStateProvider({ initialFiles = {}, children }: FileStateProv
       getUnsavedFiles,
       initializeFiles,
       loadStoredFiles,
+      mergeOnlineFiles,
+      upsertOnlineFile,
     ]
   )
 

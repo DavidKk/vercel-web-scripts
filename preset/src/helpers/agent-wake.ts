@@ -12,9 +12,67 @@ import {
   type AgentWakeResult,
   PROBE_NOTE_MESSAGE_TYPE,
 } from '@shared/agent/agent-wake'
+import type { GME_AskModelRequest, GME_AskModelResult, GME_SiteAdapterCheckOptions, GME_SiteAdapterCheckResult } from '@shared/agent/small-model-judge'
 
 export type GME_AgentWakeRequest = AgentWakeRequest
 export type GME_AgentWakeResult = AgentWakeResult
+
+/** Privileged userscript-only runtime primitives sealed outside `window`. */
+export interface PrivilegedScriptRuntimeApis {
+  /** Check whether an active non-global site-specific script already matches the current page URL. */
+  GME_hasSiteAdapter: (options?: GME_SiteAdapterCheckOptions) => Promise<GME_SiteAdapterCheckResult>
+  /** Run a single-shot stateless model judgment (Small-to-Large priority) returning fixed JSON. */
+  GME_askModel: <T = Record<string, unknown>>(request: GME_AskModelRequest) => Promise<GME_AskModelResult<T>>
+  /** Alias of `GME_askModel` prioritizing `isSmallModel`-tagged channels. */
+  GME_askSmallModel: <T = Record<string, unknown>>(request: GME_AskModelRequest) => Promise<GME_AskModelResult<T>>
+}
+
+let capturedPrivilegedScriptApis: PrivilegedScriptRuntimeApis | null = null
+
+const FALLBACK_PRIVILEGED_SCRIPT_APIS: PrivilegedScriptRuntimeApis = {
+  GME_hasSiteAdapter: async () => ({ ok: false, adapted: false, matchedCount: 0 }),
+  GME_askModel: async () => ({
+    ok: false,
+    errorCode: 'NO_MODEL_CONFIGURED',
+    error: 'Magky Chrome extension runtime is required for GME_askModel.',
+  }),
+  GME_askSmallModel: async () => ({
+    ok: false,
+    errorCode: 'NO_MODEL_CONFIGURED',
+    error: 'Magky Chrome extension runtime is required for GME_askSmallModel.',
+  }),
+}
+
+/**
+ * Consume the one-time privileged script APIs handoff from `gm-bridge.ts` and seal it inside preset memory.
+ * Subsequent calls return the sealed reference, while `window` no longer exposes the handoff or APIs.
+ * @returns Privileged script runtime APIs for injection into `with(global)` userscript sandboxes
+ */
+export function consumePrivilegedScriptRuntimeApis(): PrivilegedScriptRuntimeApis {
+  if (capturedPrivilegedScriptApis) {
+    return capturedPrivilegedScriptApis
+  }
+  const roots: Array<Record<string, unknown>> = []
+  if (typeof globalThis !== 'undefined') roots.push(globalThis as Record<string, unknown>)
+  if (typeof window !== 'undefined' && (window as unknown) !== globalThis) {
+    roots.push(window as unknown as Record<string, unknown>)
+  }
+  for (const root of roots) {
+    const consumer = root.__VWS_CONSUME_PRIVILEGED_SCRIPT_APIS__
+    if (typeof consumer === 'function') {
+      try {
+        const apis = consumer() as PrivilegedScriptRuntimeApis | undefined
+        if (apis && typeof apis.GME_askModel === 'function' && typeof apis.GME_hasSiteAdapter === 'function') {
+          capturedPrivilegedScriptApis = apis
+          return capturedPrivilegedScriptApis
+        }
+      } catch {
+        // Fall back to safe stub below
+      }
+    }
+  }
+  return FALLBACK_PRIVILEGED_SCRIPT_APIS
+}
 
 /**
  * Ask the Magky extension Agent (Kiki) to wake up for a matching Skill strategy.

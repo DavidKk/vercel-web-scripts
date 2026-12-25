@@ -26,6 +26,18 @@ Purpose: task -> file routing. Do not read the full `.ai/**` tree by default.
 - **Model Capability Tiers（大小模型能力分层与浏览器端侧底线目标）**
   - Read: `specs/model-capability-tiers.md`, `specs/browser-agent-baseline-test-cases.md`
   - Code: `shared/agent/system-prompt.ts`, `shared/agent/browser-ai-client.ts`, `shared/agent/browser-local-client.ts`, `shared/agent/capability-retrieval.ts`
+- **Script Runtime Model Primitive（脚本运行时从小到大模型原语 `GME_askModel` / `GME_hasSiteAdapter`、触发策略与 `/skill-xxx` 兜底）**
+  - Read: `specs/script-small-model-runtime.requirements.md`, `specs/script-small-model-runtime.md`
+  - Related: `specs/model-capability-tiers.md`, `specs/in-page-agent-pill.md`, `extension/src/page/gm-bridge.ts`, `shared/skills/presets.ts`
+- **Background Agent Runtime（插件端 Background 单一 Agent 运行核心、小药丸/侧栏实时状态对齐与视图解耦）**
+  - Read: `specs/background-agent-runtime.requirements.md`, `specs/background-agent-runtime.md`
+  - Related: `specs/in-page-agent-pill.md`, `extension/src/shell/background.ts`, `extension/src/ui/sidepanel/mm-sidepanel-app.ts`, `preset/src/ui/agent-pill/agent-pill-element.ts`
+- **Capability Suite Grouping & Provenance（能力套件 `Skill + 监听探针 + 动态派生脚本` 双层血缘标识、归类视图与一键整套端走）**
+  - Read: `specs/capability-suite-grouping.requirements.md`, `specs/capability-suite-grouping.md`
+  - Related: `specs/script-small-model-runtime.md`, `components/ScriptEditor/components/FileListPanel/`, `extension/src/ui/scripts/`
+- **CodeMirror 6 + TS Language Service & Agent Self-Heal（Web `/editor` 迁移 CM6 + 本地 TS 5.9 Worker + 内联 Diff + Agent 诊断自愈闭环）**
+  - Read: `specs/codemirror-ts-editor.md`
+  - Related: `components/ScriptEditor/components/Editor/`, `preset/src/editor-typings.d.ts`, `services/scripts/tsDiagnostics.server.ts`, `app/editor/webmcp/`
 - **Agent chat panel** (script management Agent — backlog)
   - Read: `tasks/backlog/agent-chat-panel.md`
   - Related: `.cursor/skills/scripts-api-mcp/SKILL.md`, `public/docs/scripts-ai-skill.md`
@@ -54,6 +66,9 @@ Purpose: task -> file routing. Do not read the full `.ai/**` tree by default.
 - **Unified Theme & Typography（Web + Extension + Preset 统一深浅主题色与字号）**
   - Read: `specs/unified-theme-and-typography.md`
   - Related: `app/globals.css`, `extension/src/ui/styles/base-preflight.css`, `preset/src/ui/shared/vws-ui-tokens.css`
+- **Injected UI `<magky-*>` Branding & Shadow Tailwind（注入组件 `<magky-*>` 品牌统一、通用隔离注入与 Tailwind 样式收敛）**
+  - Read: `specs/injected-ui-magky-branding-and-tailwind.requirements.md`, `specs/injected-ui-magky-branding-and-tailwind.md`
+  - Related: `extension/src/bridge/inpage-agent-host.ts`, `shared/dom/safe-html.ts`, `preset/src/ui/`, `shared/agent/`
 - **SSRF Protection（服务端出站请求与跳转安全策略 — 实施中）**
   - Read: `specs/ssrf-protection.requirements.md`, `specs/ssrf-protection.md`
   - Related: `services/security/ssrfGuard.ts`, `app/api/curl/route.ts`, `app/api/admin/models/`, `app/api/ai/chat/route.ts`, `app/tampermonkey/compile/route.ts`

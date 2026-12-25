@@ -54,7 +54,7 @@ function destroyEditorLibOverlay(): void {
 async function mountEditorInOverlay(mount: HTMLElement): Promise<void> {
   overlayHandle?.destroy()
   overlayHandle = null
-  mount.innerHTML = ''
+  mount.replaceChildren()
 
   if (typeof GME_ensureEditorLib !== 'function') {
     GME_notification('GME_ensureEditorLib unavailable', 'error', 3500)

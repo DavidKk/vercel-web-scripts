@@ -1,5 +1,7 @@
-/* Log viewer — compact toolbar, dark panel aligned with homePalette */
+/* Compact Shadow DOM stylesheet for <magky-log-viewer>.
+   Static layout, flex, spacing, and typography live on shared Tailwind utilities (injected-tailwind.generated.css). */
 :host {
+  all: initial;
   font-family:
     system-ui,
     -apple-system,
@@ -10,7 +12,6 @@
     Arial,
     sans-serif;
   font-size: 13px;
-  font-weight: normal;
   line-height: 1.35;
   text-align: start;
   display: none;
@@ -23,92 +24,33 @@
   display: block;
 }
 
-.log-viewer {
-  position: absolute;
-  inset: 0;
-}
-
 .log-viewer__backdrop {
-  position: absolute;
-  inset: 0;
   background: var(--vws-backdrop);
-  cursor: pointer;
 }
-
 .log-viewer__panel {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: min(92vw, 640px);
-  max-height: 78vh;
   background: var(--vws-surface-raised);
-  border-radius: var(--vws-radius);
   border: 1px solid var(--vws-border);
   box-shadow: var(--vws-shadow-lg);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
 }
-
-.log-viewer__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 10px 8px 12px;
-  border-bottom: 1px solid var(--vws-border);
-  flex-shrink: 0;
-  min-height: 40px;
-  box-sizing: border-box;
-}
-
-.log-viewer__title {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--vws-text-primary);
-}
-
+.log-viewer__header,
 .log-viewer__toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  padding: 6px 8px;
   border-bottom: 1px solid var(--vws-border);
-  flex-shrink: 0;
 }
-
-.log-viewer__filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
+.log-viewer__title,
+.log-viewer__persist-label {
+  color: var(--vws-text-primary);
 }
 
 .log-viewer__filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
   color: var(--vws-text-muted);
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  user-select: none;
-  margin: 0;
 }
-
 .log-viewer__filter-key {
   min-width: 1em;
-  text-align: center;
   color: var(--vws-text-secondary);
 }
-
 .log-viewer__filter:has(input:checked) .log-viewer__filter-key {
   color: var(--vws-text-primary);
 }
-
 .log-viewer__filter input {
   cursor: pointer;
   margin: 0;
@@ -118,256 +60,95 @@
 }
 
 .log-viewer__search {
-  flex: 1;
-  min-width: 0;
-  width: 8em;
-  padding: 4px 8px;
+  width: 96px;
   border: 1px solid var(--vws-border);
-  border-radius: var(--vws-radius-sm);
   background: var(--vws-surface);
   color: var(--vws-text-primary);
-  font-size: 12px;
 }
-
 .log-viewer__search::placeholder {
   color: var(--vws-text-muted);
 }
-
 .log-viewer__search:focus {
-  outline: none;
   border-color: var(--vws-brand);
 }
 
-.log-viewer__actions {
-  display: flex;
-  align-items: center;
-  gap: 1px;
-  flex-shrink: 0;
-  margin-left: auto;
-}
-
 .log-viewer__icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: none;
-  border-radius: var(--vws-radius-sm);
-  background: transparent;
   color: var(--vws-text-secondary);
-  cursor: pointer;
-  flex-shrink: 0;
 }
-
 .log-viewer__icon-btn:hover {
   background: var(--vws-surface-hover);
   color: var(--vws-text-primary);
 }
-
-.log-viewer__icon-btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-  pointer-events: none;
-}
-
 .log-viewer__icon-btn svg {
   width: 18px;
   height: 18px;
   fill: currentColor;
   display: block;
 }
-
-.log-viewer__icon-btn--close {
-  width: 30px;
-  height: 30px;
-}
-
 .log-viewer__icon-btn--close svg {
   width: 20px;
   height: 20px;
 }
-
 .log-viewer__icon-btn--active {
   background: var(--vws-brand-muted);
   color: var(--vws-brand-soft);
 }
-
 .log-viewer__icon-btn--active:hover {
   background: rgba(59, 130, 246, 0.28);
   color: var(--vws-brand-soft);
 }
-
 .log-viewer__icon-btn--disabled,
 .log-viewer__icon-btn:disabled {
   opacity: 0.35;
   cursor: not-allowed;
   pointer-events: none;
 }
-
 .log-viewer__icon-btn--copied {
   color: var(--vws-success);
 }
 
 .log-viewer__footer {
-  display: flex;
-  align-items: center;
-  padding: 8px 12px;
   border-top: 1px solid var(--vws-border);
-  flex-shrink: 0;
 }
-
-.log-viewer__persist {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  margin: 0;
-  user-select: none;
-}
-
-.log-viewer__persist-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.log-viewer__persist-label {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--vws-text-primary);
-}
-
-.log-viewer__persist-hint {
-  font-size: 10px;
+.log-viewer__persist-hint,
+.log-viewer__entry-time,
+.log-viewer__entry-trace,
+.log-viewer__empty {
   color: var(--vws-text-muted);
-  line-height: 1.3;
-}
-
-.log-viewer__switch {
-  position: relative;
-  display: inline-block;
-  width: 34px;
-  height: 18px;
-  flex-shrink: 0;
-  cursor: pointer;
-}
-
-.log-viewer__persist-input {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  opacity: 0;
-  cursor: pointer;
-  z-index: 1;
 }
 
 .log-viewer__switch-track {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: 999px;
   background: var(--vws-border-strong);
   transition: background 0.15s ease;
 }
-
 .log-viewer__switch-thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
   background: var(--vws-text-primary);
   transition: transform 0.15s ease;
-  pointer-events: none;
 }
-
 .log-viewer__persist-input:checked + .log-viewer__switch-track {
   background: var(--vws-brand);
 }
-
 .log-viewer__persist-input:checked + .log-viewer__switch-track + .log-viewer__switch-thumb {
   transform: translateX(16px);
 }
-
 .log-viewer__persist-input:focus-visible + .log-viewer__switch-track {
   outline: 2px solid var(--vws-brand-soft);
   outline-offset: 2px;
 }
 
 .log-viewer__list-shell {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
   background: var(--vws-surface);
 }
-
-.log-viewer__list {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-  padding: 4px 10px 8px 6px;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-}
-
-.log-viewer__entry {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 4px 6px;
-  font-size: 11px;
-  line-height: 1.35;
-  border-radius: 3px;
-  margin-bottom: 1px;
-  word-break: break-word;
-}
-
 .log-viewer__entry:hover {
   background: var(--vws-surface-hover);
 }
-
-.log-viewer__entry-time {
-  flex-shrink: 0;
-  color: var(--vws-text-muted);
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-}
-
-.log-viewer__entry-icon {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin-top: 1px;
-}
-
 .log-viewer__entry-icon svg {
-  width: 0.95em;
-  height: 0.95em;
+  width: 11px;
+  height: 11px;
   fill: currentColor;
 }
-
-.log-viewer__entry-trace {
-  flex-shrink: 0;
-  color: var(--vws-text-muted);
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  opacity: 0.85;
-}
-
 .log-viewer__entry-msg {
-  flex: 1;
   color: var(--vws-text-secondary);
-  min-width: 0;
 }
 
 .log-viewer__entry--info .log-viewer__entry-icon {
@@ -384,16 +165,4 @@
 }
 .log-viewer__entry--debug .log-viewer__entry-icon {
   color: var(--vws-text-muted);
-}
-
-.log-viewer__empty {
-  flex: 1;
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-start;
-  color: var(--vws-text-muted);
-  text-align: left;
-  padding: 16px 12px;
-  font-size: 12px;
-  min-height: 100px;
 }

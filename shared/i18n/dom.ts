@@ -1,3 +1,4 @@
+import { setSafeInnerHtml } from '../dom/safe-html'
 import { currentLocale, subscribeLocale, t } from './current'
 import { LOCALE_HTML_LANG } from './locales'
 import type { MessageKey } from './t'
@@ -19,11 +20,11 @@ export function localizeDocument(root: ParentNode = document): void {
     }
   }
 
-  // 2. innerHTML (supports markup like <strong>+</strong>)
+  // 2. HTML markup (supports tags like <strong>+</strong> without violating Trusted Types)
   for (const el of root.querySelectorAll<HTMLElement>('[data-i18n-html]')) {
     const key = el.dataset.i18nHtml as MessageKey | undefined
     if (key) {
-      el.innerHTML = t(key)
+      setSafeInnerHtml(el, t(key))
     }
   }
 

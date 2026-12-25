@@ -211,25 +211,26 @@
       opacity 140ms ease;
   }
 
-  .mm-admin-nav-locale {
+  .mm-admin-nav-locale,
+  .mm-admin-nav-theme {
     @apply relative flex shrink-0 items-center;
   }
 
-  .mm-admin-nav-locale-btn {
-    @apply box-border inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 transition-colors focus:outline-none;
+  .mm-admin-nav-locale-btn,
+  .mm-admin-nav-theme-btn {
+    @apply box-border inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-mm-accent;
     color: var(--mm-ink-muted);
   }
 
-  .mm-admin-nav-locale-btn:hover {
+  .mm-admin-nav-locale-btn:hover,
+  .mm-admin-nav-theme-btn:hover {
     background-color: var(--mm-hover);
     color: var(--mm-ink-strong);
   }
 
-  .mm-admin-nav-locale-btn:focus-visible {
-    @apply ring-1 ring-mm-accent;
-  }
-
-  .mm-admin-nav-locale-icon {
+  .mm-admin-nav-locale-icon,
+  .mm-admin-nav-theme-btn svg,
+  .mm-admin-nav-theme-icon {
     @apply h-4 w-4 shrink-0;
   }
 
@@ -282,43 +283,17 @@
     @apply my-1 h-px bg-mm-border-light/60;
   }
 
-  .mm-admin-locale-check {
+  .mm-admin-locale-check,
+  .mm-admin-theme-check {
     @apply ml-2 h-3.5 w-3.5 shrink-0 text-mm-accent;
   }
 
-  .mm-admin-nav-theme {
-    @apply relative flex shrink-0 items-center;
-  }
-
-  .mm-admin-nav-theme-btn {
-    @apply box-border inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 transition-colors focus:outline-none;
-    color: var(--mm-ink-muted);
-  }
-
-  .mm-admin-nav-theme-btn:hover {
-    background-color: var(--mm-hover);
-    color: var(--mm-ink-strong);
-  }
-
-  .mm-admin-nav-theme-btn:focus-visible {
-    @apply ring-1 ring-mm-accent;
-  }
-
-  .mm-admin-nav-theme-btn svg,
-  .mm-admin-nav-theme-icon {
-    @apply h-4 w-4 shrink-0;
-  }
-
   .mm-admin-nav-agent-btn {
-    @apply relative box-border inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-transparent bg-transparent p-0 transition-colors focus:outline-none;
+    @apply relative box-border inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-transparent bg-transparent p-0 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-mm-accent;
   }
 
   .mm-admin-nav-agent-btn:hover {
     background-color: var(--mm-hover);
-  }
-
-  .mm-admin-nav-agent-btn:focus-visible {
-    @apply ring-1 ring-mm-accent;
   }
 
   .mm-admin-nav-agent-btn img {
@@ -342,10 +317,6 @@
 
   .mm-admin-theme-item-left {
     @apply flex items-center gap-2 text-inherit;
-  }
-
-  .mm-admin-theme-check {
-    @apply ml-2 h-3.5 w-3.5 shrink-0 text-mm-accent;
   }
 
   .mm-admin-meta {
@@ -736,8 +707,7 @@
     @apply h-4 w-4;
   }
 
-  .mm-options-service-row:hover .mm-servers-item-action,
-  .mm-options-service-row:focus-within .mm-servers-item-action {
+  :is(.mm-options-service-row:hover, .mm-options-service-row:focus-within) .mm-servers-item-action {
     @apply pointer-events-auto opacity-100;
   }
 
@@ -749,43 +719,23 @@
     @apply text-mm-danger;
   }
 
-  .mm-options-service-row:hover .mm-servers-item-action.is-service-on,
-  .mm-options-service-row:focus-within .mm-servers-item-action.is-service-on {
+  :is(.mm-options-service-row:hover, .mm-options-service-row:focus-within) .mm-servers-item-action:is(.is-service-on, .is-ok) {
     @apply text-mm-success;
   }
 
-  .mm-options-service-row:hover .mm-servers-item-action.is-service-on:hover,
-  .mm-options-service-row:focus-within .mm-servers-item-action.is-service-on:hover {
-    @apply brightness-90;
-  }
-
-  .mm-options-service-row:hover .mm-servers-item-action.is-service-off,
-  .mm-options-service-row:focus-within .mm-servers-item-action.is-service-off {
+  :is(.mm-options-service-row:hover, .mm-options-service-row:focus-within) .mm-servers-item-action.is-service-off {
     @apply text-mm-secondary;
   }
 
-  .mm-options-service-row:hover .mm-servers-item-action.is-service-off:hover,
-  .mm-options-service-row:focus-within .mm-servers-item-action.is-service-off:hover {
+  :is(.mm-options-service-row:hover, .mm-options-service-row:focus-within) .mm-servers-item-action.is-service-off:hover {
     @apply text-mm-ink brightness-90;
   }
 
-  .mm-options-service-row:hover .mm-servers-item-action.is-ok,
-  .mm-options-service-row:focus-within .mm-servers-item-action.is-ok {
-    @apply text-mm-success;
-  }
-
-  .mm-options-service-row:hover .mm-servers-item-action.is-ok:hover,
-  .mm-options-service-row:focus-within .mm-servers-item-action.is-ok:hover {
-    @apply brightness-90;
-  }
-
-  .mm-options-service-row:hover .mm-servers-item-action.is-error,
-  .mm-options-service-row:focus-within .mm-servers-item-action.is-error {
+  :is(.mm-options-service-row:hover, .mm-options-service-row:focus-within) .mm-servers-item-action.is-error {
     @apply text-mm-danger;
   }
 
-  .mm-options-service-row:hover .mm-servers-item-action.is-error:hover,
-  .mm-options-service-row:focus-within .mm-servers-item-action.is-error:hover {
+  :is(.mm-options-service-row:hover, .mm-options-service-row:focus-within) .mm-servers-item-action:is(.is-service-on, .is-ok, .is-error):hover {
     @apply brightness-90;
   }
 }

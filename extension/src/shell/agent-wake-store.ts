@@ -16,10 +16,12 @@ import {
   normalizeWakeCooldownMs,
   normalizeWakeKey,
   type PendingAgentWakeRecord,
+  resolveWakeContextPayload,
   resolveWakeModelDecision,
+  resolveWakeSkillRef,
   sanitizeWakePayload,
 } from '@shared/agent/agent-wake'
-import { isCompactAgentProvider } from '@shared/agent/task-complexity'
+import { hasProfileCredentials, isCompactAgentProvider } from '@shared/agent/task-complexity'
 import { maskSensitiveTokens } from '@shared/security/secret-rules'
 import { resolveSkillInvocationPolicy } from '@shared/skills/matcher'
 
@@ -132,31 +134,47 @@ export async function handleAgentWakeRequest(request: AgentWakeRequest, sender?:
   }
 
   const host = extractHost(sender?.url)
+  const skillRef = resolveWakeSkillRef(request)
+  const rawContext = resolveWakeContextPayload(request)
   const key = normalizeWakeKey(request, host)
   const cooldownMs = normalizeWakeCooldownMs(request.cooldownMs)
   const now = Date.now()
 
   // Respect Skill's autoRun policy when a target skill is specified.
   let mode: 'ask' | 'silent' = 'ask'
-  if (request.skill?.trim()) {
+  let resolvedSkillId = skillRef
+  if (skillRef) {
     const skills = await loadMergedSkills().catch(() => [])
-    const target = skills.find((s) => s.id === request.skill?.trim() || s.name === request.skill?.trim())
+    const normalizedStem = skillRef.replace(/\.skill\.md$/i, '').toLowerCase()
+    const target = skills.find((s) => {
+      const fn = (s.source.filename ?? '').toLowerCase()
+      const fnStem = fn.replace(/\.skill\.md$/i, '')
+      return s.id === skillRef || s.name === skillRef || s.name.toLowerCase() === normalizedStem || fn === skillRef.toLowerCase() || (fnStem && fnStem === normalizedStem)
+    })
     if (target) {
-      const policy = resolveSkillInvocationPolicy(target)
-      if (policy.autoRun === 'off') {
-        await recordAgentProbeNote({ reason: 'auto_run_off', script: request.skill, detail: { key }, url: sender?.url, tabId: sender?.tabId })
-        return { ok: false, decision: 'auto_run_off', key, message: `Skill "${target.name}" has autoRun set to off.` }
+      resolvedSkillId = target.id
+      if (target.triggers?.autoRun === 'off') {
+        await recordAgentProbeNote({ reason: 'auto_run_off', script: skillRef, detail: { key }, url: sender?.url, tabId: sender?.tabId })
+        return { ok: false, decision: 'auto_run_off', key, message: `Skill "${target.name}" has autoRun explicitly set to off.` }
       }
+      const policy = resolveSkillInvocationPolicy(target)
       mode = policy.autoRun === 'silent' ? 'silent' : 'ask'
     }
   }
+
+  // When model precheck was skipped (e.g. no small model configured), always ask the user via banner before invoking L2.
+  const precheckSkipped = request.precheckSkipped === true
+  if (precheckSkipped) {
+    mode = 'ask'
+  }
+  const confirmPrompt = typeof request.confirmPrompt === 'string' && request.confirmPrompt.trim() ? maskSensitiveTokens(request.confirmPrompt.trim()).slice(0, 180) : undefined
 
   const cooldowns = await loadCooldowns()
   const check = evaluateWakeCooldown(cooldowns[key], now, cooldownMs)
   if (!check.allowed) {
     await recordAgentProbeNote({
       reason: 'cooldown_active',
-      script: request.skill,
+      script: skillRef || undefined,
       detail: { key, retryAfterMs: check.retryAfterMs },
       url: sender?.url,
       tabId: sender?.tabId,
@@ -168,7 +186,7 @@ export async function handleAgentWakeRequest(request: AgentWakeRequest, sender?:
   try {
     if (await hasStoredExtensionModelProfiles()) {
       const store = await loadExtensionModelProfilesStore()
-      const candidate = store.profiles.find((p) => !isCompactAgentProvider(p.config.provider) && (p.config.provider === 'ollama' || Boolean(p.config.apiKey?.trim())))
+      const candidate = store.profiles.find((p) => !isCompactAgentProvider(p.config.provider) && hasProfileCredentials(p.config))
       if (candidate) {
         largeModelLabel = `${candidate.name} · ${candidate.config.model || candidate.config.provider}`
       }
@@ -202,7 +220,7 @@ export async function handleAgentWakeRequest(request: AgentWakeRequest, sender?:
     host,
     ...(sender?.url ? { url: maskSensitiveTokens(sender.url).slice(0, 300) } : {}),
     ...(sender?.tabId != null ? { tabId: sender.tabId } : {}),
-    ...(request.skill?.trim() ? { skill: request.skill.trim().slice(0, 80) } : {}),
+    ...(resolvedSkillId ? { skill: resolvedSkillId.slice(0, 140) } : {}),
     reason,
     intentMode,
     requestedTier: modelDecision.requestedTier,
@@ -210,7 +228,9 @@ export async function handleAgentWakeRequest(request: AgentWakeRequest, sender?:
     ...(modelDecision.actualModel ? { actualModel: modelDecision.actualModel } : {}),
     fallbackUsed: modelDecision.fallbackUsed,
     ...(modelDecision.notice ? { notice: modelDecision.notice } : {}),
-    ...(request.context ? { context: sanitizeWakePayload(request.context) } : {}),
+    ...(rawContext ? { context: sanitizeWakePayload(rawContext) } : {}),
+    ...(confirmPrompt ? { confirmPrompt } : {}),
+    ...(precheckSkipped ? { precheckSkipped: true } : {}),
     mode,
     createdAt: now,
   }
@@ -237,6 +257,7 @@ export async function handleAgentWakeRequest(request: AgentWakeRequest, sender?:
     ...(modelDecision.actualModel ? { actualModel: modelDecision.actualModel } : {}),
     fallbackUsed: modelDecision.fallbackUsed,
     ...(modelDecision.notice ? { notice: modelDecision.notice } : {}),
+    pending,
   }
 }
 

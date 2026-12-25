@@ -24,6 +24,8 @@ triggers:
   requiredTools:
     - ext_scripts_list
     - ext_scripts_upsert
+    - ext_rules_list
+    - ext_rules_upsert
 ---
 
 # Web Script Maintenance Workflow
@@ -31,7 +33,8 @@ triggers:
 1. Inspect existing scripts with \`ext_scripts_list\` (and \`ext_scripts_get\` when editing an existing file).
 2. If a matching script is disabled, offer to enable it via \`ext_scripts_toggle\` before creating a duplicate.
 3. For quick DOM/CSS tweaks, prototype safely using \`page_execute_script\`, then persist verified behavior via \`ext_scripts_upsert\`.
-4. Whenever a script exposes reusable page capabilities, register them with \`GME_registerWebMcpTool\` so future turns can call them directly.
+4. Bind URL matching rules via \`ext_rules_list\` / \`ext_rules_upsert\` — script \`// @match\` headers are metadata only, and scripts execute only on URLs matched by active URL rules.
+5. Whenever a script exposes reusable page capabilities, register them with \`GME_registerWebMcpTool\` so future turns can call them directly.
 `
 
 const WEBMCP_ORCHESTRATION_CONTENT = `---
@@ -59,8 +62,8 @@ triggers:
 const CAPABILITY_DESIGN_SOP_CONTENT = `---
 name: magky-capability-design-sop
 description: Decision SOP for choosing Script Only, Skill Only, Hybrid Probe + Script Materialization, or Always-Agent Live Reasoning when building Magky capabilities.
-version: 1.3.0
-compactHint: Pick Pattern 1-4 first — 1 Script Only, 2 Skill Only, 3 Probe+Materialize (zero-cost reuse), 4 Always-Agent (MANDATORY second user confirmation for Token/resource cost).
+version: 1.4.0
+compactHint: Cross-site tasks ("all video/shopping sites") MUST use Pattern 3 (Global *://*/* Probe calling GME_requestAgent + .skill.md + per-site materialized adapter; NEVER naive *://*/* heuristic clicker!). Single known site = Pattern 1. Always-Agent = Pattern 4 (mandatory 2nd confirm).
 triggers:
   scope: global
   alwaysInclude: true
@@ -81,6 +84,7 @@ triggers:
     - token
   requiredTools:
     - ext_scripts_upsert
+    - ext_rules_upsert
     - ext_skills_upsert
     - ext_probe_diagnose
 ---
@@ -96,20 +100,20 @@ Before writing code or creating a Skill, **choose one of the 4 patterns first**:
 | Unknown/cross-site capability, dynamic DOMs, or "detect X then compile a deterministic script once" (e.g. auto-like after 15 min) | **3. Hybrid Probe + Materialize Script** | Wakes Agent **once per unknown site** via \`GME_requestAgent\`, saves a per-site adapter script; future visits run at **zero LLM cost**. |
 | Task genuinely requires **live semantic judgment on every visit/event** (cannot be compiled into static JS, e.g. "only like videos matching my vague interests") | **4. Always-Agent (Live Reasoning)** | **High recurring Token & compute cost.** Directly reasons/acts per wake (no script materialization). **MANDATORY second confirmation required.** |
 
-## Pattern 3 Execution Rules (Hybrid Self-Healing Loop)
+## Pattern 3 Execution Rules (Four-Stage Hybrid Self-Healing Funnel)
 
-1. **Never hardcode domain sniffers into the extension itself.** Generate a lightweight probe script instead.
-2. **Use a 3-level signal ladder in probe scripts** (handles non-standard players):
-   - **L1 (exact)**: semantic DOM element (e.g. playing \`<video>\`).
-   - **L2 (browser/media fallback)**: \`navigator.mediaSession.playbackState\`, large visible \`<canvas>\` + playback UI, or extension \`tabAudible\` (via \`ext_probe_diagnose\`).
-   - **L3 (iframe)**: detect cross-origin \`<iframe>\` sources and recommend/add a frame-targeted rule (\`all_frames\`) when needed.
-3. **Never fail silently.** Call \`GME_reportProbeStatus(reason, detail, script)\` on skips (e.g. \`no_video_element\`, \`canvas_detected\`, \`cross_origin_iframe\`).
-4. **Wake the Agent through the single generic bridge:** call \`GME_requestAgent({ skill, key, reason, context, mode: 'materialize' })\`. Send a compact, redacted candidate summary (never raw full HTML, cookies, or tokens).
-5. **Dual-layer dedupe (never duplicate or re-wake already-adapted sites):**
-   - **Probe-side fast skip:** each site adapter sets a lightweight page marker (e.g. \`document.documentElement.dataset.mmAdapted_<slug> = '1'\` or \`window.__MM_ADAPTED__[slug] = true\`). Before listening or calling \`GME_requestAgent\`, the global probe checks that marker and exits with \`GME_reportProbeStatus('already_adapted', { host: location.hostname, key }, script)\`.
-   - **Agent-side authoritative dedupe:** because page scripts have no \`GME_listScripts\` API, the companion Skill's **first step** on wake MUST call \`ext_scripts_list\`. If a site-specific adapter already exists for the host (enabled or disabled), **stop** without creating a duplicate and report its name and status.
-6. **Materialize reusable deterministic code:** when no adapter exists yet, verify idempotency conditions (e.g. \`isLiked\` before clicking a toggle button), then save a per-site adapter script via \`ext_scripts_upsert\` (matching **only** the target host, never \`*://*/*\`) so future visits run at **zero LLM cost**. Keep newly generated probe, adapter, and Skill in draft/disabled state (\`enabled: false\`, \`autoRun: ask\`) unless the user explicitly asks to enable or publish.
-7. **Diagnosing "why didn't it trigger / adapt this page":** always call \`ext_probe_diagnose\` first to read real skip notes, cooldowns, pending wake, and live \`tabAudible\`. Explain the exact cause, offer to reset cooldown via \`ext_wake_reset\`, or patch the probe/adapter script in place.
+1. **Never hardcode domain sniffers or brittle button keyword selectors.** Generate a lightweight global probe script using the **4-stage funnel**:
+   - **Stage 1 — Programmatic Existing-Adapter Check (0ms / 0 Token)**: call \`await GME_hasSiteAdapter({ excludeFiles: [PROBE_FILE], capabilityKey })\` FIRST. It checks active non-global URL rules & enabled scripts natively in the extension (working even for legacy scripts without \`dataset\` markers) plus in-page \`dataset.fastSkip\` / \`dataset.mmAdapted_*\`. If \`adapted === true\`, call \`GME_reportProbeStatus('already_adapted', { host: location.hostname }, PROBE_FILE)\` and exit immediately.
+   - **Stage 2 — Programmatic Media/DOM Signal Ladder (0 Token)**: verify the structural target exists (L1 semantic \`<video>\` with valid dimensions/duration; L2 \`navigator.mediaSession.playbackState\` or large visible \`<canvas>\` + playback UI; L3 cross-origin \`<iframe>\`). Do **NOT** guess engagement buttons via hardcoded text/aria keywords.
+   - **Stage 3 — Single-Shot Model Judgment via \`GME_askModel\` / \`GME_askSmallModel\` (Small-to-Large Priority, Zero Skill/MCP, Fixed JSON)**: collect compact nearby interactive control descriptors (important: many SPA frameworks render buttons as nested \`<div>\`/\`<span>\` elements with NO \`<button>\`, \`role\`, \`title\`, or \`aria-label\`, styled only with \`getComputedStyle(el).cursor === 'pointer'\` — always include compact \`18..220 × 18..100\` \`cursor: 'pointer'\` elements spatially aligned below or along the right rail of the player/content container, exclude navigation \`<a href>\` recommendation links, and collapse nested children into the outermost button-sized interactive unit!) and call \`GME_askModel({ prompt, input, schema })\` to make a single semantic/visual decision (e.g. whether a positive appreciation control — Thumbs-up, Red Heart, Like, Love/Recommend — exists for the main content).
+     - If \`!judge.ok && judge.skippedForConfirm\` (user has no small model configured and prefers confirmation first), skip the precheck call (saving 1 LLM call!) and proceed directly to Stage 4 \`GME_requestAgent\` with \`precheckSkipped: true\` and a clear \`confirmPrompt\`.
+     - If \`judge.ok && !judge.data.exists\`, call \`GME_reportProbeStatus('no_target_control', ..., PROBE_FILE)\` and exit (path-pattern cache prevents re-querying on the same non-engagement route while re-checking after SPA navigation to detail pages).
+   - **Stage 4 — Wake Large Model Once via \`GME_requestAgent\`**: when \`judge.data.exists === true\` (or \`skippedForConfirm === true\`), call \`GME_requestAgent({ skill, key, reason, confirmPrompt, precheckSkipped, context, mode: 'materialize' })\`.
+2. **Strict Large-vs-Small Model Role Separation:**
+   - \`GME_askModel\` / \`GME_askSmallModel\` is exclusively a **userscript runtime primitive** (isolated from host webpage JS).
+   - Once you (the Large Model) are woken up via \`GME_requestAgent\` or manually invoked via \`/skill-xxx\`, **never call a small model** — directly inspect the live DOM (\`page_execute_script\` / \`vws.page.dom_find\`), verify idempotency/active attributes (e.g. \`aria-pressed === 'true'\` or active class so an already-active toggle is never clicked twice), save the standalone zero-LLM-cost site-specific script via \`ext_scripts_upsert\` (without \`GME_requestAgent\`), and bind the domain URL rule (\`*://*.<target-domain>/*\`) via \`ext_rules_upsert\`.
+3. **Manual \`/skill-xxx\` invocation always works:** users can also invoke \`/<skill-name>\` directly in \`<magky-agent-pill>\` or the Agent sidebar on any site (even if the global probe is disabled or no small model is configured) to materialize or update that site's adapter script immediately.
+4. **Diagnosing "why didn't it trigger / adapt this page":** always call \`ext_probe_diagnose\` first to read real skip notes, cooldowns, pending wake, and live \`tabAudible\`. Explain the exact cause, offer to reset cooldown via \`ext_wake_reset\`, or patch the probe/adapter script in place.
 
 ## Pattern 4 Rules (Always-Agent — Mandatory Second Confirmation)
 

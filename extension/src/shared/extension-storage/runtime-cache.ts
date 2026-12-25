@@ -21,6 +21,7 @@ import {
   SHELL_LOG_PERSIST_ENABLED_KEY,
   SHELL_NETWORK_ENABLED_KEY,
 } from '@shared/launcher-constants'
+import { RULE_CACHE_KEY } from '@shared/runtime-cache-clear'
 import {
   normalizeIncognitoLogCollection,
   normalizeShellLogOutputMode,
@@ -98,6 +99,27 @@ function scopedKeys(config: ExtensionConfig): string[] {
   ]
 }
 
+/**
+ * Purge all GM-scoped `#RuleCache@WebScripts` entries from `chrome.storage.local`
+ * so the page-world preset fetches fresh URL rules from the server on the next page load.
+ * @returns Promise resolving when stale GM rule cache keys have been removed
+ */
+export async function clearGmRuleCaches(): Promise<void> {
+  if (typeof chrome === 'undefined' || !chrome.storage?.local) {
+    return
+  }
+  const all = await chrome.storage.local.get(null).catch(() => ({}))
+  const toRemove: string[] = []
+  for (const key of Object.keys(all)) {
+    if (key === RULE_CACHE_KEY || (key.startsWith(GM_STORAGE_PREFIX) && key.endsWith(RULE_CACHE_KEY))) {
+      toRemove.push(key)
+    }
+  }
+  if (toRemove.length > 0) {
+    await chrome.storage.local.remove(toRemove).catch(() => undefined)
+  }
+}
+
 /** Clear module cache and signal update (MVP update runtime). */
 export async function clearRuntimeModuleCache(config: ExtensionConfig): Promise<void> {
   const keysToRemove = [
@@ -115,6 +137,7 @@ export async function clearRuntimeModuleCache(config: ExtensionConfig): Promise<
     RUNTIME_SCRIPT_POLICIES_KEY,
     REMOTE_SCRIPT_CACHE_KEY,
     REMOTE_SCRIPT_ETAG_KEY,
+    RULE_CACHE_KEY,
   ]
   const scope = encodeURIComponent(`${config.baseUrl}|${config.scriptKey}`)
   const gmScope = config.scriptKey.trim() ? await loadGmScopeForScriptKey(config.scriptKey, config.baseUrl) : ''
@@ -130,7 +153,11 @@ export async function clearRuntimeModuleCache(config: ExtensionConfig): Promise<
   const legacyModuleCachePrefix = `${SCRIPT_MODULE_CACHE_KEY}:${scope}:`
   const all = await chrome.storage.local.get(null)
   for (const key of Object.keys(all)) {
-    if (key.startsWith(gmStorageKey(moduleCachePrefix)) || key.startsWith(gmStorageKey(legacyModuleCachePrefix))) {
+    if (
+      key.startsWith(gmStorageKey(moduleCachePrefix)) ||
+      key.startsWith(gmStorageKey(legacyModuleCachePrefix)) ||
+      (key.startsWith(GM_STORAGE_PREFIX) && key.endsWith(RULE_CACHE_KEY))
+    ) {
       gmRemoves.push(key)
     }
   }

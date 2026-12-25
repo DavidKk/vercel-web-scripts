@@ -22,6 +22,14 @@ describe('system-prompt presets', () => {
   it('honors explicit preset pins over auto detection', () => {
     expect(resolveEffectivePromptMode({ provider: 'browser-ai', systemPromptId: AUTO_SYSTEM_PROMPT_ID })).toBe('compact')
     expect(resolveEffectivePromptMode({ provider: 'openai', model: 'gpt-4o', systemPromptId: AUTO_SYSTEM_PROMPT_ID })).toBe('standard')
+    expect(
+      resolveEffectivePromptMode({
+        provider: 'magpie',
+        model: 'cline/cline-free/nemotron-3.5-super-vl',
+        isSmallModel: true,
+        systemPromptId: AUTO_SYSTEM_PROMPT_ID,
+      })
+    ).toBe('standard')
     expect(resolveEffectivePromptMode({ provider: 'openai', model: 'gpt-4o', systemPromptId: PRESET_COMPACT_PROMPT_ID })).toBe('compact')
     expect(resolveEffectivePromptMode({ provider: 'browser-local', systemPromptId: PRESET_STANDARD_PROMPT_ID })).toBe('standard')
   })

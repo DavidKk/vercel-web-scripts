@@ -35,7 +35,7 @@ export function createEditorUnavailableSlot<S extends EditorPageSlot>(slot: S): 
     case 'publish':
       return { compile: failAsync, publishDebug: failAsync, publishStable: failAsync } as unknown as EditorPageHandle[S]
     case 'monaco':
-      return { navigateToLine: fail } as unknown as EditorPageHandle[S]
+      return { navigateToLine: fail, getDiagnostics: () => [] } as unknown as EditorPageHandle[S]
     case 'ai':
       return {
         isAvailable: () => false,

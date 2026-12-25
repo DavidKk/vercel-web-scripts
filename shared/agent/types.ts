@@ -23,6 +23,8 @@ export interface EphemeralAgentConfig {
   baseUrl?: string
   modelsEndpoint?: string
   apiKey?: string
+  /** Set by content-script vault sanitizer (`stripSecretsFromModelProfilesJson`) when an encrypted API key exists in extension storage. */
+  hasApiKey?: boolean
   stream?: boolean
   temperature?: number
   maxTokens?: number

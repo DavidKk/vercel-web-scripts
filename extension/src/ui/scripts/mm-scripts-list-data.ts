@@ -1,15 +1,17 @@
 import {
+  forceSyncScriptKeyScriptsList,
   loadScriptEnabledMapForScriptKey,
   loadScriptInstalledMapForScriptKey,
   loadScriptKeyScriptsGroupsFromCache,
   type ScriptKeyScriptsGroupView,
-  syncScriptKeyScriptsListIfNeeded,
 } from '@ext/shared/extension-storage'
 import { readAcceptAlphaMapForScriptKey } from '@ext/shared/extension-storage/accept-alpha'
 import { readAutoUpgradeMapForScriptKey } from '@ext/shared/extension-storage/auto-upgrade'
+import { loadCachedRemoteSkills, readSkillEnabledMap, syncRemoteSkillsForEnabledServices } from '@ext/shared/extension-storage/skills-cache'
 import { LEGACY_SCRIPT_OTA_DEFAULTS } from '@shared/script-ota-policy'
+import type { SkillDescriptor } from '@shared/skills/types'
 
-import type { ScriptKeyGroupView, ScriptRow } from './mm-scripts-types'
+import type { ScriptKeyGroupView, ScriptRow, SkillRow } from './mm-scripts-types'
 import { createMockScriptKeyScriptsGroups, getScriptsDebugOverrides } from './scripts-debug-state'
 
 export interface MmScriptsListDataHost {
@@ -32,10 +34,16 @@ export interface MmScriptsListDataHost {
   applyFilters(): void
 }
 
-async function applyScriptGroups(host: MmScriptsListDataHost, root: HTMLElement, groups: ScriptKeyScriptsGroupView[], emptyEl: HTMLElement): Promise<void> {
+async function applyScriptGroups(
+  host: MmScriptsListDataHost,
+  root: HTMLElement,
+  groups: ScriptKeyScriptsGroupView[],
+  emptyEl: HTMLElement,
+  remoteSkills: SkillDescriptor[] = []
+): Promise<void> {
   const debug = getScriptsDebugOverrides()
-  const totalScripts = groups.reduce((sum, g) => sum + g.scripts.length, 0)
-  if (totalScripts === 0) {
+  const totalScripts = groups.reduce((sum, g) => sum + g.scripts.length + (g.skills?.length ?? 0), 0)
+  if (totalScripts === 0 && remoteSkills.length === 0) {
     host.groups = []
     host.syncServiceFilterOptions()
     host.setListVisible(false)
@@ -47,6 +55,7 @@ async function applyScriptGroups(host: MmScriptsListDataHost, root: HTMLElement,
   const errorEl = root.querySelector('[data-ref="error"]') as HTMLElement | null
   errorEl?.classList.add('hidden')
 
+  const skillEnabledMap = await readSkillEnabledMap()
   const nextGroups: ScriptKeyGroupView[] = []
   let globalSortIndex = 0
   for (const group of groups) {
@@ -90,6 +99,11 @@ async function applyScriptGroups(host: MmScriptsListDataHost, root: HTMLElement,
         author: s.author,
         contentHash: s.contentHash,
         updatedAt: s.updatedAt,
+        capabilityId: s.capabilityId,
+        skillFile: s.skillFile,
+        role: s.role,
+        source: s.source,
+        site: s.site,
         ota,
         acceptAlpha,
         autoUpgrade,
@@ -101,7 +115,42 @@ async function applyScriptGroups(host: MmScriptsListDataHost, root: HTMLElement,
         sortIndex: globalSortIndex++,
       }
     })
-    nextGroups.push({ ...group, rows })
+    const skillsByFile = new Map<string, SkillRow>()
+    for (const metaSkill of group.skills ?? []) {
+      const id = `remote:${group.scriptKey}:${metaSkill.file}`
+      skillsByFile.set(metaSkill.file, {
+        id,
+        scriptKey: group.scriptKey,
+        file: metaSkill.file,
+        label: metaSkill.name || metaSkill.file,
+        ...(metaSkill.description ? { description: metaSkill.description } : {}),
+        ...(metaSkill.version ? { version: metaSkill.version } : {}),
+        ...(metaSkill.updatedAt ? { updatedAt: metaSkill.updatedAt } : {}),
+        serviceLabel,
+        serviceUrl,
+        enabled: skillEnabledMap[id] !== false,
+        groupActive,
+      })
+    }
+    for (const sk of remoteSkills) {
+      if (sk.source.scriptKey !== group.scriptKey || !sk.source.filename) continue
+      const existing = skillsByFile.get(sk.source.filename)
+      skillsByFile.set(sk.source.filename, {
+        id: sk.id,
+        scriptKey: group.scriptKey,
+        file: sk.source.filename,
+        label: sk.name || existing?.label || sk.source.filename,
+        ...(sk.description || existing?.description ? { description: sk.description || existing?.description } : {}),
+        ...(sk.version || existing?.version ? { version: sk.version || existing?.version } : {}),
+        ...(existing?.updatedAt || sk.updatedAt ? { updatedAt: existing?.updatedAt || sk.updatedAt } : {}),
+        serviceLabel,
+        serviceUrl,
+        enabled: sk.enabled !== false,
+        groupActive,
+      })
+    }
+    const skills = Array.from(skillsByFile.values()).sort((a, b) => a.file.localeCompare(b.file))
+    nextGroups.push({ ...group, rows, skills })
   }
 
   host.groups = nextGroups
@@ -110,7 +159,13 @@ async function applyScriptGroups(host: MmScriptsListDataHost, root: HTMLElement,
   host.applyFilters()
 }
 
-/** Load script groups from cache/storage and refresh the list UI. */
+/**
+ * Load script groups from local cache first, then revalidate from active servers in the background.
+ * @param host Scripts list state host
+ * @param root Root element containing empty/error placeholders
+ * @param options Optional display flags (`showShell` shows skeleton only when local cache is empty)
+ * @returns Promise resolved after cache render and background revalidation complete
+ */
 export async function reloadList(host: MmScriptsListDataHost, root: HTMLElement, options?: { showShell?: boolean }): Promise<void> {
   const token = ++host.reloadToken
   const emptyEl = root.querySelector('[data-ref="empty"]') as HTMLElement | null
@@ -141,13 +196,13 @@ export async function reloadList(host: MmScriptsListDataHost, root: HTMLElement,
     return
   }
 
-  const cachedGroups = await loadScriptKeyScriptsGroupsFromCache()
+  let [workingGroups, cachedSkills] = await Promise.all([loadScriptKeyScriptsGroupsFromCache(), loadCachedRemoteSkills().catch(() => [])])
   if (token !== host.reloadToken) {
     return
   }
 
   if (debug.forceEmpty) {
-    const hasServices = cachedGroups.length > 0
+    const hasServices = workingGroups.length > 0
     const hint = hasServices
       ? 'No script files on the server. Add <code class="font-mono text-[11px]">.js</code> / <code class="font-mono text-[11px]">.ts</code> files in the editor (rules JSON is not listed here).'
       : 'Configure <strong class="font-medium text-mm-secondary">Servers</strong> (server URL and script key), then reload this page.'
@@ -155,35 +210,61 @@ export async function reloadList(host: MmScriptsListDataHost, root: HTMLElement,
     return
   }
 
-  const hasAnyScripts = cachedGroups.some((g) => g.scripts.length > 0)
-  if (cachedGroups.length > 0 && hasAnyScripts) {
-    await applyScriptGroups(host, root, cachedGroups, emptyEl)
+  let hasAnyItems = workingGroups.some((g) => g.scripts.length > 0 || (g.skills?.length ?? 0) > 0) || cachedSkills.length > 0
+  if (workingGroups.length > 0 && hasAnyItems) {
+    await applyScriptGroups(host, root, workingGroups, emptyEl, cachedSkills)
     host.setLoading(false)
   } else if (options?.showShell) {
     host.showLoadingShell()
   }
 
-  for (const group of cachedGroups) {
+  const skillsSyncPromise = syncRemoteSkillsForEnabledServices()
+    .then(() => loadCachedRemoteSkills())
+    .catch(() => null)
+
+  for (const group of workingGroups) {
     if (!group.active) {
       continue
     }
-    const fresh = await syncScriptKeyScriptsListIfNeeded(group.scriptKey)
+    const fresh = await forceSyncScriptKeyScriptsList(group.scriptKey)
     if (token !== host.reloadToken) {
       return
     }
-    if (fresh && fresh.length > 0) {
-      const nextGroups = cachedGroups.map((g) => (g.scriptKey === group.scriptKey ? { ...g, scripts: fresh } : g))
-      await applyScriptGroups(host, root, nextGroups, emptyEl)
+    if (fresh !== null) {
+      const refreshedGroups = await loadScriptKeyScriptsGroupsFromCache()
+      workingGroups = workingGroups.map((g) => {
+        if (g.scriptKey !== group.scriptKey) return g
+        const updatedCacheGroup = refreshedGroups.find((rg) => rg.scriptKey === group.scriptKey)
+        return { ...g, scripts: fresh, skills: updatedCacheGroup?.skills ?? g.skills }
+      })
+      hasAnyItems = workingGroups.some((g) => g.scripts.length > 0 || (g.skills?.length ?? 0) > 0) || cachedSkills.length > 0
+      if (hasAnyItems) {
+        await applyScriptGroups(host, root, workingGroups, emptyEl, cachedSkills)
+        host.setLoading(false)
+      }
+    }
+  }
+
+  const freshSkills = await skillsSyncPromise
+  if (token !== host.reloadToken) {
+    return
+  }
+  if (freshSkills !== null) {
+    cachedSkills = freshSkills
+    hasAnyItems = workingGroups.some((g) => g.scripts.length > 0 || (g.skills?.length ?? 0) > 0) || cachedSkills.length > 0
+    if (workingGroups.length > 0 && hasAnyItems) {
+      await applyScriptGroups(host, root, workingGroups, emptyEl, cachedSkills)
       host.setLoading(false)
     }
   }
 
-  if (cachedGroups.length === 0) {
+  if (workingGroups.length === 0) {
     host.presentEmpty('Configure <strong class="font-medium text-mm-secondary">Servers</strong> (server URL and script key), then reload this page.')
     return
   }
 
-  if (!hasAnyScripts) {
+  if (!hasAnyItems) {
+    host.setLoading(false)
     host.presentEmpty(
       'No script files on the server. Add <code class="font-mono text-[11px]">.js</code> / <code class="font-mono text-[11px]">.ts</code> files in the editor (rules JSON is not listed here).'
     )

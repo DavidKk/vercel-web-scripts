@@ -38,7 +38,10 @@ describe('safe-inner-html', () => {
       expect(shadow.querySelector('style')).toBeNull()
       expect(getComputedStyle(shadow.querySelector('.panel') as HTMLElement).color).toBe('rgb(255, 0, 0)')
     } else {
-      expect(shadow.querySelector('style')?.textContent).toContain('.panel { color: red; }')
+      const combinedStyles = Array.from(shadow.querySelectorAll('style'))
+        .map((s) => s.textContent ?? '')
+        .join('\n')
+      expect(combinedStyles).toContain('.panel { color: red; }')
     }
   })
 

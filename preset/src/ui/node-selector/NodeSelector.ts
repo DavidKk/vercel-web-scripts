@@ -16,8 +16,13 @@ import type { MarkedNodeInfo, MarkNodeOptions, NodeInfo, NodeSelectorClickMode, 
 /** Marker color when mark is invalid (node not found) */
 const MARKER_COLOR_FAILED = '#ef4444'
 
+function isMagkyInjectedTagName(tagName: string): boolean {
+  const lower = tagName.toLowerCase()
+  return lower.startsWith('magky-')
+}
+
 export class NodeSelector extends HTMLElement {
-  static TAG_NAME = 'vercel-web-script-node-selector'
+  static TAG_NAME = 'magky-node-selector'
 
   #isEnabled = false
   #currentHighlightTarget: HTMLElement | null = null
@@ -88,7 +93,7 @@ export class NodeSelector extends HTMLElement {
       return true
     }
 
-    if (node.tagName.toLowerCase().startsWith('vercel-web-script-')) {
+    if (isMagkyInjectedTagName(node.tagName)) {
       return true
     }
 
@@ -104,7 +109,7 @@ export class NodeSelector extends HTMLElement {
     while (current) {
       if (current instanceof ShadowRoot) {
         const host = current.host
-        if (host && host.tagName.toLowerCase().startsWith('vercel-web-script-')) {
+        if (host && isMagkyInjectedTagName(host.tagName)) {
           return true
         }
       }

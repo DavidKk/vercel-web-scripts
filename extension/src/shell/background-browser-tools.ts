@@ -4,8 +4,9 @@ import { captureVisibleTabThrottled } from './capture-visible-tab-throttle'
 
 const ADMIN_VIEW_ROUTES: Record<string, string> = {
   servers: 'admin.html#servers',
+  capabilities: 'admin.html#scripts',
   scripts: 'admin.html#scripts',
-  skills: 'admin.html#scripts/skills',
+  skills: 'admin.html#scripts',
   permissions: 'admin.html#scripts/permissions',
   rules: 'admin.html#scripts/rules',
   models: 'admin.html#agents/models',

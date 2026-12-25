@@ -4,7 +4,9 @@
 
 import { sanitizePageObservation, sanitizeString } from '@shared/agent/sensitive-filter'
 
-export const VWS_AGENT_ELEMENT_ATTR = 'data-vws-agent-element'
+export const MAGKY_AGENT_ELEMENT_ATTR = 'data-magky-agent-element'
+export const VWS_AGENT_ELEMENT_ATTR = MAGKY_AGENT_ELEMENT_ATTR
+const LEGACY_AGENT_ELEMENT_ATTR = 'data-vws-agent-element'
 
 export interface SandboxExecutionResult {
   ok: boolean
@@ -103,7 +105,7 @@ export async function executeInPageSandbox(code: string, doc: Document = documen
  * @returns Number of removed elements
  */
 export function undoSandboxModifications(doc: Document = document): number {
-  const elements = doc.querySelectorAll(`[${VWS_AGENT_ELEMENT_ATTR}="true"]`)
+  const elements = doc.querySelectorAll(`[${MAGKY_AGENT_ELEMENT_ATTR}="true"], [${LEGACY_AGENT_ELEMENT_ATTR}="true"]`)
   const count = elements.length
   elements.forEach((el) => el.remove())
   return count

@@ -93,13 +93,33 @@ function formatTranspileErrors(displayFile: string, diagnostics: readonly ts.Dia
     .join('\n')
 }
 
+function isGlobalAllSitesMatch(content: string): boolean {
+  const meta = extractMeta(content)
+  const matches = !meta.match ? [] : Array.isArray(meta.match) ? meta.match : [meta.match]
+  if (matches.length === 0) return false
+  return matches.every((raw) => {
+    const m = String(raw || '')
+      .trim()
+      .toLowerCase()
+    return m === '*://*/*' || m === 'https://*/*' || m === 'http://*/*' || m === '<all_urls>' || m === '*'
+  })
+}
+
 function compileScripts(files: Record<string, string>, options?: CompileScriptsOptions) {
   const strictCompile = options?.strictCompile !== false
   const scriptBuiltAt = options?.scriptBuiltAt !== undefined ? options.scriptBuiltAt : Date.now()
   const { compile } = createScriptCompiler(scriptBuiltAt, { strictCompile })
 
+  // Execute domain-specific scripts before global all-sites (*://*/*) probes so site adapters set fast-skip dataset markers first.
+  const orderedNames = Object.keys(files).sort((a, b) => {
+    const aGlobal = isGlobalAllSitesMatch(files[a] ?? '') ? 1 : 0
+    const bGlobal = isGlobalAllSitesMatch(files[b] ?? '') ? 1 : 0
+    if (aGlobal !== bGlobal) return aGlobal - bGlobal
+    return a.localeCompare(b)
+  })
+
   const parts: string[] = []
-  for (const name of Object.keys(files).sort()) {
+  for (const name of orderedNames) {
     const content = files[name]
     const compiledContent = compile(name, content)
     if (!compiledContent) {

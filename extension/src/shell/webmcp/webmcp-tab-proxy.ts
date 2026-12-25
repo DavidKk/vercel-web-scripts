@@ -196,7 +196,7 @@ export async function webMcpExecuteTool(tabId: number, name: string, args: Recor
 
   if (isVwsPageToolName(name)) {
     const ensured = await ensurePageToolsForTab(tabId, tabCheck.data?.tab.url)
-    if (ensured.attempted && !ensured.ok) {
+    if (ensured.attempted && !ensured.ok && !/duplicate\s+tool|already\s+registered/i.test(ensured.message ?? '')) {
       return failure('tool_not_found', ensured.message ?? 'Failed to register builtin page tools on this tab.')
     }
   }

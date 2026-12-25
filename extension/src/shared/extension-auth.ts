@@ -301,3 +301,44 @@ export async function getValidExtensionAccessToken(serviceId: string, baseUrl: s
   const refreshed = await refreshServiceAuthToken(serviceId, origin, options?.fetchImpl)
   return refreshed?.accessToken ?? null
 }
+
+/**
+ * Perform an authenticated `fetch` against a Magky service using its stored Extension OAuth PKCE
+ * access token (`Authorization: Bearer ...`) when present, with automatic single-flight refresh
+ * on HTTP 401 and cookie (`credentials: 'include'`) fallback.
+ * @param service Target service descriptor containing `id` and `baseUrl`
+ * @param path Relative API path starting with `/` (e.g. `/api/v1/scripts/foo.ts`)
+ * @param init Standard `RequestInit` options
+ * @returns Fetch `Response` from the target service
+ */
+export async function fetchWithServiceAuth(service: { id: string; baseUrl: string }, path: string, init: RequestInit = {}): Promise<Response> {
+  const origin = normalizeBaseUrl(service.baseUrl)
+  const url = `${origin}${path.startsWith('/') ? path : `/${path}`}`
+  const baseHeaders = new Headers(init.headers ?? {})
+
+  const token = service.id ? await getValidExtensionAccessToken(service.id, origin).catch(() => null) : null
+  if (token && !baseHeaders.has('Authorization')) {
+    baseHeaders.set('Authorization', `Bearer ${token}`)
+  }
+
+  let res = await fetch(url, {
+    ...init,
+    credentials: init.credentials ?? 'include',
+    headers: baseHeaders,
+  })
+
+  if (res.status === 401 && token && service.id) {
+    const refreshed = await getValidExtensionAccessToken(service.id, origin, { forceRefresh: true }).catch(() => null)
+    const retryHeaders = new Headers(init.headers ?? {})
+    if (refreshed) {
+      retryHeaders.set('Authorization', `Bearer ${refreshed}`)
+    }
+    res = await fetch(url, {
+      ...init,
+      credentials: init.credentials ?? 'include',
+      headers: retryHeaders,
+    })
+  }
+
+  return res
+}

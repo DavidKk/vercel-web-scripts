@@ -9,6 +9,8 @@ import { WEB_MESSAGE_SOURCE, WEB_RESPONSE_SOURCE } from './constants'
 import { getExtensionVersion, getRuntimeId, isExtensionContextInvalidated } from './extension-context'
 
 const EXT_CHAT_SESSIONS_KEY = 'vws_agent_chat_sessions'
+const LEGACY_WEB_MESSAGE_SOURCE = 'MAGICKMONKEY_WEB_PAGE'
+const LEGACY_WEB_RESPONSE_SOURCE = 'MAGICKMONKEY_EXTENSION'
 
 interface StoredExtUiMessage {
   id: string
@@ -154,7 +156,9 @@ async function isServiceConnected(baseUrl: string, scriptKey: string): Promise<b
 
 function postWebResponse(event: MessageEvent, type: string, requestId: string | undefined, payload: Record<string, unknown>): void {
   const targetOrigin = event.origin && event.origin !== 'null' ? event.origin : '*'
-  window.postMessage({ source: WEB_RESPONSE_SOURCE, type, requestId, payload }, targetOrigin)
+  const reqSource = (event.data as { source?: unknown } | null)?.source
+  const responseSource = reqSource === LEGACY_WEB_MESSAGE_SOURCE ? LEGACY_WEB_RESPONSE_SOURCE : WEB_RESPONSE_SOURCE
+  window.postMessage({ source: responseSource, type, requestId, payload }, targetOrigin)
 }
 
 function postWebInstallFailure(event: MessageEvent, data: WebInstallMessage, payload: { ok: false; installed: boolean; error: string; extensionVersion: string }): void {
@@ -168,7 +172,7 @@ export function isWebInstallMessage(data: unknown): data is WebInstallMessage {
   }
   const message = data as { source?: unknown; type?: unknown }
   return (
-    message.source === WEB_MESSAGE_SOURCE &&
+    (message.source === WEB_MESSAGE_SOURCE || message.source === LEGACY_WEB_MESSAGE_SOURCE) &&
     (message.type === 'MAGICKMONKEY_EXTENSION_PING' ||
       message.type === 'MAGICKMONKEY_CONNECT_EXTENSION' ||
       message.type === 'MAGICKMONKEY_GET_MODEL_PROFILES' ||

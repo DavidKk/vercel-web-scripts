@@ -136,7 +136,7 @@ async function refreshGitHubOAuthToken(conn: ResolvedGitConnection, db: Client):
   }
 }
 
-export async function getResolvedGitConnection(userId: string, db?: Client): Promise<ResolvedGitConnection | null> {
+export async function getResolvedGitConnection(userId: string, db?: Client, options?: { forceRefresh?: boolean }): Promise<ResolvedGitConnection | null> {
   const client = getDb(db)
   const res = await client.execute({
     sql: `SELECT * FROM git_connections WHERE user_id = ? AND provider = 'github' LIMIT 1`,
@@ -150,7 +150,10 @@ export async function getResolvedGitConnection(userId: string, db?: Client): Pro
     refreshToken: typeof row.refresh_token_enc === 'string' && row.refresh_token_enc ? decryptSecret(row.refresh_token_enc) : null,
   }
 
-  const needsRefresh = conn.authMode === 'oauth' && Boolean(conn.refreshToken) && conn.tokenExpiresAt != null && Date.now() >= conn.tokenExpiresAt - TOKEN_REFRESH_SKEW_MS
+  const needsRefresh =
+    conn.authMode === 'oauth' &&
+    Boolean(conn.refreshToken) &&
+    (Boolean(options?.forceRefresh) || (conn.tokenExpiresAt != null && Date.now() >= conn.tokenExpiresAt - TOKEN_REFRESH_SKEW_MS))
   if (!needsRefresh) {
     return conn
   }

@@ -3,7 +3,17 @@
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { fetchFiles, fetchManagedScriptMeta, lockScriptVersion, publishScriptStable, saveScriptFiles, unlockScriptVersion } from '@/app/api/scripts/actions'
+import {
+  deleteCapabilitySuite,
+  fetchFiles,
+  fetchManagedScriptMeta,
+  fetchSingleEditorFile,
+  lockScriptVersion,
+  publishScriptStable,
+  saveScriptFiles,
+  unlockScriptVersion,
+} from '@/app/api/scripts/actions'
+import { useWorkspaceAgent } from '@/components/agent/workspace-agent'
 import type { UserMenuUser } from '@/components/auth/UserMenu'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { useNotification } from '@/components/Notification'
@@ -14,6 +24,7 @@ import { FileStatus } from '@/components/ScriptEditor/types'
 import { ENTRY_SCRIPT_RULES_FILE, EXCLUDED_FILES, isManagedScriptFilename, SCRIPTS_FILE_EXTENSION } from '@/constants/file'
 import type { RuleConfig } from '@/services/tampermonkey/types'
 import type { ScriptOtaPolicy } from '@/shared/script-ota-policy'
+import { formatScriptTsDiagnosticsSummary, type ScriptTsDiagnostic } from '@/shared/scripts/ts-diagnostics'
 import { isManagedSkillFilename } from '@/shared/skills/filenames'
 import { parseSkillMarkdown } from '@/shared/skills/parser'
 import { createTraceId, shortTraceId } from '@/shared/trace-id'
@@ -152,6 +163,63 @@ export function EditorContent({
     return Object.fromEntries(Object.entries(latest.files).map(([path, info]) => [path, info.content]))
   }, [])
 
+  const handleFetchSingleOnlineFile = useCallback(async (filename: string) => {
+    const res = await fetchSingleEditorFile(filename)
+    return res?.content ?? null
+  }, [])
+
+  const workspaceAgent = useWorkspaceAgent()
+  const handleRequestFixDiagnostics = useCallback(
+    (filename: string, diagnostics: ScriptTsDiagnostic[]) => {
+      const summary = formatScriptTsDiagnosticsSummary(diagnostics, 8)
+      workspaceAgent.setOpen(true)
+      void workspaceAgent.sendMessage(
+        `请检查并修复当前打开脚本 \`${filename}\` 中的 TypeScript 类型报错（共 ${diagnostics.length} 处）：\n${summary}\n\n请先调用 \`editor_get_diagnostics\` 与 \`editor_get_active_buffer\` 读取代码，再用 \`editor_apply_patch\`（或 \`editor_apply_buffer\`）把所有报错修复到 0 个错误，同时保持原有业务逻辑不变。`
+      )
+    },
+    [workspaceAgent]
+  )
+
+  const triggerScriptUpdatePush = useCallback(() => {
+    if (typeof window === 'undefined') {
+      return
+    }
+    const presetPush = (window as Window & { pushScriptUpdateToOpenTabs?: () => void }).pushScriptUpdateToOpenTabs
+    if (typeof presetPush === 'function') {
+      presetPush()
+      return
+    }
+    window.postMessage({ type: EDITOR_POST_MESSAGE_TYPE, message: { type: 'script-publish-push' } }, window.location.origin)
+  }, [])
+
+  const handleDeleteCapabilitySuite = useCallback(
+    async (capabilityId: string, files: string[]) => {
+      setIsPublishing(true)
+      try {
+        const traceId = createTraceId()
+        const result = await deleteCapabilitySuite({ capabilityId, files, traceId })
+        const deletedSet = new Set([...files, ...(result.deletedFiles ?? [])])
+        const nextFiles = { ...fileState.files }
+        for (const f of deletedSet) {
+          delete nextFiles[f]
+        }
+        fileState.loadStoredFiles(nextFiles)
+        if (result.deletedRulesCount > 0) {
+          const deletedLower = new Set(Array.from(deletedSet).map((f) => f.toLowerCase()))
+          onRulesChange(rules.filter((r) => !deletedLower.has(r.script.trim().toLowerCase())))
+        }
+        router.refresh()
+        triggerScriptUpdatePush()
+        notification.success(`Removed suite "${capabilityId}" (${deletedSet.size} file(s)${result.deletedRulesCount > 0 ? ` + ${result.deletedRulesCount} URL rule(s)` : ''}).`)
+      } catch (error) {
+        notification.error(`Failed to delete suite "${capabilityId}": ${error instanceof Error ? error.message : 'Unknown error'}`)
+      } finally {
+        setIsPublishing(false)
+      }
+    },
+    [fileState, rules, onRulesChange, router, triggerScriptUpdatePush, notification]
+  )
+
   const refreshActiveScriptOta = useCallback(async (filename: string | null) => {
     if (!filename || !isManagedScriptFilename(filename)) {
       setActiveScriptOta(null)
@@ -168,18 +236,6 @@ export function EditorContent({
   useEffect(() => {
     void refreshActiveScriptOta(tabBar.activeTab)
   }, [tabBar.activeTab, refreshActiveScriptOta])
-
-  const triggerScriptUpdatePush = useCallback(() => {
-    if (typeof window === 'undefined') {
-      return
-    }
-    const presetPush = (window as Window & { pushScriptUpdateToOpenTabs?: () => void }).pushScriptUpdateToOpenTabs
-    if (typeof presetPush === 'function') {
-      presetPush()
-      return
-    }
-    window.postMessage({ type: EDITOR_POST_MESSAGE_TYPE, message: { type: 'script-publish-push' } }, window.location.origin)
-  }, [])
 
   /**
    * Save changed Scripts (as ALPHA debug builds) and Skills (`*.skill.md`) without compiling Markdown.
@@ -503,7 +559,7 @@ export function EditorContent({
         isCompiling={false}
         onNotify={handleHeaderNotify}
       />
-      <div className="flex-1 overflow-hidden">
+      <div className="flex-1 min-h-0 overflow-hidden">
         <ScriptEditorContent
           storageKey={scriptKey}
           layoutStorageKey={`${scriptKey}-layout`}
@@ -515,6 +571,9 @@ export function EditorContent({
           typingsForLocal={tampermonkeyTypings}
           onSave={handleEditorSave}
           onReloadOnlineFiles={handleReloadOnlineFiles}
+          onFetchSingleOnlineFile={handleFetchSingleOnlineFile}
+          onDeleteCapabilitySuite={handleDeleteCapabilitySuite}
+          onRequestFixDiagnostics={handleRequestFixDiagnostics}
           onLocalFilesSynced={() => {
             if (isEditorDevMode && editorHostId) sendEditorDevModeFiles()
           }}

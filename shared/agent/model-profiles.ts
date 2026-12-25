@@ -37,9 +37,12 @@ export function serializeModelProfiles(store: ModelChannelStore): string {
         baseUrl: p.config.baseUrl,
         modelsEndpoint: p.config.modelsEndpoint,
         apiKey: p.config.apiKey,
+        ...(p.config.hasApiKey === true ? { hasApiKey: true } : {}),
         stream: p.config.stream,
         temperature: p.config.temperature,
         maxTokens: p.config.maxTokens,
+        ...(typeof p.config.isSmallModel === 'boolean' ? { isSmallModel: p.config.isSmallModel } : {}),
+        ...(p.config.systemPromptId ? { systemPromptId: p.config.systemPromptId } : {}),
       },
       filter: p.filter
         ? {
@@ -94,9 +97,14 @@ export function parseModelProfiles(raw: string | null): ModelChannelStore {
           baseUrl: typeof item.config?.baseUrl === 'string' ? item.config.baseUrl.trim() : undefined,
           modelsEndpoint: typeof item.config?.modelsEndpoint === 'string' && item.config.modelsEndpoint.trim() ? item.config.modelsEndpoint.trim() : undefined,
           apiKey: typeof item.config?.apiKey === 'string' ? item.config.apiKey.trim() : undefined,
+          ...(item.config?.hasApiKey === true ? { hasApiKey: true } : {}),
           stream: item.config?.stream !== false,
           temperature: typeof item.config?.temperature === 'number' ? item.config.temperature : undefined,
           maxTokens: typeof item.config?.maxTokens === 'number' ? item.config.maxTokens : undefined,
+          ...(typeof item.config?.isSmallModel === 'boolean' ? { isSmallModel: item.config.isSmallModel } : {}),
+          ...(item.config?.systemPromptId === 'auto' || item.config?.systemPromptId === 'preset:standard' || item.config?.systemPromptId === 'preset:compact'
+            ? { systemPromptId: item.config.systemPromptId }
+            : {}),
         },
         filter:
           item.filter && (Array.isArray(item.filter.whitelist) || Array.isArray(item.filter.blacklist))

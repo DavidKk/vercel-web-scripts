@@ -26,7 +26,7 @@ import { wrapUiStyles } from '../shared/wrap-ui-styles'
 import logViewerCss from './index.css?raw'
 import logViewerHtml from './index.html?raw'
 
-const TAG = 'vercel-web-script-log-viewer'
+const TAG = 'magky-log-viewer'
 
 interface LogEntry {
   level: LogLevel
@@ -297,7 +297,7 @@ export class LogViewerUI extends HTMLElement {
     if (!this.#store) {
       GME_clearElement(listEl)
       const empty = document.createElement('div')
-      empty.className = 'log-viewer__empty'
+      empty.className = 'log-viewer__empty flex min-h-[100px] flex-1 items-start justify-start px-3 py-4 text-left text-mm-ui'
       empty.textContent = 'Log store not available (preset core may not be loaded yet)'
       listEl.appendChild(empty)
       if (copyBtn) copyBtn.disabled = true
@@ -316,7 +316,7 @@ export class LogViewerUI extends HTMLElement {
 
     if (filtered.length === 0) {
       const empty = document.createElement('div')
-      empty.className = 'log-viewer__empty'
+      empty.className = 'log-viewer__empty flex min-h-[100px] flex-1 items-start justify-start px-3 py-4 text-left text-mm-ui'
       if (entries.length === 0) {
         empty.textContent = this.#includePrevious ? 'No logs yet' : 'No logs this session'
       } else {
@@ -337,16 +337,18 @@ export class LogViewerUI extends HTMLElement {
 
     filtered.forEach((e) => {
       const row = document.createElement('div')
-      row.className = `log-viewer__entry log-viewer__entry--${e.level}`
+      row.className = `log-viewer__entry log-viewer__entry--${e.level} mb-[1px] flex items-start gap-1.5 rounded-[3px] px-1.5 py-1 text-mm-caption leading-[1.35] break-words`
       const shortTrace = e.traceId ? e.traceId.replace(/-/g, '').slice(0, 8) : ''
-      const traceHtml = shortTrace ? `<span class="log-viewer__entry-trace" title="${escapeHtml(e.traceId ?? '')}">${escapeHtml(shortTrace)}</span>` : ''
+      const traceHtml = shortTrace
+        ? `<span class="log-viewer__entry-trace shrink-0 font-mono text-mm-micro tabular-nums opacity-85" title="${escapeHtml(e.traceId ?? '')}">${escapeHtml(shortTrace)}</span>`
+        : ''
       GME_setInnerHTML(
         row,
         `
-        <span class="log-viewer__entry-time">${this.#formatTime(e.timestamp)}</span>
-        <span class="log-viewer__entry-icon">${icons[e.level] ?? ''}</span>
+        <span class="log-viewer__entry-time shrink-0 text-mm-micro tabular-nums">${this.#formatTime(e.timestamp)}</span>
+        <span class="log-viewer__entry-icon mt-[1px] inline-flex shrink-0 items-center justify-center">${icons[e.level] ?? ''}</span>
         ${traceHtml}
-        <span class="log-viewer__entry-msg">${escapeHtml(e.message)}</span>
+        <span class="log-viewer__entry-msg min-w-0 flex-1">${escapeHtml(e.message)}</span>
       `
       )
       listEl.appendChild(row)
@@ -357,7 +359,7 @@ export class LogViewerUI extends HTMLElement {
   }
 }
 
-if (typeof customElements !== 'undefined' && !customElements.get(TAG)) {
+if (typeof customElements !== 'undefined' && customElements != null && !customElements.get(TAG)) {
   customElements.define(TAG, LogViewerUI)
 }
 

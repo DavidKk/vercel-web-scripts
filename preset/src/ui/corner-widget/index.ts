@@ -64,7 +64,7 @@ export interface MenuItem {
  */
 export class CornerWidget extends HTMLElement {
   /** Custom element tag name */
-  static TAG_NAME = 'vercel-web-script-corner-widget'
+  static TAG_NAME = 'magky-corner-widget'
   /** Expanded-state drag handle */
   static DRAG_SELECTOR = '.corner-widget__drag'
   /** Brand / logo click target (mini state opens menu) */
@@ -163,20 +163,20 @@ export class CornerWidget extends HTMLElement {
    * @returns Created menu item HTML element
    */
   #createMenuItem(item: MenuItem): HTMLElement {
-    const iconHtml = item.icon ? `<span class="corner-widget__item-icon">${item.icon}</span>` : ''
-    const hintHtml = item.hint ? `<span class="corner-widget__item-hint">${item.hint}</span>` : ''
+    const iconHtml = item.icon ? `<span class="corner-widget__item-icon flex shrink-0 items-center justify-center">${item.icon}</span>` : ''
+    const hintHtml = item.hint ? `<span class="corner-widget__item-hint whitespace-nowrap">${item.hint}</span>` : ''
     const html = `
-      <div class="corner-widget__item-content">
-        <div class="corner-widget__item-left">
-          ${iconHtml}<span>${item.text}</span>
+      <div class="corner-widget__item-content flex min-w-full w-max items-center justify-between">
+        <div class="corner-widget__item-left flex shrink-0 items-center">
+          ${iconHtml}<span class="whitespace-nowrap">${item.text}</span>
         </div>
-        <div class="corner-widget__item-right">
+        <div class="corner-widget__item-right flex shrink-0 items-center">
           ${hintHtml}
         </div>
       </div>
     `
     const li = document.createElement('li')
-    li.className = CornerWidget.ITEM_CLASS
+    li.className = `${CornerWidget.ITEM_CLASS} block cursor-pointer whitespace-nowrap select-none outline-none`
     li.dataset.menuId = item.id
     GME_setInnerHTML(li, html)
     return li
@@ -756,7 +756,7 @@ export class CornerWidget extends HTMLElement {
   }
 }
 
-if (typeof customElements !== 'undefined' && !customElements.get(CornerWidget.TAG_NAME)) {
+if (typeof customElements !== 'undefined' && customElements != null && !customElements.get(CornerWidget.TAG_NAME)) {
   customElements.define(CornerWidget.TAG_NAME, CornerWidget)
 }
 

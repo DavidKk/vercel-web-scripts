@@ -11,7 +11,7 @@ export { type AgentThinkingOutcome, formatThinkingDuration }
 
 /**
  * Build an ephemeral Codex-style Thinking card (not persisted in session history).
- * Delegates DOM construction to the shared sidebar view so Side Panel and <vws-agent-drawer> stay identical.
+ * Delegates DOM construction to the shared sidebar view so Side Panel and <magky-agent-drawer> stay identical.
  */
 export function createThinkingCardElement(): HTMLElement {
   return createSidebarThinkingCard({

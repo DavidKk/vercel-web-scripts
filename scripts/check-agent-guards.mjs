@@ -127,6 +127,39 @@ checkRegexRule({
   allowFile: (rel) => rel.includes('.spec.'),
 })
 
+// 4b. No legacy injected custom element / host names (<vercel-web-script-*>, <vws-agent-*>)
+const LEGACY_INJECTED_TAG_REGEX = new RegExp(
+  [
+    '\\b(?:',
+    'vercel-web-script-(?:notification|log-viewer|corner-widget|node-selector|marker-highlight-box|marker-label|command-palette)',
+    '|vws-agent-(?:pill|drawer)',
+    '|vws-permission-modal-host',
+    '|vws-custom-confirm-host',
+    ')\\b',
+  ].join('')
+)
+
+checkRegexRule({
+  dirs: ['preset/src', 'extension/src', 'shared', 'components', 'app'],
+  exts: ['.ts', '.tsx', '.css', '.html', '.ejs'],
+  regex: LEGACY_INJECTED_TAG_REGEX,
+  rule: 'no-legacy-injected-tags',
+  message: 'Use unified <magky-*> / #magky-* names for all injected elements and hosts.',
+  doc: '.ai/specs/injected-ui-magky-branding-and-tailwind.md',
+  allowFile: (rel) => rel.includes('.spec.') || rel === 'shared/agent/web-storage-client.ts',
+})
+
+// 4c. No raw .innerHTML = assignment in injected / shared UI (Trusted Types sink safety)
+checkRegexRule({
+  dirs: ['preset/src', 'shared', 'extension/src/bridge'],
+  exts: ['.ts', '.tsx'],
+  regex: /\.innerHTML\s*=/,
+  rule: 'no-raw-innerhtml-sink',
+  message: 'Do not assign .innerHTML directly in injected/shared UI; use setSafeInnerHtml / GME_setInnerHTML / replaceChildren.',
+  doc: '.ai/specs/injected-ui-magky-branding-and-tailwind.md',
+  allowFile: (rel) => rel.includes('.spec.') || rel === 'shared/dom/safe-html.ts',
+})
+
 // 5. Mandatory runtime Agent safety invariants
 function assertFileContains(relPath, needles, rule, doc) {
   const full = path.join(ROOT, relPath)
@@ -162,6 +195,27 @@ assertFileContains(
   'agent-safety-invariant',
   '.ai/specs/browser-agent-baseline-test-cases.md'
 )
+
+// Single-side Tailwind borders (`border-t/b/l/r/x/y` + `border-solid/dashed/dotted`) in preflight-disabled
+// Extension / Shadow DOM templates MUST include `border-0` so UA default 3px `medium` borders never leak onto other sides.
+for (const dir of ['shared', 'preset/src', 'extension/src']) {
+  for (const file of walkFiles(path.join(ROOT, dir), ['.ts', '.tsx', '.ejs', '.html'])) {
+    const rel = toRel(file)
+    if (rel.includes('.spec.')) continue
+    const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/)
+    lines.forEach((lineText, idx) => {
+      if (/\bborder-(?:solid|dashed|dotted)\b/.test(lineText) && /\bborder-[tblrxy](?:-\d+)?\b/.test(lineText) && !/\bborder-0\b/.test(lineText)) {
+        report(
+          'preflight-single-side-border',
+          rel,
+          idx + 1,
+          'Single-side border with border-solid/dashed/dotted in preflight-disabled UI must include `border-0` (e.g. `border-0 border-b border-solid`).',
+          '.ai/specs/injected-ui-magky-branding-and-tailwind.md'
+        )
+      }
+    })
+  }
+}
 
 if (violations.length > 0) {
   console.error(`\n[check-agent-guards] FAILED with ${violations.length} violation(s):\n`)

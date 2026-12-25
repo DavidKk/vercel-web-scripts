@@ -2,9 +2,12 @@
  * Client storage and extension bridge synchronization for model channel profiles in Web UI.
  */
 
-import { isLocale, setLocale } from '../i18n'
+import { applySyncedLocale, isLocale } from '../i18n'
 import { MODEL_PROFILES_STORAGE_KEY, parseModelProfiles, serializeModelProfiles } from './model-profiles'
+import { AGENT_SCRIPT_MODEL_POLICY_STORAGE_KEY, DEFAULT_SCRIPT_MODEL_POLICY, normalizeScriptModelPolicy, type ScriptModelInvocationPolicy } from './small-model-judge'
 import type { ModelChannelStore } from './types'
+
+export { AGENT_SCRIPT_MODEL_POLICY_STORAGE_KEY, DEFAULT_SCRIPT_MODEL_POLICY, normalizeScriptModelPolicy, type ScriptModelInvocationPolicy }
 
 const WEB_MESSAGE_SOURCE = 'MAGICKMONKEY_WEB_PAGE'
 const WEB_RESPONSE_SOURCE = 'MAGICKMONKEY_EXTENSION'
@@ -12,7 +15,8 @@ const PROFILES_CHANGED_EVENT = 'vws-model-profiles-changed'
 
 function hasDirectExtensionStorage(): boolean {
   try {
-    return typeof chrome !== 'undefined' && Boolean(chrome?.runtime?.id) && Boolean(chrome?.storage?.local)
+    const isExtensionOrigin = typeof location !== 'undefined' && location.protocol === 'chrome-extension:'
+    return isExtensionOrigin && typeof chrome !== 'undefined' && Boolean(chrome?.runtime?.id) && Boolean(chrome?.storage?.local)
   } catch {
     return false
   }
@@ -96,6 +100,7 @@ export async function tryOpenExtensionAgentSidePanel(timeoutMs = 350): Promise<b
 
     window.addEventListener('message', onMessage)
     timer = setTimeout(() => finish(false), timeoutMs)
+    const targetOrigin = window.location.origin && window.location.origin !== 'null' ? window.location.origin : '*'
     window.postMessage(
       {
         source: WEB_MESSAGE_SOURCE,
@@ -103,7 +108,7 @@ export async function tryOpenExtensionAgentSidePanel(timeoutMs = 350): Promise<b
         requestId,
         payload: {},
       },
-      window.location.origin
+      targetOrigin
     )
   })
 }
@@ -147,7 +152,7 @@ export async function fetchExtensionModelProfiles(timeoutMs = 300): Promise<stri
         if (timer) clearTimeout(timer)
         window.removeEventListener('message', onMessage, true)
         if (!isServerOwnedDocument() && isLocale(data.payload?.locale)) {
-          setLocale(data.payload.locale)
+          applySyncedLocale(data.payload.locale)
         }
         resolve(data.payload?.raw ?? null)
       }
@@ -674,7 +679,7 @@ export async function fetchExtensionPillStatus(timeoutMs = 350): Promise<Extensi
         }
         const maybeLocale = (data.payload as { locale?: unknown }).locale
         if (!isServerOwnedDocument() && isLocale(maybeLocale)) {
-          setLocale(maybeLocale)
+          applySyncedLocale(maybeLocale)
         }
         finish({
           installed: true,

@@ -4,7 +4,7 @@
  */
 
 import { appendToDocumentElement } from '@/helpers/dom'
-import { GME_clearElement, GME_setInnerHTML } from '@/helpers/safe-inner-html'
+import { applyShadowStyles, GME_clearElement, GME_setInnerHTML } from '@/helpers/safe-inner-html'
 
 import { wrapUiStyles } from '../shared/wrap-ui-styles'
 import nodeToolbarCss from './index.css?raw'
@@ -24,6 +24,16 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value))
 }
 
+export const MAGKY_NODE_TOOLBAR_TAG = 'magky-node-toolbar'
+
+class MagkyNodeToolbarElement extends HTMLElement {}
+
+function ensureNodeToolbarCustomElement(): void {
+  if (typeof customElements !== 'undefined' && customElements != null && !customElements.get(MAGKY_NODE_TOOLBAR_TAG)) {
+    customElements.define(MAGKY_NODE_TOOLBAR_TAG, MagkyNodeToolbarElement)
+  }
+}
+
 export class NodeToolbarManager {
   #host: HTMLElement | null = null
   #bar: HTMLElement | null = null
@@ -36,10 +46,13 @@ export class NodeToolbarManager {
 
   #getHost(): HTMLElement {
     if (this.#host) return this.#host
-    this.#host = document.createElement('div')
+    ensureNodeToolbarCustomElement()
+    this.#host = document.createElement(MAGKY_NODE_TOOLBAR_TAG)
     this.#host.className = 'nt-host'
-    GME_setInnerHTML(this.#host, `<style>${wrapUiStyles(nodeToolbarCss)}</style>${nodeToolbarHtml}`)
-    this.#bar = this.#host.querySelector('.nt-bar')
+    const shadow = this.#host.attachShadow({ mode: 'open' })
+    applyShadowStyles(shadow, wrapUiStyles(nodeToolbarCss))
+    GME_setInnerHTML(shadow, nodeToolbarHtml)
+    this.#bar = shadow.querySelector('.nt-bar')
     if (this.#bar) this.#bar.setAttribute('role', 'toolbar')
     this.#host.addEventListener('mouseenter', this.#onToolbarMouseEnter)
     this.#host.addEventListener('mouseleave', this.#onToolbarMouseLeave)
@@ -89,16 +102,16 @@ export class NodeToolbarManager {
     entry.options.buttons.forEach((btn) => {
       const button = document.createElement('button')
       button.type = 'button'
-      button.className = 'nt-btn'
+      button.className = 'nt-btn inline-flex items-center gap-1 rounded-sm border-0 px-2 py-1 text-mm-ui text-inherit cursor-pointer transition-colors'
       button.dataset.btnId = btn.id
       if (btn.icon) {
         const iconSpan = document.createElement('span')
-        iconSpan.className = 'nt-btn__icon'
+        iconSpan.className = 'nt-btn__icon inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center text-mm-ui leading-none'
         iconSpan.textContent = btn.icon
         button.appendChild(iconSpan)
       }
       const textSpan = document.createElement('span')
-      textSpan.className = 'nt-btn__text'
+      textSpan.className = 'nt-btn__text leading-[1.2]'
       textSpan.textContent = btn.text
       button.appendChild(textSpan)
       button.addEventListener('click', (e) => {

@@ -1,9 +1,9 @@
 'use client'
 
 import { useRequest } from 'ahooks'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { updateRules } from '@/app/actions/tampermonkey'
+import { getRules, updateRules } from '@/app/actions/tampermonkey'
 import type { UserMenuUser } from '@/components/auth/UserMenu'
 import { NotificationProvider, NotificationStack } from '@/components/Notification'
 import { FileStateProvider } from '@/components/ScriptEditor/context/FileStateContext'
@@ -37,8 +37,21 @@ export interface EditorProps {
 export default function Editor(props: EditorProps) {
   const { files: inFiles, scriptKey, displayUsername, currentUser, rules: initialRules } = props
 
-  // Rules state
+  // Rules state (revalidated in background on mount so newly bound Agent rules appear immediately)
   const [rules, setRules] = useState<RuleConfig[]>(initialRules)
+  useEffect(() => {
+    let cancelled = false
+    void getRules()
+      .then((latestRules) => {
+        if (!cancelled && Array.isArray(latestRules)) {
+          setRules(latestRules)
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
   const [isEditorDevMode, setIsEditorDevMode] = useState(false)
   /** Host id for editor dev mode; sent to preset so it can identify this tab */
   const [editorHostId, setEditorHostId] = useState<string | null>(null)

@@ -10,7 +10,7 @@ import type { DrawerUiDebugPreset } from '@/preset/src/ui/agent-pill/agent-drawe
 import { useWorkspaceAgent } from './workspace-agent'
 
 /**
- * Mounts the server-owned in-page Kiki pill (`<vws-agent-pill>`) immediately on Magky web pages
+ * Mounts the server-owned in-page Kiki pill (`<magky-agent-pill>`) immediately on Magky web pages
  * without waiting for Chrome extension initialization.
  *
  * Strictly follows YGGIT `GitAgentBar`: when the dock-right Agent sidebar is open,
@@ -86,11 +86,11 @@ export function InPageAgentPillHost(): null {
     document.documentElement.dataset.magkyServerAgent = '1'
 
     if (sidebarOpen) {
-      document.querySelector('vws-agent-pill')?.remove()
+      document.querySelector('magky-agent-pill')?.remove()
       return
     }
 
-    if (document.querySelector('vws-agent-pill')) {
+    if (document.querySelector('magky-agent-pill')) {
       return
     }
 
@@ -98,7 +98,7 @@ export function InPageAgentPillHost(): null {
       try {
         const { initAgentPill } = await import('@/preset/src/ui/agent-pill/index')
         if (!cancelled) {
-          initAgentPill({ force: true })
+          initAgentPill({ force: true, ownerTag: 'server' })
         }
       } catch {
         // Ignore in environments without DOM support

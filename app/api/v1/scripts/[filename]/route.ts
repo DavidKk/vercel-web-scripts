@@ -4,6 +4,7 @@ import { api } from '@/initializer/controller'
 import { jsonSuccess, jsonUnauthorized, standardResponseError } from '@/initializer/response'
 import { authorizeScriptIntegration } from '@/services/auth/integrationAuth'
 import { deleteManagedScriptFile, getManagedScriptFile, isManagedScriptFilename, upsertManagedScriptFile } from '@/services/scripts/gistScripts'
+import { checkUserscriptTypeScript } from '@/services/scripts/tsDiagnostics.server'
 
 export interface FilenameParams {
   filename: string
@@ -51,7 +52,14 @@ export const PUT = api<FilenameParams>(async (req: NextRequest, context) => {
   }
 
   await upsertManagedScriptFile(filename, body.content)
-  return jsonSuccess({ filename, ok: true })
+  const diagnostics = (() => {
+    try {
+      return checkUserscriptTypeScript(filename, body.content)
+    } catch {
+      return []
+    }
+  })()
+  return jsonSuccess({ filename, ok: true, diagnostics })
 })
 
 /**

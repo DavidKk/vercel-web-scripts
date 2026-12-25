@@ -283,7 +283,7 @@ describe('H1–H8 hard-scenario verification (loop, discovery, error passthrough
       danger: true,
     })
 
-    const host = document.getElementById('vws-custom-confirm-host')
+    const host = document.getElementById('magky-confirm-host')
     expect(host).not.toBeNull()
     const shadow = host?.shadowRoot
     expect(shadow?.textContent).toContain('即将删除一条 URL 规则（r1）')
@@ -293,6 +293,6 @@ describe('H1–H8 hard-scenario verification (loop, discovery, error passthrough
     denyBtn?.click()
 
     await expect(confirmPromise).resolves.toBe(false)
-    expect(document.getElementById('vws-custom-confirm-host')).toBeNull()
+    expect(document.getElementById('magky-confirm-host')).toBeNull()
   })
 })

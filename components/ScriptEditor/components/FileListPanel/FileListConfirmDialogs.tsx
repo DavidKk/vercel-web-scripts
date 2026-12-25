@@ -1,6 +1,7 @@
 'use client'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { useT } from '@/components/i18n/LocaleProvider'
 
 import type { FileListConfirmState } from './types'
 
@@ -16,6 +17,7 @@ export interface FileListConfirmDialogsProps {
  * (reset to online, delete, reset file).
  */
 export function FileListConfirmDialogs({ confirmState, onClose }: FileListConfirmDialogsProps) {
+  const t = useT()
   if (!confirmState.open) {
     return null
   }
@@ -25,29 +27,48 @@ export function FileListConfirmDialogs({ confirmState, onClose }: FileListConfir
       <ConfirmDialog
         open
         onClose={onClose}
-        title="Clear local cache"
-        message="Clear local cache and reload from online? Unsaved changes will be lost."
+        title={t('editor.confirmClearCacheTitle')}
+        message={t('editor.confirmClearCacheMsg')}
         buttons={[
-          { label: 'Cancel', value: 'cancel' },
-          { label: 'Confirm', value: 'confirm', variant: 'primary' },
+          { label: t('common.cancel'), value: 'cancel' },
+          { label: t('common.confirm'), value: 'confirm', variant: 'primary' },
         ]}
       />
     )
   }
 
   if (confirmState.type === 'delete') {
-    const message = confirmState.isDirectory
-      ? `Are you sure you want to delete the folder "${confirmState.name}"? All files in this folder will be deleted.`
-      : `Are you sure you want to delete ${confirmState.name}?`
+    const message = confirmState.isDirectory ? t('editor.confirmDeleteFolderMsg', { name: confirmState.name }) : t('editor.confirmDeleteFileMsg', { name: confirmState.name })
     return (
       <ConfirmDialog
         open
         onClose={onClose}
-        title="Delete"
+        title={t('common.delete')}
         message={message}
         buttons={[
-          { label: 'Cancel', value: 'cancel' },
-          { label: 'Delete', value: 'confirm', variant: 'primary' },
+          { label: t('common.cancel'), value: 'cancel' },
+          { label: t('common.delete'), value: 'confirm', variant: 'primary' },
+        ]}
+      />
+    )
+  }
+
+  if (confirmState.type === 'deleteSuite') {
+    const filePreview = confirmState.files.slice(0, 6).join(', ')
+    const extra = confirmState.files.length > 6 ? ` (+${confirmState.files.length - 6})` : ''
+    return (
+      <ConfirmDialog
+        open
+        onClose={onClose}
+        title={t('editor.confirmDeleteSuiteTitle', { name: confirmState.capabilityId })}
+        message={t('editor.confirmDeleteSuiteMsg', {
+          name: confirmState.capabilityId,
+          count: confirmState.files.length,
+          files: `${filePreview}${extra}`,
+        })}
+        buttons={[
+          { label: t('common.cancel'), value: 'cancel' },
+          { label: t('editor.deleteEntireSuite'), value: 'confirm', variant: 'primary' },
         ]}
       />
     )
@@ -58,11 +79,11 @@ export function FileListConfirmDialogs({ confirmState, onClose }: FileListConfir
       <ConfirmDialog
         open
         onClose={onClose}
-        title="Reset file"
-        message={`Are you sure you want to reset ${confirmState.name} to its original content? All unsaved changes will be lost.`}
+        title={t('editor.confirmResetFileTitle')}
+        message={t('editor.confirmResetFileMsg', { name: confirmState.name })}
         buttons={[
-          { label: 'Cancel', value: 'cancel' },
-          { label: 'Reset', value: 'confirm', variant: 'primary' },
+          { label: t('common.cancel'), value: 'cancel' },
+          { label: t('common.reset'), value: 'confirm', variant: 'primary' },
         ]}
       />
     )

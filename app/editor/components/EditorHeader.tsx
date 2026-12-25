@@ -278,11 +278,7 @@ export default function EditorHeader({
           }
         }}
         title={t('editor.publishStable')}
-        message={
-          `Publish ${activeScriptFilename?.trim() || 'the active script'} to STABLE?\n\n` +
-          'This writes a releases snapshot and promotes the script for production users. ' +
-          'Clients on the stable track with auto-upgrade may receive this version on their next OTA update.'
-        }
+        message={t('editor.publishStableConfirmMsg', { file: activeScriptFilename?.trim() || 'script' })}
         buttons={[
           { label: t('common.cancel'), value: 'cancel' },
           { label: t('common.confirm'), value: 'confirm', variant: 'primary' },

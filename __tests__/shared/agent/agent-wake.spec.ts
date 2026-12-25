@@ -11,11 +11,20 @@ import {
   MIN_WAKE_COOLDOWN_MS,
   normalizeWakeCooldownMs,
   normalizeWakeKey,
+  resolveWakeContextPayload,
   resolveWakeModelDecision,
+  resolveWakeSkillRef,
   sanitizeWakePayload,
 } from '@/shared/agent/agent-wake'
 
 describe('shared/agent/agent-wake', () => {
+  it('should resolve skillId/skillName and data/payload aliases when probe scripts pass LLM-generated fields', () => {
+    expect(resolveWakeSkillRef({ skillId: 'video-auto-like-adapter' })).toBe('video-auto-like-adapter')
+    expect(resolveWakeSkillRef({ skillName: 'video-auto-like.skill.md' })).toBe('video-auto-like.skill.md')
+    expect(normalizeWakeKey({ skillId: 'video-auto-like-adapter' }, 'www.youtube.com')).toBe('video-auto-like-adapter:www.youtube.com')
+    expect(resolveWakeContextPayload({ data: { videoDuration: 1200 } })).toEqual({ videoDuration: 1200 })
+    expect(resolveWakeContextPayload({ payload: { hasLikeButton: true } })).toEqual({ hasLikeButton: true })
+  })
   it('normalizes wake keys and clamps cooldown bounds', () => {
     expect(normalizeWakeKey({ skill: 'video-auto-like' }, 'YouTube.com')).toBe('video-auto-like:youtube.com')
     expect(normalizeWakeKey({ key: 'custom:1' }, 'example.com')).toBe('custom:1')

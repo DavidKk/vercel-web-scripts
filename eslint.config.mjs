@@ -21,6 +21,8 @@ export default [
       'playwright-report/**/*',
       'blob-report/**/*',
       'next-env.d.ts',
+      'public/editor-typescript.js',
+      'public/editor-ts-libs.json',
     ],
   },
   {

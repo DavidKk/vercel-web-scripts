@@ -94,36 +94,8 @@
     @apply flex flex-1 items-center justify-center bg-mm-surface px-6 py-12 text-center text-mm-ui leading-relaxed text-mm-danger;
   }
 
-  mm-scripts-debug-panel {
+  :is(mm-scripts-debug-panel, mm-logs-debug-panel, mm-permissions-debug-panel, mm-models-debug-panel) {
     @apply fixed bottom-24 right-2.5 z-[9999] block;
-  }
-
-  mm-scripts-debug-panel.hidden {
-    display: none !important;
-  }
-
-  mm-logs-debug-panel {
-    @apply fixed bottom-24 right-2.5 z-[9999] block;
-  }
-
-  mm-logs-debug-panel.hidden {
-    display: none !important;
-  }
-
-  mm-permissions-debug-panel {
-    @apply fixed bottom-24 right-2.5 z-[9999] block;
-  }
-
-  mm-permissions-debug-panel.hidden {
-    display: none !important;
-  }
-
-  mm-models-debug-panel {
-    @apply fixed bottom-24 right-2.5 z-[9999] block;
-  }
-
-  mm-models-debug-panel.hidden {
-    display: none !important;
   }
 
   .mm-debug-panel-root {
@@ -148,10 +120,6 @@
 
   .mm-debug-panel-action-primary {
     @apply border-mm-accent bg-mm-accent-soft font-semibold text-mm-ink;
-  }
-
-  .mm-debug-panel-sheet[hidden] {
-    display: none !important;
   }
 
   .mm-debug-panel-title {
@@ -248,6 +216,7 @@
   }
 
   .mm-scripts-table-head,
+  .mm-script-suite-head,
   .mm-script-row {
     box-sizing: border-box;
     display: grid;
@@ -264,54 +233,47 @@
 
   .mm-script-cell--index {
     grid-column: 1;
+    @apply flex items-center justify-center;
   }
-
   .mm-script-cell--name {
     grid-column: 2;
+    @apply flex items-center justify-start;
   }
-
   .mm-script-cell--file {
     grid-column: 3;
+    @apply flex items-center justify-start;
   }
-
   .mm-script-cell--release {
     grid-column: 4;
+    @apply flex items-center justify-start;
   }
-
   .mm-script-cell--ota {
     grid-column: 5;
+    @apply flex items-center justify-center;
   }
-
   .mm-script-cell--auto {
     grid-column: 6;
+    @apply flex items-center justify-center;
   }
-
   .mm-script-cell--actions {
     grid-column: 7;
+    @apply flex items-center justify-end gap-1;
   }
-
   .mm-script-cell--switch,
+  .mm-script-suite-head > .mm-scripts-switch,
   .mm-script-row > .mm-scripts-switch {
     grid-column: 8;
+  }
+  .mm-script-cell--switch {
+    @apply flex items-center justify-end;
+  }
+  .mm-script-suite-head > .mm-scripts-switch,
+  .mm-script-row > .mm-scripts-switch {
+    @apply justify-self-end;
   }
 
   .mm-script-cell {
     @apply min-w-0;
-  }
-
-  .mm-script-cell--index {
-    @apply flex items-center justify-center;
-  }
-
-  .mm-script-cell--name,
-  .mm-script-cell--release,
-  .mm-script-cell--file {
-    @apply flex items-center justify-start;
-  }
-
-  .mm-script-cell--ota,
-  .mm-script-cell--auto {
-    @apply flex items-center justify-center;
   }
 
   .mm-script-cell--ota .mm-script-col-label,
@@ -328,20 +290,8 @@
     @apply inline-flex max-w-full flex-col items-start gap-0.5;
   }
 
-  .mm-script-cell--actions {
-    @apply flex items-center justify-end gap-1;
-  }
-
   .mm-script-cell--actions .mm-script-col-label {
     @apply text-right;
-  }
-
-  .mm-script-cell--switch {
-    @apply flex items-center justify-end;
-  }
-
-  .mm-script-row > .mm-scripts-switch {
-    @apply justify-self-end;
   }
 
   .mm-script-cell .mm-script-index,
@@ -615,64 +565,46 @@
   .mm-skeleton-index {
     @apply block h-3 w-4;
   }
-
   .mm-skeleton-name {
     @apply block h-3.5 w-40 max-w-full;
   }
-
   .mm-script-name-icon-skeleton {
     @apply h-7 w-7 shrink-0 rounded-md;
   }
-
   .mm-skeleton-name-stack {
     @apply block h-7 w-40 max-w-full;
   }
-
   .mm-skeleton-release-stack {
     @apply block h-7 w-full max-w-[5.5rem];
   }
-
   .mm-skeleton-ota-stack {
     @apply block h-5 w-12 max-w-full justify-self-center;
   }
-
   .mm-skeleton-actions {
     @apply block h-7 w-full max-w-[2.75rem] justify-self-end;
   }
-
   .mm-skeleton-service {
     @apply block h-3.5 w-28 max-w-full;
   }
-
   .mm-skeleton-file {
     @apply block h-3.5 w-48 max-w-full;
   }
-
   .mm-skeleton-switch {
-    @apply h-5 w-9 justify-self-end;
-    border-radius: 9999px;
+    @apply h-5 w-9 justify-self-end rounded-full;
   }
-
-  .mm-skeleton-rules {
-    @apply h-7 w-7 justify-self-end rounded-md;
-  }
-
+  .mm-skeleton-rules,
   .mm-skeleton-install {
     @apply h-7 w-7 justify-self-end rounded-md;
   }
-
   .mm-skeleton-status {
     @apply h-3 w-24;
   }
-
   .mm-skeleton-search {
     @apply h-7 w-36;
   }
-
   .mm-skeleton-filter {
     @apply h-7 w-32;
   }
-
   .mm-skeleton-action {
     @apply h-7 w-20;
   }

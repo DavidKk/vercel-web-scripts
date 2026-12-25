@@ -1,16 +1,16 @@
 /**
- * Shared row style for file list (tree nodes and "add file" row).
+ * Shared row style for file list (tree nodes and "add file" row), aligned with YGGIT `TreeRows` (`h-7` / `text-xs` / `leading-4`).
  * Use pixel values so row height is identical regardless of root font-size.
- * minHeight is content-area only (box-sizing: content-box); total row = paddingTop + minHeight + paddingBottom = 34px.
+ * minHeight is content-area only (box-sizing: content-box); total row = paddingTop + minHeight + paddingBottom = 28px.
  */
 export const FILE_LIST_ROW = {
-  paddingTop: 6,
-  paddingBottom: 6,
+  paddingTop: 4,
+  paddingBottom: 4,
   paddingRight: 8,
-  fontSize: '14px',
-  lineHeight: '22px',
-  /** Content-area min height (fits delete icon 22px); total row = 6 + 22 + 6 = 34px with or without icon. */
-  minHeight: 22,
+  fontSize: '12px',
+  lineHeight: '16px',
+  /** Content-area min height (fits action icon 20px); total row = 4 + 20 + 4 = 28px. */
+  minHeight: 20,
 } as const
 
 /**
@@ -31,8 +31,18 @@ export interface FileListPanelProps {
   isLoading?: boolean
   /** Callback to clear local IndexedDB and reload from online (online as source of truth) */
   onResetToOnline?: () => void | Promise<void>
+  /** Callback to atomically delete an entire capability suite (files + bound URL rules) */
+  onDeleteCapabilitySuite?: (capabilityId: string, files: string[]) => void | Promise<void>
   /** When true, header actions (reset to online, add file) are disabled (e.g. local map mode) */
   readOnly?: boolean
+}
+
+/** Optional visual role/provenance badge on a file tree node */
+export interface FileNodeBadge {
+  text: string
+  tone: 'skill' | 'probe' | 'dynamic' | 'count'
+  /** When true, hide this count badge while the directory itself is expanded (e.g. child `adapters` folder already displays the count) */
+  hideWhenExpanded?: boolean
 }
 
 /**
@@ -43,6 +53,19 @@ export interface FileNode {
   path: string
   isDirectory: boolean
   children: Map<string, FileNode>
+  /** Optional display label override (keeps `path` intact for file selection) */
+  displayLabel?: string
+  /** Optional single semantic leading icon role inside capability suites */
+  semanticRole?: 'skill' | 'probe' | 'adapter'
+  /** Optional role or site badge rendered beside the node name */
+  badge?: FileNodeBadge
+  /** Present on capability suite root folders to trigger atomic whole-suite deletion */
+  suiteDelete?: {
+    capabilityId: string
+    files: string[]
+  }
+  /** Virtual grouping directories cannot be renamed inline */
+  virtualGroup?: boolean
 }
 
 /** Context menu position and target */
@@ -52,11 +75,17 @@ export interface FileListContextMenuState {
   path: string
   name: string
   isDirectory: boolean
+  virtualGroup?: boolean
+  suiteDelete?: {
+    capabilityId: string
+    files: string[]
+  }
 }
 
-/** Confirm dialog state (reset to online, delete, reset file) */
+/** Confirm dialog state (reset to online, delete, delete suite, reset file) */
 export type FileListConfirmState =
   | { open: false }
   | { open: true; type: 'resetToOnline' }
   | { open: true; type: 'delete'; path: string; name: string; isDirectory: boolean }
+  | { open: true; type: 'deleteSuite'; capabilityId: string; files: string[] }
   | { open: true; type: 'resetFile'; path: string; name: string }

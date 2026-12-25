@@ -1,17 +1,29 @@
-<div class="corner-widget">
-  <div class="corner-widget__card">
-    <div class="corner-widget__header" part="header">
-      <div class="corner-widget__drag" title="Drag to move" aria-hidden="true"></div>
-      <div class="corner-widget__brand" part="brand" role="button" tabindex="0" aria-label="Open Magky menu">
-        <div class="corner-widget__logo" part="logo" role="img" aria-hidden="true"></div>
-        <span class="corner-widget__title">Magky</span>
+<div class="corner-widget w-max pointer-events-auto">
+  <div class="corner-widget__card w-max overflow-hidden">
+    <div class="corner-widget__header flex items-center select-none" part="header">
+      <div class="corner-widget__drag shrink-0 items-center justify-center cursor-grab select-none" title="Drag to move" aria-hidden="true"></div>
+      <div
+        class="corner-widget__brand m-0 flex min-w-0 flex-1 items-center justify-start border-0 bg-transparent p-0 outline-none"
+        part="brand"
+        role="button"
+        tabindex="0"
+        aria-label="Open Magky menu"
+      >
+        <div class="corner-widget__logo flex items-center justify-center" part="logo" role="img" aria-hidden="true"></div>
+        <span class="corner-widget__title font-semibold tracking-[0.08em] leading-none whitespace-nowrap">Magky</span>
       </div>
-      <button class="corner-widget__hide" part="hide" type="button" title="Hide (show again after refresh)" aria-label="Hide widget"></button>
+      <button
+        class="corner-widget__hide flex shrink-0 items-center justify-center border-0 p-0 outline-none cursor-pointer"
+        part="hide"
+        type="button"
+        title="Hide (show again after refresh)"
+        aria-label="Hide widget"
+      ></button>
     </div>
 
-    <div class="corner-widget__panel" part="panel">
-      <div class="corner-widget__list-shell vws-scroll-indicator-shell">
-        <ul class="corner-widget__list vws-scroll-indicator-scroller" part="list"></ul>
+    <div class="corner-widget__panel min-w-full w-max overflow-hidden" part="panel">
+      <div class="corner-widget__list-shell vws-scroll-indicator-shell min-w-full w-max overflow-hidden">
+        <ul class="corner-widget__list vws-scroll-indicator-scroller m-0 grid min-w-full w-max list-none overflow-x-visible overflow-y-auto p-0" part="list"></ul>
         <div class="vws-scroll-indicator-track" aria-hidden="true">
           <span class="vws-scroll-indicator-thumb"></span>
         </div>
@@ -19,5 +31,5 @@
     </div>
   </div>
 
-  <div class="corner-widget__dock" part="dock"></div>
+  <div class="corner-widget__dock absolute" part="dock"></div>
 </div>

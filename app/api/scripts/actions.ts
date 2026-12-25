@@ -4,9 +4,11 @@ import { updateRules } from '@/app/actions/tampermonkey'
 import { ENTRY_SCRIPT_RULES_FILE, SCRIPT_INDEX_FILE } from '@/constants/file'
 import { withAuthAction } from '@/initializer/wrapper'
 import {
+  deleteWorkspaceCapabilitySuite,
   listWorkspaceSourceFiles,
   lockArtifactVersion,
   publishArtifactStable,
+  readWorkspaceArtifactSource,
   resolveWorkspaceOwnerUserId,
   saveWorkspaceArtifacts,
   unlockArtifactVersion,
@@ -42,6 +44,27 @@ export const fetchFiles = withAuthAction(async () => {
   return {
     files: formatted,
     updatedAt,
+  }
+})
+
+/**
+ * Fetch a single online script or skill source file for fast `?file=...` deep-link hydration
+ * while the full workspace background sync runs in parallel.
+ */
+export const fetchSingleEditorFile = withAuthAction(async (filename: string) => {
+  const trimmed = typeof filename === 'string' ? filename.trim() : ''
+  if (!trimmed || trimmed === ENTRY_SCRIPT_RULES_FILE || trimmed === SCRIPT_INDEX_FILE) {
+    return null
+  }
+  const userId = await resolveWorkspaceOwnerUserId()
+  const found = await readWorkspaceArtifactSource(userId, trimmed)
+  if (!found) {
+    return null
+  }
+  return {
+    filename: trimmed,
+    content: found.content,
+    updatedAt: found.record?.updatedAt ?? Date.now(),
   }
 })
 
@@ -98,6 +121,17 @@ export const unlockScriptVersion = withAuthAction(async (filename: string, optio
   const userId = await resolveWorkspaceOwnerUserId()
   const updated = await unlockArtifactVersion(userId, filename, { traceId: options?.traceId })
   return mapArtifactToEditorMeta(updated)
+})
+
+/**
+ * Delete an entire Capability Suite (`Skill + Probe + Dynamic Site Adapters`) and clean its bound URL rules.
+ */
+export const deleteCapabilitySuite = withAuthAction(async (input: { capabilityId: string; files?: string[]; traceId?: string }) => {
+  const userId = await resolveWorkspaceOwnerUserId()
+  return deleteWorkspaceCapabilitySuite(userId, input.capabilityId, {
+    explicitFiles: input.files,
+    traceId: input.traceId,
+  })
 })
 
 /**

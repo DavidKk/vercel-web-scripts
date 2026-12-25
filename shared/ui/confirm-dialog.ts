@@ -1,9 +1,11 @@
 import { t } from '@shared/i18n'
+import { applyMagkyShadowStyles } from '@shared/styles/injected-styles'
 
+/** Options configuring the custom Shadow DOM confirmation modal. */
 export interface CustomConfirmOptions {
   /** Optional modal heading. */
   title?: string
-  /** Body text (preserves line breaks via `white-space: pre-line`). */
+  /** Body text (preserves line breaks via `whitespace-pre-line`). */
   message: string
   /** Primary action button text (defaults to localized `common.confirm`). */
   confirmLabel?: string
@@ -13,7 +15,7 @@ export interface CustomConfirmOptions {
   danger?: boolean
 }
 
-const CONFIRM_HOST_ID = 'vws-custom-confirm-host'
+const CONFIRM_HOST_ID = 'magky-confirm-host'
 
 let activeResolver: ((confirmed: boolean) => void) | null = null
 
@@ -22,6 +24,7 @@ function resolveThemeIsDark(): boolean {
     const attr = document.documentElement?.getAttribute('data-theme')
     if (attr === 'dark') return true
     if (attr === 'light') return false
+    if (document.documentElement?.classList.contains('dark')) return true
   }
   try {
     return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -39,6 +42,8 @@ function cleanupHost(): void {
 /**
  * Show a custom Shadow DOM confirmation dialog (never uses native `window.confirm`).
  * Works consistently across extension admin, popup, sidepanel, and injected page contexts.
+ * @param options Confirmation modal title, message, labels, and danger variant
+ * @returns Promise resolving to true when confirmed, false when cancelled
  */
 export function showCustomConfirm(options: CustomConfirmOptions): Promise<boolean> {
   if (typeof document === 'undefined' || !document.documentElement) {
@@ -62,161 +67,48 @@ export function showCustomConfirm(options: CustomConfirmOptions): Promise<boolea
     host.style.zIndex = '2147483647'
     host.style.pointerEvents = 'auto'
     const isDark = resolveThemeIsDark()
-    if (isDark) {
-      host.setAttribute('data-theme', 'dark')
-    }
+    host.setAttribute('data-theme', isDark ? 'dark' : 'light')
 
     const shadow = host.attachShadow({ mode: 'open' })
-    const style = document.createElement('style')
-    style.textContent = `
-      :host, * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-      .backdrop {
-        position: fixed;
-        inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 12px;
-        background: rgba(15, 23, 42, 0.45);
-        backdrop-filter: blur(2px);
-      }
-      .panel {
-        width: min(380px, 100%);
-        max-height: min(85vh, 480px);
-        overflow: auto;
-        border-radius: 10px;
-        border: 1px solid #e2e8f0;
-        background: #ffffff;
-        color: #0f172a;
-        box-shadow: 0 18px 45px rgba(15, 23, 42, 0.24);
-        padding: 14px 16px;
-      }
-      .title {
-        margin: 0 0 6px;
-        font-size: 13px;
-        font-weight: 600;
-        line-height: 1.4;
-        color: #0f172a;
-      }
-      .message {
-        margin: 0 0 14px;
-        font-size: 12px;
-        line-height: 1.55;
-        color: #475569;
-        white-space: pre-line;
-        word-break: break-word;
-      }
-      .actions {
-        display: flex;
-        align-items: center;
-        justify-content: flex-end;
-        gap: 8px;
-      }
-      button {
-        height: 28px;
-        padding: 0 12px;
-        border-radius: 6px;
-        border: 1px solid #cbd5e1;
-        background: #ffffff;
-        color: #334155;
-        font-size: 12px;
-        font-weight: 500;
-        line-height: 1;
-        cursor: pointer;
-        transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
-      }
-      button:hover {
-        background: #f1f5f9;
-        border-color: #94a3b8;
-      }
-      button:focus-visible {
-        outline: 2px solid rgba(37, 99, 235, 0.45);
-        outline-offset: 1px;
-      }
-      button.primary {
-        border-color: #2563eb;
-        background: #2563eb;
-        color: #ffffff;
-      }
-      button.primary:hover {
-        border-color: #1d4ed8;
-        background: #1d4ed8;
-      }
-      button.danger {
-        border-color: #dc2626;
-        background: #dc2626;
-        color: #ffffff;
-      }
-      button.danger:hover {
-        border-color: #b91c1c;
-        background: #b91c1c;
-      }
-      :host([data-theme="dark"]) .backdrop {
-        background: rgba(2, 6, 23, 0.65);
-      }
-      :host([data-theme="dark"]) .panel {
-        border-color: #334155;
-        background: #0f172a;
-        color: #f8fafc;
-        box-shadow: 0 18px 45px rgba(2, 6, 23, 0.55);
-      }
-      :host([data-theme="dark"]) .title {
-        color: #f8fafc;
-      }
-      :host([data-theme="dark"]) .message {
-        color: #cbd5e1;
-      }
-      :host([data-theme="dark"]) button {
-        border-color: #475569;
-        background: #1e293b;
-        color: #e2e8f0;
-      }
-      :host([data-theme="dark"]) button:hover {
-        background: #334155;
-        border-color: #64748b;
-      }
-      :host([data-theme="dark"]) button.primary {
-        border-color: #2563eb;
-        background: #2563eb;
-        color: #ffffff;
-      }
-      :host([data-theme="dark"]) button.danger {
-        border-color: #dc2626;
-        background: #dc2626;
-        color: #ffffff;
-      }
-    `
+    applyMagkyShadowStyles(shadow)
 
     const backdrop = document.createElement('div')
-    backdrop.className = 'backdrop'
+    backdrop.className = 'backdrop fixed inset-0 flex items-center justify-center p-3 font-sans backdrop-blur-[2px] bg-[var(--mm-overlay)]'
 
     const panel = document.createElement('div')
-    panel.className = 'panel'
+    panel.className =
+      'panel w-full max-w-[380px] max-h-[min(85vh,480px)] overflow-auto rounded-xl border border-solid border-mm-border bg-mm-surface text-mm-ink shadow-mm px-4 py-3.5'
     panel.setAttribute('role', 'alertdialog')
     panel.setAttribute('aria-modal', 'true')
 
     const titleText = options.title?.trim()
     if (titleText) {
       const titleEl = document.createElement('h3')
-      titleEl.className = 'title'
+      titleEl.className = 'title m-0 mb-1.5 text-mm-body font-semibold leading-[1.4] text-mm-ink'
       titleEl.textContent = titleText
       panel.appendChild(titleEl)
     }
 
     const messageEl = document.createElement('p')
-    messageEl.className = 'message'
+    messageEl.className = 'message m-0 mb-3.5 text-mm-ui leading-[1.55] text-mm-text-muted whitespace-pre-line break-words'
     messageEl.textContent = options.message
 
     const actions = document.createElement('div')
-    actions.className = 'actions'
+    actions.className = 'actions flex items-center justify-end gap-2'
+
+    const baseBtnCls =
+      'h-7 px-3 rounded-md border border-solid font-sans text-mm-ui font-medium leading-none cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2'
 
     const cancelBtn = document.createElement('button')
     cancelBtn.type = 'button'
+    cancelBtn.className = `${baseBtnCls} border-mm-border bg-mm-surface text-mm-secondary hover:bg-mm-muted focus-visible:ring-mm-accent/45`
     cancelBtn.textContent = options.cancelLabel ?? t('common.cancel')
 
     const confirmBtn = document.createElement('button')
     confirmBtn.type = 'button'
-    confirmBtn.className = options.danger ? 'danger' : 'primary'
+    confirmBtn.className = options.danger
+      ? `danger ${baseBtnCls} border-mm-danger bg-mm-danger text-white hover:opacity-90 focus-visible:ring-mm-danger/45`
+      : `primary ${baseBtnCls} border-mm-accent bg-mm-accent text-white hover:bg-mm-accent-hover hover:border-mm-accent-hover focus-visible:ring-mm-accent/45`
     confirmBtn.textContent = options.confirmLabel ?? t('common.confirm')
 
     const finish = (confirmed: boolean): void => {
@@ -251,7 +143,7 @@ export function showCustomConfirm(options: CustomConfirmOptions): Promise<boolea
     actions.append(cancelBtn, confirmBtn)
     panel.append(messageEl, actions)
     backdrop.appendChild(panel)
-    shadow.append(style, backdrop)
+    shadow.appendChild(backdrop)
     document.documentElement.appendChild(host)
 
     // Focus Cancel on destructive confirms so accidental Enter doesn't wipe data.

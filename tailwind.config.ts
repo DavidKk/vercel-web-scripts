@@ -1,13 +1,21 @@
 import type { Config } from 'tailwindcss'
 
+import { mmPalette } from './tailwind.injected.config'
+
 export default {
   darkMode: ['selector', '[data-theme="dark"]'],
-  content: ['./pages/**/*.{js,ts,jsx,tsx,mdx}', './components/**/*.{js,ts,jsx,tsx,mdx}', './app/**/*.{js,ts,jsx,tsx,mdx}'],
+  content: ['./pages/**/*.{js,ts,jsx,tsx,mdx}', './components/**/*.{js,ts,jsx,tsx,mdx}', './app/**/*.{js,ts,jsx,tsx,mdx}', './shared/agent/**/*.{ts,tsx}', './shared/ui/**/*.ts'],
   theme: {
     extend: {
       colors: {
         background: 'var(--background)',
         foreground: 'var(--foreground)',
+        mm: { ...mmPalette },
+      },
+      boxShadow: {
+        mm: 'var(--mm-shadow)',
+        'mm-sm': 'var(--mm-shadow-sm)',
+        'mm-glow': 'var(--mm-shadow-glow)',
       },
       fontFamily: {
         sans: ['var(--mm-font-sans)'],

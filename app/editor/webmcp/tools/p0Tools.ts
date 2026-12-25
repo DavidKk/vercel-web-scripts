@@ -67,6 +67,30 @@ export function buildEditorP0Tools(getHandle: GetHandle): WebMcpToolDefinition[]
       },
     },
     {
+      name: 'editor_get_diagnostics',
+      description: 'Return live TypeScript/JavaScript diagnostics (line, column, TS error code, severity, message) for the active script tab.',
+      inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      annotations: { readOnlyHint: true },
+      execute: async () => {
+        try {
+          const handle = getHandle()
+          const activeTab = handle.session.getSnapshot().activeTab
+          const diagnostics = handle.monaco.getDiagnostics()
+          const errorCount = diagnostics.filter((d) => d.severity === 'error').length
+          const warningCount = diagnostics.filter((d) => d.severity === 'warning').length
+          return {
+            ok: true as const,
+            activeTab,
+            errorCount,
+            warningCount,
+            diagnostics,
+          }
+        } catch (error) {
+          return toSlotUnavailableResult(error)
+        }
+      },
+    },
+    {
       name: 'editor_get_file_buffer',
       description: 'Read a file buffer by path.',
       inputSchema: {

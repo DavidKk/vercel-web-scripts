@@ -7,17 +7,21 @@ import type { WebMcpListedTool } from '@ext/shell/webmcp/webmcp-types'
 import { hydrateIconSlot, hydrateMmIcons, setIconSlotKey, setIconSlotLoading } from '@ext/ui/mm-icons'
 import { showMmNotification } from '@ext/ui/mm-notification'
 import { updateMmTooltip } from '@ext/ui/shared/mm-tooltip'
+import { buildAgentWakeDisplayTitle, buildAgentWakeExecutionPrompt, PENDING_WAKE_STORAGE_KEY, type PendingAgentWakeRecord } from '@shared/agent/agent-wake'
 import { BROWSER_AI_MODEL_ID, BROWSER_AI_MODEL_NAME } from '@shared/agent/browser-ai-client'
 import { LOCAL_BROWSER_MODELS } from '@shared/agent/local-models'
 import { isModelAllowed } from '@shared/agent/model-filter'
 import { getActiveModelProfile, MODEL_PROFILES_STORAGE_KEY, parseModelProfiles, setActiveModelProfile, upsertModelProfile } from '@shared/agent/model-profiles'
 import { getModelPreset } from '@shared/agent/presets'
 import { buildProfileModelSelectOptions, QuickModelPopoverController } from '@shared/agent/quick-model-popover'
-import { mountUpgradeCountdownBanner, type UpgradeBannerHandle } from '@shared/agent/sidebar-view/sidebar-upgrade-banner'
-import { shouldSuggestModelUpgrade } from '@shared/agent/task-complexity'
+import type { ActiveAgentRunSnapshot, AgentPendingApprovalSnapshot, AgentRuntimeServerEvent } from '@shared/agent/runtime-sync'
+import { type AgentRuntimeClientState, AgentRuntimeSyncClient, hasExtensionRuntimeSync } from '@shared/agent/runtime-sync-client'
+import { mountSidebarWakeBanner, mountUpgradeCountdownBanner, SidebarSlashMenuController, type UpgradeBannerHandle, type WakeBannerHandle } from '@shared/agent/sidebar-view'
+import { hasProfileCredentials, suggestUpgradeByToolTierBoundary } from '@shared/agent/task-complexity'
 import type { ModelChannelStore } from '@shared/agent/types'
 import { formatAbsoluteTime24h, formatRelativeTime } from '@shared/format-relative-time'
-import { autoLocalize, LOCALE_STORAGE_KEY, readStoredLocale, t } from '@shared/i18n'
+import { autoLocalize, currentLocale, LOCALE_STORAGE_KEY, readStoredLocale, t } from '@shared/i18n'
+import { maskSensitiveTokens } from '@shared/security/secret-rules'
 import { currentThemePreference, setTheme, subscribeTheme, themeIconSvg, type ThemePreference } from '@shared/theme'
 import { ensureMenuScrollIndicator as ensureMenuScrollIndicatorShared } from '@shared/ui/scroll-indicator'
 
@@ -80,7 +84,17 @@ export class MmSidepanelApp extends HTMLElement {
   private modelsRefreshGeneration = 0
   private thinkingCard: HTMLElement | null = null
   private thinkingStartedAt = 0
+  private runtimeClient: AgentRuntimeSyncClient | null = null
+  private activeRunSnapshot: ActiveAgentRunSnapshot | null = null
+  private renderedThinkingRunId = ''
+  private renderedThinkingStepIds = new Set<string>()
+  private streamingMessageEl: HTMLElement | null = null
+  private approvalBannerEl: HTMLElement | null = null
+  private activeApprovalId = ''
   private activeUpgradeBanner: UpgradeBannerHandle | null = null
+  private activeWakeBanner: WakeBannerHandle | null = null
+  private handledWakeIds = new Set<string>()
+  private slashMenuCtrl: SidebarSlashMenuController | null = null
   private chatScrollRefresh: (() => void) | null = null
   private storageListener: ((changes: Record<string, chrome.storage.StorageChange>, area: string) => void) | undefined
   private presencePort: chrome.runtime.Port | null = null
@@ -93,7 +107,10 @@ export class MmSidepanelApp extends HTMLElement {
   private unsubscribeTheme: (() => void) | undefined
 
   private onTabActivated = (): void => {
-    void this.refreshActiveTab().then(() => this.refreshWebMcpToolsStatus())
+    void this.refreshActiveTab().then(() => {
+      void this.refreshWebMcpToolsStatus()
+      void this.syncPendingAgentWake()
+    })
   }
 
   private onTabUpdated = (tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo): void => {
@@ -101,7 +118,10 @@ export class MmSidepanelApp extends HTMLElement {
       return
     }
     if (changeInfo.status === 'complete' || changeInfo.url) {
-      void this.refreshActiveTab().then(() => this.refreshWebMcpToolsStatus())
+      void this.refreshActiveTab().then(() => {
+        void this.refreshWebMcpToolsStatus()
+        void this.syncPendingAgentWake()
+      })
     }
   }
 
@@ -144,7 +164,7 @@ export class MmSidepanelApp extends HTMLElement {
         if (area === 'local' && changes[MODEL_PROFILES_STORAGE_KEY]) {
           void this.syncFromModelChannels()
         }
-        if (area === 'local' && changes[VWS_AGENT_CHAT_SESSIONS_KEY] && !this.chatAbort) {
+        if (area === 'local' && changes[VWS_AGENT_CHAT_SESSIONS_KEY] && !this.isAgentBusy() && !hasExtensionRuntimeSync()) {
           void loadAgentSessionStore().then((nextStore) => {
             this.sessionStore = nextStore
             if (nextStore.activeSessionId) {
@@ -154,6 +174,9 @@ export class MmSidepanelApp extends HTMLElement {
             this.renderChatLog()
           })
         }
+        if (area === 'local' && changes[PENDING_WAKE_STORAGE_KEY]) {
+          void this.syncPendingAgentWake()
+        }
       }
       chrome.storage.onChanged.addListener(this.storageListener)
     }
@@ -162,7 +185,13 @@ export class MmSidepanelApp extends HTMLElement {
     } catch {
       this.presencePort = null
     }
-    void this.bootstrap()
+    if (hasExtensionRuntimeSync()) {
+      this.runtimeClient = new AgentRuntimeSyncClient()
+      this.runtimeClient.subscribe((event, state) => {
+        void this.handleRuntimeSyncEvent(event, state)
+      })
+    }
+    void this.bootstrap().then(() => this.syncPendingAgentWake())
   }
 
   private bindPanelScrollIndicators(): void {
@@ -188,7 +217,15 @@ export class MmSidepanelApp extends HTMLElement {
     this.unsubscribeTheme = undefined
     this.activeUpgradeBanner?.cancel()
     this.activeUpgradeBanner = null
-    this.chatAbort?.abort()
+    this.activeWakeBanner?.cancel()
+    this.activeWakeBanner = null
+    // Disconnect runtime subscriber port WITHOUT aborting background runs on panel close.
+    if (this.runtimeClient) {
+      this.runtimeClient.destroy()
+      this.runtimeClient = null
+    } else {
+      this.chatAbort?.abort()
+    }
     chrome.tabs.onActivated.removeListener(this.onTabActivated)
     chrome.tabs.onUpdated.removeListener(this.onTabUpdated)
     chrome.webNavigation.onHistoryStateUpdated.removeListener(this.onHistoryStateUpdated)
@@ -235,7 +272,11 @@ export class MmSidepanelApp extends HTMLElement {
     })
     this.querySelector('[data-action="stop-chat"]')?.addEventListener('click', () => {
       this.activeUpgradeBanner?.cancel()
-      this.chatAbort?.abort()
+      if (this.runtimeClient && hasExtensionRuntimeSync()) {
+        this.runtimeClient.sendCommand({ type: 'stop_run' })
+      } else {
+        this.chatAbort?.abort()
+      }
     })
     this.querySelector('[data-action="new-session"]')?.addEventListener('click', () => {
       void this.newSession()
@@ -377,6 +418,40 @@ export class MmSidepanelApp extends HTMLElement {
       }
     })
 
+    const chatInputEl = this.querySelector<HTMLTextAreaElement>('[data-ref="chat-input"]')
+    const composerShellEl = this.querySelector<HTMLElement>('.mm-sidepanel-composer-shell')
+    if (composerShellEl && chatInputEl) {
+      this.slashMenuCtrl = new SidebarSlashMenuController({
+        container: composerShellEl,
+        input: chatInputEl,
+        loadSkills: async () => {
+          const res = await sendShellMessage({ type: 'AGENT_SKILLS_LIST' })
+          if (!res.ok || !('data' in res) || !res.data || typeof res.data !== 'object') return []
+          const rows = (res.data as { skills?: unknown }).skills
+          if (!Array.isArray(rows)) return []
+          return rows
+            .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+            .map((item) => ({
+              id: String(item.id ?? item.name ?? ''),
+              name: String(item.name ?? item.id ?? ''),
+              description: typeof item.description === 'string' ? item.description : '',
+              sourceType: typeof item.sourceType === 'string' ? item.sourceType : undefined,
+              allowManual: item.allowManual !== false,
+              enabled: item.enabled !== false,
+            }))
+            .filter((s) => s.id && s.name)
+        },
+        onInputChanged: () => this.syncComposerSendState(),
+        onSubmitSkill: (skill) => {
+          if (!this.isAgentBusy() && chatInputEl) {
+            chatInputEl.value = `/${skill.name}`
+            this.syncComposerSendState()
+            void this.sendChat()
+          }
+        },
+      })
+    }
+
     this.querySelector('[data-ref="chat-input"]')?.addEventListener('keydown', (event) => {
       if (event instanceof KeyboardEvent && event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault()
@@ -515,7 +590,7 @@ export class MmSidepanelApp extends HTMLElement {
       return
     }
     this.webMcpToolsWatchTimer = setInterval(() => {
-      if (document.visibilityState !== 'visible' || this.chatAbort) {
+      if (document.visibilityState !== 'visible' || this.isAgentBusy()) {
         return
       }
       void this.refreshWebMcpToolsStatus()
@@ -583,7 +658,7 @@ export class MmSidepanelApp extends HTMLElement {
   }
 
   /**
-   * Update the empty-state WebMCP tools line (and toast when tools first appear).
+   * Update the empty-state WebMCP tools line silently (without popping startup toast notifications).
    * @param text Status text
    * @param ready Whether tools are available
    */
@@ -593,11 +668,7 @@ export class MmSidepanelApp extends HTMLElement {
       el.textContent = text
       el.dataset.ready = ready ? 'true' : 'false'
     }
-    const becameReady = ready && !this.lastWebMcpToolsReady
     this.lastWebMcpToolsReady = ready
-    if (becameReady && !this.chatAbort) {
-      showMmNotification(text, 'success')
-    }
   }
 
   /**
@@ -945,8 +1016,20 @@ export class MmSidepanelApp extends HTMLElement {
       return
     }
 
-    this.stopInFlightChatTurn('stopped')
     this.hideSessionMenu()
+
+    if (this.runtimeClient && hasExtensionRuntimeSync()) {
+      this.draftSession = createEmptySession()
+      this.sessionStore.activeSessionId = null
+      this.runtimeClient.sendCommand({ type: 'new_session' })
+      this.renderSessionMenu()
+      this.renderChatLog()
+      this.setChatStatus('')
+      this.querySelector<HTMLTextAreaElement>('[data-ref="chat-input"]')?.focus()
+      return
+    }
+
+    this.stopInFlightChatTurn('stopped')
 
     const active = this.getActiveSession()
     if (!this.sessionStore.activeSessionId && active && active.messages.length === 0) {
@@ -970,6 +1053,13 @@ export class MmSidepanelApp extends HTMLElement {
       return
     }
 
+    if (this.runtimeClient && hasExtensionRuntimeSync()) {
+      this.hideSessionMenu()
+      this.draftSession = null
+      this.runtimeClient.sendCommand({ type: 'switch_session', sessionId })
+      return
+    }
+
     this.stopInFlightChatTurn('stopped')
     this.draftSession = null
     this.sessionStore.activeSessionId = sessionId
@@ -981,6 +1071,11 @@ export class MmSidepanelApp extends HTMLElement {
 
   private async deleteSession(sessionId: string): Promise<void> {
     if (!this.sessionStore) {
+      return
+    }
+
+    if (this.runtimeClient && hasExtensionRuntimeSync()) {
+      this.runtimeClient.sendCommand({ type: 'delete_session', sessionId })
       return
     }
 
@@ -1315,10 +1410,17 @@ export class MmSidepanelApp extends HTMLElement {
       this.modelsLoaded = this.modelOptions.length > 0
       this.modelsError = this.modelsLoaded ? '' : 'No models returned. Tap Refresh to retry.'
 
-      // Keep the saved model across reloads. An empty or partial list must NOT wipe chrome.storage.
+      // Keep the saved/custom model across reloads (e.g. Magpie/gateway routing IDs not returned by primary /models).
       const preferred = this.preferredModelId.trim()
-      if (preferred && this.modelsLoaded && !this.modelOptions.some((model) => model.id === preferred)) {
-        showMmNotification(t('sidepanel.modelNotInListToast', { model: preferred }), 'warn')
+      const activeProf = getActiveModelProfile(this.profileStore)
+      if (preferred && !this.modelOptions.some((model) => model.id === preferred)) {
+        if (isModelAllowed(preferred, activeProf?.filter)) {
+          this.modelOptions = [{ id: preferred, displayName: preferred }, ...this.modelOptions]
+          this.modelsLoaded = true
+          this.modelsError = ''
+        } else if (this.modelsLoaded) {
+          showMmNotification(t('sidepanel.modelNotInListToast', { model: preferred }), 'warn')
+        }
       }
       if (!this.modelsLoaded) {
         showMmNotification(this.formatUserFacingError(this.modelsError), 'warn')
@@ -1376,12 +1478,16 @@ export class MmSidepanelApp extends HTMLElement {
     log.replaceChildren()
     this.thinkingCard = null
     this.thinkingStartedAt = 0
+    this.renderedThinkingRunId = ''
+    this.renderedThinkingStepIds.clear()
+    this.streamingMessageEl = null
     const visibleMessages = messages.filter((message) => message.kind !== 'tool')
     this.chatMessageCount = visibleMessages.length
     for (const message of visibleMessages) {
       log.appendChild(this.createMessageElement(message))
     }
 
+    this.syncLiveActiveRunDom()
     this.syncChatEmptyState()
     this.scrollChatLogToBottom()
   }
@@ -1580,7 +1686,7 @@ export class MmSidepanelApp extends HTMLElement {
   }
 
   private beginEditMessage(messageId: string): void {
-    if (this.chatAbort) {
+    if (this.isAgentBusy()) {
       showMmNotification(t('sidepanel.stopReplyBeforeEditToast'), 'warn')
       return
     }
@@ -1799,17 +1905,281 @@ export class MmSidepanelApp extends HTMLElement {
     this.syncComposerSendState()
   }
 
+  private async syncPendingAgentWake(): Promise<void> {
+    if (typeof chrome === 'undefined' || !chrome?.storage?.local) return
+    const data = await chrome.storage.local.get(PENDING_WAKE_STORAGE_KEY).catch(() => ({}))
+    const wake = (data as Record<string, unknown>)[PENDING_WAKE_STORAGE_KEY] as PendingAgentWakeRecord | undefined
+    if (!wake || typeof wake.wakeId !== 'string' || !wake.wakeId) {
+      this.activeWakeBanner?.cancel()
+      this.activeWakeBanner = null
+      return
+    }
+    if (this.handledWakeIds.has(wake.wakeId) || Date.now() - (wake.createdAt || 0) > 90_000) {
+      return
+    }
+
+    let tabHost = ''
+    try {
+      tabHost = this.activeTabUrl ? new URL(this.activeTabUrl).hostname.toLowerCase() : ''
+    } catch {
+      tabHost = ''
+    }
+    if (!tabHost || (wake.host && wake.host.toLowerCase() !== tabHost)) {
+      this.activeWakeBanner?.cancel()
+      this.activeWakeBanner = null
+      return
+    }
+
+    if (this.activeWakeBanner?.wakeId === wake.wakeId) {
+      return
+    }
+    this.activeWakeBanner?.cancel()
+    this.activeWakeBanner = null
+
+    if (wake.mode === 'silent' && !this.isAgentBusy()) {
+      this.handledWakeIds.add(wake.wakeId)
+      await chrome.storage.local.remove(PENDING_WAKE_STORAGE_KEY).catch(() => undefined)
+      const displayTitle = buildAgentWakeDisplayTitle(wake, currentLocale() === 'zh', this.activeTabUrl)
+      const executionPrompt = buildAgentWakeExecutionPrompt(wake, this.activeTabUrl)
+      const preferLargeModel = wake.intentMode !== 'always_agent' || wake.requestedTier === 'large' || wake.actualTier === 'large'
+      void this.runChatTurn(displayTitle, {
+        executionPrompt,
+        explicitSkillId: wake.skill,
+        preferLargeModel,
+      })
+      return
+    }
+
+    const chatMain = this.querySelector('[data-ref="chat-main"]') as HTMLElement | null
+    const composer = this.querySelector('.mm-sidepanel-composer') as HTMLElement | null
+    if (!chatMain) return
+
+    const banner = mountSidebarWakeBanner(chatMain, wake, composer)
+    this.activeWakeBanner = banner
+    const decision = await banner.promise
+    if (this.activeWakeBanner === banner) {
+      this.activeWakeBanner = null
+    }
+    if (decision === 'cancelled') return
+
+    this.handledWakeIds.add(wake.wakeId)
+    await chrome.storage.local.remove(PENDING_WAKE_STORAGE_KEY).catch(() => undefined)
+    if (decision === 'accept' && !this.isAgentBusy()) {
+      const displayTitle = buildAgentWakeDisplayTitle(wake, currentLocale() === 'zh', this.activeTabUrl)
+      const executionPrompt = buildAgentWakeExecutionPrompt(wake, this.activeTabUrl)
+      const preferLargeModel = wake.intentMode !== 'always_agent' || wake.requestedTier === 'large' || wake.actualTier === 'large'
+      void this.runChatTurn(displayTitle, {
+        executionPrompt,
+        explicitSkillId: wake.skill,
+        preferLargeModel,
+      })
+    }
+  }
+
   private async sendChat(): Promise<void> {
     const input = this.querySelector('[data-ref="chat-input"]') as HTMLTextAreaElement | null
     const text = input?.value.trim() ?? ''
-    if (!text || this.chatAbort) {
+    if (!text || this.isAgentBusy()) {
       return
     }
+    this.slashMenuCtrl?.close()
     // Keep draft until the turn is accepted (user bubble shown / waiting for reply).
     await this.runChatTurn(text)
   }
 
-  private async runChatTurn(text: string, options?: { skipUserMessageEvent?: boolean }): Promise<void> {
+  private isAgentBusy(): boolean {
+    return Boolean(this.activeRunSnapshot || this.chatAbort)
+  }
+
+  private async handleRuntimeSyncEvent(event: AgentRuntimeServerEvent, state: AgentRuntimeClientState): Promise<void> {
+    if (event.type === 'state_sync') {
+      this.activeRunSnapshot = state.activeRun
+      const fullStore = await loadAgentSessionStore()
+      this.sessionStore = {
+        activeSessionId: state.activeSessionId,
+        sessions: fullStore.sessions,
+      }
+      if (state.activeSessionId) {
+        this.draftSession = null
+      } else if (!this.draftSession) {
+        this.draftSession = createEmptySession()
+      }
+      this.setChatRunning(Boolean(state.activeRun))
+      this.renderSessionMenu()
+      this.renderChatLog()
+      return
+    }
+
+    if (event.type === 'run_updated') {
+      this.activeRunSnapshot = event.activeRun
+      this.setChatRunning(true)
+      this.syncLiveActiveRunDom()
+      return
+    }
+
+    if (event.type === 'run_finished') {
+      this.clearStreamingMessageElement()
+      this.clearApprovalBannerElement()
+      this.finishThinkingCard(event.outcome)
+      this.activeRunSnapshot = null
+      this.renderedThinkingRunId = ''
+      this.renderedThinkingStepIds.clear()
+      this.setChatRunning(false)
+      if (event.outcome === 'error' && event.error) {
+        this.reportError(event.error)
+      }
+      void this.refreshWebMcpToolsStatus()
+    }
+  }
+
+  private syncLiveActiveRunDom(): void {
+    const run = this.activeRunSnapshot
+    const activeSessionId = this.sessionStore?.activeSessionId ?? null
+    if (!run || !activeSessionId || run.sessionId !== activeSessionId) {
+      this.clearStreamingMessageElement()
+      this.clearApprovalBannerElement()
+      return
+    }
+
+    const log = this.querySelector('[data-ref="chat-log"]') as HTMLElement | null
+    if (!log) {
+      return
+    }
+
+    if (this.renderedThinkingRunId && this.renderedThinkingRunId !== run.runId) {
+      this.thinkingCard?.remove()
+      this.thinkingCard = null
+      this.renderedThinkingStepIds.clear()
+    }
+    this.renderedThinkingRunId = run.runId
+
+    const card = this.ensureThinkingCard()
+    this.thinkingStartedAt = run.startedAt
+    if (run.thinkingSteps.length === 0 && run.phaseLabel) {
+      const syntheticId = `phase:${run.phaseLabel}`
+      if (!this.renderedThinkingStepIds.has(syntheticId)) {
+        this.renderedThinkingStepIds.add(syntheticId)
+        updateThinkingCard(card, run.phaseLabel)
+      }
+    } else {
+      for (const step of run.thinkingSteps) {
+        if (!this.renderedThinkingStepIds.has(step.id)) {
+          this.renderedThinkingStepIds.add(step.id)
+          updateThinkingCard(card, step.label, step.detail)
+        }
+      }
+    }
+
+    const streamText = run.streamingAssistantText.trim()
+    if (streamText) {
+      if (!this.streamingMessageEl || !this.streamingMessageEl.isConnected) {
+        const el = document.createElement('div')
+        el.className = 'mm-sidepanel-message mm-sidepanel-message--assistant'
+        el.dataset.role = 'streaming-assistant'
+        const body = document.createElement('div')
+        body.dataset.role = 'message-body'
+        body.className = 'mm-sidepanel-markdown'
+        el.append(body)
+        this.streamingMessageEl = el
+        log.appendChild(el)
+      }
+      const body = this.streamingMessageEl.querySelector<HTMLElement>('[data-role="message-body"]')
+      if (body) {
+        body.innerHTML = renderAgentMarkdownToHtml(run.streamingAssistantText)
+      }
+      this.syncChatEmptyState()
+      this.scrollChatLogToBottom()
+    } else {
+      this.clearStreamingMessageElement()
+    }
+
+    this.syncApprovalBanner(run.pendingApproval)
+  }
+
+  private clearStreamingMessageElement(): void {
+    if (this.streamingMessageEl) {
+      this.streamingMessageEl.remove()
+      this.streamingMessageEl = null
+    }
+  }
+
+  private clearApprovalBannerElement(): void {
+    if (this.approvalBannerEl) {
+      this.approvalBannerEl.remove()
+      this.approvalBannerEl = null
+    }
+    this.activeApprovalId = ''
+  }
+
+  private syncApprovalBanner(pending: AgentPendingApprovalSnapshot | null): void {
+    if (!pending) {
+      this.clearApprovalBannerElement()
+      return
+    }
+    if (this.activeApprovalId === pending.approvalId && this.approvalBannerEl?.isConnected) {
+      return
+    }
+    this.clearApprovalBannerElement()
+    const chatMain = this.querySelector('[data-ref="chat-main"]') as HTMLElement | null
+    const composer = this.querySelector('.mm-sidepanel-composer') as HTMLElement | null
+    if (!chatMain) {
+      return
+    }
+
+    this.activeApprovalId = pending.approvalId
+    const wrap = document.createElement('div')
+    wrap.className = 'mx-3 mb-2 rounded-xl border border-solid border-mm-border bg-mm-surface p-3 shadow-sm'
+    wrap.dataset.ref = 'tool-approval-banner'
+
+    const title = document.createElement('div')
+    title.className = 'text-xs font-semibold text-mm-text'
+    title.textContent = `${t('common.confirm')}: ${pending.tool}`
+
+    const pre = document.createElement('pre')
+    pre.className = 'mt-1.5 max-h-28 overflow-auto rounded-lg bg-mm-bg p-2 font-mono text-[11px] text-mm-text-muted'
+    pre.textContent = maskSensitiveTokens(JSON.stringify(pending.params ?? {}, null, 2))
+
+    const actions = document.createElement('div')
+    actions.className = 'mt-2 flex items-center justify-end gap-2'
+
+    const cancelBtn = document.createElement('button')
+    cancelBtn.type = 'button'
+    cancelBtn.className = 'rounded-lg border border-solid border-mm-border bg-mm-bg px-2.5 py-1 text-xs font-medium text-mm-text hover:bg-mm-surface-hover'
+    cancelBtn.textContent = t('common.cancel')
+    cancelBtn.addEventListener('click', () => {
+      this.runtimeClient?.sendCommand({
+        type: 'resolve_approval',
+        approvalId: pending.approvalId,
+        approved: false,
+      })
+    })
+
+    const confirmBtn = document.createElement('button')
+    confirmBtn.type = 'button'
+    confirmBtn.className = 'rounded-lg bg-mm-accent px-2.5 py-1 text-xs font-medium text-white hover:opacity-90'
+    confirmBtn.textContent = t('common.confirm')
+    confirmBtn.addEventListener('click', () => {
+      this.runtimeClient?.sendCommand({
+        type: 'resolve_approval',
+        approvalId: pending.approvalId,
+        approved: true,
+      })
+    })
+
+    actions.append(cancelBtn, confirmBtn)
+    wrap.append(title, pre, actions)
+    if (composer) {
+      chatMain.insertBefore(wrap, composer)
+    } else {
+      chatMain.appendChild(wrap)
+    }
+    this.approvalBannerEl = wrap
+  }
+
+  private async runChatTurn(
+    text: string,
+    options?: { skipUserMessageEvent?: boolean; executionPrompt?: string; explicitSkillId?: string; preferLargeModel?: boolean }
+  ): Promise<void> {
     await this.refreshActiveTab()
     // Tool list for the LLM is refreshed inside runAgentLoop (once per user ask).
     // Skip a second WEBMCP_LIST_TOOLS here to avoid duplicate MAIN-world ensure/list.
@@ -1830,7 +2200,7 @@ export class MmSidepanelApp extends HTMLElement {
     let profilesStore = (await hasStoredExtensionModelProfiles()) ? await loadExtensionModelProfilesStore() : null
     let activeProfile = profilesStore ? getActiveModelProfile(profilesStore) : null
     if (profilesStore && activeProfile) {
-      const suggestion = shouldSuggestModelUpgrade({
+      const suggestion = suggestUpgradeByToolTierBoundary({
         prompt: text,
         currentProvider: activeProfile.config.provider,
         candidates: profilesStore.profiles.map((p) => ({
@@ -1838,7 +2208,7 @@ export class MmSidepanelApp extends HTMLElement {
           provider: p.config.provider,
           model: p.config.model,
           label: `${p.name} · ${p.config.model || p.config.provider}`,
-          hasCredentials: p.config.provider === 'ollama' || Boolean(p.config.apiKey?.trim()),
+          hasCredentials: hasProfileCredentials(p.config),
         })),
       })
       const composer = this.querySelector('.mm-sidepanel-composer') as HTMLElement | null
@@ -1899,6 +2269,25 @@ export class MmSidepanelApp extends HTMLElement {
     }
     if (!this.preferredModelId.trim() && !effective.model.trim()) {
       showMmNotification(t('sidepanel.selectModelToast'), 'warn')
+      return
+    }
+
+    if (this.runtimeClient && hasExtensionRuntimeSync()) {
+      if (!options?.skipUserMessageEvent) {
+        this.clearComposerInput()
+      }
+      this.setChatRunning(true)
+      this.runtimeClient.sendCommand({
+        type: 'start_run',
+        displayText: text,
+        ...(options?.executionPrompt ? { executionPrompt: options.executionPrompt } : {}),
+        ...(options?.explicitSkillId ? { explicitSkillId: options.explicitSkillId } : {}),
+        ...(options?.preferLargeModel ? { preferLargeModel: true } : {}),
+        tabId: this.activeTabId,
+        tabUrl: this.activeTabUrl,
+        sessionId: this.sessionStore?.activeSessionId ?? null,
+        source: 'extension-sidepanel',
+      })
       return
     }
 

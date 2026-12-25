@@ -11,21 +11,16 @@ Use this SOP **before** creating any Magky userscript or `*.skill.md` file. Alwa
 | Unknown/cross-site capability, dynamic DOMs, or "detect X then compile a deterministic script once" (e.g. auto-like on any video site after 15 min)              | **3. Hybrid Probe + Materialize Script** | Wakes Agent **once per unknown site** via `GME_requestAgent`, saves a per-site adapter script; future visits run at **zero LLM cost**.                |
 | Task genuinely requires **live semantic judgment on every visit/event** (cannot be compiled into static JS, e.g. "only like videos matching my vague interests") | **4. Always-Agent (Live Reasoning)**     | **High recurring Token & compute cost.** Directly reasons/acts per wake (no script materialization). **MANDATORY second user confirmation required.** |
 
-## Pattern 3 Execution Rules (Hybrid Self-Healing Loop)
+## Pattern 3 Execution Rules (Four-Stage Hybrid Self-Healing Funnel)
 
-1. **Keep the extension generic.** Never hardcode feature-specific sniffers (video, table, checkout, form, etc.) in the extension shell; generate a probe script instead.
-2. **Use a 3-level signal ladder in probe scripts** so unusual players are still covered:
-   - **L1 (exact)**: semantic DOM element (e.g. playing `<video>`).
-   - **L2 (browser/media fallback)**: `navigator.mediaSession.playbackState`, large visible `<canvas>` + playback UI, or extension `tabAudible` (via `ext_probe_diagnose`).
-   - **L3 (iframe)**: detect cross-origin `<iframe>` sources and add/recommend a frame-targeted rule (`all_frames`) when needed.
-3. **Never fail silently.** Emit lightweight deduplicated skip notes with `GME_reportProbeStatus(reason, detail, script)` (e.g. `no_video_element`, `canvas_detected`, `cross_origin_iframe`).
-4. **Wake the Agent via `GME_requestAgent({ skill, key, reason, context, mode: 'materialize' })`.**
-   - Pass only compact, redacted summaries (candidate labels/attributes/states — never raw full HTML, cookies, or auth tokens).
-   - The extension enforces cooldowns, Skill `autoRun` policy (`off` / `ask` / `silent`), and secret redaction.
-5. **Materialize deterministic code after discovery.**
-   - Verify idempotency guards (e.g. check `isLiked` before clicking a toggle button).
-   - Save a minimal per-site adapter script via `ext_scripts_upsert` so subsequent visits run at **zero LLM cost**.
-6. **When a user asks "why didn't it trigger / adapt this page":**
+1. **Keep the extension generic & follow the 4-stage probe funnel:**
+   - **Stage 1 — Native Site-Adapter Check (0ms / 0 Token)**: call `await GME_hasSiteAdapter({ excludeFiles: [PROBE_FILE], capabilityKey })` first. It checks active non-global URL rules and enabled scripts natively in the extension (covering legacy scripts without `dataset` markers as well as `dataset.fastSkip` / `dataset.mmAdapted_*`). Exit immediately when `adapted === true`.
+   - **Stage 2 — Deterministic Structural/Media Signal Ladder (0 Token)**: check L1 semantic `<video>` (valid dimensions/duration), L2 `navigator.mediaSession.playbackState` or large visible `<canvas>`, or L3 cross-origin `<iframe>`. Never rely on brittle hardcoded button keyword selectors.
+   - **Stage 3 — Single-Shot Model Judgment (`GME_askModel` / `GME_askSmallModel`)**: pass compact nearby interactive control candidates (or `image: 'viewport'`) plus a fixed JSON `schema` to `GME_askModel`. It routes Small-to-Large (`isSmallModel` channels first, ready on-device fallback, or user-configured single-model policy) with zero Skills, zero MCP/tools, and path-pattern result caching. When `judge.skippedForConfirm === true` (no small model configured under confirm-first policy), skip the precheck call (saving 1 LLM call) and proceed directly to Stage 4 with `precheckSkipped: true` and a friendly `confirmPrompt`.
+   - **Stage 4 — Wake Large Model Once (`GME_requestAgent`)**: call `GME_requestAgent({ skill, key, reason, confirmPrompt, precheckSkipped, context, mode: 'materialize' })` with compact redacted context.
+2. **Materialize deterministic code & bind URL rules (Large Model never calls Small Model):**
+   - Once woken via `GME_requestAgent` or manually triggered via `/<skill-name>`, inspect the live DOM directly, verify idempotency guards (e.g. `aria-pressed === 'true'` / active state before clicking a toggle), save a standalone zero-LLM-cost per-site script via `ext_scripts_upsert`, and bind its domain URL rule (`*://*.<target-domain>/*`) via `ext_rules_upsert`.
+3. **When a user asks "why didn't it trigger / adapt this page":**
    - Call `ext_probe_diagnose` first to inspect real skip notes, cooldown state, pending wake payload, and live `tabAudible`.
    - Explain the exact root cause, offer `ext_wake_reset` if blocked by cooldown, or patch the probe/adapter script directly.
 

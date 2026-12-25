@@ -47,7 +47,7 @@ interface LoadContext {
   otaManualUpdate: boolean
 }
 
-const BACKGROUND_FETCH_TIMEOUT_MS = 8_000
+const BACKGROUND_FETCH_TIMEOUT_MS = 20_000
 
 async function backgroundFetch(url: string, headers: Record<string, string> = {}, timeoutMs = BACKGROUND_FETCH_TIMEOUT_MS): Promise<FetchResult> {
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : undefined

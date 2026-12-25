@@ -52,7 +52,8 @@ export const AGENT_EXTENSION_TOOLS: readonly AgentToolDefinition[] = [
     type: 'function',
     function: {
       name: 'ext_scripts_upsert',
-      description: 'Create or update a web script on the connected server on the user’s behalf. Requires user approval unless Allow All is active.',
+      description:
+        'Create or update a web script on the connected server on the user’s behalf. Remember to also bind a URL rule via ext_rules_upsert so the script runs on target URLs. Requires user approval unless Allow All is active.',
       parameters: {
         type: 'object',
         required: ['file', 'content'],
@@ -60,6 +61,56 @@ export const AGENT_EXTENSION_TOOLS: readonly AgentToolDefinition[] = [
           scriptKey: { type: 'string', description: 'Optional scriptKey of the target service (defaults to primary enabled service).' },
           file: { type: 'string', description: 'Managed script filename (e.g. "site-helper.user.js" or "site-helper.ts").' },
           content: { type: 'string', description: 'Complete JavaScript/TypeScript userscript source code.' },
+          enabled: { type: 'boolean', description: 'Optional enabled flag on this device after saving (defaults to true).' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'ext_rules_list',
+      description:
+        'List all URL matching rules (server rules + local rules) across enabled services. In Magky, script // @match headers are metadata only — scripts only execute on URLs matched by an active URL rule.',
+      parameters: {
+        type: 'object',
+        properties: {
+          scriptKey: { type: 'string', description: 'Optional scriptKey filter.' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'ext_rules_upsert',
+      description:
+        'Create or update a URL matching rule binding a URL wildcard (e.g. "*://*/*" for a global probe or "*://*.example.com/*" for a site adapter) to a script or skill filename. Deduplicates automatically if an identical (wildcard, script) rule already exists. Requires user approval unless Allow All is active.',
+      parameters: {
+        type: 'object',
+        required: ['wildcard', 'script'],
+        properties: {
+          id: { type: 'string', description: 'Optional existing rule ID when updating an existing rule.' },
+          wildcard: { type: 'string', description: 'URL match wildcard pattern (e.g. "*://*/*" or "*://*.example.com/*").' },
+          script: { type: 'string', description: 'Target managed script filename (e.g. "video-probe.ts") or skill filename ("*.skill.md").' },
+          targetType: { type: 'string', enum: ['script', 'skill'], description: 'Rule target type (inferred from filename if omitted).' },
+          scriptKey: { type: 'string', description: 'Optional target service scriptKey.' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'ext_rules_delete',
+      description: 'Delete a URL matching rule by rule ID or by (wildcard, script) pair. Requires user approval unless Allow All is active.',
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'Rule ID to delete.' },
+          wildcard: { type: 'string', description: 'Wildcard pattern to match when id is omitted.' },
+          script: { type: 'string', description: 'Script filename to match when id is omitted.' },
+          scriptKey: { type: 'string', description: 'Optional target service scriptKey.' },
         },
       },
     },
@@ -83,7 +134,7 @@ export const AGENT_EXTENSION_TOOLS: readonly AgentToolDefinition[] = [
     type: 'function',
     function: {
       name: 'ext_open_admin',
-      description: 'Open or focus a MagickMonkey extension Admin page tab (e.g. "admin.html#agents/models", "admin.html#agents/skills", "admin.html#scripts", "admin.html#logs").',
+      description: 'Open or focus a MagickMonkey extension Admin page tab (e.g. "admin.html#agents/models", "admin.html#scripts", "admin.html#scripts/rules", "admin.html#logs").',
       parameters: {
         type: 'object',
         properties: {
@@ -314,6 +365,9 @@ export const AGENT_MAINTENANCE_PRINCIPLE = [
   'When modifying or automating a page:',
   '- Prefer existing WebMCP tools (vws.{scriptKey}.*) or vws.page.* first when available.',
   '- Use ext_scripts_list / ext_scripts_get / ext_scripts_toggle / ext_scripts_upsert to inspect and maintain persistent web scripts.',
+  '- IMPORTANT: In Magky, script // @match headers are metadata only — scripts execute ONLY on URLs matched by active URL rules! Always inspect or bind URL rules via ext_rules_list / ext_rules_upsert when creating or enabling a persistent script.',
+  '- ARCHITECTURE RULE (Pattern 3 Four-Stage Funnel vs Pattern 1): When the user asks for an automation across "all/any sites of a category" (e.g. "all video sites", "any article/shopping site") where DOM selectors vary per site, NEVER bind a naive text-guessing action script to *://*/* and NEVER use invalid jQuery selectors like :contains()! Instead, follow Pattern 3: (1) create a companion .skill.md (starting with --- YAML frontmatter including triggers.autoRun: ask) via ext_skills_upsert, (2) create a lightweight global probe script via ext_scripts_upsert using the 4-stage funnel: Stage 1 call `await GME_hasSiteAdapter({ excludeFiles: [PROBE_FILE], capabilityKey })` to exit in 0ms when an enabled site-specific rule/script already covers the URL; Stage 2 verify deterministic media/structural DOM signals (e.g. visible `<video>` with valid dimensions/duration — zero hardcoded button keyword selectors); Stage 3 collect compact (`18..220x18..100`) nearby interactive control candidates (including nested `<div>`/`<span>` controls where `getComputedStyle(el).cursor === "pointer"`, excluding navigation `<a href>` cards and collapsing inner spans into their outermost button-sized interactive parent) and call `await GME_askModel({ prompt, input, schema })` (Small-to-Large priority: uses `isSmallModel` first, returns fixed JSON `{ exists, candidateIndex, kind, hint }`, or `skippedForConfirm: true` when no small model is configured so you pass `precheckSkipped: true` + `confirmPrompt` directly to Stage 4 saving 1 LLM call); Stage 4 when `exists === true` (or `skippedForConfirm === true`), call `GME_requestAgent({ skill: "<skill-name>", reason, confirmPrompt, precheckSkipped, context, mode: "materialize" })`, and (3) bind *://*/* to the probe script via ext_rules_upsert. Once woken or invoked via `/<skill-name>`, YOU (the Large Model) directly inspect the live DOM and write the standalone deterministic site-specific script + domain URL rule without calling any small model.',
+  '- script quality guard: For watch-duration thresholds, accumulate real active playback seconds (incrementing ONLY while !video.paused && !video.ended && video.readyState >= 2, resetting when the page URL or video ID changes) — NEVER use video.currentTime as watch duration (seeking would false-trigger!). When checking toggle button active state: if aria-pressed is present ("true" or "false"), trust aria-pressed === "true" directly — NEVER test unanchored substring regexes like /on/i against className (which false-matches words like "button" or "tonal")! Use camelCase keys (no hyphens) on document.documentElement.dataset.',
   '- Use page_execute_script (when available) to prototype quick DOM/style changes safely before saving them as a script.',
   '- Never request Cookie, passwords, or auth tokens.',
 ].join('\n')

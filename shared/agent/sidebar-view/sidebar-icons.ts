@@ -1,5 +1,5 @@
 /**
- * Inline SVG icons shared between Chrome native Side Panel and injected Shadow DOM <vws-agent-drawer>.
+ * Inline SVG icons shared between Chrome native Side Panel and injected Shadow DOM <magky-agent-drawer>.
  * Zero dependency on extension icon registries so identical visuals work inside isolated Shadow roots.
  */
 

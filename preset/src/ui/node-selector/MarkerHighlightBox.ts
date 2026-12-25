@@ -6,7 +6,7 @@ import { MarkerLabel } from './MarkerLabel'
  */
 export class MarkerHighlightBox extends HTMLElement {
   /** Custom element tag name */
-  static TAG_NAME = 'vercel-web-script-marker-highlight-box'
+  static TAG_NAME = 'magky-marker-highlight-box'
 
   /** Target node reference */
   #targetNode: HTMLElement | null = null

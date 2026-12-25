@@ -160,4 +160,24 @@ describe('registerVwsWebMcpTool', () => {
       { scriptKey: 'shop-key' }
     )
   })
+
+  it('should classify native Chromium Duplicate tool name error as duplicate and preserve registry record', async () => {
+    installModelContext(async () => {
+      throw new DOMException('Duplicate tool name', 'InvalidStateError')
+    })
+
+    const result = await registerVwsWebMcpTool(
+      {
+        name: 'dom_find',
+        description: 'Builtin dom find',
+        inputSchema: { type: 'object', properties: {} },
+        execute: async () => ({ ok: true }),
+      },
+      { scriptKey: 'page', scriptFile: '__builtin__/page-tools', allowReservedPageScriptKey: true }
+    )
+
+    expect(result).toMatchObject({ ok: false, reason: 'duplicate' })
+    const registry = (globalThis as Record<string, unknown>)[VWS_WEBMCP_TOOL_REGISTRY_KEY] as Map<string, unknown>
+    expect(registry.has('vws.page.dom_find')).toBe(true)
+  })
 })

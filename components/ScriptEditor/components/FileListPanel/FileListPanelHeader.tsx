@@ -1,7 +1,9 @@
 'use client'
 
 import { FiDownloadCloud } from 'react-icons/fi'
+import { LuFolderTree } from 'react-icons/lu'
 
+import { useT } from '@/components/i18n/LocaleProvider'
 import { Spinner } from '@/components/Spinner'
 import { Tooltip } from '@/components/Tooltip'
 
@@ -28,12 +30,16 @@ const toolbarIconBtn =
  * Per-section search dropdowns live in each group header and portal to `document.body`.
  */
 export function FileListPanelHeader({ onResetToOnline, setConfirmState, readOnly, isResettingToOnline }: FileListPanelHeaderProps) {
+  const t = useT()
   return (
-    <div className="h-[33px] px-3 text-xs font-semibold text-[var(--mm-ink)] uppercase border-b border-[var(--mm-border)] bg-[var(--mm-header)] sticky top-0 z-20 flex items-center justify-between">
-      Files
+    <div className="h-[33px] px-3 text-xs font-semibold text-[var(--mm-ink)] uppercase border-b border-[var(--mm-border)] bg-[var(--mm-header)] sticky top-0 z-20 flex items-center justify-between gap-1.5">
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <LuFolderTree className="w-3.5 h-3.5 shrink-0 text-[var(--mm-ink-muted)]" aria-hidden="true" />
+        <span className="truncate">{t('editor.filesTitle')}</span>
+      </span>
       <div className="flex items-center gap-0.5">
         {onResetToOnline && (
-          <Tooltip content="Clear local cache and reload from online" placement="bottom" wrapperClassName="inline-flex items-center">
+          <Tooltip content={t('editor.resetToOnlineTip')} placement="bottom" wrapperClassName="inline-flex items-center">
             <button
               type="button"
               className={toolbarIconBtn}

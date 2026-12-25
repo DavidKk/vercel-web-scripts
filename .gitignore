@@ -11,6 +11,8 @@ extension/src/dev-build-stamp.ts
 preset-vendor/dist
 # Generated from preset/src/editor-typings.d.ts by scripts/generate-editor-typings.mjs
 lib/tampermonkey-editor-typings.generated.ts
+public/editor-ts-libs.json
+public/editor-typescript.js
 junit.xml
 *.tsbuildinfo
 tsconfig.build.json

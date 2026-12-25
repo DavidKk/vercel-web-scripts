@@ -187,6 +187,31 @@ export function handleBridgeRequest(value: unknown): void {
         respond(id, true)
         return
       }
+      if (method === 'hasSiteAdapter') {
+        const [options] = args as [Record<string, unknown> | undefined]
+        const response = (await chrome.runtime.sendMessage({
+          type: 'CHECK_SITE_ADAPTER',
+          details: options,
+        })) as { ok?: boolean; data?: unknown }
+        respond(id, response?.ok && response.data ? response.data : { ok: false, adapted: false, matchedCount: 0 })
+        return
+      }
+      if (method === 'askScriptModel') {
+        const [request, scriptFile, permission] = args as [Record<string, unknown>, string | undefined, ScriptPermissionRequest | undefined]
+        const response = (await sendShellMessageWithTimeout(
+          {
+            type: 'ASK_SCRIPT_MODEL',
+            details: { request, scriptFile, permission },
+          },
+          25_000
+        )) as { ok?: boolean; data?: unknown; error?: string }
+        if (!response?.ok) {
+          respond(id, { ok: false, errorCode: 'UPSTREAM_ERROR', error: response?.error ?? 'ASK_SCRIPT_MODEL failed' })
+          return
+        }
+        respond(id, response.data)
+        return
+      }
       respond(id, undefined, `Unknown method: ${method}`)
     } catch (e) {
       respond(id, undefined, e instanceof Error ? e.message : String(e))

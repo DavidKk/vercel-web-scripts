@@ -1,7 +1,6 @@
 import { cookies } from 'next/headers'
 
 import { getRules } from '@/app/actions/tampermonkey'
-import { fetchFiles } from '@/app/api/scripts/actions'
 import type { UserMenuUser } from '@/components/auth/UserMenu'
 import { checkAccess } from '@/services/auth/access'
 import { AUTH_TOKEN_NAME } from '@/services/auth/constants'
@@ -14,24 +13,6 @@ import { loadTampermonkeyTypings } from './typings'
 
 /** Auth reads cookies; cannot be statically generated at build time. */
 export const dynamic = 'force-dynamic'
-
-interface EditorFilesResult {
-  files: Record<string, { content: string; rawUrl: string }>
-  updatedAt: number
-}
-
-async function loadEditorFilesWithFallback(): Promise<EditorFilesResult> {
-  try {
-    return await fetchFiles()
-  } catch (error) {
-    // eslint-disable-next-line no-console -- keep remote/network failures visible
-    console.error('[editor] fetchFiles failed, fallback to empty files:', error)
-    return {
-      files: {},
-      updatedAt: Date.now(),
-    }
-  }
-}
 
 async function loadRulesWithFallback() {
   try {
@@ -51,9 +32,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
     const rawFile = resolvedSearchParams?.file
     const initialFile = typeof rawFile === 'string' && rawFile.trim() ? rawFile.trim() : null
     const scriptKey = getTampermonkeyScriptKey()
-    const { files, updatedAt } = await loadEditorFilesWithFallback()
     const tampermonkeyTypings = loadTampermonkeyTypings()
     const rules = await loadRulesWithFallback()
+    const updatedAt = Date.now()
 
     const session = await getCurrentSessionUser().catch(() => null)
     const cookieStore = await cookies()
@@ -88,7 +69,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ f
       <Editor
         displayUsername={displayUsername}
         currentUser={currentUser}
-        files={files}
+        files={{}}
         scriptKey={scriptKey}
         updatedAt={updatedAt}
         tampermonkeyTypings={tampermonkeyTypings}

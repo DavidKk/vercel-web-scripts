@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { FiX } from 'react-icons/fi'
 import { VscSearch } from 'react-icons/vsc'
 
+import { useT } from '@/components/i18n/LocaleProvider'
 import { Tooltip } from '@/components/Tooltip'
 
 import { isMacOS } from './utils'
@@ -37,6 +38,7 @@ export interface SectionSearchDropdownProps {
  * Renders into `document.body` so opening search never alters the sidebar DOM layout.
  */
 export function SectionSearchDropdown({ value, onChange, label, placeholder, onOpenChange, openRequestSeq = 0, onNavigate, onConfirm }: SectionSearchDropdownProps) {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const [mounted, setMounted] = useState(false)
   const [panelStyle, setPanelStyle] = useState<CSSProperties>({ visibility: 'hidden' })
@@ -253,8 +255,8 @@ export function SectionSearchDropdown({ value, onChange, label, placeholder, onO
               {value ? (
                 <button
                   type="button"
-                  aria-label="Clear search"
-                  title="Clear search"
+                  aria-label={t('editor.clearSearch')}
+                  title={t('editor.clearSearch')}
                   onClick={(e) => {
                     e.preventDefault()
                     e.stopPropagation()

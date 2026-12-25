@@ -3,6 +3,7 @@
  * list, read, toggle, upsert (remote Gist or local draft), sync, and contextual URL/keyword matching.
  */
 
+import { fetchWithServiceAuth } from '@ext/shared/extension-auth'
 import { ensureExtensionServicesState, loadAllSkillRules } from '@ext/shared/extension-storage'
 import { deleteLocalSkillDraft, loadMergedSkills, saveLocalSkillDraft, setSkillEnabledFlag, syncRemoteSkillsForEnabledServices } from '@ext/shared/extension-storage/skills-cache'
 import { formatSecretFindings, hasBlockingSecrets, maskSensitiveTokens, scanContentForSecrets } from '@shared/security/secret-rules'
@@ -12,7 +13,7 @@ import type { SkillPromptInjectionMode } from '@shared/skills/types'
 
 export type AgentSkillToolResult = { ok: true; data?: unknown } | { ok: false; error: string }
 
-async function resolveTargetService(scriptKey?: string): Promise<{ baseUrl: string; scriptKey: string } | null> {
+async function resolveTargetService(scriptKey?: string): Promise<{ id: string; baseUrl: string; scriptKey: string } | null> {
   const state = await ensureExtensionServicesState()
   const enabled = state.services.filter((s) => s.enabled !== false && s.baseUrl.trim() && s.scriptKey.trim())
   if (enabled.length === 0) return null
@@ -20,13 +21,28 @@ async function resolveTargetService(scriptKey?: string): Promise<{ baseUrl: stri
   const found = normalized ? enabled.find((s) => s.scriptKey.trim() === normalized) : enabled[0]
   if (!found) return null
   return {
+    id: found.id,
     baseUrl: found.baseUrl.trim().replace(/\/+$/, ''),
     scriptKey: found.scriptKey.trim(),
   }
 }
 
+let lastRemoteSkillSyncAt = 0
+
 export async function handleAgentSkillsList(): Promise<AgentSkillToolResult> {
-  const skills = await loadMergedSkills()
+  const cachedFirst = await loadMergedSkills().catch(() => [])
+  const hasCachedCustom = cachedFirst.some((s) => s.source.type !== 'builtin')
+  const syncStale = Date.now() - lastRemoteSkillSyncAt > 15_000
+  if (!hasCachedCustom || syncStale) {
+    lastRemoteSkillSyncAt = Date.now()
+    if (hasCachedCustom) {
+      // Return cached custom skills immediately for sub-10ms `/` UI response while refreshing in background
+      void syncRemoteSkillsForEnabledServices().catch(() => undefined)
+    } else {
+      await Promise.race([syncRemoteSkillsForEnabledServices().catch(() => undefined), new Promise<void>((resolve) => setTimeout(resolve, 2_500))])
+    }
+  }
+  const skills = hasCachedCustom ? cachedFirst : await loadMergedSkills()
   const builtin = skills.filter((s) => s.source.type === 'builtin')
   const custom = skills.filter((s) => s.source.type !== 'builtin')
   const fmt = (s: (typeof skills)[number]) => `${s.name}${s.enabled ? '' : ' (disabled)'}`
@@ -64,7 +80,19 @@ export async function handleAgentSkillsGet(details: { id?: string; filename?: st
   const skills = await loadMergedSkills()
   const id = typeof details.id === 'string' ? details.id.trim() : ''
   const filename = typeof details.filename === 'string' ? details.filename.trim() : ''
-  const found = skills.find((s) => (id && s.id === id) || (filename && s.source.filename === filename) || (id && s.name === id))
+  const query = id || filename
+  const queryStem = query.replace(/\.skill\.md$/i, '').toLowerCase()
+  const found = skills.find((s) => {
+    const fn = (s.source.filename ?? '').toLowerCase()
+    const fnStem = fn.replace(/\.skill\.md$/i, '')
+    return (
+      (id && s.id === id) ||
+      (filename && s.source.filename === filename) ||
+      (id && s.name === id) ||
+      (query && fn === query.toLowerCase()) ||
+      (queryStem && (s.name.toLowerCase() === queryStem || (fnStem && fnStem === queryStem)))
+    )
+  })
   if (!found) {
     return { ok: false, error: `Skill not found: ${id || filename || '(empty)'}` }
   }
@@ -79,12 +107,53 @@ export async function handleAgentSkillsGet(details: { id?: string; filename?: st
 }
 
 export async function handleAgentSkillsToggle(details: { id?: string; enabled?: boolean }): Promise<AgentSkillToolResult> {
-  const id = typeof details.id === 'string' ? details.id.trim() : ''
-  if (!id || typeof details.enabled !== 'boolean') {
+  const rawId = typeof details.id === 'string' ? details.id.trim() : ''
+  if (!rawId || typeof details.enabled !== 'boolean') {
     return { ok: false, error: 'Missing required parameters: id and boolean enabled.' }
   }
-  await setSkillEnabledFlag(id, details.enabled)
-  return { ok: true, data: { id, enabled: details.enabled } }
+  let targetId = rawId
+  if (!rawId.startsWith('remote:') && !rawId.startsWith('local:') && !rawId.startsWith('builtin:')) {
+    const skills = await loadMergedSkills().catch(() => [])
+    const stem = rawId.replace(/\.skill\.md$/i, '').toLowerCase()
+    const matched = skills.find((s) => {
+      const fn = (s.source.filename ?? '').toLowerCase()
+      const fnStem = fn.replace(/\.skill\.md$/i, '')
+      return s.id === rawId || fn === rawId.toLowerCase() || (stem && (fnStem === stem || s.name.toLowerCase() === stem))
+    })
+    if (matched) {
+      targetId = matched.id
+    }
+  }
+  await setSkillEnabledFlag(targetId, details.enabled)
+  return { ok: true, data: { id: targetId, enabled: details.enabled } }
+}
+
+/**
+ * Ensure a `SKILL.md` document begins with valid YAML frontmatter (`name`, `description`, `triggers.autoRun`)
+ * when an LLM omits frontmatter and starts directly with `# Heading`.
+ * @param rawContent Raw markdown provided to `ext_skills_upsert`
+ * @param fallbackLabel Filename or ID stem used if no heading name is found
+ * @returns Normalized `SKILL.md` content guaranteed to start with `---` YAML frontmatter
+ */
+export function ensureSkillMarkdownFrontmatter(rawContent: string, fallbackLabel: string): string {
+  const trimmed = rawContent.trimStart()
+  if (trimmed.startsWith('---\n') || trimmed.startsWith('---\r\n')) {
+    return rawContent
+  }
+  const cleanStem =
+    fallbackLabel
+      .replace(/^local:/i, '')
+      .replace(/\.skill\.md$/i, '')
+      .replace(/\.md$/i, '')
+      .trim() || 'custom-skill'
+  const headingMatch = /^#\s+([^\r\n]+)/m.exec(trimmed)
+  const rawDescLines = trimmed
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('#') && !l.startsWith('```') && !l.startsWith('---'))
+  const description = (rawDescLines[0] ?? headingMatch?.[1] ?? `Agent skill ${cleanStem}`).replace(/["\r\n]/g, ' ').slice(0, 180)
+  const frontmatter = ['---', `name: ${cleanStem}`, `description: "${description}"`, 'version: 1.0.0', 'triggers:', '  autoRun: ask', '---', ''].join('\n')
+  return `${frontmatter}\n${trimmed}`
 }
 
 export async function handleAgentSkillsUpsert(details: {
@@ -94,12 +163,13 @@ export async function handleAgentSkillsUpsert(details: {
   content?: string
   target?: 'remote' | 'local'
 }): Promise<AgentSkillToolResult> {
-  const content = typeof details.content === 'string' ? details.content : ''
-  if (!content.trim()) {
+  const rawContent = typeof details.content === 'string' ? details.content : ''
+  if (!rawContent.trim()) {
     return { ok: false, error: 'Skill content (SKILL.md) cannot be empty.' }
   }
 
-  const label = details.filename?.trim() || details.id?.trim() || 'SKILL.md'
+  const label = details.filename?.trim() || details.id?.trim() || 'custom.skill.md'
+  const content = ensureSkillMarkdownFrontmatter(rawContent, label)
   const secretFindings = scanContentForSecrets(label, content)
   if (hasBlockingSecrets(secretFindings)) {
     return {
@@ -128,9 +198,8 @@ export async function handleAgentSkillsUpsert(details: {
   const filename = isManagedSkillFilename(rawFilename) ? rawFilename : toManagedSkillFilename(rawFilename || `skill-${Date.now().toString(36)}`)
 
   try {
-    const res = await fetch(`${service.baseUrl}/api/v1/skills/${encodeURIComponent(filename)}`, {
+    const res = await fetchWithServiceAuth(service, `/api/v1/skills/${encodeURIComponent(filename)}`, {
       method: 'PUT',
-      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ content }),
     })
@@ -164,9 +233,8 @@ export async function handleAgentSkillsDelete(details: { id?: string; scriptKey?
     return { ok: false, error: 'No enabled service configured.' }
   }
   try {
-    const res = await fetch(`${service.baseUrl}/api/v1/skills/${encodeURIComponent(filename)}`, {
+    const res = await fetchWithServiceAuth(service, `/api/v1/skills/${encodeURIComponent(filename)}`, {
       method: 'DELETE',
-      credentials: 'include',
     })
     if (!res.ok) {
       return { ok: false, error: `Failed to delete remote skill "${filename}" (HTTP ${res.status}).` }

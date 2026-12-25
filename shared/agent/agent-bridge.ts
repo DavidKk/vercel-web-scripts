@@ -276,6 +276,27 @@ export async function handleAgentToolMessage(event: MessageEvent, data: AgentToo
         })) as typeof response
         break
       }
+      case 'ext_rules_list': {
+        response = (await chrome.runtime.sendMessage({
+          type: 'AGENT_RULES_LIST',
+          details: params,
+        })) as typeof response
+        break
+      }
+      case 'ext_rules_upsert': {
+        response = (await chrome.runtime.sendMessage({
+          type: 'AGENT_RULES_UPSERT',
+          details: params,
+        })) as typeof response
+        break
+      }
+      case 'ext_rules_delete': {
+        response = (await chrome.runtime.sendMessage({
+          type: 'AGENT_RULES_DELETE',
+          details: params,
+        })) as typeof response
+        break
+      }
       case 'ext_config_update': {
         response = (await chrome.runtime.sendMessage({
           type: 'AGENT_CONFIG_UPDATE',
@@ -301,6 +322,22 @@ export async function handleAgentToolMessage(event: MessageEvent, data: AgentToo
       }
       case 'ext_skills_match': {
         response = (await chrome.runtime.sendMessage({ type: 'AGENT_SKILLS_MATCH', details: params })) as typeof response
+        break
+      }
+      case 'ext_probe_diagnose': {
+        const host = typeof params.host === 'string' && params.host.trim() ? params.host.trim() : typeof window !== 'undefined' ? window.location.hostname : undefined
+        response = (await chrome.runtime.sendMessage({
+          type: 'GET_PROBE_DIAGNOSTICS',
+          details: { ...(host ? { host } : {}) },
+        })) as typeof response
+        break
+      }
+      case 'ext_wake_reset': {
+        const key = typeof params.key === 'string' && params.key.trim() ? params.key.trim() : undefined
+        response = (await chrome.runtime.sendMessage({
+          type: 'RESET_WAKE_COOLDOWN',
+          details: { ...(key ? { key } : {}) },
+        })) as typeof response
         break
       }
       case 'ext_open_admin': {

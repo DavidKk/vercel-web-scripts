@@ -8,6 +8,7 @@ import { parseSkillMarkdown } from '@shared/skills/parser'
 import { BUILTIN_SKILLS } from '@shared/skills/presets'
 import type { SkillDescriptor, SkillTriggerSpec } from '@shared/skills/types'
 
+import { fetchWithServiceAuth } from '../extension-auth'
 import { ensureExtensionServicesState } from './services-state'
 
 export const SKILLS_CACHE_STORAGE_PREFIX = 'vws_skills_cache:'
@@ -41,7 +42,11 @@ function skillsCacheKey(scriptKey: string): string {
   return `${SKILLS_CACHE_STORAGE_PREFIX}${scriptKey.trim()}`
 }
 
-async function readEnabledMap(): Promise<Record<string, boolean>> {
+/**
+ * Read the device-local enabled map (`skillId -> boolean`) from `chrome.storage.local`.
+ * @returns Map of skill IDs to explicit enabled/disabled booleans
+ */
+export async function readSkillEnabledMap(): Promise<Record<string, boolean>> {
   try {
     const data = await chrome.storage.local.get(SKILLS_ENABLED_STORAGE_KEY)
     const raw = data?.[SKILLS_ENABLED_STORAGE_KEY]
@@ -49,6 +54,10 @@ async function readEnabledMap(): Promise<Record<string, boolean>> {
   } catch {
     return {}
   }
+}
+
+async function readEnabledMap(): Promise<Record<string, boolean>> {
+  return readSkillEnabledMap()
 }
 
 /**
@@ -222,9 +231,8 @@ export async function syncRemoteSkillsForEnabledServices(): Promise<{
 
     const baseUrl = service.baseUrl.trim().replace(/\/+$/, '')
     try {
-      const res = await fetch(`${baseUrl}/api/v1/skills?includeContent=true`, {
+      const res = await fetchWithServiceAuth(service, '/api/v1/skills?includeContent=true', {
         method: 'GET',
-        credentials: 'include',
       })
       if (res.status === 401) {
         errors.push(`${service.label || scriptKey}: Not signed in to ${baseUrl}.`)

@@ -2,20 +2,27 @@
  * Isolated content script entry: storage/XHR bridge + inject page-world launcher.
  */
 
+import type { PendingAgentWakeRecord } from '@shared/agent/agent-wake'
+import { generateBrowserAiTurn, getBrowserAiAvailability } from '@shared/agent/browser-ai-client'
+import { generateBrowserLocalTurn } from '@shared/agent/browser-local-client'
 import { MODEL_PROFILES_STORAGE_KEY } from '@shared/agent/model-profiles'
+import type { AgentChatMessage, AgentToolDefinition } from '@shared/agent/types'
 import { LOCALE_STORAGE_KEY } from '@shared/i18n'
 
+import { executeInPageSandbox } from '../../../preset/src/ui/agent-pill/live-code-runner'
 import { isCloudflareChallengeRtTkUrl } from '../shared/extension-storage/shell-master-switch-pure'
 import { stripSecretsFromModelProfilesJson } from '../shared/model-profiles-vault'
 import { installBridgeListeners } from './bridge-listeners'
 import { LAUNCHER_SCRIPT_PREFIX } from './constants'
 import { getRuntimeId, isExtensionContextInvalidated, requestOpenAdminPage } from './extension-context'
+import { installUniversalInPageAgentHost } from './inpage-agent-host'
 import { bootstrapPageBridge, notifyTabPageLoad } from './page-bootstrap'
 import { installPermissionAllowSyncListener } from './permission-allow-sync'
 import { installPermissionModalListener } from './permission-modal'
 import { extractActiveExtSessionSnapshot, resolveEffectiveBridgeLocale } from './web-install-bridge'
 
 const EXT_CHAT_SESSIONS_KEY = 'vws_agent_chat_sessions'
+const PENDING_WAKE_STORAGE_KEY = 'vws_pending_agent_wake'
 
 const pageUrl = typeof location !== 'undefined' ? location.href : ''
 
@@ -61,6 +68,48 @@ if (isCloudflareChallengeRtTkUrl(pageUrl)) {
         sendResponse({ ok: true })
         return false
       }
+      if (message?.type === 'MAGICKMONKEY_ON_DEVICE_SMALL_MODEL_PROBE') {
+        void getBrowserAiAvailability()
+          .then((info) => sendResponse({ available: info.status === 'available' }))
+          .catch(() => sendResponse({ available: false }))
+        return true
+      }
+      if (message?.type === 'MAGICKMONKEY_ON_DEVICE_SMALL_MODEL_RUN') {
+        const payload = (message.payload ?? {}) as {
+          provider?: 'browser-ai' | 'browser-local'
+          model?: string
+          systemPrompt?: string
+          userPrompt?: string
+        }
+        const messages = [
+          { role: 'system' as const, content: String(payload.systemPrompt ?? '') },
+          { role: 'user' as const, content: String(payload.userPrompt ?? '') },
+        ]
+        const runner = payload.provider === 'browser-local' && payload.model ? generateBrowserLocalTurn({ modelId: payload.model, messages }) : generateBrowserAiTurn({ messages })
+        void runner.then((res) => sendResponse({ ok: true, text: res.text })).catch((err) => sendResponse({ ok: false, error: err instanceof Error ? err.message : String(err) }))
+        return true
+      }
+      if (message?.type === 'MAGICKMONKEY_RUN_PAGE_SANDBOX') {
+        const payload = (message.payload ?? {}) as { code?: string }
+        void executeInPageSandbox(String(payload.code ?? ''))
+          .then((res) => sendResponse(res))
+          .catch((err) => sendResponse({ ok: false, logs: [], error: err instanceof Error ? err.message : String(err) }))
+        return true
+      }
+      if (message?.type === 'MAGICKMONKEY_ON_DEVICE_AGENT_TURN') {
+        const payload = (message.payload ?? {}) as {
+          provider?: 'browser-ai' | 'browser-local'
+          model?: string
+          messages?: AgentChatMessage[]
+          tools?: AgentToolDefinition[]
+        }
+        const messages = Array.isArray(payload.messages) ? payload.messages : []
+        const tools = Array.isArray(payload.tools) ? payload.tools : undefined
+        const runner =
+          payload.provider === 'browser-local' && payload.model ? generateBrowserLocalTurn({ modelId: payload.model, messages, tools }) : generateBrowserAiTurn({ messages, tools })
+        void runner.then((response) => sendResponse({ ok: true, response })).catch((err) => sendResponse({ ok: false, error: err instanceof Error ? err.message : String(err) }))
+        return true
+      }
       const isServerOwned = document.documentElement?.dataset?.magkyServerAgent === '1' || Boolean(document.querySelector('meta[name="magky-server-agent"]'))
       if (isServerOwned && (message?.type === 'MAGICKMONKEY_OPEN_AGENT_PILL' || message?.type === 'MAGICKMONKEY_PILL_CONFIG_CHANGED')) {
         return false
@@ -94,6 +143,16 @@ if (isCloudflareChallengeRtTkUrl(pageUrl)) {
           {
             source: 'MAGICKMONKEY_EXTENSION',
             type: 'MAGICKMONKEY_SIDEPANEL_STATE',
+            payload: message.payload,
+          },
+          '*'
+        )
+      } else if (message?.type === 'MAGICKMONKEY_AGENT_WAKE' && !isServerOwned) {
+        window.dispatchEvent(new CustomEvent('vws:agent_wake', { detail: message.payload }))
+        window.postMessage(
+          {
+            source: 'MAGICKMONKEY_EXTENSION',
+            type: 'MAGICKMONKEY_AGENT_WAKE',
             payload: message.payload,
           },
           '*'
@@ -198,6 +257,27 @@ if (isCloudflareChallengeRtTkUrl(pageUrl)) {
   }
 
   const runtimeId = getRuntimeId()
+  void installUniversalInPageAgentHost()
+    .then(async () => {
+      const isServerOwned = document.documentElement?.dataset?.magkyServerAgent === '1' || Boolean(document.querySelector('meta[name="magky-server-agent"]'))
+      if (isServerOwned) return
+      const data = await chrome.storage.local.get(PENDING_WAKE_STORAGE_KEY).catch(() => ({}))
+      const raw = (data as Record<string, unknown>)[PENDING_WAKE_STORAGE_KEY] as PendingAgentWakeRecord | undefined
+      if (!raw || typeof raw !== 'object' || typeof raw.wakeId !== 'string' || typeof raw.createdAt !== 'number') return
+      const currentHost = typeof location !== 'undefined' ? location.hostname.toLowerCase() : ''
+      if (currentHost && raw.host === currentHost && Date.now() - raw.createdAt < 15_000) {
+        window.dispatchEvent(new CustomEvent('vws:agent_wake', { detail: raw }))
+        window.postMessage(
+          {
+            source: 'MAGICKMONKEY_EXTENSION',
+            type: 'MAGICKMONKEY_AGENT_WAKE',
+            payload: raw,
+          },
+          '*'
+        )
+      }
+    })
+    .catch(() => undefined)
   const alreadyBootstrapped = Boolean(runtimeId && typeof document !== 'undefined' && document.getElementById(`${LAUNCHER_SCRIPT_PREFIX}${runtimeId}`))
   if (!alreadyBootstrapped) {
     notifyTabPageLoad()

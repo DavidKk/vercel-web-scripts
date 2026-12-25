@@ -4,7 +4,7 @@
 import { bindFloatingBarHover, createFloatingBarElement, hideFloatingBar } from './floating-bar'
 
 export class MarkerLabel extends HTMLElement {
-  static TAG_NAME = 'vercel-web-script-marker-label'
+  static TAG_NAME = 'magky-marker-label'
 
   #bar: HTMLElement | null = null
   #unbindHover: (() => void) | null = null

@@ -129,8 +129,14 @@ export async function registerVwsWebMcpTool(definition: VwsWebMcpToolInput, opti
     await modelContext.registerTool(webTool, signal ? { signal } : undefined)
     return { ok: true, canonicalName }
   } catch (error) {
-    removeFromRegistry()
     const message = error instanceof Error ? error.message : String(error)
+    if (/duplicate\s+tool|already\s+registered/i.test(message)) {
+      // Chromium modelContext already holds this tool in the live document (e.g. after SPA pushState or SW reload).
+      // Keep registry metadata synchronized and surface 'duplicate' so ensureVwsPageToolsInMainWorld treats it as idempotent ok.
+      registry.set(canonicalName, record)
+      return buildFailure('duplicate', `[WebMCP] duplicate tool: ${canonicalName}`, warn)
+    }
+    removeFromRegistry()
     return buildFailure('register_failed', `[WebMCP] registerTool failed: ${message}`, warn)
   }
 }

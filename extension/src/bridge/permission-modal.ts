@@ -1,5 +1,6 @@
 import { t } from '@shared/i18n'
 import { type ScriptPermissionCapability, type ScriptPermissionDecision, type ScriptPermissionRemember } from '@shared/script-permission'
+import { applyMagkyShadowStyles } from '@shared/styles/injected-styles'
 import { showCustomConfirm } from '@shared/ui/confirm-dialog'
 
 import { permissionLogger } from '../shared/logger'
@@ -12,14 +13,27 @@ import {
 } from '../shell/permission-manager'
 import { getRuntimeId, isExtensionContextInvalidated } from './extension-context'
 
-const MODAL_HOST_ID = 'vws-permission-modal-host'
+const MODAL_HOST_ID = 'magky-permission-modal-host'
+
+const BASE_BTN_CLS = 'rounded-lg border border-solid px-3 py-[7px] font-sans text-mm-ui font-medium leading-none cursor-pointer transition-colors'
+const SELECT_CLS = 'rounded-md border border-solid border-mm-border bg-mm-surface px-2 py-[5px] font-sans text-mm-ui text-mm-ink outline-none focus:border-mm-accent'
 
 let modalOpen = false
 let activeBatchId: string | null = null
 
+function syncHostTheme(host: HTMLElement): void {
+  const docTheme = document.documentElement?.getAttribute('data-theme')
+  if (docTheme === 'dark' || docTheme === 'light') {
+    host.setAttribute('data-theme', docTheme)
+  } else if (document.documentElement?.classList.contains('dark')) {
+    host.setAttribute('data-theme', 'dark')
+  }
+}
+
 function ensureHost(): HTMLElement {
   let host = document.getElementById(MODAL_HOST_ID)
   if (host) {
+    syncHostTheme(host)
     return host
   }
   host = document.createElement('div')
@@ -28,6 +42,7 @@ function ensureHost(): HTMLElement {
   host.style.inset = '0'
   host.style.zIndex = '2147483646'
   host.style.pointerEvents = 'none'
+  syncHostTheme(host)
   document.documentElement.appendChild(host)
   return host
 }
@@ -96,7 +111,10 @@ function resolveRiskBanner(item: PermissionModalItem): { level: 'critical' | 'wa
   }
 }
 
-/** Show permission modal (extension admin / relayed from background). */
+/**
+ * Show permission modal (extension admin / relayed from background).
+ * @param payload Batch permission request payload to display
+ */
 export function showPermissionModal(payload: PermissionModalShowPayload): void {
   permissionLogger.info('modal:render', {
     batchId: payload.batchId,
@@ -129,117 +147,43 @@ function renderModal(payload: PermissionModalShowPayload): void {
 }
 
 function mountModalShell(shadow: ShadowRoot, payload: PermissionModalShowPayload): void {
-  const style = document.createElement('style')
-  style.textContent = `
-    :host, * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-    .backdrop {
-      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5);
-      display: flex; align-items: center; justify-content: center; padding: 16px;
-    }
-    .panel {
-      width: min(560px, 100%); max-height: min(78vh, 720px); overflow: auto;
-      background: #fff; color: #0f172a; border-radius: 12px;
-      border: 1px solid #e2e8f0;
-      box-shadow: 0 20px 50px rgba(15,23,42,.25);
-      padding: 20px;
-    }
-    h2 { margin: 0 0 8px; font-size: 16px; font-weight: 700; }
-    p { margin: 0 0 14px; color: #475569; font-size: 13px; line-height: 1.5; }
-    ul { margin: 0 0 14px; padding: 0; list-style: none; }
-    li {
-      border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px;
-      font-size: 13px; display: flex; flex-direction: column; gap: 8px;
-      background: #fff;
-    }
-    li.risk-critical {
-      border-color: #ef4444; background: #fef2f2;
-    }
-    li.risk-warn {
-      border-color: #f59e0b; background: #fffbeb;
-    }
-    .row-top {
-      display: flex; gap: 12px; align-items: center; justify-content: space-between;
-    }
-    li .meta { flex: 1; min-width: 0; }
-    li strong { display: block; margin-bottom: 3px; word-break: break-all; font-size: 13px; }
-    li .cap { color: #475569; font-size: 12px; word-break: break-all; font-family: ui-monospace, SFMono-Regular, monospace; }
-    .risk-badge {
-      display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px;
-      margin-bottom: 4px;
-    }
-    .risk-badge.critical { background: #dc2626; color: #fff; }
-    .risk-badge.warn { background: #d97706; color: #fff; }
-    .risk-desc {
-      margin: 0; font-size: 12px; line-height: 1.45;
-    }
-    .risk-desc.critical { color: #991b1b; }
-    .risk-desc.warn { color: #92400e; }
-    .row-decision { flex-shrink: 0; }
-    .row-decision select, .remember select {
-      border: 1px solid #cbd5e1; border-radius: 6px; padding: 5px 8px; font-size: 12px;
-      background: #fff; color: #0f172a;
-    }
-    .remember { margin-bottom: 12px; font-size: 12px; color: #475569; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .no-persist-warn {
-      margin: 0 0 14px; font-size: 12px; font-weight: 600; color: #b91c1c;
-      background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; padding: 8px 10px;
-    }
-    .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
-    button {
-      border: 1px solid #cbd5e1; background: #fff; color: #0f172a;
-      border-radius: 8px; padding: 7px 12px; font-size: 12px; font-weight: 500; cursor: pointer;
-    }
-    button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
-    button.always { background: #fff7ed; color: #c2410c; border-color: #fdba74; }
-    button.danger { background: #fff; color: #b91c1c; border-color: #fecaca; }
-    @media (prefers-color-scheme: dark) {
-      .panel { background: #0f172a; color: #f8fafc; border-color: #334155; }
-      p, li .cap, .remember { color: #cbd5e1; }
-      li { background: #1e293b; border-color: #334155; }
-      li.risk-critical { background: rgba(127, 29, 29, 0.35); border-color: #ef4444; }
-      li.risk-warn { background: rgba(120, 53, 15, 0.32); border-color: #f59e0b; }
-      .risk-desc.critical { color: #fecaca; }
-      .risk-desc.warn { color: #fde68a; }
-      .no-persist-warn { background: rgba(127, 29, 29, 0.35); border-color: #ef4444; color: #fecaca; }
-      .row-decision select, .remember select, button { background: #1e293b; color: #f8fafc; border-color: #475569; }
-      button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
-      button.always { background: rgba(154, 52, 18, 0.28); color: #fdba74; border-color: #c2410c; }
-      button.danger { background: #1e293b; color: #fca5a5; border-color: #7f1d1d; }
-    }
-  `
+  applyMagkyShadowStyles(shadow)
 
   const backdrop = document.createElement('div')
-  backdrop.className = 'backdrop'
+  backdrop.className = 'backdrop fixed inset-0 flex items-center justify-center p-4 font-sans bg-[var(--mm-overlay)]'
 
   const panel = document.createElement('div')
-  panel.className = 'panel'
+  panel.className = 'panel w-full max-w-[560px] max-h-[min(78vh,720px)] overflow-auto rounded-2xl border border-solid border-mm-border bg-mm-surface text-mm-ink shadow-mm p-5'
   panel.setAttribute('role', 'dialog')
   panel.setAttribute('aria-modal', 'true')
 
   const title = document.createElement('h2')
+  title.className = 'm-0 mb-2 text-xl font-bold text-mm-ink'
   title.textContent = t('permissions.modalTitle')
 
   const desc = document.createElement('p')
+  desc.className = 'm-0 mb-3.5 text-mm-body leading-[1.5] text-mm-text-muted'
   desc.textContent = t('permissions.modalDesc')
 
   const list = document.createElement('ul')
+  list.className = 'm-0 mb-3.5 p-0 list-none flex flex-col gap-2'
   list.dataset.ref = 'items'
 
   const rememberRow = document.createElement('div')
-  rememberRow.className = 'remember'
+  rememberRow.className = 'remember mb-3 flex flex-wrap items-center gap-2 text-mm-ui text-mm-text-muted'
   rememberRow.dataset.ref = 'remember-row'
 
   const noPersistWarn = document.createElement('p')
-  noPersistWarn.className = 'no-persist-warn'
+  noPersistWarn.className = 'no-persist-warn m-0 mb-3.5 rounded-md border border-solid border-mm-danger/40 bg-mm-danger-soft px-2.5 py-2 text-mm-ui font-semibold text-mm-danger'
   noPersistWarn.dataset.ref = 'no-persist-warn'
   noPersistWarn.textContent = t('permissions.modalNoPersistentWarn')
 
   const actions = document.createElement('div')
-  actions.className = 'actions'
+  actions.className = 'actions flex flex-wrap justify-end gap-2'
 
   const denyAllBtn = document.createElement('button')
   denyAllBtn.type = 'button'
-  denyAllBtn.className = 'danger'
+  denyAllBtn.className = `danger ${BASE_BTN_CLS} border-mm-danger/40 bg-mm-surface text-mm-danger hover:bg-mm-danger-soft`
   denyAllBtn.textContent = t('permissions.modalDenyAll')
   denyAllBtn.addEventListener('click', () => {
     setAllDecisions(list, 'deny')
@@ -248,6 +192,7 @@ function mountModalShell(shadow: ShadowRoot, payload: PermissionModalShowPayload
 
   const allowOnceBtn = document.createElement('button')
   allowOnceBtn.type = 'button'
+  allowOnceBtn.className = `${BASE_BTN_CLS} border-mm-border bg-mm-surface text-mm-ink hover:bg-mm-muted`
   allowOnceBtn.textContent = t('permissions.modalAllowOnce')
   allowOnceBtn.addEventListener('click', () => {
     setAllDecisions(list, 'allow')
@@ -256,7 +201,7 @@ function mountModalShell(shadow: ShadowRoot, payload: PermissionModalShowPayload
 
   const allowAlwaysBtn = document.createElement('button')
   allowAlwaysBtn.type = 'button'
-  allowAlwaysBtn.className = 'always'
+  allowAlwaysBtn.className = `always ${BASE_BTN_CLS} border-mm-warn/50 bg-mm-warn-soft text-mm-warn-hover hover:opacity-90`
   allowAlwaysBtn.textContent = t('permissions.modalAllowAlways')
   allowAlwaysBtn.addEventListener('click', () => {
     setAllDecisions(list, 'allow')
@@ -269,7 +214,7 @@ function mountModalShell(shadow: ShadowRoot, payload: PermissionModalShowPayload
 
   const confirmBtn = document.createElement('button')
   confirmBtn.type = 'button'
-  confirmBtn.className = 'primary'
+  confirmBtn.className = `primary ${BASE_BTN_CLS} border-mm-accent bg-mm-accent text-white hover:bg-mm-accent-hover hover:border-mm-accent-hover`
   confirmBtn.textContent = t('permissions.modalConfirm')
   confirmBtn.addEventListener('click', () => {
     const remember = readRemember(rememberRow)
@@ -279,7 +224,7 @@ function mountModalShell(shadow: ShadowRoot, payload: PermissionModalShowPayload
   actions.append(denyAllBtn, allowOnceBtn, allowAlwaysBtn, confirmBtn)
   panel.append(title, desc, list, rememberRow, noPersistWarn, actions)
   backdrop.appendChild(panel)
-  shadow.append(style, backdrop)
+  shadow.appendChild(backdrop)
 
   syncRememberControls(shadow, payload)
   populateItems(list, payload)
@@ -299,6 +244,7 @@ function syncRememberControls(shadow: ShadowRoot, payload: PermissionModalShowPa
   label.textContent = t('permissions.modalRememberLabel')
 
   const select = document.createElement('select')
+  select.className = SELECT_CLS
   select.dataset.ref = 'remember'
 
   const optOnce = document.createElement('option')
@@ -345,31 +291,40 @@ function populateItems(list: HTMLUListElement, payload: PermissionModalShowPaylo
   for (const item of payload.items) {
     const banner = resolveRiskBanner(item)
     const li = document.createElement('li')
-    if (banner) {
-      li.classList.add(`risk-${banner.level}`)
-    }
+    const riskItemCls =
+      banner?.level === 'critical'
+        ? 'risk-critical border-mm-danger bg-mm-danger-soft'
+        : banner?.level === 'warn'
+          ? 'risk-warn border-mm-warn bg-mm-warn-soft'
+          : 'border-mm-border bg-mm-surface'
+    li.className = `flex flex-col gap-2 rounded-lg border border-solid px-3 py-2.5 text-mm-body ${riskItemCls}`
 
     const topRow = document.createElement('div')
-    topRow.className = 'row-top'
+    topRow.className = 'row-top flex items-center justify-between gap-3'
 
     const meta = document.createElement('div')
-    meta.className = 'meta'
+    meta.className = 'meta min-w-0 flex-1'
     if (banner) {
       const badge = document.createElement('span')
-      badge.className = `risk-badge ${banner.level}`
+      badge.className =
+        banner.level === 'critical'
+          ? 'risk-badge critical mb-1 inline-block rounded-sm bg-mm-danger px-1.5 py-0.5 text-mm-caption font-bold text-white'
+          : 'risk-badge warn mb-1 inline-block rounded-sm bg-mm-warn px-1.5 py-0.5 text-mm-caption font-bold text-white'
       badge.textContent = banner.badge
       meta.appendChild(badge)
     }
     const strong = document.createElement('strong')
+    strong.className = 'mb-[3px] block break-all text-mm-body font-semibold text-mm-ink'
     strong.textContent = item.file
     const cap = document.createElement('span')
-    cap.className = 'cap'
+    cap.className = 'cap block break-all font-mono text-mm-ui text-mm-text-muted'
     cap.textContent = `${localizeCapability(item.capability)}：${item.resource}`
     meta.append(strong, cap)
 
     const decisionWrap = document.createElement('div')
-    decisionWrap.className = 'row-decision'
+    decisionWrap.className = 'row-decision shrink-0'
     const select = document.createElement('select')
+    select.className = SELECT_CLS
     select.dataset.requestId = item.requestId
     const optAllow = document.createElement('option')
     optAllow.value = 'allow'
@@ -392,7 +347,8 @@ function populateItems(list: HTMLUListElement, payload: PermissionModalShowPaylo
 
     if (banner) {
       const riskDesc = document.createElement('p')
-      riskDesc.className = `risk-desc ${banner.level}`
+      riskDesc.className =
+        banner.level === 'critical' ? 'risk-desc critical m-0 text-mm-ui leading-[1.45] text-mm-danger' : 'risk-desc warn m-0 text-mm-ui leading-[1.45] text-mm-warn-hover'
       riskDesc.textContent = banner.desc
       li.appendChild(riskDesc)
     }
@@ -472,7 +428,9 @@ async function submitDecisions(shadow: ShadowRoot, payload: PermissionModalShowP
   }
 }
 
-/** Wire permission modal display (content script + extension admin pages). */
+/**
+ * Wire permission modal display listeners (content script + extension admin pages).
+ */
 export function installPermissionModalListener(): void {
   window.addEventListener(PERMISSION_MODAL_WINDOW_EVENT, ((event: Event) => {
     const detail = (event as CustomEvent<PermissionModalShowPayload>).detail

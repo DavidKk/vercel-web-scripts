@@ -8,5 +8,5 @@ export const BRIDGE_MESSAGE_SOURCE = EXTENSION_BRIDGE_MESSAGE_SOURCE
 export const WEB_MESSAGE_SOURCE = 'magickmonkey-web'
 export const WEB_RESPONSE_SOURCE = 'magickmonkey-extension'
 export const GM_STORAGE_PREFIX = 'vws_gm_'
-export const BOOTSTRAP_DATA_PREFIX = 'vws-bootstrap-data-'
-export const LAUNCHER_SCRIPT_PREFIX = 'vws-page-launcher-'
+export const BOOTSTRAP_DATA_PREFIX = 'magky-bootstrap-data-'
+export const LAUNCHER_SCRIPT_PREFIX = 'magky-page-launcher-'

@@ -14,7 +14,7 @@ import { wrapUiStyles } from '../shared/wrap-ui-styles'
 import notificationCss from './index.css?raw'
 import notificationHtml from './index.html?raw'
 
-const TAG = 'vercel-web-script-notification'
+const TAG = 'magky-notification'
 const PILL_THEME_STORAGE_KEY = 'vws.agent.pill.theme'
 
 function resolveEffectiveToastTheme(): 'light' | 'dark' {
@@ -61,7 +61,7 @@ export interface NotificationLoadingOptions {
 /** Updates that can be applied to an existing notification (e.g. loading → success) */
 export interface NotificationUpdate {
   message?: string
-  type?: NotificationType
+  type?: NotificationType | 'warning'
   progress?: number
   indeterminate?: boolean
   /** Auto-close duration in ms when switching to non-loading (e.g. success/error). Default 3000. */
@@ -179,12 +179,12 @@ export class NotificationUI extends HTMLElement {
     const indeterminate = options?.indeterminate ?? (isLoading && progress == null)
 
     const node = document.createElement('div')
-    node.className = `notification ${type}`
+    node.className = `notification ${type} relative flex items-center gap-2.5 rounded-[10px] py-2.5 pr-2.5 pl-3 pointer-events-auto`
     node.dataset.notificationId = id
     node.setAttribute('role', 'status')
 
     const iconSpan = document.createElement('span')
-    iconSpan.className = 'notification__icon'
+    iconSpan.className = 'notification__icon inline-flex h-5 w-5 shrink-0 items-center justify-center'
     if (isLoading) {
       iconSpan.classList.add('notification__icon--spinner')
       GME_clearElement(iconSpan)
@@ -193,10 +193,10 @@ export class NotificationUI extends HTMLElement {
     }
 
     const content = document.createElement('div')
-    content.className = 'notification__content'
+    content.className = 'notification__content flex min-w-0 flex-1 flex-col gap-2'
 
     const messageEl = document.createElement('p')
-    messageEl.className = 'notification__message'
+    messageEl.className = 'notification__message m-0 min-w-0 text-mm-body leading-[1.45] break-words'
     messageEl.textContent = message
 
     content.appendChild(messageEl)
@@ -204,9 +204,9 @@ export class NotificationUI extends HTMLElement {
     const showProgressBar = isLoading && (indeterminate || progress != null)
     if (showProgressBar) {
       const progressWrap = document.createElement('div')
-      progressWrap.className = 'notification__progress'
+      progressWrap.className = 'notification__progress h-[3px] w-full overflow-hidden rounded-full'
       const progressBar = document.createElement('div')
-      progressBar.className = 'notification__progress-bar'
+      progressBar.className = 'notification__progress-bar h-full rounded-full'
       if (indeterminate) {
         progressBar.classList.add('indeterminate')
       } else {
@@ -218,7 +218,8 @@ export class NotificationUI extends HTMLElement {
 
     const closeBtn = document.createElement('button')
     closeBtn.type = 'button'
-    closeBtn.className = 'notification__close'
+    closeBtn.className =
+      'notification__close m-0 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border-0 bg-transparent p-0 text-[18px] leading-none cursor-pointer'
     closeBtn.setAttribute('aria-label', 'Dismiss')
     closeBtn.textContent = '×'
     closeBtn.addEventListener('click', () => this.close(id))
@@ -254,28 +255,29 @@ export class NotificationUI extends HTMLElement {
     }
 
     if (updates.type != null) {
+      const nextType: NotificationType = updates.type === 'warning' ? 'warn' : updates.type
       const types: NotificationType[] = ['success', 'error', 'info', 'warn', 'loading']
       types.forEach((t) => node.classList.remove(t))
-      node.classList.add(updates.type)
+      node.classList.add(nextType)
       const iconSpan = node.querySelector('.notification__icon')
       if (iconSpan) {
-        iconSpan.classList.toggle('notification__icon--spinner', updates.type === 'loading')
-        if (updates.type === 'loading') {
+        iconSpan.classList.toggle('notification__icon--spinner', nextType === 'loading')
+        if (nextType === 'loading') {
           GME_clearElement(iconSpan)
         } else {
-          GME_setInnerHTML(iconSpan, TYPE_ICONS[updates.type])
+          GME_setInnerHTML(iconSpan, TYPE_ICONS[nextType])
         }
       }
-      const isNowLoading = updates.type === 'loading'
+      const isNowLoading = nextType === 'loading'
       let progressWrap = node.querySelector('.notification__progress')
       const indeterminate = updates.indeterminate ?? (isNowLoading && updates.progress == null)
       const showProgress = isNowLoading && (indeterminate || updates.progress != null)
 
       if (showProgress && !progressWrap) {
         progressWrap = document.createElement('div')
-        progressWrap.className = 'notification__progress'
+        progressWrap.className = 'notification__progress h-[3px] w-full overflow-hidden rounded-full'
         const progressBar = document.createElement('div')
-        progressBar.className = 'notification__progress-bar'
+        progressBar.className = 'notification__progress-bar h-full rounded-full'
         if (indeterminate) progressBar.classList.add('indeterminate')
         else progressBar.style.width = `${Math.min(100, Math.max(0, updates.progress ?? 0))}%`
         progressWrap.appendChild(progressBar)
@@ -333,7 +335,7 @@ export class NotificationUI extends HTMLElement {
   }
 }
 
-if (typeof customElements !== 'undefined' && !customElements.get(TAG)) {
+if (typeof customElements !== 'undefined' && customElements != null && !customElements.get(TAG)) {
   customElements.define(TAG, NotificationUI)
 }
 
@@ -351,9 +353,10 @@ if (typeof document !== 'undefined' && !document.querySelector(TAG)) {
  * @param options For type 'loading': progress, indeterminate, duration
  * @returns Notification id for update/close
  */
-export function GME_notification(message: string, type: NotificationType = 'info', duration = 3000, options?: NotificationLoadingOptions): string | undefined {
+export function GME_notification(message: string, type: NotificationType | 'warning' = 'info', duration = 3000, options?: NotificationLoadingOptions): string | undefined {
+  const normalizedType: NotificationType = type === 'warning' ? 'warn' : type
   const notification = document.querySelector(TAG) as NotificationUI | null
-  return notification?.show(message, type, duration, options)
+  return notification?.show(message, normalizedType, duration, options)
 }
 
 /**
@@ -362,8 +365,10 @@ export function GME_notification(message: string, type: NotificationType = 'info
  * @param updates Message, type, progress, or indeterminate
  */
 export function GME_notification_update(id: string, updates: NotificationUpdate): void {
+  const normalizedUpdates: NotificationUpdate & { type?: NotificationType } =
+    updates.type === 'warning' ? { ...updates, type: 'warn' } : (updates as NotificationUpdate & { type?: NotificationType })
   const notification = document.querySelector(TAG) as NotificationUI | null
-  notification?.update(id, updates)
+  notification?.update(id, normalizedUpdates)
 }
 
 /**

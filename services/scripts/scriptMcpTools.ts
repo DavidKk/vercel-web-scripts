@@ -167,6 +167,7 @@ function buildRuntimeSummary() {
       notificationsAndLogs: ['GME_ok', 'GME_info', 'GME_warn', 'GME_fail', 'GME_group', 'GME_notification', 'GME_notification_update', 'GME_notification_close'],
       scriptLoggingRuntime: ['createScriptGMELogger', 'createScriptLogger', 'enterScriptLogScope', 'exitScriptLogScope'],
       webMcp: ['GME_registerWebMcpTool'],
+      agentAndScriptModel: ['GME_hasSiteAdapter', 'GME_askModel', 'GME_askSmallModel', 'GME_requestAgent', 'GME_reportProbeStatus'],
     },
     integrationPaths: {
       httpMcp: {

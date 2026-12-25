@@ -1,4 +1,4 @@
-import type { FileStateContextValue } from '@/components/ScriptEditor/context/FileStateContext'
+import { type FileStateContextValue, reconcileLocalWithOnlineFiles } from '@/components/ScriptEditor/context/FileStateContext'
 import { FileStatus } from '@/components/ScriptEditor/types'
 
 /**
@@ -216,6 +216,28 @@ function createFileStateProvider(initialFilesParam?: Record<string, string>): Fi
     files = storedFiles
   }
 
+  const mergeOnlineFiles = (onlineFiles: Record<string, string>) => {
+    files = reconcileLocalWithOnlineFiles(files, onlineFiles)
+  }
+
+  const upsertOnlineFile = (path: string, content: string) => {
+    const existing = files[path]
+    if (!existing || (existing.status === FileStatus.Unchanged && existing.content.modifiedContent !== content)) {
+      files = {
+        ...files,
+        [path]: {
+          path,
+          status: FileStatus.Unchanged,
+          content: {
+            originalContent: content,
+            modifiedContent: content,
+          },
+          updatedAt: Date.now(),
+        },
+      }
+    }
+  }
+
   return {
     files,
     initialFiles,
@@ -234,6 +256,8 @@ function createFileStateProvider(initialFilesParam?: Record<string, string>): Fi
     getUnsavedFiles,
     initializeFiles,
     loadStoredFiles: loadStoredFiles as any,
+    mergeOnlineFiles,
+    upsertOnlineFile,
   }
 }
 
@@ -524,6 +548,79 @@ describe('FileStateContext', () => {
 
       const file2 = fileState.getFile('file2.ts')
       expect(file2?.status).toBe(FileStatus.Deleted)
+    })
+  })
+
+  describe('reconcileLocalWithOnlineFiles (local-first + background online sync)', () => {
+    it('should add newly created online files while keeping existing local files', () => {
+      const fileState = createFileStateProvider({ 'youtube-auto-like.ts': '// youtube v1' })
+      fileState.mergeOnlineFiles({
+        'youtube-auto-like.ts': '// youtube v1',
+        'acfun-auto-like.ts': '// acfun v1',
+      })
+
+      expect(fileState.getFile('youtube-auto-like.ts')?.content.modifiedContent).toBe('// youtube v1')
+      expect(fileState.getFile('acfun-auto-like.ts')).toMatchObject({
+        path: 'acfun-auto-like.ts',
+        status: FileStatus.Unchanged,
+        content: {
+          originalContent: '// acfun v1',
+          modifiedContent: '// acfun v1',
+        },
+      })
+    })
+
+    it('should update unchanged local files when online content changes and prune unchanged files deleted online', () => {
+      const fileState = createFileStateProvider({
+        'keep-updated.ts': 'v1',
+        'removed-online.ts': 'old',
+      })
+
+      fileState.mergeOnlineFiles({
+        'keep-updated.ts': 'v2',
+      })
+
+      expect(fileState.getFile('keep-updated.ts')?.content).toEqual({
+        originalContent: 'v2',
+        modifiedContent: 'v2',
+      })
+      expect(fileState.getFile('removed-online.ts')).toBeUndefined()
+    })
+
+    it('should preserve local unpublished edits when reconciling with online files', () => {
+      const fileState = createFileStateProvider({
+        'edited.ts': 'remote-v1',
+        'edited-deleted-remotely.ts': 'remote-old',
+      })
+      fileState.updateFile('edited.ts', 'my-local-draft')
+      fileState.updateFile('edited-deleted-remotely.ts', 'my-unsaved-work')
+      fileState.createFile('local-only-new.ts', 'brand-new-draft')
+
+      fileState.mergeOnlineFiles({
+        'edited.ts': 'remote-v2',
+      })
+
+      expect(fileState.getFile('edited.ts')).toMatchObject({
+        status: FileStatus.ModifiedUnsaved,
+        content: {
+          originalContent: 'remote-v2',
+          modifiedContent: 'my-local-draft',
+        },
+      })
+      expect(fileState.getFile('edited-deleted-remotely.ts')).toMatchObject({
+        status: FileStatus.NewUnsaved,
+        content: {
+          originalContent: '',
+          modifiedContent: 'my-unsaved-work',
+        },
+      })
+      expect(fileState.getFile('local-only-new.ts')).toMatchObject({
+        status: FileStatus.NewUnsaved,
+        content: {
+          originalContent: '',
+          modifiedContent: 'brand-new-draft',
+        },
+      })
     })
   })
 })

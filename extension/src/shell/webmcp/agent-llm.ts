@@ -1,6 +1,7 @@
 import { hasStoredExtensionModelProfiles, loadExtensionModelProfilesStore } from '@ext/shared/model-profiles-vault'
 import { BROWSER_AI_MODEL_ID, BROWSER_AI_MODEL_NAME } from '@shared/agent/browser-ai-client'
 import { LOCAL_BROWSER_MODELS } from '@shared/agent/local-models'
+import { isModelAllowed } from '@shared/agent/model-filter'
 import { getActiveModelProfile } from '@shared/agent/model-profiles'
 import { fetchRemoteModels } from '@shared/agent/openapi-client'
 import type { AgentModelProfile } from '@shared/agent/types'
@@ -271,15 +272,7 @@ export async function generateAgentLlmResponse(input: { requestId: string; messa
 }
 
 function applyModelFilter(models: AgentLlmModelInfo[], filter?: AgentModelProfile['filter']): AgentLlmModelInfo[] {
-  const allow = (filter?.whitelist ?? []).map((item) => item.trim().toLowerCase()).filter(Boolean)
-  const block = new Set((filter?.blacklist ?? []).map((item) => item.trim().toLowerCase()).filter(Boolean))
-  const allowSet = allow.length > 0 ? new Set(allow) : null
-  return models.filter((model) => {
-    const key = model.id.trim().toLowerCase()
-    if (block.has(key)) return false
-    if (allowSet && !allowSet.has(key)) return false
-    return true
-  })
+  return models.filter((model) => isModelAllowed(model.id.trim(), filter))
 }
 
 async function loadActiveModelProfile(): Promise<AgentModelProfile | null> {
@@ -327,7 +320,12 @@ export async function listAgentLlmModels(overrides?: AgentLlmListModelsOverrides
       id: model.id,
       displayName: model.name || model.id,
     }))
-    return applyModelFilter(items, activeProfile.filter).sort((a, b) => a.displayName.localeCompare(b.displayName) || a.id.localeCompare(b.id))
+    const filtered = applyModelFilter(items, activeProfile.filter).sort((a, b) => a.displayName.localeCompare(b.displayName) || a.id.localeCompare(b.id))
+    const configuredModel = activeProfile.config.model?.trim()
+    if (configuredModel && isModelAllowed(configuredModel, activeProfile.filter) && !filtered.some((m) => m.id === configuredModel)) {
+      filtered.unshift({ id: configuredModel, displayName: configuredModel })
+    }
+    return filtered
   }
 
   const config = resolveConfigWithOverrides(await loadAgentLlmConfig(), overrides)

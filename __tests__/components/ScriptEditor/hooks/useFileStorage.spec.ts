@@ -35,6 +35,8 @@ const mockFileState = {
   markFileAsSaved: jest.fn(),
   getUnsavedFiles: jest.fn(() => []) as jest.MockedFunction<() => string[]>,
   loadStoredFiles: jest.fn(),
+  mergeOnlineFiles: jest.fn(),
+  upsertOnlineFile: jest.fn(),
 }
 
 jest.mock('@/components/ScriptEditor/context/FileStateContext', () => ({

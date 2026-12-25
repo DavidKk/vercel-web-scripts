@@ -1,7 +1,8 @@
 'use client'
 
 import React, { useEffect, useRef, useState } from 'react'
-import { FiGlobe, FiX } from 'react-icons/fi'
+import { FiX } from 'react-icons/fi'
+import { LuGlobe } from 'react-icons/lu'
 
 import { SCRIPTS_FILE_EXTENSION } from '@/constants/file'
 import type { RuleConfig } from '@/services/tampermonkey/types'
@@ -17,11 +18,13 @@ export interface RulePanelProps {
  * Rule panel component for managing rules in the editor
  * Displays rules filtered by the currently selected file
  */
+import { useT } from '@/components/i18n/LocaleProvider'
 import { useTabBar } from '@/components/ScriptEditor/hooks/useTabBar'
 import { ScrollArea } from '@/components/ui'
 
 export function RulePanel(props: RulePanelProps) {
   const { allRules, onRulesChange } = props
+  const t = useT()
   const tabBar = useTabBar()
   const selectedFile = tabBar.activeTab
   const [rules, setRules] = useState<RuleConfig[]>([])
@@ -188,8 +191,8 @@ export function RulePanel(props: RulePanelProps) {
     return (
       <div className="h-full flex items-center justify-center bg-[var(--mm-header)] text-[var(--mm-ink-subtle)]">
         <div className="text-center">
-          <p className="text-sm">No file selected</p>
-          <p className="text-xs mt-1">Select a script file to manage its rules</p>
+          <p className="text-sm">{t('editor.noFileSelected')}</p>
+          <p className="text-xs mt-1">{t('editor.selectScriptForRules')}</p>
         </div>
       </div>
     )
@@ -200,22 +203,22 @@ export function RulePanel(props: RulePanelProps) {
       <div className="h-full flex flex-col bg-[var(--mm-header)] border-l border-[var(--mm-border)] overflow-hidden">
         {/* Header */}
         <div className="h-[33px] px-3 text-xs font-semibold text-[var(--mm-ink)] uppercase border-b border-[var(--mm-border)] bg-[var(--mm-header)] sticky top-0 z-10 flex items-center">
-          <div className="flex items-center gap-2">
-            <FiGlobe className="w-3.5 h-3.5 text-[#3b82f6]" />
-            <span>URL Rules</span>
+          <div className="flex items-center gap-1.5">
+            <LuGlobe className="w-3.5 h-3.5 shrink-0 text-[var(--mm-ink-muted)]" aria-hidden="true" />
+            <span>{t('editor.rules')}</span>
           </div>
         </div>
 
         {/* Description */}
         <div className="px-3 py-2 border-b border-[var(--mm-border)] bg-[var(--mm-surface)]">
-          <p className="text-xs text-[var(--mm-ink-subtle)]">Configure which URLs this script runs on</p>
+          <p className="text-xs text-[var(--mm-ink-subtle)]">{t('editor.rulesConfigureDesc')}</p>
         </div>
 
         {/* Not supported message */}
         <div className="flex-1 flex items-center justify-center text-[var(--mm-ink-subtle)] px-4">
           <div className="text-center">
-            <p className="text-sm mb-1">Rules are only available for script files</p>
-            <p className="text-xs text-[var(--mm-ink-subtle)]">Please select a TypeScript (.ts) or JavaScript (.js) file</p>
+            <p className="text-sm mb-1">{t('editor.rulesOnlyForScripts')}</p>
+            <p className="text-xs text-[var(--mm-ink-subtle)]">{t('editor.rulesSelectTsJsHint')}</p>
           </div>
         </div>
       </div>
@@ -225,15 +228,16 @@ export function RulePanel(props: RulePanelProps) {
   return (
     <div className="h-full flex flex-col bg-[var(--mm-header)] border-l border-[var(--mm-border)] overflow-hidden">
       {/* Header */}
-      <div className="h-[33px] px-3 text-xs font-semibold text-[var(--mm-ink)] uppercase border-b border-[var(--mm-border)] bg-[var(--mm-header)] sticky top-0 z-10 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span>URL Rules</span>
+      <div className="h-[33px] px-3 text-xs font-semibold text-[var(--mm-ink)] uppercase border-b border-[var(--mm-border)] bg-[var(--mm-header)] sticky top-0 z-10 flex items-center justify-between gap-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <LuGlobe className="w-3.5 h-3.5 shrink-0 text-[var(--mm-ink-muted)]" aria-hidden="true" />
+          <span className="truncate">{t('editor.rules')}</span>
         </div>
         <div className="flex items-center gap-1">
           <button
             className="px-1.5 py-0.5 text-xs hover:bg-[var(--mm-border-hover)] rounded text-[var(--mm-ink-muted)] hover:text-[var(--mm-ink-strong)] transition-colors"
             onClick={handleAddMultiple}
-            title="Add Multiple Rules (3 at once)"
+            title={t('editor.addMultipleRulesTip')}
             type="button"
           >
             +3
@@ -241,7 +245,7 @@ export function RulePanel(props: RulePanelProps) {
           <button
             className="p-1 hover:bg-[var(--mm-border-hover)] rounded text-[var(--mm-ink-muted)] hover:text-[var(--mm-ink-strong)] transition-colors"
             onClick={handleAddRule}
-            title="Add Rule"
+            title={t('editor.addRuleTip')}
             type="button"
           >
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
@@ -253,17 +257,17 @@ export function RulePanel(props: RulePanelProps) {
 
       {/* Description */}
       <div className="px-3 py-2 border-b border-[var(--mm-border)] bg-[var(--mm-surface)]">
-        <p className="text-xs text-[var(--mm-ink-subtle)]">Configure which URLs this script runs on</p>
+        <p className="text-xs text-[var(--mm-ink-subtle)]">{t('editor.rulesConfigureDesc')}</p>
       </div>
 
       {/* Rules List */}
       <ScrollArea className="flex-1 min-h-0">
         {rules.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-[var(--mm-ink-subtle)] px-4">
-            <p className="text-sm mb-1">No URL rules</p>
-            <p className="text-xs text-[var(--mm-ink-subtle)] mb-4">Add rules to specify where this script runs</p>
+            <p className="text-sm mb-1">{t('editor.noUrlRules')}</p>
+            <p className="text-xs text-[var(--mm-ink-subtle)] mb-4">{t('editor.addRulesHint')}</p>
             <div className="text-xs text-[var(--mm-ink-subtle)] space-y-1">
-              <p className="font-mono text-[var(--mm-ink-subtle)]">Example:</p>
+              <p className="font-mono text-[var(--mm-ink-subtle)]">{t('editor.exampleLabel')}</p>
               <p className="font-mono">*://*.example.com/*</p>
               <p className="font-mono">*://github.com/*</p>
             </div>
@@ -286,7 +290,7 @@ export function RulePanel(props: RulePanelProps) {
                 <button
                   onClick={() => handleDeleteRule(rule.id)}
                   className="p-0.5 hover:bg-[var(--mm-border-hover)] rounded text-gray-400 hover:text-red-400 transition-colors flex-shrink-0"
-                  title="Delete Rule"
+                  title={t('editor.deleteRuleTip')}
                   type="button"
                   tabIndex={-1}
                 >

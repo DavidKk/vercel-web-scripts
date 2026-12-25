@@ -7,7 +7,7 @@ import { buildScriptsHash, parseScriptsHashSegment, type ScriptsHashRoute } from
 export { ADMIN_PAGE }
 
 export type AdminTab = 'servers' | 'scripts' | 'agents' | 'logs' | 'permissions' | 'rules' | 'models'
-export type ScriptsSubview = 'scripts' | 'skills' | 'permissions' | 'rules'
+export type ScriptsSubview = 'scripts' | 'permissions' | 'rules'
 export type AgentsSubview = 'models' | 'embedding' | 'inpage'
 export type LogsSubview = 'logs' | 'agent' | 'settings'
 
@@ -44,9 +44,9 @@ export function parseAdminHash(hash: string): AdminRoute {
     return { tab: 'logs', subview: 'settings', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
   }
 
-  // Skills live under Scripts (legacy #skills & #agents/skills redirect cleanly).
-  if (raw === 'skills' || raw === 'scripts/skills' || raw.startsWith('agents/skills')) {
-    return { tab: 'scripts', subview: 'skills', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
+  // Skills are unified directly into Capabilities (#scripts); legacy hashes redirect cleanly.
+  if (raw === 'skills' || raw === 'scripts/skills' || raw.startsWith('agents/skills') || raw === 'capabilities') {
+    return { tab: 'scripts', subview: 'scripts', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
   }
 
   // Agents module & subviews
@@ -121,9 +121,6 @@ export function buildAdminHash(route: { tab: AdminTab; subview?: string; service
   }
   if (route.tab === 'scripts' || route.tab === 'permissions' || route.tab === 'rules') {
     const sub = route.subview || (route.tab === 'permissions' ? 'permissions' : route.tab === 'rules' ? 'rules' : 'scripts')
-    if (sub === 'skills') {
-      return '#scripts/skills'
-    }
     if (sub === 'permissions') {
       return '#scripts/permissions'
     }
@@ -147,7 +144,7 @@ export function adminTabTitle(tab: AdminTab): string {
     case 'servers':
       return t('nav.servers')
     case 'scripts':
-      return t('nav.scripts')
+      return t('nav.capabilities')
     case 'agents':
       return t('nav.agents')
     case 'logs':

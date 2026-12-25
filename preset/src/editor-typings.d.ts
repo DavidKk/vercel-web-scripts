@@ -136,6 +136,27 @@ declare function GM_xmlhttpRequest(details: GMXMLHttpRequestDetails): {
 declare function GM_setValue(key: string, value: any): void
 
 /**
+ * Retrieve a boolean value from the script's storage (widens boolean literals `true`/`false` to `boolean`)
+ * @param key Storage key
+ * @param defaultValue Default boolean value if key doesn't exist
+ * @returns Stored boolean value or default value
+ */
+declare function GM_getValue(key: string, defaultValue: boolean): boolean
+/**
+ * Retrieve a numeric value from the script's storage (widens number literals to `number`)
+ * @param key Storage key
+ * @param defaultValue Default numeric value if key doesn't exist
+ * @returns Stored numeric value or default value
+ */
+declare function GM_getValue(key: string, defaultValue: number): number
+/**
+ * Retrieve a string value from the script's storage (widens string literals to `string`)
+ * @param key Storage key
+ * @param defaultValue Default string value if key doesn't exist
+ * @returns Stored string value or default value
+ */
+declare function GM_getValue(key: string, defaultValue: string): string
+/**
  * Retrieve a value from the script's storage
  * @param key Storage key
  * @param defaultValue Default value if key doesn't exist
@@ -755,6 +776,10 @@ declare interface GME_AgentWakeRequest {
   mode?: 'materialize' | 'always_agent'
   context?: Record<string, unknown>
   cooldownMs?: number
+  /** Optional user-facing confirmation prompt shown in `<magky-agent-pill>` wake banner. */
+  confirmPrompt?: string
+  /** True when model precheck was skipped so user confirmation is mandatory before invoking L2. */
+  precheckSkipped?: boolean
 }
 
 declare interface GME_AgentWakeResult {
@@ -777,6 +802,100 @@ declare function GME_requestAgent(request: GME_AgentWakeRequest): Promise<GME_Ag
  * `cross_origin_iframe`) so users asking Kiki "why didn't it trigger?" get evidence-backed answers.
  */
 declare function GME_reportProbeStatus(reason: string, detail?: Record<string, unknown>, script?: string): void
+
+declare interface GME_SiteAdapterCheckOptions {
+  /** Optional script filenames to exclude from matching (e.g. the calling global probe script itself). */
+  excludeFiles?: string[]
+  /** Optional capability/skill slug used to check page-level `dataset` fast-skip markers. */
+  capabilityKey?: string
+}
+
+declare interface GME_SiteAdapterCheckResult {
+  ok: boolean
+  /** True when at least one enabled non-global URL rule + enabled script covers the current tab URL. */
+  adapted: boolean
+  /** Count of matching enabled site-specific scripts on the current tab URL. */
+  matchedCount: number
+}
+
+/**
+ * Check whether the current tab URL already has an active non-global site-specific userscript bound in URL rules.
+ * Accessible only to injected Magky userscripts (isolated from host webpage scripts).
+ * @param options Optional exclusions (`excludeFiles`, `capabilityKey`)
+ * @returns Privacy-scoped match status for the current tab URL
+ */
+declare function GME_hasSiteAdapter(options?: GME_SiteAdapterCheckOptions): Promise<GME_SiteAdapterCheckResult>
+
+declare interface GME_ModelFieldSchema {
+  type: 'boolean' | 'string' | 'number' | 'integer'
+  nullable?: boolean
+  enum?: readonly (string | number | boolean)[]
+  description?: string
+}
+
+declare interface GME_ModelJsonSchema {
+  type: 'object'
+  properties: Record<string, GME_ModelFieldSchema>
+  required?: readonly string[]
+}
+
+declare interface GME_AskModelRequest {
+  /** Focused single-decision instruction for the model. */
+  prompt: string
+  /** Optional compact structured input (e.g. candidate DOM control descriptors). */
+  input?: unknown
+  /** Optional visual input: `'viewport'` (requires `capture-screenshot` permission) or base64 image data URL. */
+  image?: 'viewport' | string
+  /** Required flat JSON object schema enforced on the response. */
+  schema: GME_ModelJsonSchema
+  /** Tier preference (`'small-first'` small-to-large default, or `'small-only'`). */
+  tierPriority?: 'small-first' | 'small-only'
+  /** Optional custom cache key suffix. */
+  cacheKey?: string
+  /** Cache TTL in milliseconds (default `300_000`; `0` disables caching). */
+  cacheTtlMs?: number
+  /** Max output tokens (default `256`, clamped to `[32, 512]`). */
+  maxTokens?: number
+}
+
+declare interface GME_AskModelResult<T = Record<string, unknown>> {
+  ok: boolean
+  data?: T
+  usedTier?: 'small' | 'large'
+  model?: string
+  cached?: boolean
+  /** True when background precheck was skipped per user policy so the script should ask the user directly. */
+  skippedForConfirm?: boolean
+  errorCode?:
+    | 'CONFIRM_REQUIRED'
+    | 'NO_SMALL_MODEL'
+    | 'NO_VISION_MODEL'
+    | 'NO_MODEL_CONFIGURED'
+    | 'PERMISSION_DENIED'
+    | 'RATE_LIMITED'
+    | 'INVALID_REQUEST'
+    | 'INVALID_JSON_SCHEMA'
+    | 'UPSTREAM_ERROR'
+    | 'TIMEOUT'
+  error?: string
+}
+
+/**
+ * Run a single-shot stateless model judgment (Small-to-Large priority: prioritizes `isSmallModel`-tagged
+ * channels or ready on-device models, and honors user background policy when only a large model is configured).
+ * Zero Skills, zero MCP/tools, zero chat history, returning a validated fixed JSON object.
+ * Accessible only to injected Magky userscripts (isolated from host webpage scripts).
+ * @param request Single-shot prompt, optional input/image, and required JSON schema
+ * @returns Validated fixed JSON result or `skippedForConfirm` status
+ */
+declare function GME_askModel<T = Record<string, unknown>>(request: GME_AskModelRequest): Promise<GME_AskModelResult<T>>
+
+/**
+ * Alias of {@link GME_askModel} prioritizing `isSmallModel`-tagged model channels.
+ * @param request Single-shot prompt, optional input/image, and required JSON schema
+ * @returns Validated fixed JSON result or `skippedForConfirm` status
+ */
+declare function GME_askSmallModel<T = Record<string, unknown>>(request: GME_AskModelRequest): Promise<GME_AskModelResult<T>>
 
 /**
  * Wait for DOM elements to appear
@@ -946,6 +1065,12 @@ declare function GME_fail(...contents: any[]): void
 declare function GME_warn(...contents: any[]): void
 
 /**
+ * Log debug message
+ * @param contents Messages to log
+ */
+declare function GME_debug(...contents: any[]): void
+
+/**
  * Group logger interface
  * Provides methods to log within a group and end the group
  */
@@ -992,9 +1117,9 @@ declare function GME_group(label: string): GroupLogger
 declare function GME_uuid(): string
 
 /**
- * Notification display type (use 'loading' for progress bar)
+ * Notification display type (use 'loading' for progress bar; 'warning' is an alias of 'warn')
  */
-type GME_NotificationType = 'success' | 'error' | 'info' | 'warn' | 'loading'
+type GME_NotificationType = 'success' | 'error' | 'info' | 'warn' | 'warning' | 'loading'
 
 /**
  * Options for loading notifications (progress bar)
@@ -1129,66 +1254,64 @@ interface TabBarHandle {
 declare function GME_ensureExplorerLib(): Promise<ExplorerLibApi | null>
 
 /**
- * Browser File System Access API type definitions
+ * Browser File System Access API type definitions (ambient global declarations)
  */
-declare global {
-  interface Window {
-    /**
-     * Show directory picker dialog
-     * @returns Promise that resolves to the selected directory handle
-     */
-    showDirectoryPicker(): Promise<FileSystemDirectoryHandle>
-  }
-
+interface Window {
   /**
-   * Directory handle in the File System Access API
+   * Show directory picker dialog
+   * @returns Promise that resolves to the selected directory handle
    */
-  interface FileSystemDirectoryHandle {
-    /** Always 'directory' for directory handles */
-    kind: 'directory'
-    /** Directory name */
-    name: string
-    /**
-     * Get entries in the directory
-     * @returns Async iterator of [name, handle] pairs
-     */
-    entries(): AsyncIterableIterator<[string, FileSystemHandle]>
-    /**
-     * Get a file handle by name
-     * @param name File name
-     * @returns Promise that resolves to the file handle
-     */
-    getFile(name: string): Promise<FileSystemFileHandle>
-    /**
-     * Request permission to access the directory
-     * @param options Permission options
-     * @returns Promise that resolves to the permission state
-     */
-    requestPermission(options?: { mode?: 'read' | 'readwrite' }): Promise<PermissionState>
-  }
+  showDirectoryPicker(): Promise<FileSystemDirectoryHandle>
+}
 
+/**
+ * Directory handle in the File System Access API
+ */
+interface FileSystemDirectoryHandle {
+  /** Always 'directory' for directory handles */
+  kind: 'directory'
+  /** Directory name */
+  name: string
   /**
-   * File handle in the File System Access API
+   * Get entries in the directory
+   * @returns Async iterator of [name, handle] pairs
    */
-  interface FileSystemFileHandle {
-    /** Always 'file' for file handles */
-    kind: 'file'
-    /** File name */
-    name: string
-    /**
-     * Get the file object
-     * @returns Promise that resolves to the File object
-     */
-    getFile(): Promise<File>
-  }
+  entries(): AsyncIterableIterator<[string, FileSystemHandle]>
+  /**
+   * Get a file handle by name
+   * @param name File name
+   * @returns Promise that resolves to the file handle
+   */
+  getFile(name: string): Promise<FileSystemFileHandle>
+  /**
+   * Request permission to access the directory
+   * @param options Permission options
+   * @returns Promise that resolves to the permission state
+   */
+  requestPermission(options?: { mode?: 'read' | 'readwrite' }): Promise<PermissionState>
+}
 
+/**
+ * File handle in the File System Access API
+ */
+interface FileSystemFileHandle {
+  /** Always 'file' for file handles */
+  kind: 'file'
+  /** File name */
+  name: string
   /**
-   * Base interface for file system handles
+   * Get the file object
+   * @returns Promise that resolves to the File object
    */
-  interface FileSystemHandle {
-    /** Handle type: 'file' or 'directory' */
-    kind: 'file' | 'directory'
-    /** Handle name */
-    name: string
-  }
+  getFile(): Promise<File>
+}
+
+/**
+ * Base interface for file system handles
+ */
+interface FileSystemHandle {
+  /** Handle type: 'file' or 'directory' */
+  kind: 'file' | 'directory'
+  /** Handle name */
+  name: string
 }

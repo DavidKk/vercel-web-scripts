@@ -1,6 +1,9 @@
 'use client'
 
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+import { useT } from '@/components/i18n/LocaleProvider'
+import type { ScriptTsDiagnostic } from '@/shared/scripts/ts-diagnostics'
 
 import InternalCodeEditor, { type CodeEditorRef } from './components/Editor'
 import FileListPanel from './components/FileListPanel'
@@ -56,29 +59,86 @@ function ScriptEditorContentBody({
   onSave: onSaveProp,
   onDelete: onDeleteProp,
   onReloadOnlineFiles,
+  onFetchSingleOnlineFile,
+  onDeleteCapabilitySuite,
+  onRequestFixDiagnostics,
   readOnly = false,
 }: ScriptEditorProps & { readOnly: boolean }) {
+  const t = useT()
   const fileState = useFileState()
   const fileStorage = useFileStorage(storageKey)
   const tabBar = useTabBar()
   const layout = useLayout()
+  const [activeDiagnostics, setActiveDiagnostics] = useState<ScriptTsDiagnostic[]>([])
   const codeEditorRef = useRef<CodeEditorRef>(null)
   const lastActiveTabRef = useRef<string | null>(null)
   const activeTabRef = useRef<string | null>(null)
   const initialFileAppliedRef = useRef(false)
+  const backgroundOnlineSyncCompletedRef = useRef(false)
+  const singleFilePrefetchStartedRef = useRef<string | null>(null)
+  const latestSyncContextRef = useRef({ fileState, tabBar, onReloadOnlineFiles })
+  latestSyncContextRef.current = { fileState, tabBar, onReloadOnlineFiles }
 
-  // Deep-link support: open `?file=...` once file storage has initialized.
+  // Deep-link support: open `?file=...` immediately from local cache, or as soon as background sync brings it in.
   useEffect(() => {
     if (initialFileAppliedRef.current || !initialFile || !fileStorage.isInitialized) {
       return
     }
     const target = fileState.getFile(initialFile)
-    if (!target) {
+    if (target && target.status !== FileStatus.Deleted) {
+      initialFileAppliedRef.current = true
+      tabBar.openTab(initialFile)
       return
     }
-    initialFileAppliedRef.current = true
-    tabBar.openTab(initialFile)
-  }, [initialFile, fileStorage.isInitialized, fileState, tabBar])
+    if (onFetchSingleOnlineFile && singleFilePrefetchStartedRef.current !== initialFile) {
+      singleFilePrefetchStartedRef.current = initialFile
+      void onFetchSingleOnlineFile(initialFile)
+        .then((remoteContent) => {
+          if (typeof remoteContent === 'string') {
+            latestSyncContextRef.current.fileState.upsertOnlineFile(initialFile, remoteContent)
+          }
+        })
+        .catch(() => {
+          if (singleFilePrefetchStartedRef.current === initialFile) {
+            singleFilePrefetchStartedRef.current = null
+          }
+        })
+    }
+  }, [initialFile, fileStorage.isInitialized, fileState, tabBar, onFetchSingleOnlineFile])
+
+  // Local-first + background online revalidation on every `/editor` entry:
+  // IndexedDB renders immediately first; once initialized, fetch latest online files in background and reconcile non-destructively.
+  // Note: keep `fileState` and `tabBar` in `latestSyncContextRef` so React StrictMode re-mounts or mid-flight tab updates never cancel the sync prematurely.
+  useEffect(() => {
+    const reloadFn = latestSyncContextRef.current.onReloadOnlineFiles
+    if (!fileStorage.isInitialized || !reloadFn || backgroundOnlineSyncCompletedRef.current) {
+      return
+    }
+    let cancelled = false
+    void reloadFn()
+      .then((onlineFiles) => {
+        if (cancelled || !onlineFiles) {
+          return
+        }
+        backgroundOnlineSyncCompletedRef.current = true
+        const { fileState: fs, tabBar: tb } = latestSyncContextRef.current
+        fs.mergeOnlineFiles(onlineFiles)
+        for (const tabPath of tb.openTabs) {
+          const local = fs.getFile(tabPath)
+          const existsOnline = Object.prototype.hasOwnProperty.call(onlineFiles, tabPath)
+          if (!existsOnline && (!local || local.status === FileStatus.Unchanged || local.status === FileStatus.Deleted)) {
+            tb.closeTab(tabPath)
+          }
+        }
+      })
+      .catch((error) => {
+        // eslint-disable-next-line no-console -- surface background sync failures in devtools without interrupting local editing
+        console.warn('[ScriptEditor] Background online sync failed, keeping local cache:', error)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [fileStorage.isInitialized])
 
   useScriptEditorWebMcpSlots({
     onSaveLocal: async (filename) => {
@@ -170,9 +230,21 @@ function ScriptEditorContentBody({
     tabBar.openTab(fileName)
   }
 
-  /**
-   * Clear local IndexedDB and reset file state to online (initialFiles)
-   */
+  const handleDeleteSuite = useCallback(
+    async (capabilityId: string, files: string[]) => {
+      for (const file of files) {
+        if (tabBar.isTabOpen(file)) {
+          tabBar.closeTab(file)
+        }
+      }
+      if (onDeleteCapabilitySuite) {
+        await onDeleteCapabilitySuite(capabilityId, files)
+      } else {
+        files.forEach((file) => fileState.deleteFile(file))
+      }
+    },
+    [tabBar, onDeleteCapabilitySuite, fileState]
+  )
   const handleResetToOnline = useCallback(async () => {
     await fileStorage.clearFiles()
     tabBar.closeAllTabs()
@@ -264,7 +336,7 @@ function ScriptEditorContentBody({
   const unsavedFiles = fileState.getUnsavedFiles()
 
   return (
-    <div className={`w-full h-full flex flex-col bg-[var(--mm-header)] text-[var(--mm-ink)] ${className}`}>
+    <div className={`w-full h-full min-h-0 overflow-hidden flex flex-col bg-[var(--mm-header)] text-[var(--mm-ink)] ${className}`}>
       {/* Header */}
       {!hideHeader && (
         <div className="h-[40px] bg-[var(--mm-hover)] border-b border-[var(--mm-border-hover)] flex items-center justify-between px-4 sticky top-0 z-20 flex-shrink-0">
@@ -284,7 +356,7 @@ function ScriptEditorContentBody({
       {/* Main content */}
       <div className="flex-1 flex overflow-hidden min-h-0">
         {/* Left: File List Panel */}
-        <div className="flex-shrink-0" style={{ width: `${layout.leftPanelWidth}px` }}>
+        <div className="flex-shrink-0 h-full min-h-0 overflow-hidden" style={{ width: `${layout.leftPanelWidth}px` }}>
           <FileListPanel
             selectedFile={tabBar.activeTab}
             onSelectFile={handleSelectFile}
@@ -293,6 +365,7 @@ function ScriptEditorContentBody({
             onRenameFile={readOnly ? undefined : handleRenameFile}
             isLoading={!fileStorage.isInitialized}
             onResetToOnline={handleResetToOnline}
+            onDeleteCapabilitySuite={readOnly ? undefined : handleDeleteSuite}
             readOnly={readOnly}
           />
         </div>
@@ -301,20 +374,31 @@ function ScriptEditorContentBody({
         <Resizer initialWidth={layout.leftPanelWidth} minWidth={150} maxWidth={600} onResize={layout.setLeftPanelWidth} />
 
         {/* Right: Editor Area */}
-        <div className="flex-1 flex flex-col min-w-0">
+        <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
           {/* Tab Bar */}
-          <TabBar onTabClick={handleSelectFile} onTabClose={(path) => tabBar.closeTab(path)} />
+          <TabBar
+            onTabClick={handleSelectFile}
+            onTabClose={(path) => tabBar.closeTab(path)}
+            activeDiagnostics={activeDiagnostics}
+            onNavigateToLine={(line) => codeEditorRef.current?.navigateToLine(line)}
+            onFixWithAgent={
+              onRequestFixDiagnostics && tabBar.activeTab && !readOnly
+                ? (diags) => {
+                    if (tabBar.activeTab) {
+                      onRequestFixDiagnostics(tabBar.activeTab, diags)
+                    }
+                  }
+                : undefined
+            }
+          />
 
-          <div className="flex-1 min-w-0 relative bg-[var(--mm-header)]">
-            {/* 
-              Render CodeEditor always to speed up initialization.
-              It will show its own loading spinner initially.
-            */}
+          <div className="flex-1 min-w-0 min-h-0 overflow-hidden relative bg-[var(--mm-header)]">
             <InternalCodeEditor
               defaultValue={selectedFileData?.content.modifiedContent || ''}
               path={tabBar.activeTab || 'initialization.ts'}
               language={getFileLanguage(tabBar.activeTab)}
               onChange={handleContentChange}
+              onDiagnosticsChange={setActiveDiagnostics}
               readOnly={readOnly}
               onSave={async () => {
                 if (activeTabRef.current) {
@@ -345,8 +429,8 @@ function ScriptEditorContentBody({
             {!tabBar.activeTab && (
               <div className="absolute inset-0 flex items-center justify-center text-[var(--mm-ink-subtle)] bg-[var(--mm-header)] z-10 pointer-events-none">
                 <div className="text-center p-8">
-                  <p className="text-lg mb-2">No file selected</p>
-                  <p className="text-sm">Select a file from the sidebar to start editing</p>
+                  <p className="text-lg mb-2">{t('editor.noFileSelected')}</p>
+                  <p className="text-sm">{t('editor.selectFileToEdit')}</p>
                 </div>
               </div>
             )}
@@ -357,7 +441,10 @@ function ScriptEditorContentBody({
         {layout.rightPanelType && renderRightPanel && (
           <>
             <Resizer initialWidth={layout.rightPanelWidth} minWidth={300} maxWidth={800} onResize={layout.setRightPanelWidth} reverse={true} />
-            <div className="flex-shrink-0 bg-[var(--mm-header)] border-l border-[var(--mm-border-hover)]" style={{ width: `${layout.rightPanelWidth}px` }}>
+            <div
+              className="flex-shrink-0 h-full min-h-0 overflow-hidden bg-[var(--mm-header)] border-l border-[var(--mm-border-hover)]"
+              style={{ width: `${layout.rightPanelWidth}px` }}
+            >
               {renderRightPanel(layout.rightPanelType)}
             </div>
           </>

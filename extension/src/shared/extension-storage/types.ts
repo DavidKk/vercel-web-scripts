@@ -8,6 +8,7 @@ export interface UpsertServiceInput {
   developMode?: boolean
 }
 
+import type { MagkyScriptRole } from '@shared/capabilities/capability-metadata'
 import type { ScriptOtaPolicy } from '@shared/script-ota-policy'
 
 export interface ManagedScriptListEntry {
@@ -27,6 +28,34 @@ export interface ManagedScriptListEntry {
   updatedAt?: number
   /** SHA-256 from script index when available (used to confirm uninstall blacklist identity). */
   contentHash?: string
+  /** Linked capability slug when part of a capability suite */
+  capabilityId?: string
+  /** Linked `.skill.md` filename when part of a capability suite */
+  skillFile?: string
+  /** Script role (`standalone`, `probe`, or `materialized`) */
+  role?: MagkyScriptRole
+  /** Creation provenance tag */
+  source?: string
+  /** Target domain for dynamically materialized site adapters */
+  site?: string
+}
+
+/**
+ * Lightweight `.skill.md` metadata entry returned by `/api/tampermonkey/:key/scripts`.
+ */
+export interface ManagedSkillListEntry {
+  /** Managed `.skill.md` filename */
+  file: string
+  /** Display title from frontmatter `name` */
+  name: string
+  /** Optional summary from frontmatter `description` */
+  description?: string
+  /** Optional semantic version string */
+  version?: string
+  /** Last content change time (epoch ms) */
+  updatedAt?: number
+  /** SHA-1 content hash when available */
+  contentHash?: string
 }
 
 export interface ScriptListCache {
@@ -36,6 +65,7 @@ export interface ScriptListCache {
   /** Bumped when list entry shape gains new display fields (description, version, etc.). */
   metaSchema?: number
   scripts: ManagedScriptListEntry[]
+  skills?: ManagedSkillListEntry[]
 }
 
 export interface ExtensionRuleEntry {
@@ -56,6 +86,7 @@ export interface QuickAddRuleContextItem {
 
 export interface ScriptKeyScriptsGroupView extends ScriptKeyGroupMeta {
   scripts: ManagedScriptListEntry[]
+  skills?: ManagedSkillListEntry[]
 }
 
 import type { ScriptPermissionMode } from '@shared/script-permission'

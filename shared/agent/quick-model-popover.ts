@@ -1,12 +1,15 @@
 /**
  * Shared YGGIT-aligned "Models & Platform" (`模型与平台`) quick popover controller.
  * Replicates YGGIT's `AgentQuickModelPopover` 1:1 (Sliders trigger -> header with Bot title + Settings gear,
- * custom Channel Select + custom Model Select) across Shadow DOM (`<vws-agent-pill>`, `<vws-agent-drawer>`)
- * and Light DOM (`mm-sidepanel-app`) with zero native `<select>` elements.
+ * custom Channel Select + custom Model Select) across Shadow DOM (`<magky-agent-pill>`, `<magky-agent-drawer>`)
+ * and Light DOM (`mm-sidepanel-app`) using shared Tailwind `mm-*` tokens and zero inline CSS blocks.
  */
 
+import { setSafeInnerHtml } from '@shared/dom/safe-html'
 import { t } from '@shared/i18n'
+import { applyMagkyShadowStyles } from '@shared/styles/injected-styles'
 
+/** Sliders trigger SVG icon matching YGGIT `AgentQuickModelPopover`. */
 export const QMP_SLIDERS_ICON_SVG =
   '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
   '<line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/>' +
@@ -33,27 +36,40 @@ const CHECK_SVG =
   '<path d="M20 6 9 17l-5-5"/></svg>'
 
 const SPINNER_SVG =
-  '<svg class="vws-qmp-spin" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" aria-hidden="true">' +
+  '<svg class="vws-qmp-spin animate-spin text-mm-accent" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" aria-hidden="true">' +
   '<path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>'
 
+/** Single option entry for custom Channel or Model listbox. */
 export interface QuickModelSelectOption {
+  /** Option identifier value. */
   value: string
+  /** Visible option label. */
   label: string
+  /** Whether selecting this option is disabled. */
   disabled?: boolean
 }
 
+/** Snapshot of channels, models, loading spinner, and theme for the quick popover. */
 export interface QuickModelPopoverState {
+  /** Available model channels. */
   channels: QuickModelSelectOption[]
+  /** Currently selected channel ID. */
   selectedChannelId: string
+  /** Available models under the selected channel. */
   models: QuickModelSelectOption[]
+  /** Currently selected model ID. */
   selectedModelId: string
+  /** Whether remote models are currently being fetched. */
   loadingModels?: boolean
+  /** Optional policy/block warning banner text. */
   blockedNotice?: string
+  /** Optional explicit theme override. */
   theme?: 'light' | 'dark'
 }
 
+/** Construction options for `QuickModelPopoverController`. */
 export interface QuickModelPopoverOptions {
-  /** Root container to mount the popover & scoped `<style>` into (`ShadowRoot` or `HTMLElement`). */
+  /** Root container to mount the popover into (`ShadowRoot` or `HTMLElement`). */
   mountRoot: ShadowRoot | HTMLElement
   /** Trigger button element used to position the popover (`top` or `bottom`, `align: end`). */
   triggerEl: HTMLElement
@@ -73,277 +89,6 @@ export interface QuickModelPopoverOptions {
   onOpenChange?: (open: boolean) => void
 }
 
-export const QUICK_MODEL_POPOVER_CSS = `
-.vws-qmp-popup {
-  --qmp-bg: #ffffff;
-  --qmp-bg-sub: #f8fafc;
-  --qmp-hover: #f1f5f9;
-  --qmp-border: #e2e8f0;
-  --qmp-ink: #0f172a;
-  --qmp-muted: #64748b;
-  --qmp-accent: #2563eb;
-  --qmp-accent-soft: rgba(37, 99, 235, 0.1);
-  --qmp-danger: #dc2626;
-  --qmp-danger-bg: rgba(220, 38, 38, 0.08);
-  --qmp-shadow: 0 18px 42px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.08);
-
-  position: fixed;
-  z-index: 2147483645;
-  width: 288px;
-  max-width: calc(100vw - 24px);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border-radius: 10px;
-  border: 1px solid var(--qmp-border);
-  background: var(--qmp-bg);
-  color: var(--qmp-ink);
-  box-shadow: var(--qmp-shadow);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  font-size: 12px;
-  line-height: 1.4;
-  user-select: none;
-  box-sizing: border-box;
-  pointer-events: auto;
-}
-
-.vws-qmp-popup[data-theme='dark'] {
-  --qmp-bg: #171b26;
-  --qmp-bg-sub: #1e2330;
-  --qmp-hover: rgba(148, 163, 184, 0.14);
-  --qmp-border: #2a303d;
-  --qmp-ink: #f1f5f9;
-  --qmp-muted: #94a3b8;
-  --qmp-accent: #60a5fa;
-  --qmp-accent-soft: rgba(59, 130, 246, 0.18);
-  --qmp-danger: #f87171;
-  --qmp-danger-bg: rgba(239, 68, 68, 0.15);
-  --qmp-shadow: 0 20px 48px rgba(0, 0, 0, 0.52);
-}
-
-.vws-qmp-popup[hidden] {
-  display: none !important;
-}
-
-.vws-qmp-popup *,
-.vws-qmp-popup *::before,
-.vws-qmp-popup *::after {
-  box-sizing: border-box;
-}
-
-.vws-qmp-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--qmp-border);
-}
-
-.vws-qmp-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--qmp-ink);
-  min-width: 0;
-}
-
-.vws-qmp-title-icon {
-  display: inline-flex;
-  color: var(--qmp-accent);
-  flex-shrink: 0;
-}
-
-.vws-qmp-gear-btn {
-  display: inline-flex;
-  width: 24px;
-  height: 24px;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--qmp-muted);
-  cursor: pointer;
-  padding: 0;
-  transition: background-color 140ms ease, color 140ms ease;
-}
-
-.vws-qmp-gear-btn:hover {
-  background: var(--qmp-hover);
-  color: var(--qmp-accent);
-}
-
-.vws-qmp-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.vws-qmp-label-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.vws-qmp-label {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--qmp-muted);
-}
-
-.vws-qmp-select {
-  position: relative;
-  width: 100%;
-}
-
-.vws-qmp-select-trigger {
-  width: 100%;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 7px;
-  border: 1px solid var(--qmp-border);
-  background: var(--qmp-bg-sub);
-  color: var(--qmp-ink);
-  font-size: 12px;
-  font-family: inherit;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  cursor: pointer;
-  text-align: left;
-  outline: none;
-  transition: border-color 140ms ease, background-color 140ms ease;
-}
-
-.vws-qmp-select-trigger:hover:not(:disabled) {
-  border-color: var(--qmp-accent);
-}
-
-.vws-qmp-select-trigger:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.vws-qmp-select-value {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.vws-qmp-select-chevron {
-  display: inline-flex;
-  flex-shrink: 0;
-  color: var(--qmp-muted);
-  transition: transform 150ms ease;
-}
-
-.vws-qmp-select[data-open='true'] .vws-qmp-select-chevron {
-  transform: rotate(180deg);
-}
-
-.vws-qmp-listbox {
-  position: fixed;
-  z-index: 2147483646;
-  max-height: 208px;
-  overflow-y: auto;
-  padding: 4px;
-  border-radius: 8px;
-  border: 1px solid var(--qmp-border);
-  background: var(--qmp-bg);
-  color: var(--qmp-ink);
-  box-shadow: var(--qmp-shadow);
-}
-
-.vws-qmp-listbox[hidden] {
-  display: none !important;
-}
-
-.vws-qmp-option {
-  width: 100%;
-  min-height: 28px;
-  padding: 5px 8px;
-  border: none;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--qmp-ink);
-  font-size: 12px;
-  font-family: inherit;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 120ms ease;
-}
-
-.vws-qmp-option:hover:not(:disabled) {
-  background: var(--qmp-hover);
-}
-
-.vws-qmp-option[aria-selected='true'] {
-  background: var(--qmp-accent-soft);
-  color: var(--qmp-accent);
-  font-weight: 500;
-}
-
-.vws-qmp-option:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.vws-qmp-option-label {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.vws-qmp-option-check {
-  display: inline-flex;
-  flex-shrink: 0;
-  color: var(--qmp-accent);
-}
-
-.vws-qmp-empty {
-  padding: 8px 10px;
-  font-size: 11px;
-  color: var(--qmp-muted);
-  text-align: center;
-}
-
-.vws-qmp-blocked {
-  padding: 6px 8px;
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--qmp-danger) 35%, transparent);
-  background: var(--qmp-danger-bg);
-  color: var(--qmp-danger);
-  font-size: 11px;
-  font-weight: 500;
-}
-
-@keyframes vws-qmp-rotate {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.vws-qmp-spin {
-  animation: vws-qmp-rotate 0.8s linear infinite;
-  color: var(--qmp-accent);
-}
-`
-
 function resolveEffectiveTheme(explicit?: 'light' | 'dark'): 'light' | 'dark' {
   if (explicit === 'light' || explicit === 'dark') return explicit
   if (typeof document !== 'undefined') {
@@ -358,16 +103,21 @@ function resolveEffectiveTheme(explicit?: 'light' | 'dark'): 'light' | 'dark' {
   }
 }
 
+/**
+ * Controller managing the YGGIT-aligned Models & Platform quick popover across Shadow DOM and Light DOM.
+ */
 export class QuickModelPopoverController {
   private readonly opts: QuickModelPopoverOptions
   private popupEl: HTMLDivElement | null = null
   private channelSelectWrap: HTMLDivElement | null = null
   private channelTriggerBtn: HTMLButtonElement | null = null
   private channelValueEl: HTMLSpanElement | null = null
+  private channelChevronEl: HTMLSpanElement | null = null
   private channelListboxEl: HTMLDivElement | null = null
   private modelSelectWrap: HTMLDivElement | null = null
   private modelTriggerBtn: HTMLButtonElement | null = null
   private modelValueEl: HTMLSpanElement | null = null
+  private modelChevronEl: HTMLSpanElement | null = null
   private modelListboxEl: HTMLDivElement | null = null
   private modelSpinnerEl: HTMLSpanElement | null = null
   private titleTextEl: HTMLSpanElement | null = null
@@ -427,11 +177,16 @@ export class QuickModelPopoverController {
     this.ensureMounted()
   }
 
+  /** Whether the popover is currently open. */
   get openState(): boolean {
     return this.isOpen
   }
 
-  /** Return true if a DOM event originated inside the popover or its trigger. */
+  /**
+   * Return true if a DOM event originated inside the popover or its trigger.
+   * @param event DOM event to inspect
+   * @returns True when inside popover or trigger
+   */
   containsEvent(event: Event): boolean {
     const path = typeof event.composedPath === 'function' ? event.composedPath() : []
     const target = event.target as Node | null
@@ -444,6 +199,7 @@ export class QuickModelPopoverController {
     return false
   }
 
+  /** Toggle open/closed state of the popover. */
   toggle(): void {
     if (this.isOpen) {
       this.close()
@@ -452,6 +208,7 @@ export class QuickModelPopoverController {
     }
   }
 
+  /** Open and position the popover. */
   open(): void {
     if (this.isOpen) return
     this.ensureMounted()
@@ -479,6 +236,7 @@ export class QuickModelPopoverController {
     }
   }
 
+  /** Close the popover and any open sub-listbox. */
   close(): void {
     if (!this.isOpen) return
     this.closeSubListbox()
@@ -495,6 +253,7 @@ export class QuickModelPopoverController {
     this.opts.onOpenChange?.(false)
   }
 
+  /** Re-render and re-position while open. */
   update(): void {
     if (!this.isOpen) return
     this.render()
@@ -504,6 +263,7 @@ export class QuickModelPopoverController {
     }
   }
 
+  /** Tear down DOM and listeners. */
   destroy(): void {
     this.close()
     this.popupEl?.remove()
@@ -513,35 +273,34 @@ export class QuickModelPopoverController {
   private ensureMounted(): void {
     if (this.popupEl) return
     const root = this.opts.mountRoot
-    if (!root.querySelector('style[data-vws-qmp-style]')) {
-      const style = document.createElement('style')
-      style.setAttribute('data-vws-qmp-style', 'true')
-      style.textContent = QUICK_MODEL_POPOVER_CSS
-      root.appendChild(style)
+    if (root instanceof ShadowRoot) {
+      applyMagkyShadowStyles(root)
     }
 
     const popup = document.createElement('div')
-    popup.className = 'vws-qmp-popup'
+    popup.className =
+      'vws-qmp-popup fixed z-[2147483645] flex w-72 max-w-[calc(100vw-24px)] flex-col gap-2.5 rounded-[10px] border border-solid border-mm-border bg-mm-surface p-3 font-sans text-mm-ui leading-[1.4] text-mm-ink shadow-mm select-none pointer-events-auto'
     popup.setAttribute('role', 'dialog')
     popup.setAttribute('data-agent-popover', 'true')
     popup.hidden = true
 
     // Header
     const head = document.createElement('div')
-    head.className = 'vws-qmp-head'
+    head.className = 'vws-qmp-head flex items-center justify-between gap-2 border-0 border-b border-solid border-mm-border-light pb-2'
     const titleWrap = document.createElement('div')
-    titleWrap.className = 'vws-qmp-title'
+    titleWrap.className = 'vws-qmp-title flex min-w-0 items-center gap-1.5 text-mm-ui font-semibold text-mm-ink'
     const botIcon = document.createElement('span')
-    botIcon.className = 'vws-qmp-title-icon'
-    botIcon.innerHTML = BOT_ICON_SVG
+    botIcon.className = 'vws-qmp-title-icon inline-flex shrink-0 text-mm-accent'
+    setSafeInnerHtml(botIcon, BOT_ICON_SVG)
     const titleText = document.createElement('span')
     titleWrap.append(botIcon, titleText)
 
     const gearBtn = document.createElement('button')
     gearBtn.type = 'button'
-    gearBtn.className = 'vws-qmp-gear-btn'
+    gearBtn.className =
+      'vws-qmp-gear-btn inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-0 bg-transparent p-0 text-mm-icon cursor-pointer transition-colors hover:bg-mm-muted hover:text-mm-accent'
     gearBtn.setAttribute('data-action', 'qmp-open-settings')
-    gearBtn.innerHTML = SETTINGS_ICON_SVG
+    setSafeInnerHtml(gearBtn, SETTINGS_ICON_SVG)
     gearBtn.addEventListener('click', (e) => {
       e.preventDefault()
       e.stopPropagation()
@@ -552,21 +311,22 @@ export class QuickModelPopoverController {
 
     // Field 1: Channel
     const channelField = document.createElement('div')
-    channelField.className = 'vws-qmp-field'
+    channelField.className = 'vws-qmp-field flex flex-col gap-1'
     const channelLabel = document.createElement('span')
-    channelLabel.className = 'vws-qmp-label'
+    channelLabel.className = 'vws-qmp-label text-mm-caption font-medium text-mm-text-muted'
     const channelSelect = this.createSelectDom('channel')
     channelField.append(channelLabel, channelSelect.wrap)
 
     // Field 2: Model
     const modelField = document.createElement('div')
-    modelField.className = 'vws-qmp-field'
+    modelField.className = 'vws-qmp-field flex flex-col gap-1'
     const modelLabelRow = document.createElement('div')
-    modelLabelRow.className = 'vws-qmp-label-row'
+    modelLabelRow.className = 'vws-qmp-label-row flex items-center justify-between gap-1.5'
     const modelLabel = document.createElement('span')
-    modelLabel.className = 'vws-qmp-label'
+    modelLabel.className = 'vws-qmp-label text-mm-caption font-medium text-mm-text-muted'
     const modelSpinner = document.createElement('span')
-    modelSpinner.innerHTML = SPINNER_SVG
+    modelSpinner.className = 'inline-flex items-center'
+    setSafeInnerHtml(modelSpinner, SPINNER_SVG)
     modelSpinner.hidden = true
     modelLabelRow.append(modelLabel, modelSpinner)
     const modelSelect = this.createSelectDom('model')
@@ -574,7 +334,7 @@ export class QuickModelPopoverController {
 
     // Blocked alert
     const blocked = document.createElement('div')
-    blocked.className = 'vws-qmp-blocked'
+    blocked.className = 'vws-qmp-blocked rounded-md border border-solid border-mm-danger/35 bg-mm-danger-soft px-2 py-1.5 text-mm-caption font-medium text-mm-danger'
     blocked.hidden = true
 
     popup.append(head, channelField, modelField, blocked)
@@ -592,36 +352,39 @@ export class QuickModelPopoverController {
     this.channelSelectWrap = channelSelect.wrap
     this.channelTriggerBtn = channelSelect.trigger
     this.channelValueEl = channelSelect.valueEl
+    this.channelChevronEl = channelSelect.chev
     this.channelListboxEl = channelSelect.listbox
 
     this.modelSelectWrap = modelSelect.wrap
     this.modelTriggerBtn = modelSelect.trigger
     this.modelValueEl = modelSelect.valueEl
+    this.modelChevronEl = modelSelect.chev
     this.modelListboxEl = modelSelect.listbox
   }
 
   private createSelectDom(kind: 'channel' | 'model') {
     const wrap = document.createElement('div')
-    wrap.className = 'vws-qmp-select'
+    wrap.className = 'vws-qmp-select relative w-full'
     wrap.dataset.qmpSelect = kind
 
     const trigger = document.createElement('button')
     trigger.type = 'button'
-    trigger.className = 'vws-qmp-select-trigger'
+    trigger.className =
+      'vws-qmp-select-trigger flex h-8 w-full items-center justify-between gap-2 rounded-[7px] border border-solid border-mm-border bg-mm-surface px-2.5 text-left font-sans text-mm-ui text-mm-ink outline-none cursor-pointer transition-colors enabled:hover:border-mm-accent enabled:hover:bg-mm-muted/50 disabled:opacity-55 disabled:cursor-not-allowed'
     trigger.setAttribute('aria-haspopup', 'listbox')
     trigger.setAttribute('aria-expanded', 'false')
 
     const valueEl = document.createElement('span')
-    valueEl.className = 'vws-qmp-select-value'
+    valueEl.className = 'vws-qmp-select-value min-w-0 flex-1 truncate'
 
     const chev = document.createElement('span')
-    chev.className = 'vws-qmp-select-chevron'
-    chev.innerHTML = CHEVRON_DOWN_SVG
+    chev.className = 'vws-qmp-select-chevron inline-flex shrink-0 text-mm-icon transition-transform duration-150'
+    setSafeInnerHtml(chev, CHEVRON_DOWN_SVG)
 
     trigger.append(valueEl, chev)
 
     const listbox = document.createElement('div')
-    listbox.className = 'vws-qmp-listbox'
+    listbox.className = 'vws-qmp-listbox fixed z-[2147483646] max-h-52 overflow-y-auto rounded-lg border border-solid border-mm-border bg-mm-surface p-1 text-mm-ink shadow-mm'
     listbox.setAttribute('role', 'listbox')
     listbox.setAttribute('data-listbox-panel', 'true')
     listbox.hidden = true
@@ -638,7 +401,7 @@ export class QuickModelPopoverController {
     })
 
     wrap.append(trigger, listbox)
-    return { wrap, trigger, valueEl, listbox }
+    return { wrap, trigger, valueEl, chev, listbox }
   }
 
   private openSubListbox(kind: 'channel' | 'model'): void {
@@ -646,9 +409,11 @@ export class QuickModelPopoverController {
     this.openMenuKind = kind
     const wrap = kind === 'channel' ? this.channelSelectWrap : this.modelSelectWrap
     const trigger = kind === 'channel' ? this.channelTriggerBtn : this.modelTriggerBtn
+    const chev = kind === 'channel' ? this.channelChevronEl : this.modelChevronEl
     const listbox = kind === 'channel' ? this.channelListboxEl : this.modelListboxEl
     if (!wrap || !trigger || !listbox) return
     wrap.dataset.open = 'true'
+    chev?.classList.add('rotate-180')
     trigger.setAttribute('aria-expanded', 'true')
     listbox.hidden = false
     this.positionSubListbox(kind)
@@ -656,11 +421,12 @@ export class QuickModelPopoverController {
 
   private closeSubListbox(): void {
     this.openMenuKind = null
-    for (const [wrap, trigger, listbox] of [
-      [this.channelSelectWrap, this.channelTriggerBtn, this.channelListboxEl],
-      [this.modelSelectWrap, this.modelTriggerBtn, this.modelListboxEl],
+    for (const [wrap, trigger, chev, listbox] of [
+      [this.channelSelectWrap, this.channelTriggerBtn, this.channelChevronEl, this.channelListboxEl],
+      [this.modelSelectWrap, this.modelTriggerBtn, this.modelChevronEl, this.modelListboxEl],
     ] as const) {
       if (wrap) delete wrap.dataset.open
+      chev?.classList.remove('rotate-180')
       trigger?.setAttribute('aria-expanded', 'false')
       if (listbox) listbox.hidden = true
     }
@@ -774,29 +540,30 @@ export class QuickModelPopoverController {
     listbox.replaceChildren()
     if (options.length === 0) {
       const empty = document.createElement('div')
-      empty.className = 'vws-qmp-empty'
+      empty.className = 'vws-qmp-empty px-2.5 py-2 text-center text-mm-caption text-mm-text-muted'
       empty.textContent = '—'
       listbox.appendChild(empty)
       return
     }
     for (const opt of options) {
       const isSelected = opt.value === selectedValue
+      const stateCls = isSelected ? 'bg-mm-accent-soft text-mm-accent font-medium' : 'bg-transparent text-mm-ink enabled:hover:bg-mm-muted'
       const btn = document.createElement('button')
       btn.type = 'button'
-      btn.className = 'vws-qmp-option'
+      btn.className = `vws-qmp-option flex min-h-[28px] w-full items-center justify-between gap-2 rounded-[5px] border-0 px-2 py-[5px] text-left font-sans text-mm-ui cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${stateCls}`
       btn.setAttribute('role', 'option')
       btn.setAttribute('aria-selected', String(isSelected))
       btn.disabled = Boolean(opt.disabled)
 
       const label = document.createElement('span')
-      label.className = 'vws-qmp-option-label'
+      label.className = 'vws-qmp-option-label min-w-0 flex-1 truncate'
       label.textContent = opt.label
       btn.appendChild(label)
 
       if (isSelected) {
         const check = document.createElement('span')
-        check.className = 'vws-qmp-option-check'
-        check.innerHTML = CHECK_SVG
+        check.className = 'vws-qmp-option-check inline-flex shrink-0 text-mm-accent'
+        setSafeInnerHtml(check, CHECK_SVG)
         btn.appendChild(check)
       }
 
@@ -813,6 +580,12 @@ export class QuickModelPopoverController {
 
 /**
  * Helper building `QuickModelSelectOption[]` for models of a given `ModelChannelStore` profile.
+ * @param provider Provider key identifier
+ * @param currentModel Currently selected model ID
+ * @param presetModels Built-in preset model options for the provider
+ * @param remoteModels Optional dynamically discovered model options
+ * @param allowCheck Optional predicate filtering allowable model IDs
+ * @returns Deduplicated list of selectable model options
  */
 export function buildProfileModelSelectOptions(
   provider: string,

@@ -21,7 +21,6 @@ import { MmScriptsApp } from '@ext/ui/scripts/mm-scripts-app'
 import { mountScriptsDebugPanel } from '@ext/ui/scripts/mm-scripts-debug-panel'
 import { MmOptionsApp } from '@ext/ui/servers/mm-options-app'
 import { defineMmTooltip, initMmTooltipDelegation } from '@ext/ui/shared/mm-tooltip'
-import { defineMmSkillsApp } from '@ext/ui/skills/mm-skills-app'
 import { AGENT_INJECTED_DRAWER_STORAGE_KEY } from '@shared/agent/web-storage-client'
 import { initTheme } from '@shared/theme'
 
@@ -35,7 +34,6 @@ initMmTooltipDelegation(document.body)
 hydrateMmIcons(document.body)
 defineMmModelsApp()
 defineMmEmbeddingApp()
-defineMmSkillsApp()
 defineMmInpageAgentConfig()
 defineMmGeneralApp()
 defineMmAgentLogsApp()
@@ -61,15 +59,15 @@ mountLogsDebugPanel()
 mountPermissionsDebugPanel()
 mountModelsDebugPanel()
 mountMmNotificationHost()
-// Reuse the exact same `<vws-agent-pill>` used on Magky Server & injected pages
+// Reuse the exact same `<magky-agent-pill>` used on Magky Server & injected pages
 // (semi-transparent resting state, ⌘J / Ctrl+J opens the pill bar directly, hidden when Side Panel is open).
 ;(globalThis as Record<string, unknown>).GME_openAgentSidePanel = openAgentSidePanelFromUserGesture
 const SIDEPANEL_OPEN_SESSION_KEY = 'magickmonkey.sidePanelOpen'
 const syncAdminAgentPill = (sidePanelOpen: boolean): void => {
   if (sidePanelOpen) {
-    document.querySelector('vws-agent-pill')?.remove()
+    document.querySelector('magky-agent-pill')?.remove()
   } else {
-    initAgentPill({ force: true })
+    initAgentPill({ force: true, ownerTag: 'admin' })
   }
 }
 void chrome.storage.session

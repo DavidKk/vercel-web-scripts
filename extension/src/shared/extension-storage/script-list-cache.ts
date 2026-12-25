@@ -1,5 +1,6 @@
 import { isManagedScriptFilename } from '@shared/managed-script-files'
 import { resolveScriptOtaPolicy, type ScriptOtaPolicy } from '@shared/script-ota-policy'
+import { isManagedSkillFilename } from '@shared/skills/filenames'
 
 import type { ExtensionConfig, PageBootstrapConfig } from '../../types'
 import { buildScriptKeyBootstrapEntriesFromState, scriptKeyListCacheStorageKey } from '../extension-multi-service-pure'
@@ -17,10 +18,10 @@ import {
 } from './script-enabled'
 import { loadScriptInstalledMapForScriptKey, reconcileUninstalledScriptsAfterListRefresh } from './script-installed'
 import { ensureExtensionServicesState, loadScriptKeyGroupMeta, serviceProfileToExtensionConfig } from './services-state'
-import type { ManagedScriptListEntry, ScriptKeyScriptsGroupView, ScriptListCache } from './types'
+import type { ManagedScriptListEntry, ManagedSkillListEntry, ScriptKeyScriptsGroupView, ScriptListCache } from './types'
 
 /** Increment when {@link ManagedScriptListEntry} / scripts API display fields change. */
-export const SCRIPT_LIST_META_SCHEMA = 3
+export const SCRIPT_LIST_META_SCHEMA = 5
 
 function scriptListScope(config: ExtensionConfig): string {
   return `${config.baseUrl}|${config.scriptKey}`
@@ -95,6 +96,19 @@ function parseManagedScriptRows(data: unknown): ManagedScriptListEntry[] {
     const updatedAt = typeof updatedAtRaw === 'number' && Number.isFinite(updatedAtRaw) ? updatedAtRaw : undefined
     const otaRaw = (row as { ota?: Partial<ScriptOtaPolicy> }).ota
     const ota = otaRaw && typeof otaRaw === 'object' ? resolveScriptOtaPolicy(otaRaw) : undefined
+    const capabilityId =
+      typeof (row as ManagedScriptListEntry).capabilityId === 'string' && (row as ManagedScriptListEntry).capabilityId!.trim()
+        ? (row as ManagedScriptListEntry).capabilityId!.trim()
+        : undefined
+    const skillFile =
+      typeof (row as ManagedScriptListEntry).skillFile === 'string' && (row as ManagedScriptListEntry).skillFile!.trim()
+        ? (row as ManagedScriptListEntry).skillFile!.trim()
+        : undefined
+    const rawRole = (row as ManagedScriptListEntry).role
+    const role = rawRole === 'standalone' || rawRole === 'probe' || rawRole === 'materialized' ? rawRole : undefined
+    const source =
+      typeof (row as ManagedScriptListEntry).source === 'string' && (row as ManagedScriptListEntry).source!.trim() ? (row as ManagedScriptListEntry).source!.trim() : undefined
+    const site = typeof (row as ManagedScriptListEntry).site === 'string' && (row as ManagedScriptListEntry).site!.trim() ? (row as ManagedScriptListEntry).site!.trim() : undefined
     list.push({
       file,
       name,
@@ -105,9 +119,49 @@ function parseManagedScriptRows(data: unknown): ManagedScriptListEntry[] {
       ...(contentHash ? { contentHash } : {}),
       ...(updatedAt !== undefined ? { updatedAt } : {}),
       ...(ota ? { ota } : {}),
+      ...(capabilityId ? { capabilityId } : {}),
+      ...(skillFile ? { skillFile } : {}),
+      ...(role ? { role } : {}),
+      ...(source ? { source } : {}),
+      ...(site ? { site } : {}),
     })
   }
   return dedupeManagedScriptListByFile(list)
+}
+
+function parseManagedSkillRows(data: unknown): ManagedSkillListEntry[] {
+  if (!Array.isArray(data)) {
+    return []
+  }
+  const byFile = new Map<string, ManagedSkillListEntry>()
+  for (const row of data) {
+    if (!row || typeof row !== 'object') {
+      continue
+    }
+    const file = (row as ManagedSkillListEntry).file
+    if (typeof file !== 'string' || !isManagedSkillFilename(file)) {
+      continue
+    }
+    const nameRaw = (row as ManagedSkillListEntry).name
+    const name = typeof nameRaw === 'string' && nameRaw.trim() ? nameRaw.trim() : file
+    const descRaw = (row as ManagedSkillListEntry).description
+    const description = typeof descRaw === 'string' && descRaw.trim() ? descRaw.trim() : undefined
+    const verRaw = (row as ManagedSkillListEntry).version
+    const version = typeof verRaw === 'string' && verRaw.trim() ? verRaw.trim() : undefined
+    const hashRaw = (row as ManagedSkillListEntry).contentHash
+    const contentHash = typeof hashRaw === 'string' && hashRaw.trim() ? hashRaw.trim() : undefined
+    const updatedRaw = (row as ManagedSkillListEntry).updatedAt
+    const updatedAt = typeof updatedRaw === 'number' && Number.isFinite(updatedRaw) && updatedRaw > 0 ? updatedRaw : undefined
+    byFile.set(file, {
+      file,
+      name,
+      ...(description ? { description } : {}),
+      ...(version ? { version } : {}),
+      ...(contentHash ? { contentHash } : {}),
+      ...(updatedAt !== undefined ? { updatedAt } : {}),
+    })
+  }
+  return Array.from(byFile.values()).sort((a, b) => a.file.localeCompare(b.file))
 }
 
 /** Read script list cache for a scriptKey capability bucket. */
@@ -120,7 +174,7 @@ export async function readScriptKeyListCache(scriptKey: string): Promise<ScriptL
   const scopedKey = scriptKeyListCacheStorageKey(normalized)
   const result = await chrome.storage.local.get([scopedKey, SCRIPT_LIST_CACHE_KEY, SCRIPT_LIST_STORAGE_KEY])
   const raw = result[scopedKey] as ScriptListCache | undefined
-  if (raw?.scope && Array.isArray(raw.scripts) && raw.scripts.length > 0) {
+  if (raw?.scope && (Array.isArray(raw.scripts) || Array.isArray(raw.skills)) && ((raw.scripts?.length ?? 0) > 0 || (raw.skills?.length ?? 0) > 0)) {
     const gistUpdatedAt = typeof raw.gistUpdatedAt === 'number' ? raw.gistUpdatedAt : 0
     const metaSchema = typeof raw.metaSchema === 'number' ? raw.metaSchema : 1
     return {
@@ -128,6 +182,7 @@ export async function readScriptKeyListCache(scriptKey: string): Promise<ScriptL
       gistUpdatedAt,
       metaSchema,
       scripts: enrichManagedScriptListWithUpdatedAt(parseManagedScriptRows(raw.scripts), gistUpdatedAt),
+      skills: parseManagedSkillRows(raw.skills),
     }
   }
 
@@ -162,12 +217,13 @@ export async function readScriptListCache(config: ExtensionConfig): Promise<Scri
   return null
 }
 
-async function writeScriptListCache(config: ExtensionConfig, gistUpdatedAt: number, scripts: ManagedScriptListEntry[]): Promise<void> {
+async function writeScriptListCache(config: ExtensionConfig, gistUpdatedAt: number, scripts: ManagedScriptListEntry[], skills: ManagedSkillListEntry[] = []): Promise<void> {
   const cache: ScriptListCache = {
     scope: scriptListScope(config),
     gistUpdatedAt,
     metaSchema: SCRIPT_LIST_META_SCHEMA,
     scripts,
+    skills,
   }
   const writes: Record<string, unknown> = { [SCRIPT_LIST_CACHE_KEY]: cache }
   const normalized = normalizeScriptKey(config.scriptKey)
@@ -239,11 +295,13 @@ export async function fetchManagedScriptList(config: ExtensionConfig): Promise<M
     contentHash?: string
     updatedAt?: number
   }>
+  let rawSkills: unknown = []
   let gistUpdatedAt = 0
   if (Array.isArray(body.data)) {
     rows = body.data
   } else {
     rows = body.data.scripts ?? []
+    rawSkills = (body.data as { skills?: unknown }).skills ?? []
     gistUpdatedAt = typeof body.data.gistUpdatedAt === 'number' ? body.data.gistUpdatedAt : 0
   }
 
@@ -259,6 +317,12 @@ export async function fetchManagedScriptList(config: ExtensionConfig): Promise<M
     const author = typeof row.author === 'string' && row.author.trim() ? row.author.trim() : undefined
     const contentHash = typeof row.contentHash === 'string' && row.contentHash.trim() ? row.contentHash.trim() : undefined
     const apiUpdatedAt = typeof row.updatedAt === 'number' && Number.isFinite(row.updatedAt) && row.updatedAt > 0 ? row.updatedAt : undefined
+    const rowExt = row as Partial<ManagedScriptListEntry>
+    const capabilityId = typeof rowExt.capabilityId === 'string' && rowExt.capabilityId.trim() ? rowExt.capabilityId.trim() : undefined
+    const skillFile = typeof rowExt.skillFile === 'string' && rowExt.skillFile.trim() ? rowExt.skillFile.trim() : undefined
+    const role = rowExt.role === 'standalone' || rowExt.role === 'probe' || rowExt.role === 'materialized' ? rowExt.role : undefined
+    const source = typeof rowExt.source === 'string' && rowExt.source.trim() ? rowExt.source.trim() : undefined
+    const site = typeof rowExt.site === 'string' && rowExt.site.trim() ? rowExt.site.trim() : undefined
     list.push({
       file: row.file,
       name,
@@ -268,6 +332,11 @@ export async function fetchManagedScriptList(config: ExtensionConfig): Promise<M
       ...(author ? { author } : {}),
       ...(contentHash ? { contentHash } : {}),
       ...(apiUpdatedAt !== undefined ? { updatedAt: apiUpdatedAt } : {}),
+      ...(capabilityId ? { capabilityId } : {}),
+      ...(skillFile ? { skillFile } : {}),
+      ...(role ? { role } : {}),
+      ...(source ? { source } : {}),
+      ...(site ? { site } : {}),
     })
   }
   let scripts = dedupeManagedScriptListByFile(list)
@@ -279,7 +348,8 @@ export async function fetchManagedScriptList(config: ExtensionConfig): Promise<M
     }
   }
   scripts = enrichManagedScriptListWithUpdatedAt(scripts, gistUpdatedAt)
-  await writeScriptListCache(config, gistUpdatedAt, scripts)
+  const skills = parseManagedSkillRows(rawSkills)
+  await writeScriptListCache(config, gistUpdatedAt, scripts, skills)
   await reconcileUninstalledScriptsAfterListRefresh(config.scriptKey, scripts)
   return scripts
 }
@@ -308,6 +378,24 @@ export async function syncScriptKeyScriptsListIfNeeded(scriptKey: string): Promi
     return null
   }
   return syncManagedScriptListIfNeeded(serviceProfileToExtensionConfig(ota))
+}
+
+/**
+ * Unconditionally fetch the latest managed script list for a scriptKey in the background and update local cache.
+ * @param scriptKey Script key capability id
+ * @returns Fresh script list when reachable, otherwise `null` on offline or endpoint error
+ */
+export async function forceSyncScriptKeyScriptsList(scriptKey: string): Promise<ManagedScriptListEntry[] | null> {
+  const state = await ensureExtensionServicesState()
+  const ota = resolveOtaEndpoint(scriptKey, state.services)
+  if (!ota?.baseUrl || !ota.scriptKey) {
+    return null
+  }
+  try {
+    return await fetchManagedScriptList(serviceProfileToExtensionConfig(ota))
+  } catch {
+    return null
+  }
 }
 
 /** Sync script lists for every scriptKey that has at least one enabled Service. */
@@ -340,13 +428,14 @@ export async function refreshScriptListsForEnabledScriptKeys(): Promise<void> {
   }
 }
 
-/** Load cached script lists grouped by scriptKey for the Scripts page. */
+/** Load cached script and skill metadata lists grouped by scriptKey for the Capabilities page. */
 export async function loadScriptKeyScriptsGroupsFromCache(): Promise<ScriptKeyScriptsGroupView[]> {
   const meta = await loadScriptKeyGroupMeta()
   const groups: ScriptKeyScriptsGroupView[] = []
   for (const row of meta) {
-    const scripts = await loadManagedScriptListFromCacheForScriptKey(row.scriptKey)
-    groups.push({ ...row, scripts })
+    const cache = await readScriptKeyListCache(row.scriptKey)
+    const scripts = cache?.scripts.length ? dedupeManagedScriptListByFile(cache.scripts) : await fallbackScriptListFromEnabledKeysForScriptKey(row.scriptKey)
+    groups.push({ ...row, scripts, skills: cache?.skills ?? [] })
   }
   return groups
 }

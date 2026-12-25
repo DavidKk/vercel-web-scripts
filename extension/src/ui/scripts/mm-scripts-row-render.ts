@@ -8,7 +8,7 @@ import { formatScriptUpdatedAt } from '../shared/mm-format-relative-time'
 import { createMmScriptsSwitch } from '../shared/mm-scripts-switch'
 import type { MmToast } from '../shared/mm-toast'
 import { updateMmTooltip } from '../shared/mm-tooltip'
-import { type ScriptRow, STAGE_BADGE_CLASS } from './mm-scripts-types'
+import { type ScriptRow, type SkillRow, STAGE_BADGE_CLASS } from './mm-scripts-types'
 
 export interface MmScriptsRowRenderHost {
   scriptTogglesIncognito: boolean
@@ -19,6 +19,7 @@ export interface MmScriptsRowRenderHost {
   applyFilters(): void
   handleAcceptAlphaToggle(scriptKey: string, file: string, acceptAlpha: boolean): Promise<void>
   handleAutoUpgradeToggle(scriptKey: string, file: string, autoUpgrade: boolean): Promise<void>
+  handleSkillToggle?(skill: SkillRow, enabled: boolean): Promise<void>
 }
 
 function wrapScriptTextCell(column: 'index' | 'name' | 'release' | 'file' | 'service', inner: HTMLElement): HTMLDivElement {
@@ -45,6 +46,18 @@ function renderNameCell(item: ScriptRow): HTMLDivElement {
     img.loading = 'lazy'
     img.decoding = 'async'
     iconWrap.append(img)
+  } else if (item.role === 'probe') {
+    iconWrap.classList.add('mm-script-name-icon--fallback', '!border-amber-500/25', '!bg-amber-500/10', '!text-amber-500')
+    const slot = document.createElement('span')
+    slot.className = 'mm-icon-slot'
+    slot.setAttribute('data-icon', 'probe')
+    iconWrap.append(slot)
+  } else if (item.role === 'materialized') {
+    iconWrap.classList.add('mm-script-name-icon--fallback', '!border-emerald-500/25', '!bg-emerald-500/10', '!text-emerald-600', 'dark:!text-emerald-400')
+    const slot = document.createElement('span')
+    slot.className = 'mm-icon-slot'
+    slot.setAttribute('data-icon', 'network')
+    iconWrap.append(slot)
   } else {
     iconWrap.classList.add('mm-script-name-icon--fallback')
     const slot = document.createElement('span')
@@ -58,12 +71,24 @@ function renderNameCell(item: ScriptRow): HTMLDivElement {
 
   const nameText = item.label || item.file
   const titleLine = document.createElement('div')
-  titleLine.className = 'mm-script-name-title'
+  titleLine.className = 'mm-script-name-title flex items-center gap-1.5'
 
   const nameInner = document.createElement('span')
-  nameInner.className = 'mm-script-name'
+  nameInner.className = 'mm-script-name truncate'
   nameInner.textContent = nameText
   titleLine.append(nameInner)
+
+  if (item.role === 'probe') {
+    const roleBadge = document.createElement('span')
+    roleBadge.className = 'shrink-0 rounded bg-amber-500/12 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-amber-600 dark:text-amber-400'
+    roleBadge.textContent = 'probe'
+    titleLine.append(roleBadge)
+  } else if (item.role === 'materialized') {
+    const roleBadge = document.createElement('span')
+    roleBadge.className = 'shrink-0 rounded bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-emerald-600 dark:text-emerald-400'
+    roleBadge.textContent = item.site ? item.site : 'adapter'
+    titleLine.append(roleBadge)
+  }
 
   const authorText = item.author?.trim()
   if (authorText) {
@@ -72,7 +97,8 @@ function renderNameCell(item: ScriptRow): HTMLDivElement {
     authorInner.textContent = ` @${authorText}`
     titleLine.append(authorInner)
   }
-  const fullTitle = authorText ? `${nameText} @${authorText}` : nameText
+  const provenanceSuffix = item.source ? ` · source: ${item.source}` : ''
+  const fullTitle = `${authorText ? `${nameText} @${authorText}` : nameText}${provenanceSuffix}`
   titleLine.setAttribute('data-mm-tooltip', fullTitle)
   applyScriptTooltipPlacement(titleLine)
 
@@ -340,9 +366,12 @@ function renderFileServiceCell(item: ScriptRow): HTMLDivElement {
   return cell
 }
 
-function renderRow(host: MmScriptsRowRenderHost, item: ScriptRow, index: number): HTMLElement {
+function renderRow(host: MmScriptsRowRenderHost, item: ScriptRow, index: number, options?: { suiteChild?: boolean }): HTMLElement {
   const row = document.createElement('div')
   row.className = 'mm-script-row'
+  if (options?.suiteChild) {
+    row.classList.add('mm-script-row--suite-child')
+  }
   row.dataset.scriptKey = item.scriptKey
   row.dataset.scriptFile = item.file
   if (!item.groupActive) {
@@ -400,7 +429,7 @@ function renderRow(host: MmScriptsRowRenderHost, item: ScriptRow, index: number)
           item.enabled = enabled
           setSwitchTooltip(switchRoot, input, item)
           host.applyFilters()
-          host.toast.show(enabled ? `Enabled ${item.file}` : `Disabled ${item.file}`, 'success')
+          host.toast.show(enabled ? t('scripts.enabledFileToast', { file: item.file }) : t('scripts.disabledFileToast', { file: item.file }), 'success')
         })()
       }
 
@@ -413,11 +442,212 @@ function renderRow(host: MmScriptsRowRenderHost, item: ScriptRow, index: number)
   return row
 }
 
-/** Append script rows for a partition (installed or uninstalled) into a fragment. */
-export function renderGroupRows(host: MmScriptsRowRenderHost, rows: ScriptRow[], startIndex: number): DocumentFragment {
+/**
+ * Render a `.skill.md` Skill file row inside a Capability Suite group or Standalone Skills section.
+ * @param host Row interaction host
+ * @param skill Skill row descriptor
+ * @param index 0-based display index
+ * @param options Optional visual modifiers (`suiteChild` adds left suite folder guide)
+ * @returns Rendered 8-column `.mm-script-row` element
+ */
+export function renderSkillFileRow(host: MmScriptsRowRenderHost, skill: SkillRow, index: number, options?: { suiteChild?: boolean }): HTMLElement {
+  const row = document.createElement('div')
+  row.className = 'mm-script-row'
+  if (options?.suiteChild) {
+    row.classList.add('mm-script-row--suite-child')
+  }
+  row.dataset.scriptKey = skill.scriptKey
+  row.dataset.scriptFile = skill.file
+  if (!skill.groupActive) {
+    row.classList.add('mm-script-row--inactive')
+  }
+
+  // Col 1: # index
+  const indexInner = document.createElement('span')
+  indexInner.className = 'mm-script-index'
+  indexInner.textContent = String(index + 1)
+
+  // Col 2: Purple Sparkle icon + Skill title + `skill` badge + description
+  const nameCell = document.createElement('div')
+  nameCell.className = 'mm-script-cell mm-script-cell--name'
+  const block = document.createElement('div')
+  block.className = 'mm-script-name-block'
+
+  const iconWrap = document.createElement('div')
+  iconWrap.className = 'mm-script-name-icon mm-script-name-icon--fallback !border-purple-500/25 !bg-purple-500/10 !text-purple-600 dark:!text-purple-400'
+  const iconSlot = document.createElement('span')
+  iconSlot.className = 'mm-icon-slot'
+  iconSlot.setAttribute('data-icon', 'chatSparkle')
+  iconWrap.append(iconSlot)
+
+  const text = document.createElement('div')
+  text.className = 'mm-script-name-text'
+  const titleLine = document.createElement('div')
+  titleLine.className = 'mm-script-name-title flex items-center gap-1.5'
+
+  const nameInner = document.createElement('span')
+  nameInner.className = 'mm-script-name truncate'
+  nameInner.textContent = skill.label || skill.file
+
+  const roleBadge = document.createElement('span')
+  roleBadge.className = 'shrink-0 rounded bg-purple-500/12 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-purple-600 dark:text-purple-400'
+  roleBadge.textContent = 'skill'
+
+  titleLine.append(nameInner, roleBadge)
+  titleLine.setAttribute('data-mm-tooltip', `${skill.label || skill.file} (${skill.file})`)
+  applyScriptTooltipPlacement(titleLine)
+  text.append(titleLine)
+
+  const desc = skill.description?.trim()
+  if (desc) {
+    const descEl = document.createElement('span')
+    descEl.className = 'mm-script-description'
+    descEl.textContent = desc
+    descEl.setAttribute('data-mm-tooltip', desc)
+    applyScriptTooltipPlacement(descEl)
+    text.append(descEl)
+  }
+
+  block.append(iconWrap, text)
+  nameCell.append(block)
+
+  // Col 3: Clickable `.skill.md` file link + service label
+  const fileCell = document.createElement('div')
+  fileCell.className = 'mm-script-cell mm-script-cell--file'
+  const fileInner = document.createElement('div')
+  fileInner.className = 'mm-script-file-service-inner'
+  if (skill.serviceUrl) {
+    const fileLink = document.createElement('a')
+    fileLink.className = 'mm-script-file mm-script-file-link'
+    fileLink.href = `${skill.serviceUrl}/editor?file=${encodeURIComponent(skill.file)}`
+    fileLink.target = '_blank'
+    fileLink.rel = 'noopener noreferrer'
+    fileLink.textContent = skill.file
+    fileLink.setAttribute('data-mm-tooltip', `${skill.file} — ${t('scripts.openFileInService')}`)
+    applyScriptTooltipPlacement(fileLink)
+    fileLink.addEventListener('click', (e) => e.stopPropagation())
+    fileInner.append(fileLink)
+
+    const svcLink = document.createElement('a')
+    svcLink.className = 'mm-script-service mm-script-service-link'
+    svcLink.href = skill.serviceUrl
+    svcLink.target = '_blank'
+    svcLink.rel = 'noopener noreferrer'
+    const svcText = skill.serviceLabel || skill.serviceUrl
+    svcLink.textContent = svcText
+    svcLink.setAttribute('data-mm-tooltip', `${svcText} — ${t('scripts.openServiceNewTab')}`)
+    applyScriptTooltipPlacement(svcLink)
+    svcLink.addEventListener('click', (e) => e.stopPropagation())
+    fileInner.append(svcLink)
+  } else {
+    const fileSpan = document.createElement('span')
+    fileSpan.className = 'mm-script-file'
+    fileSpan.textContent = skill.file
+    fileInner.append(fileSpan)
+    if (skill.serviceLabel) {
+      const svcSpan = document.createElement('span')
+      svcSpan.className = 'mm-script-service'
+      svcSpan.textContent = skill.serviceLabel
+      fileInner.append(svcSpan)
+    }
+  }
+  fileCell.append(fileInner)
+
+  // Col 4: Version + updated relative time
+  const releaseCell = document.createElement('div')
+  releaseCell.className = 'mm-script-cell mm-script-cell--release'
+  const releaseInner = document.createElement('div')
+  releaseInner.className = 'mm-script-release-inner'
+  const versionLine = document.createElement('div')
+  versionLine.className = 'mm-script-version-line'
+  const versionSpan = document.createElement('span')
+  versionSpan.className = 'mm-script-version'
+  versionSpan.textContent = skill.version?.trim() || '1.0.0'
+  versionLine.append(versionSpan)
+  releaseInner.append(versionLine)
+  if (skill.updatedAt) {
+    const updatedSpan = document.createElement('span')
+    updatedSpan.className = 'mm-script-updated'
+    updatedSpan.textContent = formatScriptUpdatedAt(skill.updatedAt)
+    releaseInner.append(updatedSpan)
+  }
+  releaseCell.append(releaseInner)
+
+  // Col 5 & Col 6: Track & Auto-upgrade (not applicable to markdown skill files)
+  const otaCell = document.createElement('div')
+  otaCell.className = 'mm-script-cell mm-script-cell--ota'
+  const otaDash = document.createElement('span')
+  otaDash.className = 'font-mono text-[11px] text-mm-label'
+  otaDash.textContent = '—'
+  otaCell.append(otaDash)
+
+  const autoCell = document.createElement('div')
+  autoCell.className = 'mm-script-cell mm-script-cell--auto'
+  const autoDash = document.createElement('span')
+  autoDash.className = 'font-mono text-[11px] text-mm-label'
+  autoDash.textContent = '—'
+  autoCell.append(autoDash)
+
+  // Col 7: Open in Web Editor link (authoring & management live on Web Server)
+  const actionsCell = document.createElement('div')
+  actionsCell.className = 'mm-script-cell mm-script-cell--actions'
+  if (skill.serviceUrl) {
+    const editLink = document.createElement('a')
+    editLink.href = `${skill.serviceUrl}/editor?file=${encodeURIComponent(skill.file)}`
+    editLink.target = '_blank'
+    editLink.rel = 'noopener noreferrer'
+    editLink.className = 'mm-icon-btn-sm text-mm-text-muted hover:text-mm-accent no-underline'
+    const editTip = t('scripts.editInWeb')
+    editLink.setAttribute('aria-label', editTip)
+    editLink.setAttribute('data-mm-tooltip', editTip)
+    applyScriptTooltipPlacement(editLink)
+    const editIcon = document.createElement('span')
+    editIcon.className = 'mm-icon-slot'
+    editIcon.setAttribute('data-icon', 'externalLink')
+    editLink.append(editIcon)
+    editLink.addEventListener('click', (e) => e.stopPropagation())
+    actionsCell.append(editLink)
+  }
+
+  // Col 8: Skill enabled switch
+  const { root: switchRoot, input } = createMmScriptsSwitch({
+    variant: 'on-off',
+    checked: skill.enabled,
+    disabled: !skill.groupActive,
+  })
+  const switchTip = !skill.groupActive
+    ? t('scripts.serviceDisabledTip')
+    : input.checked
+      ? t('scripts.disableFileTip', { file: skill.file })
+      : t('scripts.enableFileTip', { file: skill.file })
+  applyScriptTooltipPlacement(switchRoot)
+  updateMmTooltip(switchRoot, switchTip, 'bottom')
+  input.setAttribute('aria-label', switchTip)
+  if (skill.groupActive) {
+    input.addEventListener('change', () => {
+      const next = input.checked
+      skill.enabled = next
+      updateMmTooltip(switchRoot, next ? t('scripts.disableFileTip', { file: skill.file }) : t('scripts.enableFileTip', { file: skill.file }), 'bottom')
+      void host.handleSkillToggle?.(skill, next)
+    })
+  }
+
+  row.append(wrapScriptTextCell('index', indexInner), nameCell, fileCell, releaseCell, otaCell, autoCell, actionsCell, switchRoot)
+  return row
+}
+
+/**
+ * Append script rows for a partition (installed, suite child, or uninstalled) into a document fragment.
+ * @param host Row interaction host
+ * @param rows Script rows to render
+ * @param startIndex 0-based display index offset
+ * @param options Optional visual modifiers (`suiteChild` adds left suite accent guide)
+ * @returns Populated DocumentFragment of rendered script rows
+ */
+export function renderGroupRows(host: MmScriptsRowRenderHost, rows: ScriptRow[], startIndex: number, options?: { suiteChild?: boolean }): DocumentFragment {
   const fragment = document.createDocumentFragment()
   for (let offset = 0; offset < rows.length; offset++) {
-    fragment.appendChild(renderRow(host, rows[offset], startIndex + offset))
+    fragment.appendChild(renderRow(host, rows[offset], startIndex + offset, options))
   }
   return fragment
 }

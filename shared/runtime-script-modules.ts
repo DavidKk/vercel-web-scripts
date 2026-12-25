@@ -33,14 +33,36 @@ export function scriptModuleMatchesUrl(file: string, headerMatch: string[], rule
   return headerMatch.some((pattern) => Boolean(pattern && matchUrlPattern(pattern, pageUrl)))
 }
 
+function isGlobalWildcardPattern(pattern: string | undefined): boolean {
+  const p = (pattern ?? '').trim().toLowerCase()
+  return p === '*://*/*' || p === 'https://*/*' || p === 'http://*/*' || p === '<all_urls>' || p === '*'
+}
+
+function isGlobalOnlyScriptModule(module: RuntimeScriptModuleCatalogEntry, rules: ScriptModuleRuleEntry[]): boolean {
+  const scriptRules = rules.filter((rule) => rule.script === module.file && rule.targetType !== 'skill' && Boolean(rule.wildcard))
+  if (scriptRules.length > 0) {
+    return scriptRules.every((rule) => isGlobalWildcardPattern(rule.wildcard))
+  }
+  const headerMatches = module.match ?? []
+  return headerMatches.length > 0 && headerMatches.every((pattern) => isGlobalWildcardPattern(pattern))
+}
+
 /**
  * Filter catalog entries that would run on the given page URL.
+ * Orders domain-specific scripts ahead of global all-sites probes so site adapters set fast-skip markers first.
  * @param modules Manifest script module catalog
  * @param pageUrl Page URL
  * @param rules RULE rows (same semantics as tab-match API)
+ * @returns Matched modules ordered with domain-specific scripts before global probes
  */
 export function filterScriptModulesByUrl(modules: RuntimeScriptModuleCatalogEntry[], pageUrl: string, rules: ScriptModuleRuleEntry[]): RuntimeScriptModuleCatalogEntry[] {
-  return modules.filter((module) => scriptModuleMatchesUrl(module.file, module.match ?? [], rules, pageUrl))
+  return modules
+    .filter((module) => scriptModuleMatchesUrl(module.file, module.match ?? [], rules, pageUrl))
+    .sort((a, b) => {
+      const aGlobal = isGlobalOnlyScriptModule(a, rules) ? 1 : 0
+      const bGlobal = isGlobalOnlyScriptModule(b, rules) ? 1 : 0
+      return aGlobal - bGlobal
+    })
 }
 
 /**

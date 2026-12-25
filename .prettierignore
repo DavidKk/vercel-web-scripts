@@ -1,5 +1,7 @@
 # Dest resouces
 next-env.d.ts
+public/editor-ts-libs.json
+public/editor-typescript.js
 /libs
 /coverage
 preset/dist

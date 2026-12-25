@@ -1,5 +1,5 @@
 /**
- * In-page Agent Pill custom element (<vws-agent-pill>) with PointerCapture drag,
+ * In-page Agent Pill custom element (<magky-agent-pill>) with PointerCapture drag,
  * dual-ghost animations, typewriter glide, downward-compressing quick card,
  * and model selection popover with Allow All toggle.
  * 1:1 Aligned with Yggdrasil GitAgentBar interaction model.
@@ -8,6 +8,7 @@
 import { AGENT_RESPONSE_SOURCE, type AgentPermissionPromptMessage } from '@shared/agent/agent-bridge'
 import { runUnifiedAgentLoop } from '@shared/agent/agent-loop'
 import { defaultAgentPermissionGate } from '@shared/agent/agent-permission'
+import { buildAgentWakeDisplayTitle, buildAgentWakeExecutionPrompt, type PendingAgentWakeRecord } from '@shared/agent/agent-wake'
 import { BROWSER_AI_MODEL_ID, BROWSER_AI_MODEL_NAME, generateBrowserAiTurn } from '@shared/agent/browser-ai-client'
 import { generateBrowserLocalTurn } from '@shared/agent/browser-local-client'
 import { AGENT_EXTENSION_TOOLS, AGENT_MAINTENANCE_PRINCIPLE, IN_PAGE_SANDBOX_TOOL, isBuiltinAgentToolName } from '@shared/agent/extension-tools'
@@ -17,8 +18,11 @@ import { getActiveModelProfile, parseModelProfiles, setActiveModelProfile, upser
 import { streamOpenApiChat } from '@shared/agent/openapi-client'
 import { getModelPreset } from '@shared/agent/presets'
 import { buildProfileModelSelectOptions, QMP_SLIDERS_ICON_SVG, QuickModelPopoverController } from '@shared/agent/quick-model-popover'
+import type { ActiveAgentRunSnapshot, AgentRuntimeServerEvent } from '@shared/agent/runtime-sync'
+import { type AgentRuntimeClientState, AgentRuntimeSyncClient, hasExtensionRuntimeSync } from '@shared/agent/runtime-sync-client'
 import { appendSharedAgentMessage, readSharedAgentSessions, subscribeSharedAgentSessions } from '@shared/agent/shared-sessions'
-import { COMPACT_SYSTEM_PROMPT_BODY } from '@shared/agent/system-prompt'
+import { buildL1BoundaryPromptNotice, COMPACT_SYSTEM_PROMPT_BODY } from '@shared/agent/system-prompt'
+import { detectPrunedL2CapabilityBoundary, hasProfileCredentials, suggestUpgradeByToolTierBoundary } from '@shared/agent/task-complexity'
 import { lookupToolCatalogEntry } from '@shared/agent/tool-catalog'
 import { formatCompactToolSignature } from '@shared/agent/tool-code-parser'
 import { selectActiveToolsAsync } from '@shared/agent/tool-pruning'
@@ -40,15 +44,16 @@ import {
   subscribeWebModelProfiles,
   tryOpenExtensionAgentSidePanel,
 } from '@shared/agent/web-storage-client'
-import { currentLocale, setLocale, subscribeLocale, t } from '@shared/i18n'
+import { applySyncedLocale, currentLocale, subscribeLocale, t } from '@shared/i18n'
 import { recordAgentTrace } from '@shared/logging/agentTraceStore'
 import { recordLocalLog } from '@shared/logging/localLogStore'
 import type { AgentTraceToolExecution } from '@shared/logging/types'
 import { buildSkillsSystemPrompt, filterManualSkills, matchSkillsForContext } from '@shared/skills/matcher'
 import { BUILTIN_SKILLS } from '@shared/skills/presets'
+import { buildManualSlashSkillPrompt, filterSlashSkillCandidates, resolveDirectSlashSkillSubmission } from '@shared/skills/slash-command'
 import type { SkillDescriptor } from '@shared/skills/types'
 
-import { GME_setInnerHTML } from '../../helpers/safe-inner-html'
+import { applyShadowStyles, GME_setInnerHTML } from '../../helpers/safe-inner-html'
 import { type CommandPaletteCommand, filterCommandPaletteCommands, subscribeCommandPaletteCommands } from '../command-palette/index'
 import { isCommandPaletteBackquoteKey, isKeyboardEventInEditableTarget } from '../command-palette/shortcut-keys'
 import { wrapUiStyles } from '../shared/wrap-ui-styles'
@@ -182,10 +187,26 @@ const SVG_SEND = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" st
 const SVG_MINUS = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>`
 const SVG_SPINNER = `<svg class="agent-spinner" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-opacity="0.25" fill="none"/><path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" stroke-linecap="round" fill="none"/></svg>`
 
+/** Public imperative API exposed on every `<magky-agent-pill>` host element (both Custom Element and Isolated-World HTMLElement). */
+export interface MagkyAgentPillHostElement extends HTMLElement {
+  openBar(): void
+  closeBar(): void
+  revealAndOpenBar(options?: { mode?: 'chat' | 'command' }): void
+  toggleExpand(): void
+  openSidebar(): void
+  openAgentSettings(): void
+  openModelSettings(): void
+  openExtensionAdmin(page?: string): void
+}
+
 /**
- * Custom element for in-page floating Agent Pill.
+ * Controller for `<magky-agent-pill>` decoupled from `CustomElementRegistry` so it mounts
+ * identically in Chromium Content Script `ISOLATED` world (`window.customElements === null`)
+ * and in `MAIN` / Extension / Next.js worlds (`customElements.define`).
  */
-export class VwsAgentPillElement extends HTMLElement {
+class VwsAgentPillController {
+  private readonly host: HTMLElement
+  private isConnectedState = false
   private bar: HTMLFormElement | null = null
   private handleBtn: HTMLButtonElement | null = null
   private handleBadge: HTMLElement | null = null
@@ -226,6 +247,8 @@ export class VwsAgentPillElement extends HTMLElement {
   private skillsFetchInFlight: Promise<void> | null = null
   private autoRunBannerEl: HTMLElement | null = null
   private pendingAutoRunSkill: CachedSkillItem | null = null
+  private pendingWakeRecord: PendingAgentWakeRecord | null = null
+  private handledWakeIds = new Set<string>()
   private checkedAutoRunUrl = ''
   private lastBacktickTime = 0
   private unsubscribeCommands: (() => void) | undefined
@@ -242,9 +265,13 @@ export class VwsAgentPillElement extends HTMLElement {
   private isProcessing = false
   private isAllowAll = false
   private contentVisible = false
-  private lastAssistantMessage: string | null = null
+  lastAssistantMessage: string | null = null
   private conversationHistory: AgentChatMessage[] = []
   private activeAbort: AbortController | null = null
+  private runtimeClient: AgentRuntimeSyncClient | null = null
+  private activeBackgroundRun: ActiveAgentRunSnapshot | null = null
+  private sidePanelOpenState = false
+  private activePillApprovalId = ''
   private extensionBridgeKnown = false
   private pillSessionId = ''
 
@@ -270,6 +297,7 @@ export class VwsAgentPillElement extends HTMLElement {
   private keydownListener: ((e: KeyboardEvent) => void) | undefined
   private customOpenListener: ((e: Event) => void) | undefined
   private customDrawerOpenListener: ((e: Event) => void) | undefined
+  private customWakeListener: ((e: Event) => void) | undefined
   private injectedDrawerEnabled = false
   private unsubscribeInjectedDrawer: (() => void) | null = null
   private windowMessageListener: ((e: MessageEvent) => void) | undefined
@@ -281,13 +309,16 @@ export class VwsAgentPillElement extends HTMLElement {
   private mediaQueryListener: (() => void) | undefined
   private storageThemeListener: ((e: StorageEvent) => void) | undefined
 
-  connectedCallback(): void {
-    if (this.shadowRoot) return
+  constructor(host: HTMLElement) {
+    this.host = host
+  }
 
-    const shadow = this.attachShadow({ mode: 'open' })
-    const styleEl = document.createElement('style')
-    styleEl.textContent = wrapUiStyles(pillStyles)
-    shadow.appendChild(styleEl)
+  connect(): void {
+    if (this.isConnectedState || this.host.shadowRoot) return
+    this.isConnectedState = true
+
+    const shadow = this.host.attachShadow({ mode: 'open' })
+    applyShadowStyles(shadow, wrapUiStyles(pillStyles))
 
     this.initAllowAllState()
     this.initTheme()
@@ -398,6 +429,11 @@ export class VwsAgentPillElement extends HTMLElement {
       this.unsubscribeSharedSessions = subscribeSharedAgentSessions(() => {
         this.syncFromSharedSession()
       })
+    } else if (hasExtensionRuntimeSync()) {
+      this.runtimeClient = new AgentRuntimeSyncClient()
+      this.runtimeClient.subscribe((event, state) => {
+        this.handleRuntimeSyncEvent(event, state)
+      })
     } else {
       void fetchExtensionActiveAgentSession().then((snap) => {
         if (snap) this.applyExtensionSessionSnapshot(snap)
@@ -442,7 +478,13 @@ export class VwsAgentPillElement extends HTMLElement {
     }
   }
 
-  disconnectedCallback(): void {
+  disconnect(): void {
+    if (!this.isConnectedState) return
+    this.isConnectedState = false
+    if (this.runtimeClient) {
+      this.runtimeClient.destroy()
+      this.runtimeClient = null
+    }
     this.activeAbort?.abort()
     this.activeAbort = null
     this.modelPopoverCtrl?.destroy()
@@ -473,6 +515,10 @@ export class VwsAgentPillElement extends HTMLElement {
     if (this.customDrawerOpenListener) {
       window.removeEventListener('vws:agent_drawer_open', this.customDrawerOpenListener)
       this.customDrawerOpenListener = undefined
+    }
+    if (this.customWakeListener) {
+      window.removeEventListener('vws:agent_wake', this.customWakeListener)
+      this.customWakeListener = undefined
     }
     this.unsubscribeInjectedDrawer?.()
     this.unsubscribeInjectedDrawer = null
@@ -554,7 +600,7 @@ export class VwsAgentPillElement extends HTMLElement {
           : typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
             ? 'dark'
             : 'light'
-    this.setAttribute('data-theme', effective)
+    this.host.setAttribute('data-theme', effective)
     this.modelPopoverCtrl?.update()
   }
 
@@ -595,60 +641,70 @@ export class VwsAgentPillElement extends HTMLElement {
   private renderDom(shadow: ShadowRoot): void {
     // 1. Ghost Vanish Pill (for dual-ghost animation during remote open)
     const vanishGhost = document.createElement('div')
-    vanishGhost.className = 'agent-ghost-pill vanish hidden'
-    vanishGhost.innerHTML = `<div class="ghost-icon"><img class="kiki-pill-img" src="${KIKI_IDLE_SPRITE_DATA_URL}" alt="" draggable="false" aria-hidden="true" /></div>`
+    vanishGhost.className = 'agent-ghost-pill vanish hidden fixed z-[2147483640] flex h-10 items-center overflow-hidden rounded-full pl-[5px] pointer-events-none'
+    GME_setInnerHTML(
+      vanishGhost,
+      `<div class="ghost-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-full"><img class="kiki-pill-img block h-[26px] w-[26px] object-contain pointer-events-none select-none" src="${KIKI_IDLE_SPRITE_DATA_URL}" alt="" draggable="false" aria-hidden="true" /></div>`
+    )
     shadow.appendChild(vanishGhost)
     this.vanishGhostEl = vanishGhost
 
     // 2. Ghost Reappear Pill (for dual-ghost animation during remote close)
     const reappearGhost = document.createElement('div')
-    reappearGhost.className = 'agent-ghost-pill reappear hidden'
-    reappearGhost.innerHTML = `<div class="ghost-icon"><img class="kiki-pill-img" src="${KIKI_IDLE_SPRITE_DATA_URL}" alt="" draggable="false" aria-hidden="true" /></div>`
+    reappearGhost.className = 'agent-ghost-pill reappear hidden fixed z-[2147483640] flex h-10 items-center overflow-hidden rounded-full pl-[5px] pointer-events-none'
+    GME_setInnerHTML(
+      reappearGhost,
+      `<div class="ghost-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-full"><img class="kiki-pill-img block h-[26px] w-[26px] object-contain pointer-events-none select-none" src="${KIKI_IDLE_SPRITE_DATA_URL}" alt="" draggable="false" aria-hidden="true" /></div>`
+    )
     shadow.appendChild(reappearGhost)
     this.reappearGhostEl = reappearGhost
 
     // 3. Quick Answer Card
     const cardEl = document.createElement('div')
-    cardEl.className = 'agent-quick-card hidden'
+    cardEl.className =
+      'agent-quick-card hidden fixed left-1/2 bottom-[68px] z-[2147483640] flex max-h-[420px] w-[min(90vw,528px)] -translate-x-1/2 flex-col overflow-hidden rounded-3xl pointer-events-auto select-none'
     cardEl.setAttribute('role', 'dialog')
     cardEl.setAttribute('aria-label', t('agent.quickCardTitle'))
-    cardEl.innerHTML = `
-      <div class="quick-card-head">
-        <div class="quick-card-title">
+    GME_setInnerHTML(
+      cardEl,
+      `
+      <div class="quick-card-head flex h-10 shrink-0 items-center justify-between px-3.5">
+        <div class="quick-card-title flex items-center gap-1.5 text-mm-ui font-semibold">
           ${SVG_SPARKLES}
           <span>${t('agent.quickCardTitle')}</span>
         </div>
-        <div class="quick-card-controls">
-          <button type="button" class="quick-card-ctrl-btn" data-action="open-sidebar" title="${currentLocale() === 'zh' ? '打开侧栏' : 'Open sidebar'}" aria-label="${currentLocale() === 'zh' ? '打开侧栏' : 'Open sidebar'}">${SVG_SIDEBAR}</button>
-          <button type="button" class="quick-card-ctrl-btn" data-action="minimize-card" title="${t('agent.quickCardMinimize')}">${SVG_MINUS}</button>
-          <button type="button" class="quick-card-ctrl-btn" data-action="close-card" title="${t('agent.quickCardClose')}">${SVG_CLOSE}</button>
+        <div class="quick-card-controls flex items-center gap-1">
+          <button type="button" class="quick-card-ctrl-btn flex h-6 w-6 items-center justify-center rounded-md border-0 bg-transparent p-0 cursor-pointer transition-colors" data-action="open-sidebar" title="${currentLocale() === 'zh' ? '打开侧栏' : 'Open sidebar'}" aria-label="${currentLocale() === 'zh' ? '打开侧栏' : 'Open sidebar'}">${SVG_SIDEBAR}</button>
+          <button type="button" class="quick-card-ctrl-btn flex h-6 w-6 items-center justify-center rounded-md border-0 bg-transparent p-0 cursor-pointer transition-colors" data-action="minimize-card" title="${t('agent.quickCardMinimize')}">${SVG_MINUS}</button>
+          <button type="button" class="quick-card-ctrl-btn flex h-6 w-6 items-center justify-center rounded-md border-0 bg-transparent p-0 cursor-pointer transition-colors" data-action="close-card" title="${t('agent.quickCardClose')}">${SVG_CLOSE}</button>
         </div>
       </div>
-      <div class="quick-card-body">
-        <div class="quick-card-approval hidden"></div>
-        <div class="quick-card-tools hidden"></div>
-        <div class="quick-card-stream-text"></div>
-        <div class="quick-card-status hidden" role="status" aria-live="polite">
-          <span class="quick-card-spinner">${SVG_SPINNER}</span>
-          <span class="quick-card-status-text"></span>
+      <div class="quick-card-body flex-1 overflow-y-auto p-3.5 text-mm-body leading-[1.6] select-text">
+        <div class="quick-card-approval hidden mb-2.5 flex flex-col gap-1.5 rounded-2xl px-3.5 py-3"></div>
+        <div class="quick-card-tools hidden mb-2.5 flex flex-wrap gap-1.5"></div>
+        <div class="quick-card-stream-text whitespace-pre-wrap break-words"></div>
+        <div class="quick-card-status hidden flex items-center gap-2 py-0.5 text-mm-ui font-normal" role="status" aria-live="polite">
+          <span class="quick-card-spinner inline-flex shrink-0 items-center justify-center">${SVG_SPINNER}</span>
+          <span class="quick-card-status-text min-w-0 truncate"></span>
         </div>
-        <button type="button" class="quick-card-open-sidebar hidden" data-action="open-full-sidebar">
+        <button type="button" class="quick-card-open-sidebar hidden mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-transparent px-2.5 py-1 text-mm-caption font-medium cursor-pointer transition-colors" data-action="open-full-sidebar">
           ${SVG_SIDEBAR}
           <span>${currentLocale() === 'zh' ? '在侧栏查看全部' : 'Open full reply in sidebar'}</span>
         </button>
-        <div class="live-code-box hidden">
-          <div class="live-code-head">
+        <div class="live-code-box hidden mt-3 overflow-hidden rounded-lg">
+          <div class="live-code-head flex items-center justify-between px-2.5 py-1.5 text-mm-caption">
             <span>${t('agent.liveCodeTitle')}</span>
           </div>
-          <pre class="live-code-content"></pre>
-          <div class="live-code-actions">
-            <button type="button" class="btn-code-action btn-code-run" data-action="run-code">${t('agent.runOnPage')}</button>
-            <button type="button" class="btn-code-action btn-code-undo" data-action="undo-code">${t('agent.undoModifications')}</button>
-            <button type="button" class="btn-code-action btn-code-save" data-action="save-code">${t('agent.saveAsScript')}</button>
+          <pre class="live-code-content m-0 max-h-[180px] overflow-y-auto p-2.5 font-mono text-mm-ui leading-[1.5] whitespace-pre"></pre>
+          <div class="live-code-actions flex gap-1.5 px-2.5 py-2">
+            <button type="button" class="btn-code-action btn-code-run rounded-[5px] px-2.5 py-1 text-mm-caption cursor-pointer transition-colors" data-action="run-code">${t('agent.runOnPage')}</button>
+            <button type="button" class="btn-code-action btn-code-undo rounded-[5px] px-2.5 py-1 text-mm-caption cursor-pointer transition-colors" data-action="undo-code">${t('agent.undoModifications')}</button>
+            <button type="button" class="btn-code-action btn-code-save rounded-[5px] px-2.5 py-1 text-mm-caption cursor-pointer transition-colors" data-action="save-code">${t('agent.saveAsScript')}</button>
           </div>
         </div>
       </div>
     `
+    )
     shadow.appendChild(cardEl)
     this.quickCardEl = cardEl
 
@@ -675,55 +731,62 @@ export class VwsAgentPillElement extends HTMLElement {
 
     // 4. Main Pill Bar (Fixed single-level element 1:1 with Yggdrasil form)
     const bar = document.createElement('form')
-    bar.className = 'agent-pill-bar'
-    bar.innerHTML = `
+    bar.className = 'agent-pill-bar fixed left-1/2 bottom-5 z-[2147483640] flex h-10 -translate-x-1/2 items-center overflow-hidden rounded-full pointer-events-auto select-none'
+    GME_setInnerHTML(
+      bar,
+      `
       <!-- Left Kiki Sprite: Drag handle when collapsed; Close button when expanded -->
-      <button type="button" class="agent-handle-btn centered" aria-label="${t('agent.barAria')}" title="${t('agent.barDragHint')}">
-        <span class="agent-handle-badge hidden"></span>
-        <span class="agent-handle-icon"><img class="kiki-pill-img" src="${KIKI_IDLE_SPRITE_DATA_URL}" alt="" draggable="false" aria-hidden="true" /></span>
+      <button type="button" class="agent-handle-btn centered relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 outline-none" aria-label="${t('agent.barAria')}" title="${t('agent.barDragHint')}">
+        <span class="agent-handle-badge hidden absolute top-[1px] right-[1px] h-2 w-2 rounded-full pointer-events-none"></span>
+        <span class="agent-handle-icon inline-flex h-[26px] w-[26px] items-center justify-center"><img class="kiki-pill-img block h-[26px] w-[26px] object-contain pointer-events-none select-none" src="${KIKI_IDLE_SPRITE_DATA_URL}" alt="" draggable="false" aria-hidden="true" /></span>
       </button>
 
       <!-- Collapsed Typewriter Label -->
-      <span class="agent-typewriter-text"></span>
+      <span class="agent-typewriter-text ml-1.5 inline-flex items-center text-mm-body font-medium tracking-[0.01em] whitespace-nowrap select-none pointer-events-none"></span>
 
       <!-- Expanded Content Row -->
-      <div class="agent-expanded-content">
-        <span class="agent-skill-chip hidden" data-ref="skill-chip"></span>
-        <input type="text" class="agent-prompt-input" placeholder="${t('agent.barPlaceholder')}" autocomplete="off" />
+      <div class="agent-expanded-content ml-1.5 h-full min-w-0 flex-1 items-center gap-1.5">
+        <span class="agent-skill-chip hidden inline-flex h-[22px] max-w-[150px] shrink-0 items-center gap-1 rounded-full pl-2 pr-1.5 text-mm-caption font-semibold" data-ref="skill-chip"></span>
+        <input type="text" class="agent-prompt-input min-w-0 flex-1 border-0 bg-transparent px-1 text-mm-ui outline-none" placeholder="${t('agent.barPlaceholder')}" autocomplete="off" />
 
         <!-- Sparkles Button: Restore recent answer -->
-        <button type="button" class="btn-restore-answer hidden" title="${t('agent.restoreQuickAnswer')}" aria-label="${t('agent.restoreQuickAnswer')}">
+        <button type="button" class="btn-restore-answer hidden flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 cursor-pointer transition-colors" title="${t('agent.restoreQuickAnswer')}" aria-label="${t('agent.restoreQuickAnswer')}">
           ${SVG_SPARKLES}
         </button>
 
         <!-- Models & Platform Popover Button (YGGIT Sliders) -->
-        <button type="button" class="btn-model-popover" title="${t('agent.quickSwitchModel')}" aria-label="${t('agent.quickSwitchModel')}" aria-haspopup="dialog" aria-expanded="false">
+        <button type="button" class="btn-model-popover flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 cursor-pointer transition-transform active:scale-[0.92]" title="${t('agent.quickSwitchModel')}" aria-label="${t('agent.quickSwitchModel')}" aria-haspopup="dialog" aria-expanded="false">
           ${QMP_SLIDERS_ICON_SVG}
         </button>
 
         <!-- Sidebar Toggle Button -->
-        <button type="button" class="btn-open-sidebar" title="${t('popup.agentSidePanel')}" aria-label="${t('popup.agentSidePanel')}">
+        <button type="button" class="btn-open-sidebar flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 cursor-pointer transition-transform active:scale-[0.92]" title="${t('popup.agentSidePanel')}" aria-label="${t('popup.agentSidePanel')}">
           ${SVG_SIDEBAR}
         </button>
 
         <!-- Send Button -->
-        <button type="submit" class="btn-send-prompt" aria-label="${t('agent.send')}">
-          <span class="send-icon">${SVG_SEND}</span>
+        <button type="submit" class="btn-send-prompt flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-0 p-0 text-white cursor-pointer transition-all" aria-label="${t('agent.send')}">
+          <span class="send-icon flex h-[15px] w-[15px] items-center justify-center">${SVG_SEND}</span>
           <span class="send-spinner hidden">${SVG_SPINNER}</span>
         </button>
       </div>
     `
+    )
     shadow.appendChild(bar)
     this.bar = bar
 
     // 5. Unified Command / Skill Menu (floats directly above the expanded pill bar on `>` or `/`)
     const commandMenu = document.createElement('div')
-    commandMenu.className = 'agent-command-menu hidden'
+    commandMenu.className =
+      'agent-command-menu hidden fixed left-1/2 bottom-[70px] z-[2147483645] flex max-h-[min(360px,calc(100vh-110px))] w-[min(540px,calc(100vw-24px))] -translate-x-1/2 flex-col overflow-hidden rounded-2xl pointer-events-auto'
     commandMenu.setAttribute('role', 'listbox')
-    commandMenu.innerHTML = `
-      <ul class="agent-command-list"></ul>
-      <div class="agent-command-footer"></div>
+    GME_setInnerHTML(
+      commandMenu,
+      `
+      <ul class="agent-command-list m-0 flex-1 list-none overflow-y-auto p-1.5"></ul>
+      <div class="agent-command-footer shrink-0 px-3 py-1.5 text-mm-caption"></div>
     `
+    )
     shadow.appendChild(commandMenu)
     this.commandMenuEl = commandMenu
     this.commandListEl = commandMenu.querySelector('.agent-command-list')
@@ -739,20 +802,27 @@ export class VwsAgentPillElement extends HTMLElement {
 
     // 6. Auto-run suggestion banner (shown only for Skills configured with `autoRun: 'ask'`)
     const autoRunBanner = document.createElement('div')
-    autoRunBanner.className = 'agent-autorun-banner hidden'
-    autoRunBanner.innerHTML = `
-      <span class="agent-autorun-text"></span>
-      <div class="agent-autorun-actions">
-        <button type="button" class="agent-autorun-run"></button>
-        <button type="button" class="agent-autorun-dismiss"></button>
+    autoRunBanner.className =
+      'agent-autorun-banner hidden fixed left-1/2 bottom-[66px] z-[2147483644] flex max-w-[min(460px,calc(100vw-24px))] -translate-x-1/2 items-center gap-2.5 rounded-xl py-2 pl-3 pr-2.5 text-mm-ui pointer-events-auto'
+    GME_setInnerHTML(
+      autoRunBanner,
+      `
+      <span class="agent-autorun-text min-w-0 truncate"></span>
+      <div class="agent-autorun-actions inline-flex shrink-0 items-center gap-1.5">
+        <button type="button" class="agent-autorun-run rounded-md border-0 px-2.5 py-1 text-mm-caption font-semibold text-white cursor-pointer"></button>
+        <button type="button" class="agent-autorun-dismiss rounded-md border-0 px-2.5 py-1 text-mm-caption font-semibold cursor-pointer"></button>
       </div>
     `
+    )
     shadow.appendChild(autoRunBanner)
     this.autoRunBannerEl = autoRunBanner
     autoRunBanner.querySelector('.agent-autorun-run')?.addEventListener('click', () => {
+      const wake = this.pendingWakeRecord
       const skill = this.pendingAutoRunSkill
       this.hideAutoRunBanner()
-      if (skill) {
+      if (wake) {
+        void this.executeAgentWake(wake)
+      } else if (skill) {
         this.runWithSkill(skill)
       }
     })
@@ -878,7 +948,7 @@ export class VwsAgentPillElement extends HTMLElement {
   }
 
   private buildModelPopoverState() {
-    const themeAttr = this.getAttribute('data-theme') === 'light' ? ('light' as const) : ('dark' as const)
+    const themeAttr = this.host.getAttribute('data-theme') === 'light' ? ('light' as const) : ('dark' as const)
     if (this.isServerAgentOwned()) {
       const channelMap = new Map<string, string>()
       for (const item of this.serverModels) {
@@ -1321,6 +1391,14 @@ export class VwsAgentPillElement extends HTMLElement {
     }
     window.addEventListener('vws:agent_drawer_open', this.customDrawerOpenListener)
 
+    this.customWakeListener = (event: Event) => {
+      const detail = (event as CustomEvent<PendingAgentWakeRecord | undefined>).detail
+      if (detail) {
+        this.handleIncomingAgentWake(detail)
+      }
+    }
+    window.addEventListener('vws:agent_wake', this.customWakeListener)
+
     this.injectedDrawerEnabled = getStoredInjectedDrawerEnabled()
     void loadWebInjectedDrawerEnabled().then((enabled) => {
       this.injectedDrawerEnabled = enabled
@@ -1336,26 +1414,38 @@ export class VwsAgentPillElement extends HTMLElement {
         this.quickCardCtrl?.hide()
         this.closeBar()
         openInjectedAgentDrawer('open')
+      } else if (event.data?.type === 'MAGICKMONKEY_AGENT_WAKE' && event.data.payload && !this.isServerAgentOwned()) {
+        this.handleIncomingAgentWake(event.data.payload as PendingAgentWakeRecord)
       } else if (event.data?.type === 'MAGICKMONKEY_LOCALE_CHANGED' && event.data.payload?.locale) {
-        setLocale(event.data.payload.locale)
+        applySyncedLocale(event.data.payload.locale)
       } else if (event.data?.type === 'MAGICKMONKEY_PILL_CONFIG_CHANGED' && event.data.payload) {
         this.handleConfigChanged(event.data.payload)
       } else if (event.data?.type === 'MAGICKMONKEY_SIDEPANEL_STATE' && !this.isServerAgentOwned()) {
         const sidePanelOpen = Boolean(event.data.payload?.open)
+        this.sidePanelOpenState = sidePanelOpen
         if (sidePanelOpen) {
           this.modelPopoverCtrl?.close()
           this.quickCardCtrl?.hide()
           this.closeBar()
-          this.style.display = 'none'
+          this.host.style.display = 'none'
         } else {
-          this.style.display = ''
+          this.host.style.display = ''
           void loadWebModelProfiles().then((store) => {
             this.store = store
             this.modelPopoverCtrl?.update()
           })
-          void fetchExtensionActiveAgentSession().then((snap) => {
-            if (snap) this.applyExtensionSessionSnapshot(snap)
-          })
+          if (this.activeBackgroundRun) {
+            if (this.isDormant || this.bar?.classList.contains('is-dormant')) {
+              this.isDormant = false
+              this.bar?.classList.remove('is-dormant')
+            }
+            this.openBar()
+            this.syncPillFromActiveBackgroundRun(this.activeBackgroundRun, true)
+          } else if (!hasExtensionRuntimeSync()) {
+            void fetchExtensionActiveAgentSession().then((snap) => {
+              if (snap) this.applyExtensionSessionSnapshot(snap)
+            })
+          }
         }
       } else if (
         event.data?.source === AGENT_RESPONSE_SOURCE &&
@@ -1376,7 +1466,7 @@ export class VwsAgentPillElement extends HTMLElement {
       if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
         chrome.runtime.onMessage.addListener((message) => {
           if (message?.type === 'MAGICKMONKEY_LOCALE_CHANGED' && message.payload?.locale) {
-            setLocale(message.payload.locale)
+            applySyncedLocale(message.payload.locale)
           } else if (message?.type === 'MAGICKMONKEY_PILL_CONFIG_CHANGED' && message.payload) {
             this.handleConfigChanged(message.payload)
           }
@@ -1434,7 +1524,7 @@ export class VwsAgentPillElement extends HTMLElement {
   private syncFullscreenVisibility(): void {
     const doc = document as Document & { webkitFullscreenElement?: Element | null }
     const isFullscreen = Boolean(doc.fullscreenElement || doc.webkitFullscreenElement)
-    this.classList.toggle('is-fullscreen-hidden', isFullscreen)
+    this.host.classList.toggle('is-fullscreen-hidden', isFullscreen)
   }
 
   /**
@@ -1488,9 +1578,9 @@ export class VwsAgentPillElement extends HTMLElement {
   }
 
   private ensureSkillsLoaded(force = false): void {
-    const stale = Date.now() - this.skillsLoadedAt > 30_000
+    const stale = Date.now() - this.skillsLoadedAt > 20_000
     if ((!force && this.skillsLoadedAt > 0 && !stale) || this.skillsFetchInFlight) return
-    this.skillsFetchInFlight = callAgentTool('ext_skills_list', {}, false, 800)
+    this.skillsFetchInFlight = callAgentTool('ext_skills_list', {}, false, 5_000)
       .then((res) => {
         if (res.ok && res.result && typeof res.result === 'object') {
           const rawSkills = (res.result as { skills?: unknown }).skills
@@ -1529,15 +1619,7 @@ export class VwsAgentPillElement extends HTMLElement {
 
   private getManualSkillItems(query: string): CachedSkillItem[] {
     if (this.cachedSkills.length > 0) {
-      const q = query.trim().toLowerCase()
-      return this.cachedSkills
-        .filter((s) => {
-          if (s.enabled === false) return false
-          if (s.allowManual === false) return false
-          if (!q) return true
-          return s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q) || (s.keywords ?? []).some((kw) => kw.toLowerCase().includes(q))
-        })
-        .sort((a, b) => a.name.localeCompare(b.name))
+      return filterSlashSkillCandidates(this.cachedSkills, query)
     }
     return filterManualSkills([...BUILTIN_SKILLS], query).map((s) => ({
       id: s.id,
@@ -1562,7 +1644,7 @@ export class VwsAgentPillElement extends HTMLElement {
     this.skillChipEl.classList.remove('hidden')
     GME_setInnerHTML(
       this.skillChipEl,
-      `<span class="agent-skill-chip-label">${escapeCommandHtml(skill.name)}</span><button type="button" class="agent-skill-chip-remove" aria-label="Remove skill">×</button>`
+      `<span class="agent-skill-chip-label truncate">${escapeCommandHtml(skill.name)}</span><button type="button" class="agent-skill-chip-remove appearance-none border-0 bg-transparent px-0.5 text-mm-body leading-none text-inherit opacity-75 hover:opacity-100 cursor-pointer" aria-label="Remove skill">×</button>`
     )
     this.skillChipEl.querySelector('.agent-skill-chip-remove')?.addEventListener('click', (e) => {
       e.preventDefault()
@@ -1574,6 +1656,7 @@ export class VwsAgentPillElement extends HTMLElement {
 
   private showAutoRunBanner(skill: CachedSkillItem): void {
     if (!this.autoRunBannerEl) return
+    this.pendingWakeRecord = null
     this.pendingAutoRunSkill = skill
     const isZh = currentLocale() === 'zh'
     const textEl = this.autoRunBannerEl.querySelector('.agent-autorun-text')
@@ -1587,9 +1670,101 @@ export class VwsAgentPillElement extends HTMLElement {
     this.autoRunBannerEl.classList.remove('hidden')
   }
 
+  private showWakeBanner(wake: PendingAgentWakeRecord): void {
+    if (!this.autoRunBannerEl) return
+    this.pendingAutoRunSkill = null
+    this.pendingWakeRecord = wake
+    const isZh = currentLocale() === 'zh'
+    const textEl = this.autoRunBannerEl.querySelector('.agent-autorun-text')
+    const runBtn = this.autoRunBannerEl.querySelector('.agent-autorun-run')
+    const dismissBtn = this.autoRunBannerEl.querySelector('.agent-autorun-dismiss')
+    if (textEl) {
+      if (wake.confirmPrompt) {
+        textEl.textContent = wake.confirmPrompt
+      } else {
+        textEl.textContent =
+          wake.intentMode === 'always_agent'
+            ? isZh
+              ? `探针请求唤醒 Kiki（${wake.reason}），是否运行？`
+              : `Probe requested Kiki (${wake.reason}). Run now?`
+            : isZh
+              ? `探针检测到待适配页面（${wake.reason}），是否唤醒 Kiki 生成专属脚本？`
+              : `Probe detected unadapted page (${wake.reason}). Wake Kiki to materialize a site script?`
+      }
+    }
+    if (runBtn) {
+      runBtn.textContent = wake.intentMode === 'always_agent' ? (isZh ? '运行' : 'Run') : isZh ? '生成' : 'Generate'
+    }
+    if (dismissBtn) dismissBtn.textContent = isZh ? '忽略' : 'Dismiss'
+    this.autoRunBannerEl.classList.remove('hidden')
+  }
+
   private hideAutoRunBanner(): void {
     this.pendingAutoRunSkill = null
+    this.pendingWakeRecord = null
     this.autoRunBannerEl?.classList.add('hidden')
+  }
+
+  private handleIncomingAgentWake(wake: PendingAgentWakeRecord): void {
+    if (!wake || typeof wake.wakeId !== 'string' || !wake.wakeId || this.isServerAgentOwned()) return
+    if (this.handledWakeIds.has(wake.wakeId)) return
+    this.handledWakeIds.add(wake.wakeId)
+    if (this.handledWakeIds.size > 50) {
+      const oldest = this.handledWakeIds.values().next().value
+      if (oldest) this.handledWakeIds.delete(oldest)
+    }
+
+    if (this.isDormant || this.bar?.classList.contains('is-dormant')) {
+      this.isDormant = false
+      this.bar?.classList.remove('is-dormant')
+    }
+
+    if (wake.mode === 'silent' && !this.isProcessing) {
+      void this.executeAgentWake(wake)
+    } else {
+      this.showWakeBanner(wake)
+    }
+  }
+
+  private async executeAgentWake(wake: PendingAgentWakeRecord): Promise<void> {
+    if (this.isProcessing) return
+    const url = wake.url || (typeof window !== 'undefined' ? window.location.href : '')
+    const isZh = currentLocale() === 'zh'
+    const explicitSkill: CachedSkillItem | undefined = wake.skill
+      ? {
+          id: wake.skill,
+          name: wake.skill,
+          description: wake.reason,
+        }
+      : undefined
+
+    const displayTitle = buildAgentWakeDisplayTitle(wake, isZh, url)
+    const wakePrompt = buildAgentWakeExecutionPrompt(wake, url)
+
+    const wantsLargeModel = wake.intentMode !== 'always_agent' || wake.requestedTier === 'large' || wake.actualTier === 'large'
+    if (wantsLargeModel && !this.isServerAgentOwned()) {
+      const store = this.store ?? (await loadWebModelProfiles().catch(() => null))
+      if (store) {
+        const active = getActiveModelProfile(store)
+        if (active.config.provider === 'browser-ai' || active.config.provider === 'browser-local') {
+          const largeCandidate = store.profiles.find((p) => p.config.provider !== 'browser-ai' && p.config.provider !== 'browser-local' && hasProfileCredentials(p.config))
+          if (largeCandidate) {
+            const nextStore = setActiveModelProfile(store, largeCandidate.id)
+            this.store = nextStore
+            await saveWebModelProfiles(nextStore).catch(() => undefined)
+            this.modelPopoverCtrl?.update()
+          }
+        }
+      }
+    }
+
+    this.revealAndOpenBar()
+    await this.handleSubmitPrompt({
+      explicitSkill,
+      overridePrompt: displayTitle,
+      executionPrompt: wakePrompt,
+      preferLargeModel: wantsLargeModel,
+    })
   }
 
   private runWithSkill(skill: CachedSkillItem): void {
@@ -1697,7 +1872,10 @@ export class VwsAgentPillElement extends HTMLElement {
     }
 
     if (this.commandItems.length === 0) {
-      GME_setInnerHTML(this.commandListEl, `<li class="agent-command-empty">${escapeCommandHtml(isZh ? '无匹配技能或命令' : 'No matching skills or commands')}</li>`)
+      GME_setInnerHTML(
+        this.commandListEl,
+        `<li class="agent-command-empty px-3 py-[18px] text-center text-mm-ui">${escapeCommandHtml(isZh ? '无匹配技能或命令' : 'No matching skills or commands')}</li>`
+      )
       return
     }
 
@@ -1705,13 +1883,14 @@ export class VwsAgentPillElement extends HTMLElement {
       .map((entry, idx) => {
         const selectedClass = idx === this.commandSelectedIndex ? ' is-selected' : ''
         if (entry.kind === 'skill') {
-          const hintHtml = entry.skill.description ? `<div class="agent-command-hint">${escapeCommandHtml(entry.skill.description)}</div>` : ''
-          const badge = this.activeMenuMode === 'slash' ? '<span class="agent-menu-badge is-skill">SKILL</span>' : ''
+          const hintHtml = entry.skill.description ? `<div class="agent-command-hint mt-[1px] truncate text-mm-caption">${escapeCommandHtml(entry.skill.description)}</div>` : ''
+          const badge =
+            this.activeMenuMode === 'slash' ? '<span class="agent-menu-badge is-skill shrink-0 rounded-sm px-[5px] py-0.5 text-[9px] font-bold tracking-[0.04em]">SKILL</span>' : ''
           return `
-            <li class="agent-command-item${selectedClass}" role="option" aria-selected="${idx === this.commandSelectedIndex}" data-index="${idx}">
-              <span class="agent-command-icon is-skill">✦</span>
-              <div class="agent-command-content">
-                <div class="agent-command-title">${escapeCommandHtml(entry.skill.name)}</div>
+            <li class="agent-command-item${selectedClass} flex items-center gap-2.5 rounded-lg border-l-2 border-transparent px-2.5 py-2 cursor-pointer transition-colors" role="option" aria-selected="${idx === this.commandSelectedIndex}" data-index="${idx}">
+              <span class="agent-command-icon is-skill inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-mm-body">✦</span>
+              <div class="agent-command-content min-w-0 flex-1">
+                <div class="agent-command-title truncate text-mm-body font-medium">${escapeCommandHtml(entry.skill.name)}</div>
                 ${hintHtml}
               </div>
               ${badge}
@@ -1721,13 +1900,14 @@ export class VwsAgentPillElement extends HTMLElement {
         const cmd = entry.cmd
         const titleText = cmd.title ?? cmd.text ?? cmd.id
         const iconHtml = cmd.iconHtml ? cmd.iconHtml : escapeCommandHtml(cmd.icon ?? '⌘')
-        const hintHtml = cmd.hint ? `<div class="agent-command-hint">${escapeCommandHtml(cmd.hint)}</div>` : ''
-        const badge = this.activeMenuMode === 'slash' ? '<span class="agent-menu-badge is-cmd">CMD</span>' : ''
+        const hintHtml = cmd.hint ? `<div class="agent-command-hint mt-[1px] truncate text-mm-caption">${escapeCommandHtml(cmd.hint)}</div>` : ''
+        const badge =
+          this.activeMenuMode === 'slash' ? '<span class="agent-menu-badge is-cmd shrink-0 rounded-sm px-[5px] py-0.5 text-[9px] font-bold tracking-[0.04em]">CMD</span>' : ''
         return `
-          <li class="agent-command-item${selectedClass}" role="option" aria-selected="${idx === this.commandSelectedIndex}" data-index="${idx}">
-            <span class="agent-command-icon">${iconHtml}</span>
-            <div class="agent-command-content">
-              <div class="agent-command-title">${escapeCommandHtml(titleText)}</div>
+          <li class="agent-command-item${selectedClass} flex items-center gap-2.5 rounded-lg border-l-2 border-transparent px-2.5 py-2 cursor-pointer transition-colors" role="option" aria-selected="${idx === this.commandSelectedIndex}" data-index="${idx}">
+            <span class="agent-command-icon inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-mm-body">${iconHtml}</span>
+            <div class="agent-command-content min-w-0 flex-1">
+              <div class="agent-command-title truncate text-mm-body font-medium">${escapeCommandHtml(titleText)}</div>
               ${hintHtml}
             </div>
             ${badge}
@@ -1998,12 +2178,185 @@ export class VwsAgentPillElement extends HTMLElement {
     }
   }
 
-  private async handleSubmitPrompt(options?: { explicitSkill?: CachedSkillItem }): Promise<void> {
-    const explicitSkill = options?.explicitSkill ?? this.selectedSkill
-    const rawPrompt = this.promptInput?.value.trim() ?? ''
+  private handleRuntimeSyncEvent(event: AgentRuntimeServerEvent, state: AgentRuntimeClientState): void {
+    if (event.type === 'state_sync') {
+      this.activeBackgroundRun = state.activeRun
+      this.isProcessing = Boolean(state.activeRun)
+      if (state.activeSessionId) {
+        this.pillSessionId = state.activeSessionId
+      }
+      const userAndAssistant = state.activeMessages.filter((m): m is Extract<typeof m, { kind: 'user' | 'assistant' }> => m.kind === 'user' || m.kind === 'assistant')
+      this.conversationHistory = userAndAssistant.slice(-16).map((m) => ({
+        role: m.kind,
+        content: m.text,
+      }))
+      const lastCompletedAssistant = [...userAndAssistant].reverse().find((m) => m.kind === 'assistant' && m.text.trim())
+      if (state.activeRun?.streamingAssistantText?.trim()) {
+        this.lastAssistantMessage = state.activeRun.streamingAssistantText
+      } else {
+        this.lastAssistantMessage = lastCompletedAssistant ? lastCompletedAssistant.text : null
+      }
+      if (!this.lastAssistantMessage && !state.activeRun) {
+        this.quickCardCtrl?.reset()
+      } else if (this.lastAssistantMessage && !state.activeRun && this.quickCardCtrl?.isVisible()) {
+        this.quickCardCtrl.setStatus('')
+        this.quickCardCtrl.updateStream(this.lastAssistantMessage)
+      }
+      this.updateAssistantState(Boolean(this.lastAssistantMessage || state.activeRun), Boolean(state.activeRun))
+      if (state.activeRun) {
+        this.syncPillFromActiveBackgroundRun(state.activeRun, false)
+      }
+      return
+    }
+
+    if (event.type === 'run_updated') {
+      this.activeBackgroundRun = event.activeRun
+      this.isProcessing = true
+      this.updateAssistantState(true, true)
+      this.syncPillFromActiveBackgroundRun(event.activeRun, false)
+      return
+    }
+
+    if (event.type === 'run_finished') {
+      this.activeBackgroundRun = null
+      this.activePillApprovalId = ''
+      this.isProcessing = false
+      this.isAllowAll = false
+      defaultAgentPermissionGate.resetRunState()
+      if (event.assistantText.trim()) {
+        this.lastAssistantMessage = event.assistantText
+        this.quickCardCtrl?.updateStream(event.assistantText)
+      }
+      this.quickCardCtrl?.setStatus('')
+      this.updateAssistantState(Boolean(this.lastAssistantMessage), false)
+    }
+  }
+
+  private syncPillFromActiveBackgroundRun(run: ActiveAgentRunSnapshot, forceRevealCard: boolean): void {
     const isZh = currentLocale() === 'zh'
-    const prompt = rawPrompt || (explicitSkill ? (isZh ? `在当前页面执行技能「${explicitSkill.name}」。` : `Run skill "${explicitSkill.name}" on the current page.`) : '')
+    if (!this.sidePanelOpenState && forceRevealCard) {
+      this.quickCardCtrl?.show()
+    }
+    const localizedStatus = run.phaseLabel ? describeThinkingStatus(run.phaseLabel, isZh) : ''
+    if (run.streamingAssistantText.trim()) {
+      this.lastAssistantMessage = run.streamingAssistantText
+      this.quickCardCtrl?.setStatus('')
+      this.quickCardCtrl?.updateStream(run.streamingAssistantText)
+    } else if (localizedStatus) {
+      this.quickCardCtrl?.setStatus(localizedStatus)
+    }
+
+    if (run.pendingApproval && !this.sidePanelOpenState && this.quickCardCtrl) {
+      const pending = run.pendingApproval
+      if (this.activePillApprovalId !== pending.approvalId) {
+        this.activePillApprovalId = pending.approvalId
+        void this.quickCardCtrl.showApprovalPrompt(pending.tool, pending.params).then((approved) => {
+          if (this.activePillApprovalId === pending.approvalId) {
+            this.activePillApprovalId = ''
+          }
+          this.runtimeClient?.sendCommand({
+            type: 'resolve_approval',
+            approvalId: pending.approvalId,
+            approved,
+          })
+        })
+      }
+    } else if (!run.pendingApproval) {
+      this.activePillApprovalId = ''
+    }
+  }
+
+  private async handleSubmitPrompt(options?: { explicitSkill?: CachedSkillItem; overridePrompt?: string; executionPrompt?: string; preferLargeModel?: boolean }): Promise<void> {
+    let explicitSkill = options?.explicitSkill ?? this.selectedSkill
+    const rawDisplayInput = options?.overridePrompt?.trim() || (this.promptInput?.value.trim() ?? '')
+    let rawPrompt = options?.executionPrompt?.trim() || rawDisplayInput
+    const isZh = currentLocale() === 'zh'
+    const currentPageUrl = typeof window !== 'undefined' ? window.location.href : ''
+
+    // Support direct `/skill-xxx [extra instructions]` Enter submission even without clicking a menu item
+    if (!explicitSkill && rawDisplayInput.startsWith('/')) {
+      if (this.cachedSkills.length === 0) {
+        this.ensureSkillsLoaded(true)
+        if (this.skillsFetchInFlight) {
+          await this.skillsFetchInFlight.catch(() => undefined)
+        }
+      }
+      const candidates = this.cachedSkills.length > 0 ? this.cachedSkills : this.getManualSkillItems('')
+      const directSlash = resolveDirectSlashSkillSubmission(rawDisplayInput, candidates)
+      if (directSlash) {
+        explicitSkill = directSlash.skill
+        rawPrompt = buildManualSlashSkillPrompt(directSlash.skill.name, directSlash.trailingPrompt, currentPageUrl, isZh)
+      }
+    }
+
+    const displayPrompt = rawDisplayInput || (explicitSkill ? `/${explicitSkill.name}` : '')
+    const prompt = rawPrompt || (explicitSkill ? buildManualSlashSkillPrompt(explicitSkill.name, '', currentPageUrl, isZh) : '')
     if (!prompt || this.isProcessing) return
+
+    // Extension Background Single Runtime Engine path (keeps run alive even if pill/sidepanel closes)
+    if (!this.isServerAgentOwned() && this.runtimeClient && hasExtensionRuntimeSync()) {
+      this.hideAutoRunBanner()
+      this.setSelectedSkill(null)
+      if (this.promptInput) {
+        this.promptInput.value = ''
+      }
+      this.isProcessing = true
+      this.updateAssistantState(true, true)
+      this.quickCardCtrl?.reset()
+      this.quickCardCtrl?.show()
+      this.quickCardCtrl?.setStatus(isZh ? '正在连接…' : 'Connecting…')
+
+      try {
+        this.store = await loadWebModelProfiles()
+      } catch {
+        // Keep cached store
+      }
+      const activeProvider = this.store ? getActiveModelProfile(this.store).config.provider : null
+      if ((activeProvider === 'browser-ai' || activeProvider === 'browser-local') && this.quickCardCtrl && this.store) {
+        const suggestion = suggestUpgradeByToolTierBoundary({
+          prompt,
+          currentProvider: activeProvider,
+          candidates: this.store.profiles.map((p) => ({
+            id: p.id,
+            channelId: p.id,
+            model: p.config.model,
+            provider: p.config.provider,
+            label: `${p.name} · ${p.config.model || p.config.provider}`,
+            hasCredentials: hasProfileCredentials(p.config),
+          })),
+        })
+        if (suggestion) {
+          this.quickCardCtrl.setStatus('')
+          const decision = await this.quickCardCtrl.showUpgradeCountdownBanner(suggestion.targetModel.label, suggestion.assessment.level, 10)
+          if (decision === 'cancelled') {
+            this.isProcessing = false
+            this.updateAssistantState(Boolean(this.lastAssistantMessage), false)
+            return
+          }
+          if (decision === 'switch' && suggestion.targetModel.id) {
+            const nextStore = setActiveModelProfile(this.store, suggestion.targetModel.id)
+            this.store = nextStore
+            await saveWebModelProfiles(nextStore).catch(() => undefined)
+            this.modelPopoverCtrl?.update()
+          }
+          this.quickCardCtrl.setStatus(isZh ? '正在连接…' : 'Connecting…')
+        }
+      }
+
+      const allowAllForRun = this.isAllowAll
+      this.runtimeClient.sendCommand({
+        type: 'start_run',
+        displayText: displayPrompt,
+        ...(prompt !== displayPrompt ? { executionPrompt: prompt } : {}),
+        ...(explicitSkill ? { explicitSkillId: explicitSkill.id } : {}),
+        ...(options?.preferLargeModel ? { preferLargeModel: true } : {}),
+        allowAll: allowAllForRun,
+        tabUrl: currentPageUrl,
+        sessionId: this.pillSessionId || null,
+        source: 'extension-pill',
+      })
+      return
+    }
 
     this.hideAutoRunBanner()
     this.setSelectedSkill(null)
@@ -2096,7 +2449,7 @@ export class VwsAgentPillElement extends HTMLElement {
     let skillsContext = ''
     if (explicitSkill) {
       try {
-        const skillRes = await callAgentTool('ext_skills_get', { id: explicitSkill.id }, false, 800)
+        const skillRes = await callAgentTool('ext_skills_get', { id: explicitSkill.id }, false, 5_000)
         if (skillRes.ok && skillRes.result && typeof skillRes.result === 'object') {
           skillsContext = buildSkillsSystemPrompt([{ skill: skillRes.result as SkillDescriptor, score: 100, reasons: ['explicit'] }], 'full')
         }
@@ -2177,6 +2530,55 @@ export class VwsAgentPillElement extends HTMLElement {
     let onDeviceProvider: 'browser-ai' | 'browser-local' | null = activeProvider === 'browser-ai' || activeProvider === 'browser-local' ? activeProvider : null
     let onDeviceModel: string | undefined = activeModel
     let cachedCompactContext: { tools: AgentToolDefinition[]; systemContent: string } | null = null
+    const prunedL2BoundaryTools = detectPrunedL2CapabilityBoundary(prompt)
+
+    if (onDeviceProvider && this.quickCardCtrl) {
+      const candidates = isServerPage
+        ? this.serverModels.map((m) => ({
+            id: `${m.channelId}::${m.id}`,
+            channelId: m.channelId,
+            model: m.id,
+            provider: m.provider,
+            label: `${m.channelName || m.channelId} · ${m.name || m.id}`,
+            hasCredentials: true,
+          }))
+        : (this.store?.profiles ?? []).map((p) => ({
+            id: p.id,
+            channelId: p.id,
+            model: p.config.model,
+            provider: p.config.provider,
+            label: `${p.name} · ${p.config.model || p.config.provider}`,
+            hasCredentials: hasProfileCredentials(p.config),
+          }))
+      const suggestion = suggestUpgradeByToolTierBoundary({
+        prompt,
+        currentProvider: onDeviceProvider,
+        candidates,
+      })
+      if (suggestion) {
+        this.quickCardCtrl.setStatus('')
+        const decision = await this.quickCardCtrl.showUpgradeCountdownBanner(suggestion.targetModel.label, suggestion.assessment.level, 10)
+        if (decision === 'cancelled') {
+          this.isProcessing = false
+          this.updateAssistantState(Boolean(this.lastAssistantMessage), false)
+          return
+        }
+        if (decision === 'switch') {
+          if (isServerPage && suggestion.targetModel.channelId && suggestion.targetModel.model) {
+            this.persistServerModelSelection(suggestion.targetModel.channelId, suggestion.targetModel.model)
+          } else if (!isServerPage && this.store && suggestion.targetModel.id) {
+            const nextStore = setActiveModelProfile(this.store, suggestion.targetModel.id)
+            this.store = nextStore
+            await saveWebModelProfiles(nextStore).catch(() => undefined)
+          }
+          this.modelPopoverCtrl?.update()
+          onDeviceProvider = null
+          this.quickCardCtrl.setStatus(isZh ? '正在连接…' : 'Connecting…')
+        } else {
+          this.quickCardCtrl.setStatus(isZh ? '正在思考…' : 'Thinking…')
+        }
+      }
+    }
 
     const prepareCompactOnDeviceTurn = async (messages: AgentChatMessage[]) => {
       if (!cachedCompactContext) {
@@ -2190,7 +2592,14 @@ export class VwsAgentPillElement extends HTMLElement {
           isCompactModel: true,
         })
         const capBlock = selection.tools.map((tool) => `- [tool] ${formatCompactToolSignature(tool)}: ${(tool.function.description || '').slice(0, 90)}`).join('\n')
-        const systemContent = [COMPACT_SYSTEM_PROMPT_BODY, pageContext, capBlock ? `## Available Tools\n${capBlock}` : '', skillsContext ? skillsContext.slice(0, 600) : '']
+        const l1BoundaryNotice = buildL1BoundaryPromptNotice(prunedL2BoundaryTools)
+        const systemContent = [
+          COMPACT_SYSTEM_PROMPT_BODY,
+          pageContext,
+          capBlock ? `## Available Tools\n${capBlock}` : '',
+          skillsContext ? skillsContext.slice(0, 600) : '',
+          l1BoundaryNotice,
+        ]
           .filter(Boolean)
           .join('\n\n')
         cachedCompactContext = { tools: selection.tools, systemContent }
@@ -2479,11 +2888,20 @@ export class VwsAgentPillElement extends HTMLElement {
    * Open the Kiki sidebar:
    * - On Magky Server pages, opens the right-hand workspace drawer via `mm_agent_drawer`.
    * - When the debug setting "Use In-Page Drawer (Debug)" is enabled (`true`), opens the
-   *   injected Shadow DOM `<vws-agent-drawer>` so `/browser` Agents can inspect and debug Kiki.
+   *   injected Shadow DOM `<magky-agent-drawer>` so `/browser` Agents can inspect and debug Kiki.
    * - By default (`false`), opens Chrome's native Side Panel (`GME_openAgentSidePanel` on admin pages
    *   or `tryOpenExtensionAgentSidePanel()` on web pages).
    */
   openSidebar(): void {
+    const hostEl = this.host as MagkyAgentPillHostElement
+    if (typeof hostEl.openSidebar === 'function') {
+      hostEl.openSidebar()
+      return
+    }
+    this.openSidebarImpl()
+  }
+
+  openSidebarImpl(): void {
     this.quickCardCtrl?.hide()
     this.closeBar()
     if (this.isServerAgentOwned()) {
@@ -2542,6 +2960,15 @@ export class VwsAgentPillElement extends HTMLElement {
    * @param page Target admin page path and hash (e.g. 'admin.html#agents/inpage')
    */
   openExtensionAdmin(page = 'admin.html#agents/inpage'): void {
+    const hostEl = this.host as MagkyAgentPillHostElement
+    if (typeof hostEl.openExtensionAdmin === 'function') {
+      hostEl.openExtensionAdmin(page)
+      return
+    }
+    this.openExtensionAdminImpl(page)
+  }
+
+  openExtensionAdminImpl(page = 'admin.html#agents/inpage'): void {
     // 1. Synchronous CustomEvent to isolated content script bridge (both window and document)
     if (typeof window !== 'undefined') {
       try {
@@ -2591,7 +3018,7 @@ export class VwsAgentPillElement extends HTMLElement {
       content: userscriptTemplate,
     })
 
-    const saveBtn = this.shadowRoot?.querySelector<HTMLButtonElement>('[data-action="save-code"]')
+    const saveBtn = this.host.shadowRoot?.querySelector<HTMLButtonElement>('[data-action="save-code"]')
     if (saveBtn) {
       saveBtn.textContent = res.ok ? '✓ 已保存' : '✕ 保存失败'
       setTimeout(() => {
@@ -2601,11 +3028,115 @@ export class VwsAgentPillElement extends HTMLElement {
   }
 }
 
+const pillControllers = new WeakMap<HTMLElement, VwsAgentPillController>()
+
+function getOrCreatePillController(host: HTMLElement): VwsAgentPillController {
+  let ctrl = pillControllers.get(host)
+  if (!ctrl) {
+    ctrl = new VwsAgentPillController(host)
+    pillControllers.set(host, ctrl)
+  }
+  return ctrl
+}
+
 /**
- * Register <vws-agent-pill> custom element.
+ * Imperatively mount `<magky-agent-pill>` controller and Shadow DOM onto `host`.
+ * Safe and idempotent in both Custom-Element worlds and Content Script `ISOLATED` worlds (`window.customElements === null`).
+ * @param host Target `<magky-agent-pill>` element
+ * @returns Mounted element with imperative Agent Pill methods attached
  */
-export function defineVwsAgentPill(): void {
-  if (typeof customElements !== 'undefined' && !customElements.get('vws-agent-pill')) {
-    customElements.define('vws-agent-pill', VwsAgentPillElement)
+export function mountMagkyAgentPill(host: HTMLElement): MagkyAgentPillHostElement {
+  const ctrl = getOrCreatePillController(host)
+  const target = host as MagkyAgentPillHostElement
+  if (typeof target.openBar !== 'function') {
+    target.openBar = () => ctrl.openBar()
+    target.closeBar = () => ctrl.closeBar()
+    target.revealAndOpenBar = (options) => ctrl.revealAndOpenBar(options)
+    target.toggleExpand = () => ctrl.toggleExpand()
+    target.openSidebar = () => ctrl.openSidebarImpl()
+    target.openAgentSettings = () => ctrl.openAgentSettings()
+    target.openModelSettings = () => ctrl.openModelSettings()
+    target.openExtensionAdmin = (page) => ctrl.openExtensionAdminImpl(page)
+  }
+  ctrl.connect()
+  return target
+}
+
+/**
+ * Imperatively tear down `<magky-agent-pill>` controller listeners and timers.
+ * @param host Target `<magky-agent-pill>` element
+ */
+export function unmountMagkyAgentPill(host: HTMLElement): void {
+  const ctrl = pillControllers.get(host)
+  if (ctrl) {
+    ctrl.disconnect()
+    pillControllers.delete(host)
   }
 }
+
+/**
+ * Custom element wrapper for `<magky-agent-pill>` when `CustomElementRegistry` is available.
+ */
+export class VwsAgentPillElement extends HTMLElement {
+  get lastAssistantMessage(): string | null {
+    return getOrCreatePillController(this).lastAssistantMessage
+  }
+
+  set lastAssistantMessage(value: string | null) {
+    getOrCreatePillController(this).lastAssistantMessage = value
+  }
+
+  connectedCallback(): void {
+    mountMagkyAgentPill(this)
+  }
+
+  disconnectedCallback(): void {
+    unmountMagkyAgentPill(this)
+  }
+
+  openBar(): void {
+    getOrCreatePillController(this).openBar()
+  }
+
+  closeBar(): void {
+    getOrCreatePillController(this).closeBar()
+  }
+
+  revealAndOpenBar(options?: { mode?: 'chat' | 'command' }): void {
+    getOrCreatePillController(this).revealAndOpenBar(options)
+  }
+
+  toggleExpand(): void {
+    getOrCreatePillController(this).toggleExpand()
+  }
+
+  openSidebar(): void {
+    getOrCreatePillController(this).openSidebarImpl()
+  }
+
+  openAgentSettings(): void {
+    getOrCreatePillController(this).openAgentSettings()
+  }
+
+  openModelSettings(): void {
+    getOrCreatePillController(this).openModelSettings()
+  }
+
+  openExtensionAdmin(page = 'admin.html#agents/inpage'): void {
+    getOrCreatePillController(this).openExtensionAdminImpl(page)
+  }
+}
+
+export const MAGKY_AGENT_PILL_TAG = 'magky-agent-pill'
+
+/**
+ * Register `<magky-agent-pill>` custom element when `window.customElements` is available.
+ * No-op in Chromium Content Script `ISOLATED` worlds where `window.customElements` is `null`.
+ */
+export function defineMagkyAgentPill(): void {
+  if (typeof customElements !== 'undefined' && customElements !== null && typeof customElements.get === 'function' && !customElements.get(MAGKY_AGENT_PILL_TAG)) {
+    customElements.define(MAGKY_AGENT_PILL_TAG, VwsAgentPillElement)
+  }
+}
+
+export { defineMagkyAgentPill as defineVwsAgentPill, VwsAgentPillElement as MagkyAgentPillElement }

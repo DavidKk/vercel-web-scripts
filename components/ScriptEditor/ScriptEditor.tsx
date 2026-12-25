@@ -1,3 +1,5 @@
+import type { ScriptTsDiagnostic } from '@/shared/scripts/ts-diagnostics'
+
 import { FileStateProvider } from './context/FileStateContext'
 import { LayoutProvider } from './context/LayoutContext'
 import { TabBarProvider } from './context/TabBarContext'
@@ -32,8 +34,14 @@ export interface ScriptEditorProps {
   onSave?: (path: string, content: string) => void | Promise<void>
   /** Callback when a file is deleted */
   onDelete?: (path: string) => void | Promise<void>
-  /** Reload the latest online files when resetting local cache */
+  /** Reload the latest online files when resetting local cache or revalidating in background */
   onReloadOnlineFiles?: () => Promise<Record<string, string>>
+  /** Optional single-file online loader for fast `?file=...` deep-link open when absent from local cache */
+  onFetchSingleOnlineFile?: (path: string) => Promise<string | null>
+  /** Optional whole-suite atomic deletion handler (removes files + bound URL rules on server) */
+  onDeleteCapabilitySuite?: (capabilityId: string, files: string[]) => Promise<void> | void
+  /** Optional one-click callback to ask Kiki Agent to fix TypeScript diagnostics on the active file */
+  onRequestFixDiagnostics?: (filename: string, diagnostics: ScriptTsDiagnostic[]) => void
   /** Callback when editor is ready */
   onReady?: () => void
   /** Render function for the right-side panel content */

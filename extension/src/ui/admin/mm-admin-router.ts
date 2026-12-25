@@ -72,6 +72,10 @@ async function canLeaveServersView(): Promise<boolean> {
 }
 
 async function applyHash(hash: string): Promise<void> {
+  const raw = (hash.startsWith('#') ? hash.slice(1) : hash).trim()
+  if (raw === 'skills' || raw === 'scripts/skills' || raw.startsWith('agents/skills') || raw === 'capabilities') {
+    history.replaceState(null, '', '#scripts')
+  }
   const route = parseAdminHash(hash)
   if (route.tab !== activeTab && activeTab === 'servers') {
     const allowed = await canLeaveServersView()

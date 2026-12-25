@@ -24,7 +24,7 @@ describe('VwsAgentPillElement', () => {
   beforeEach(() => {
     localStorage.clear()
     jest.useFakeTimers()
-    element = document.createElement('vws-agent-pill') as VwsAgentPillElement
+    element = document.createElement('magky-agent-pill') as VwsAgentPillElement
     document.body.appendChild(element)
   })
 
@@ -114,7 +114,7 @@ describe('VwsAgentPillElement', () => {
     // Set custom remote position
     localStorage.setItem('vws.agent.pill.position.v1', JSON.stringify({ x: 80, y: 150 }))
     element.remove()
-    element = document.createElement('vws-agent-pill') as VwsAgentPillElement
+    element = document.createElement('magky-agent-pill') as VwsAgentPillElement
     document.body.appendChild(element)
 
     const newShadow = element.shadowRoot!
@@ -169,7 +169,7 @@ describe('VwsAgentPillElement', () => {
   it('starts in dormant mode when pill is disabled in settings, and does not show on page', async () => {
     localStorage.setItem('vws.agent.pill.enabled', 'false')
     element.remove()
-    element = document.createElement('vws-agent-pill') as VwsAgentPillElement
+    element = document.createElement('magky-agent-pill') as VwsAgentPillElement
     document.body.appendChild(element)
 
     // Wait for promise resolution
@@ -187,7 +187,7 @@ describe('VwsAgentPillElement', () => {
   it('can be revealed and expanded via ⌘J hotkey when dormant, and hides again on close', async () => {
     localStorage.setItem('vws.agent.pill.enabled', 'false')
     element.remove()
-    element = document.createElement('vws-agent-pill') as VwsAgentPillElement
+    element = document.createElement('magky-agent-pill') as VwsAgentPillElement
     document.body.appendChild(element)
 
     await Promise.resolve()
@@ -215,7 +215,7 @@ describe('VwsAgentPillElement', () => {
   it('can be revealed and opened via vws:agent_open custom event and MAGICKMONKEY_OPEN_AGENT_PILL message', async () => {
     localStorage.setItem('vws.agent.pill.enabled', 'false')
     element.remove()
-    element = document.createElement('vws-agent-pill') as VwsAgentPillElement
+    element = document.createElement('magky-agent-pill') as VwsAgentPillElement
     document.body.appendChild(element)
 
     await Promise.resolve()
@@ -258,7 +258,7 @@ describe('VwsAgentPillElement', () => {
     // Explicit light mode via localStorage
     element.remove()
     localStorage.setItem('vws.agent.pill.theme', 'light')
-    element = document.createElement('vws-agent-pill') as VwsAgentPillElement
+    element = document.createElement('magky-agent-pill') as VwsAgentPillElement
     document.body.appendChild(element)
     expect(element.getAttribute('data-theme')).toBe('light')
 
@@ -462,5 +462,38 @@ describe('VwsAgentPillElement', () => {
     // Pressing Backspace on empty input removes the chip
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }))
     expect(chip.classList.contains('hidden')).toBe(true)
+  })
+
+  it('should display and deduplicate probe wake confirmation banner when vws:agent_wake arrives in ask mode', () => {
+    const shadow = element.shadowRoot!
+    const banner = shadow.querySelector('.agent-autorun-banner') as HTMLElement
+    const bannerText = shadow.querySelector('.agent-autorun-text') as HTMLElement
+    const dismissBtn = shadow.querySelector('.agent-autorun-dismiss') as HTMLButtonElement
+
+    expect(banner.classList.contains('hidden')).toBe(true)
+
+    const wakePayload = {
+      wakeId: 'wake_test_001',
+      key: 'video-auto-like:example.com',
+      host: 'example.com',
+      url: 'https://example.com/watch?v=123',
+      skill: 'video-auto-like',
+      reason: 'unadapted_video_with_like_button',
+      intentMode: 'materialize' as const,
+      mode: 'ask' as const,
+      createdAt: Date.now(),
+    }
+
+    window.dispatchEvent(new CustomEvent('vws:agent_wake', { detail: wakePayload }))
+    expect(banner.classList.contains('hidden')).toBe(false)
+    expect(bannerText.textContent).toContain('unadapted_video_with_like_button')
+
+    // Dismissing hides the banner
+    dismissBtn.click()
+    expect(banner.classList.contains('hidden')).toBe(true)
+
+    // Duplicate wakeId is ignored
+    window.dispatchEvent(new CustomEvent('vws:agent_wake', { detail: wakePayload }))
+    expect(banner.classList.contains('hidden')).toBe(true)
   })
 })

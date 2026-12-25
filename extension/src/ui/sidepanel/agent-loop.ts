@@ -14,16 +14,18 @@ import { rankCapabilitiesHybridAsync } from '@shared/agent/capability-retrieval'
 import type { CapabilityItem } from '@shared/agent/capability-retrieval-types'
 import { AGENT_EXTENSION_TOOLS, isExtensionAgentToolName } from '@shared/agent/extension-tools'
 import { getActiveModelProfile } from '@shared/agent/model-profiles'
-import { COMPACT_SYSTEM_PROMPT_BODY, resolveEffectivePromptMode } from '@shared/agent/system-prompt'
+import { buildL1BoundaryPromptNotice, COMPACT_SYSTEM_PROMPT_BODY, resolveEffectivePromptMode } from '@shared/agent/system-prompt'
+import { detectPrunedL2CapabilityBoundary } from '@shared/agent/task-complexity'
 import { lookupToolCatalogEntry } from '@shared/agent/tool-catalog'
 import { formatCompactToolSignature } from '@shared/agent/tool-code-parser'
 import { executeMagkyDiscoverTools, MAGKY_DISCOVER_TOOL_DEFINITION, MAGKY_DISCOVER_TOOL_NAME } from '@shared/agent/tool-discovery'
 import { selectActiveToolsAsync } from '@shared/agent/tool-pruning'
 import type { AgentChatMessage, AgentCompletionResponse, AgentToolCall, AgentToolDefinition } from '@shared/agent/types'
-import { t } from '@shared/i18n'
+import { currentLocale, t } from '@shared/i18n'
 import type { AgentTraceToolExecution } from '@shared/logging/types'
 import { maskSensitiveTokens } from '@shared/security/secret-rules'
 import { buildSkillsSystemPrompt, matchSkillsForContext } from '@shared/skills/matcher'
+import { buildManualSlashSkillPrompt, resolveDirectSlashSkillSubmission } from '@shared/skills/slash-command'
 import { showCustomConfirm } from '@shared/ui/confirm-dialog'
 
 import { loadAgentPrefs } from './agent-storage'
@@ -46,7 +48,15 @@ export type AgentLoopEvent =
   | { type: 'done' }
   | { type: 'error'; message: string }
 
-const SENSITIVE_EXTENSION_TOOLS = new Set(['ext_scripts_upsert', 'ext_scripts_toggle', 'ext_config_update', 'ext_skills_upsert', 'ext_skills_toggle'])
+const SENSITIVE_EXTENSION_TOOLS = new Set([
+  'ext_scripts_upsert',
+  'ext_scripts_toggle',
+  'ext_rules_upsert',
+  'ext_rules_delete',
+  'ext_config_update',
+  'ext_skills_upsert',
+  'ext_skills_toggle',
+])
 
 function uid(): string {
   return crypto.randomUUID()
@@ -129,6 +139,15 @@ async function executeExtensionAgentTool(
       break
     case 'ext_scripts_upsert':
       response = (await sendShellMessage({ type: 'AGENT_SCRIPTS_UPSERT', details: args })) as typeof response
+      break
+    case 'ext_rules_list':
+      response = (await sendShellMessage({ type: 'AGENT_RULES_LIST', details: args })) as typeof response
+      break
+    case 'ext_rules_upsert':
+      response = (await sendShellMessage({ type: 'AGENT_RULES_UPSERT', details: args })) as typeof response
+      break
+    case 'ext_rules_delete':
+      response = (await sendShellMessage({ type: 'AGENT_RULES_DELETE', details: args })) as typeof response
       break
     case 'ext_config_update':
       response = (await sendShellMessage({ type: 'AGENT_CONFIG_UPDATE', details: args })) as typeof response
@@ -427,13 +446,32 @@ export async function runAgentLoop(input: {
   const scriptGroups = await loadScriptKeyScriptsGroupsFromCache().catch(() => [])
   const promptMode = resolveEffectivePromptMode(activeProfile?.config)
   const isCompactPrompt = promptMode === 'compact'
-  const matchedSkills = matchSkillsForContext(allSkills, {
-    url: input.tabUrl,
-    userText: input.userText,
-    toolNames: webMcpTools.map((tool) => tool.name),
-    maxMatched: isCompactPrompt ? 2 : 3,
-  })
-  const skillsPrompt = buildSkillsSystemPrompt(matchedSkills, isCompactPrompt ? 'compact' : 'full')
+
+  const directSlash = resolveDirectSlashSkillSubmission(
+    input.userText,
+    allSkills.map((s) => ({
+      id: s.id,
+      name: s.name,
+      description: s.description,
+      sourceType: s.source.type,
+      allowManual: s.triggers?.allowManual !== false,
+      enabled: s.enabled,
+      skill: s,
+    }))
+  )
+  const effectiveUserPrompt = directSlash
+    ? buildManualSlashSkillPrompt(directSlash.skill.name, directSlash.trailingPrompt, input.tabUrl || '', currentLocale() === 'zh')
+    : input.userText
+
+  const matchedSkills = directSlash
+    ? [{ skill: directSlash.skill.skill, score: 100, reasons: ['explicit' as const] }]
+    : matchSkillsForContext(allSkills, {
+        url: input.tabUrl,
+        userText: effectiveUserPrompt,
+        toolNames: webMcpTools.map((tool) => tool.name),
+        maxMatched: isCompactPrompt ? 2 : 3,
+      })
+  const skillsPrompt = buildSkillsSystemPrompt(matchedSkills, directSlash ? 'full' : isCompactPrompt ? 'compact' : 'full')
   if (matchedSkills.length > 0) {
     emitStatus(
       input.onEvent,
@@ -453,7 +491,7 @@ export async function runAgentLoop(input: {
   const effectiveToolByName = new Map<string, AgentToolDefinition>(effectiveTools.map((tool) => [tool.function.name, tool]))
   ensureExtensionLocalWorkers()
   const prunedSelection = await selectActiveToolsAsync({
-    query: input.userText,
+    query: effectiveUserPrompt,
     availableTools: effectiveTools,
     isCompactModel: isCompactPrompt,
     discoveredToolNames,
@@ -514,7 +552,7 @@ export async function runAgentLoop(input: {
   ]
 
   const retrieved = await rankCapabilitiesHybridAsync({
-    query: input.userText,
+    query: effectiveUserPrompt,
     items: capabilityItems,
     topK: isCompactPrompt ? 6 : 12,
     deps: {
@@ -533,8 +571,9 @@ export async function runAgentLoop(input: {
         ].join('\n')
       : ''
 
+  const l1BoundaryNotice = isCompactPrompt ? buildL1BoundaryPromptNotice(detectPrunedL2CapabilityBoundary(effectiveUserPrompt)) : ''
   const baseSystemPrompt = isCompactPrompt
-    ? [COMPACT_SYSTEM_PROMPT_BODY, `Current URL: ${input.tabUrl || 'unknown'}.`, listed.pageToolsHint || ''].filter(Boolean).join('\n')
+    ? [COMPACT_SYSTEM_PROMPT_BODY, `Current URL: ${input.tabUrl || 'unknown'}.`, listed.pageToolsHint || '', l1BoundaryNotice].filter(Boolean).join('\n')
     : buildAgentSystemPrompt(
         input.tabUrl,
         prefs.byHost?.[host],
@@ -547,7 +586,7 @@ export async function runAgentLoop(input: {
       role: 'system',
       content: fullSystemPrompt,
     },
-    { role: 'user', content: input.userText },
+    { role: 'user', content: effectiveUserPrompt },
   ]
 
   const traceStartedAt = Date.now()

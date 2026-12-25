@@ -244,6 +244,26 @@ export interface ScriptsMessages {
   noScriptsMatch: string
   scriptNotFound: string
   totalCount: string
+  sectionCapabilities: string
+  sectionMyScripts: string
+  sectionStandaloneSkills: string
+  deleteSuiteTip: string
+  suiteMasterToggleTip: string
+  suiteEnabledToast: string
+  suitePausedToast: string
+  deleteSuiteConfirmTitle: string
+  deleteSuiteConfirmMsg: string
+  deleteSuiteConfirmBtn: string
+  suiteRemovedToast: string
+  suiteRemovedWithRulesToast: string
+  deleteSkillConfirmTitle: string
+  deleteSkillConfirmMsg: string
+  enableFileTip: string
+  disableFileTip: string
+  deleteFileTip: string
+  deletedFileToast: string
+  enabledFileToast: string
+  disabledFileToast: string
 }
 
 export interface PermissionsMessages {
@@ -637,6 +657,11 @@ export interface AgentsMessages {
   appearanceSectionTitle: string
   injectedDrawerTitle: string
   injectedDrawerDesc: string
+  scriptModelPolicyTitle: string
+  scriptModelPolicyDesc: string
+  scriptModelPolicySmallAutoLargeConfirm: string
+  scriptModelPolicyAutoSmallToLarge: string
+  scriptModelPolicyConfirmOrManual: string
   shortcutTitle: string
   shortcutDesc: string
   positionTitle: string
@@ -946,6 +971,65 @@ export interface EditorMessages {
   lockVersion: string
   unlockVersion: string
   settings: string
+  filesTitle: string
+  resetToOnlineTip: string
+  sectionCapabilities: string
+  sectionMyScripts: string
+  sectionScripts: string
+  sectionStandaloneSkills: string
+  sectionSkills: string
+  readOnlyMode: string
+  newSkill: string
+  newScript: string
+  searchSection: string
+  searchSectionPlaceholder: string
+  clearSearch: string
+  emptyArtifactsTitle: string
+  emptyArtifactsHint: string
+  noMatchingFiles: string
+  tryDifferentKeyword: string
+  noSkillsYet: string
+  noScriptsYet: string
+  emptyAddSkillHint: string
+  emptyAddScriptHint: string
+  rename: string
+  deleteEntireSuite: string
+  deleteSuiteTip: string
+  deleteFolderTip: string
+  deleteFileTip: string
+  confirmClearCacheTitle: string
+  confirmClearCacheMsg: string
+  confirmDeleteFolderMsg: string
+  confirmDeleteFileMsg: string
+  confirmDeleteSuiteTitle: string
+  confirmDeleteSuiteMsg: string
+  confirmResetFileTitle: string
+  confirmResetFileMsg: string
+  statusUnsaved: string
+  statusSavedLocally: string
+  statusDeleted: string
+  closeTab: string
+  closeItem: string
+  closeTabsToRight: string
+  closeOthers: string
+  closeAll: string
+  fixWithKiki: string
+  fixWithKikiTip: string
+  noFileSelected: string
+  selectFileToEdit: string
+  diffAccept: string
+  diffReject: string
+  publishStableConfirmMsg: string
+  selectScriptForRules: string
+  rulesConfigureDesc: string
+  rulesOnlyForScripts: string
+  rulesSelectTsJsHint: string
+  addMultipleRulesTip: string
+  addRuleTip: string
+  noUrlRules: string
+  addRulesHint: string
+  exampleLabel: string
+  deleteRuleTip: string
 }
 
 export interface SettingsMessages {

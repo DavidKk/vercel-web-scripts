@@ -196,122 +196,62 @@
   .mm-logs-toolbar > mm-search-select.mm-logs-incognito-filter {
     @apply relative block w-[7.25rem] shrink-0;
   }
-
-  .mm-logs-toolbar mm-search-select.mm-logs-incognito-filter .mm-search-select-trigger,
-  .mm-logs-toolbar mm-search-select.mm-logs-incognito-filter .mm-search-select-trigger:hover,
-  .mm-logs-toolbar mm-search-select.mm-logs-incognito-filter .mm-search-select-chevron,
-  .mm-logs-toolbar mm-search-select.mm-logs-incognito-filter .mm-search-select-chevron svg,
-  .mm-logs-toolbar mm-search-select.mm-logs-incognito-filter .mm-search-select-menu,
-  .mm-logs-toolbar mm-search-select.mm-logs-incognito-filter .mm-search-select-search-wrap,
-  .mm-logs-toolbar mm-search-select.mm-logs-incognito-filter .mm-search-select-search,
-  .mm-logs-toolbar mm-search-select.mm-logs-incognito-filter .mm-search-select-option {
-    @apply box-border;
-  }
-
-  .mm-logs-toolbar mm-search-select.mm-logs-incognito-filter .mm-search-select-trigger {
-    @apply h-[var(--mm-logs-toolbar-h)] w-full shrink-0 rounded px-2.5 text-xs font-medium leading-none text-mm-secondary shadow-none outline-none transition;
-    box-shadow: 0 0 0 1px theme('colors.mm.border-light');
-  }
-
-  .mm-logs-toolbar mm-search-select.mm-logs-incognito-filter .mm-search-select-trigger:hover {
-    @apply bg-mm-accent-soft/60;
-    box-shadow: 0 0 0 1px rgb(37 99 235 / 0.4);
-  }
-
-  .mm-logs-toolbar mm-search-select.mm-logs-incognito-filter .mm-search-select-chevron,
-  .mm-logs-toolbar mm-search-select.mm-logs-incognito-filter .mm-search-select-chevron svg {
-    @apply h-3.5 w-3.5;
-  }
-
-  .mm-logs-toolbar mm-search-select.mm-logs-incognito-filter .mm-search-select-menu {
-    @apply left-auto right-0 w-max min-w-full max-w-[16rem];
-  }
-
-  .mm-logs-toolbar mm-search-select.mm-logs-incognito-filter .mm-search-select-search-wrap {
-    @apply px-0;
-  }
-
-  .mm-logs-toolbar mm-search-select.mm-logs-incognito-filter .mm-search-select-search {
-    @apply h-7 px-2 text-xs;
-  }
-
-  .mm-logs-toolbar mm-search-select.mm-logs-incognito-filter .mm-search-select-option {
-    @apply h-7 px-2.5 text-xs;
-  }
-
   .mm-logs-toolbar > mm-input.mm-logs-search {
     @apply block w-56 shrink-0;
   }
-
   .mm-logs-toolbar > mm-search-select.mm-logs-source-filter {
     @apply relative block w-32 shrink-0;
   }
-
   .mm-logs-toolbar > mm-search-select.mm-logs-scope-filter {
     @apply relative block w-28 shrink-0;
   }
-
   .mm-logs-toolbar > mm-search-select.mm-logs-host-filter {
     @apply relative block w-32 shrink-0;
   }
-
   .mm-logs-toolbar > mm-search-select.mm-logs-tab-filter {
     @apply relative block w-[6.5rem] shrink-0;
   }
 
-  .mm-logs-toolbar mm-search-select.mm-logs-source-filter .mm-search-select-trigger,
-  .mm-logs-toolbar mm-search-select.mm-logs-scope-filter .mm-search-select-trigger,
-  .mm-logs-toolbar mm-search-select.mm-logs-host-filter .mm-search-select-trigger,
-  .mm-logs-toolbar mm-search-select.mm-logs-tab-filter .mm-search-select-trigger {
+  .mm-logs-toolbar
+    mm-search-select:is(.mm-logs-incognito-filter, .mm-logs-source-filter, .mm-logs-scope-filter, .mm-logs-host-filter, .mm-logs-tab-filter)
+    .mm-search-select-trigger {
     @apply box-border h-[var(--mm-logs-toolbar-h)] w-full shrink-0 rounded px-2.5 text-xs font-medium leading-none text-mm-secondary shadow-none outline-none transition;
     box-shadow: 0 0 0 1px theme('colors.mm.border-light');
   }
 
-  .mm-logs-toolbar mm-search-select.mm-logs-source-filter .mm-search-select-trigger:hover,
-  .mm-logs-toolbar mm-search-select.mm-logs-scope-filter .mm-search-select-trigger:hover,
-  .mm-logs-toolbar mm-search-select.mm-logs-host-filter .mm-search-select-trigger:hover,
-  .mm-logs-toolbar mm-search-select.mm-logs-tab-filter .mm-search-select-trigger:hover {
+  .mm-logs-toolbar
+    mm-search-select:is(.mm-logs-incognito-filter, .mm-logs-source-filter, .mm-logs-scope-filter, .mm-logs-host-filter, .mm-logs-tab-filter)
+    .mm-search-select-trigger:hover {
     @apply bg-mm-accent-soft/60;
     box-shadow: 0 0 0 1px rgb(37 99 235 / 0.4);
   }
 
-  .mm-logs-toolbar mm-search-select.mm-logs-source-filter .mm-search-select-chevron,
-  .mm-logs-toolbar mm-search-select.mm-logs-source-filter .mm-search-select-chevron svg,
-  .mm-logs-toolbar mm-search-select.mm-logs-scope-filter .mm-search-select-chevron,
-  .mm-logs-toolbar mm-search-select.mm-logs-scope-filter .mm-search-select-chevron svg,
-  .mm-logs-toolbar mm-search-select.mm-logs-host-filter .mm-search-select-chevron,
-  .mm-logs-toolbar mm-search-select.mm-logs-host-filter .mm-search-select-chevron svg,
-  .mm-logs-toolbar mm-search-select.mm-logs-tab-filter .mm-search-select-chevron,
-  .mm-logs-toolbar mm-search-select.mm-logs-tab-filter .mm-search-select-chevron svg {
+  .mm-logs-toolbar
+    mm-search-select:is(.mm-logs-incognito-filter, .mm-logs-source-filter, .mm-logs-scope-filter, .mm-logs-host-filter, .mm-logs-tab-filter)
+    :is(.mm-search-select-chevron, .mm-search-select-chevron svg) {
     @apply h-3.5 w-3.5;
   }
 
-  .mm-logs-toolbar mm-search-select.mm-logs-source-filter .mm-search-select-menu,
-  .mm-logs-toolbar mm-search-select.mm-logs-scope-filter .mm-search-select-menu,
-  .mm-logs-toolbar mm-search-select.mm-logs-host-filter .mm-search-select-menu,
-  .mm-logs-toolbar mm-search-select.mm-logs-tab-filter .mm-search-select-menu {
-    @apply left-auto right-0 w-max min-w-full max-w-[16rem];
+  .mm-logs-toolbar mm-search-select:is(.mm-logs-incognito-filter, .mm-logs-source-filter, .mm-logs-scope-filter, .mm-logs-host-filter, .mm-logs-tab-filter) .mm-search-select-menu {
+    @apply box-border left-auto right-0 w-max min-w-full max-w-[16rem];
   }
 
-  .mm-logs-toolbar mm-search-select.mm-logs-source-filter .mm-search-select-search-wrap,
-  .mm-logs-toolbar mm-search-select.mm-logs-scope-filter .mm-search-select-search-wrap,
-  .mm-logs-toolbar mm-search-select.mm-logs-host-filter .mm-search-select-search-wrap,
-  .mm-logs-toolbar mm-search-select.mm-logs-tab-filter .mm-search-select-search-wrap {
-    @apply px-0;
+  .mm-logs-toolbar
+    mm-search-select:is(.mm-logs-incognito-filter, .mm-logs-source-filter, .mm-logs-scope-filter, .mm-logs-host-filter, .mm-logs-tab-filter)
+    .mm-search-select-search-wrap {
+    @apply box-border px-0;
   }
 
-  .mm-logs-toolbar mm-search-select.mm-logs-source-filter .mm-search-select-search,
-  .mm-logs-toolbar mm-search-select.mm-logs-scope-filter .mm-search-select-search,
-  .mm-logs-toolbar mm-search-select.mm-logs-host-filter .mm-search-select-search,
-  .mm-logs-toolbar mm-search-select.mm-logs-tab-filter .mm-search-select-search {
-    @apply h-7 px-2 text-xs;
+  .mm-logs-toolbar
+    mm-search-select:is(.mm-logs-incognito-filter, .mm-logs-source-filter, .mm-logs-scope-filter, .mm-logs-host-filter, .mm-logs-tab-filter)
+    .mm-search-select-search {
+    @apply box-border h-7 px-2 text-xs;
   }
 
-  .mm-logs-toolbar mm-search-select.mm-logs-source-filter .mm-search-select-option,
-  .mm-logs-toolbar mm-search-select.mm-logs-scope-filter .mm-search-select-option,
-  .mm-logs-toolbar mm-search-select.mm-logs-host-filter .mm-search-select-option,
-  .mm-logs-toolbar mm-search-select.mm-logs-tab-filter .mm-search-select-option {
-    @apply h-7 px-2.5 text-xs;
+  .mm-logs-toolbar
+    mm-search-select:is(.mm-logs-incognito-filter, .mm-logs-source-filter, .mm-logs-scope-filter, .mm-logs-host-filter, .mm-logs-tab-filter)
+    .mm-search-select-option {
+    @apply box-border h-7 px-2.5 text-xs;
   }
 
   .mm-logs-toolbar mm-input > input {

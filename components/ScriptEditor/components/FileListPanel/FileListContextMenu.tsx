@@ -1,5 +1,7 @@
 'use client'
 
+import { useT } from '@/components/i18n/LocaleProvider'
+
 import type { FileListConfirmState, FileListContextMenuState } from './types'
 
 export interface FileListContextMenuProps {
@@ -34,6 +36,7 @@ export function FileListContextMenu({
   onStartRename,
   onDeleteFile,
 }: FileListContextMenuProps) {
+  const t = useT()
   if (!contextMenu) {
     return null
   }
@@ -44,12 +47,12 @@ export function FileListContextMenu({
       className="fixed z-[100] min-w-[132px] rounded-md border border-[var(--mm-border)] bg-[var(--mm-surface)] py-1"
       style={{ top: contextMenu.y, left: contextMenu.x, boxShadow: 'var(--mm-shadow)' }}
     >
-      {onRenameFile && (
+      {onRenameFile && !contextMenu.virtualGroup && (
         <button
           className="w-full px-3 py-1.5 text-left text-xs text-[var(--mm-ink)] transition-colors hover:bg-[var(--mm-hover)] hover:text-[var(--mm-ink-strong)]"
           onClick={() => onStartRename(contextMenu.path, contextMenu.name)}
         >
-          Rename
+          {t('editor.rename')}
         </button>
       )}
       {!contextMenu.isDirectory && hasUnsavedChanges(contextMenu.path) && (
@@ -60,25 +63,43 @@ export function FileListContextMenu({
             setContextMenu(null)
           }}
         >
-          Reset
+          {t('common.reset')}
         </button>
       )}
-      {onDeleteFile && (
+      {contextMenu.suiteDelete ? (
         <button
           className="w-full px-3 py-1.5 text-left text-xs text-[var(--mm-danger-text)] transition-colors hover:bg-[var(--mm-danger-bg)]"
           onClick={() => {
             setConfirmState({
               open: true,
-              type: 'delete',
-              path: contextMenu.path,
-              name: contextMenu.name,
-              isDirectory: contextMenu.isDirectory,
+              type: 'deleteSuite',
+              capabilityId: contextMenu.suiteDelete!.capabilityId,
+              files: contextMenu.suiteDelete!.files,
             })
             setContextMenu(null)
           }}
         >
-          Delete
+          {t('editor.deleteEntireSuite')}
         </button>
+      ) : (
+        onDeleteFile &&
+        !contextMenu.virtualGroup && (
+          <button
+            className="w-full px-3 py-1.5 text-left text-xs text-[var(--mm-danger-text)] transition-colors hover:bg-[var(--mm-danger-bg)]"
+            onClick={() => {
+              setConfirmState({
+                open: true,
+                type: 'delete',
+                path: contextMenu.path,
+                name: contextMenu.name,
+                isDirectory: contextMenu.isDirectory,
+              })
+              setContextMenu(null)
+            }}
+          >
+            {t('common.delete')}
+          </button>
+        )
       )}
     </div>
   )

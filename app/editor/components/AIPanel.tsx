@@ -1,11 +1,10 @@
 'use client'
 
-import { DiffEditor } from '@monaco-editor/react'
 import { useEffect, useRef, useState } from 'react'
 import { FiCheck } from 'react-icons/fi'
 
+import { CodeMirrorDiffView } from '@/components/ScriptEditor/components/Editor/CodeMirrorDiffView'
 import { Spinner } from '@/components/Spinner'
-import { useThemeMode } from '@/components/theme/ThemeProvider'
 import { ScrollArea } from '@/components/ui'
 
 interface ChatMessage {
@@ -32,41 +31,6 @@ interface AIPanelProps {
   tampermonkeyTypings?: string
 }
 
-// Theme colors aligned with the main editor shell.
-const ONE_DARK_THEME = {
-  base: 'vs-dark' as const,
-  inherit: true,
-  rules: [
-    { token: 'comment', foreground: '6f7a8a', fontStyle: 'italic' },
-    { token: 'keyword', foreground: '93c5fd' },
-    { token: 'number', foreground: 'fbbf24' },
-    { token: 'string', foreground: '86efac' },
-    { token: 'operator', foreground: '67e8f9' },
-    { token: 'type', foreground: 'fde68a' },
-    { token: 'function', foreground: '60a5fa' },
-    { token: 'variable', foreground: 'cbd5e1' },
-    { token: 'constant', foreground: 'fbbf24' },
-  ],
-  colors: {
-    'editor.background': '#111318',
-    'editor.foreground': '#e6eaf0',
-    'editorCursor.foreground': '#3b82f6',
-    'editor.lineHighlightBackground': '#1b1f27',
-    'editorLineNumber.foreground': '#6f7a8a',
-    'editorLineNumber.activeForeground': '#cbd5e1',
-    'editor.selectionBackground': '#1f3b63',
-    'editorIndentGuide.background': '#2a303a',
-    'editorIndentGuide.activeBackground': '#3a4352',
-    'diffEditor.insertedTextBackground': '#22c55e26',
-    'diffEditor.removedTextBackground': '#ef444426',
-    'diffEditor.insertedLineBackground': '#22c55e14',
-    'diffEditor.removedLineBackground': '#ef444414',
-  },
-}
-
-/**
- * AI panel component with diff view for code rewriting
- */
 /**
  * Detect if the current platform is macOS
  * @returns true if macOS, false otherwise
@@ -106,7 +70,6 @@ function detectRewriteLanguage(filePath: string): RewriteLanguage {
 }
 
 export function AIPanel({ onApplyDiff, tampermonkeyTypings }: AIPanelProps) {
-  const themeMode = useThemeMode()
   const fileState = useFileState()
   const tabBar = useTabBar()
 
@@ -342,71 +305,7 @@ export function AIPanel({ onApplyDiff, tampermonkeyTypings }: AIPanelProps) {
                       ) : message.rewrittenContent ? (
                         <div className="h-full flex flex-col">
                           <div className="flex-1 overflow-hidden">
-                            <DiffEditor
-                              height="100%"
-                              width="100%"
-                              original={originalContent}
-                              modified={message.rewrittenContent}
-                              language={language}
-                              theme={themeMode === 'light' ? 'vs-code-light' : 'one-dark'}
-                              options={{
-                                readOnly: true,
-                                fontSize: 11,
-                                fontFamily: 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace',
-                                minimap: { enabled: false },
-                                scrollBeyondLastLine: false,
-                                automaticLayout: true,
-                                scrollbar: {
-                                  vertical: 'auto',
-                                  horizontal: 'auto',
-                                },
-                                lineNumbers: 'off',
-                                glyphMargin: false,
-                                folding: true,
-                                renderSideBySide: true,
-                                ignoreTrimWhitespace: false,
-                                renderIndicators: true,
-                              }}
-                              onMount={() => {
-                                // Add click handler to navigate to editor
-                                // Navigation simplified/removed for now as we don't have direct editor access
-                              }}
-                              beforeMount={(monaco) => {
-                                monaco.editor.defineTheme('one-dark', ONE_DARK_THEME)
-                                if (language === 'markdown') {
-                                  return
-                                }
-
-                                monaco.languages.typescript.typescriptDefaults.setCompilerOptions({
-                                  target: monaco.languages.typescript.ScriptTarget.ESNext,
-                                  allowNonTsExtensions: true,
-                                  moduleResolution: monaco.languages.typescript.ModuleResolutionKind.NodeJs,
-                                  module: monaco.languages.typescript.ModuleKind.CommonJS,
-                                  noEmit: true,
-                                  typeRoots: ['node_modules/@types'],
-                                  jsx: monaco.languages.typescript.JsxEmit.React,
-                                  allowJs: true,
-                                  lib: ['esnext', 'dom', 'dom.iterable'],
-                                })
-
-                                monaco.languages.typescript.javascriptDefaults.setCompilerOptions({
-                                  target: monaco.languages.typescript.ScriptTarget.ESNext,
-                                  allowNonTsExtensions: true,
-                                  moduleResolution: monaco.languages.typescript.ModuleResolutionKind.NodeJs,
-                                  module: monaco.languages.typescript.ModuleKind.CommonJS,
-                                  noEmit: true,
-                                  typeRoots: ['node_modules/@types'],
-                                  allowJs: true,
-                                  lib: ['esnext', 'dom', 'dom.iterable'],
-                                })
-
-                                // Extra libs handling removed/simplified for this panel
-                                // if (tampermonkeyTypings) {
-                                //   monaco.languages.typescript.typescriptDefaults.addExtraLib(tampermonkeyTypings, 'file:///typings.d.ts')
-                                //   monaco.languages.typescript.javascriptDefaults.addExtraLib(tampermonkeyTypings, 'file:///typings.d.ts')
-                                // }
-                              }}
-                            />
+                            <CodeMirrorDiffView original={originalContent} modified={message.rewrittenContent} path={filePath} language={language} />
                           </div>
                           <div className="flex items-center justify-end gap-2 p-2 border-t border-[var(--mm-border)] bg-[var(--mm-surface)]">
                             <button

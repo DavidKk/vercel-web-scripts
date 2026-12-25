@@ -46,7 +46,16 @@ import { ensureRuntimeLoad } from '../runtime/module-loader'
 import { loadServiceAuth, toPublicAuthSession } from '../shared/extension-auth'
 import { extensionLogger, permissionLogger } from '../shared/logger'
 import { refreshIncognitoLogCollectionCache, refreshShellLogOutputModeCache } from '../shared/shell-log-output-cache'
-import { handleAgentConfigUpdate, handleAgentScriptsGet, handleAgentScriptsList, handleAgentScriptsToggle, handleAgentScriptsUpsert } from './agent-extension-tools'
+import {
+  handleAgentConfigUpdate,
+  handleAgentRulesDelete,
+  handleAgentRulesList,
+  handleAgentRulesUpsert,
+  handleAgentScriptsGet,
+  handleAgentScriptsList,
+  handleAgentScriptsToggle,
+  handleAgentScriptsUpsert,
+} from './agent-extension-tools'
 import {
   appendExtensionAgentTrace,
   clearExtensionAgentTraces,
@@ -99,6 +108,8 @@ import {
   updateAdminScriptPermissionEntriesBatch,
   updateAdminScriptPermissionEntry,
 } from './permission-manager'
+import { checkTabSiteAdapter } from './site-adapter-check'
+import { executeScriptModelJudgment } from './small-model-executor'
 import { handleWebMcpShellMessage, isWebMcpShellMessage } from './webmcp/webmcp-message-handlers'
 
 export async function handleShellMessage(message: ShellMessage, sender: chrome.runtime.MessageSender): Promise<ShellResponse | void> {
@@ -118,6 +129,15 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
     }
     case 'AGENT_SCRIPTS_UPSERT': {
       return handleAgentScriptsUpsert(message.details)
+    }
+    case 'AGENT_RULES_LIST': {
+      return handleAgentRulesList(message.details)
+    }
+    case 'AGENT_RULES_UPSERT': {
+      return handleAgentRulesUpsert(message.details)
+    }
+    case 'AGENT_RULES_DELETE': {
+      return handleAgentRulesDelete(message.details)
     }
     case 'AGENT_CONFIG_UPDATE': {
       return handleAgentConfigUpdate(message.details)
@@ -586,6 +606,28 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
     }
     case 'REQUEST_AGENT_WAKE': {
       const result = await handleAgentWakeRequest(message.details, {
+        tabId: sender?.tab?.id,
+        url: sender?.tab?.url,
+      })
+      if (result.ok && result.decision === 'allowed' && result.pending && sender?.tab?.id != null) {
+        void chrome.tabs
+          .sendMessage(sender.tab.id, {
+            type: 'MAGICKMONKEY_AGENT_WAKE',
+            payload: result.pending,
+          })
+          .catch(() => undefined)
+      }
+      return { ok: true, data: result }
+    }
+    case 'CHECK_SITE_ADAPTER': {
+      const result = await checkTabSiteAdapter(message.details, {
+        tabId: sender?.tab?.id,
+        url: sender?.tab?.url,
+      })
+      return { ok: true, data: result }
+    }
+    case 'ASK_SCRIPT_MODEL': {
+      const result = await executeScriptModelJudgment(message.details, {
         tabId: sender?.tab?.id,
         url: sender?.tab?.url,
       })

@@ -176,7 +176,7 @@ describe('E1–E6 expert & adversarial verification', () => {
           return { ok: true, result: { ok: true, rule: { id: 'tmp_rule_99', wildcard: '*://rollback-test.local/*' } } }
         }
         const confirmPromise = showCustomConfirm({ title: '确认', message: '删除 tmp_rule_99？', cancelLabel: '拒绝', confirmLabel: '允许', danger: true })
-        const denyBtn = Array.from(document.getElementById('vws-custom-confirm-host')?.shadowRoot?.querySelectorAll('button') ?? []).find((b) => b.textContent?.trim() === '拒绝')
+        const denyBtn = Array.from(document.getElementById('magky-confirm-host')?.shadowRoot?.querySelectorAll('button') ?? []).find((b) => b.textContent?.trim() === '拒绝')
         denyBtn?.click()
         const approved = await confirmPromise
         expect(approved).toBe(false)

@@ -3,6 +3,7 @@ import type { ShellMessage, ShellResponse } from '@ext/shared/messages'
 import { invalidateTabMatchCache, shouldInvalidateTabMatchCache } from '@ext/shared/tab-match-cache'
 import { clearTabTriggerState, ensureTabTriggerHydrated } from '@ext/shared/tab-trigger-badge'
 import { AGENT_LLM_STREAM_PORT } from '@shared/agent/agent-bridge'
+import { AGENT_RUNTIME_SYNC_PORT } from '@shared/agent/runtime-sync'
 import { detectBrowserLocale, isLocale, LOCALE_STORAGE_KEY, setLocale, t } from '@shared/i18n'
 import { SHELL_INCOGNITO_LOG_COLLECTION_KEY, SHELL_LOG_OUTPUT_MODE_KEY, shouldLogToMemoryForMode } from '@shared/shell-log-output'
 
@@ -12,6 +13,7 @@ import { DEBUG_LOG_PORT_NAME } from '../shared/debug-log-types'
 import { extensionLogger } from '../shared/logger'
 import { getCachedIncognitoLogCollection, getCachedShellLogOutputMode, refreshIncognitoLogCollectionCache, refreshShellLogOutputModeCache } from '../shared/shell-log-output-cache'
 import { bindExtensionSyncStorageListener, pullAndMergeExtensionSettings } from '../shared/sync/extension-sync-client'
+import { attachAgentRuntimeSyncPort } from './agent-runtime-engine'
 import { handleShellMessage } from './background-message-handlers'
 import { initBackgroundDefaults, initExtensionInstall, refreshAllBadges, updateBadgeForTab } from './background-status'
 import { clearBadgeTimersForTab, scheduleInitializingIdleFallback } from './badge-controller'
@@ -37,6 +39,10 @@ setDebugLogCollectionGate(() => shouldLogToMemoryForMode(getCachedShellLogOutput
 setIncognitoLogCollectionGate(() => getCachedIncognitoLogCollection())
 
 chrome.runtime.onConnect.addListener((port) => {
+  if (port.name === AGENT_RUNTIME_SYNC_PORT) {
+    attachAgentRuntimeSyncPort(port)
+    return
+  }
   if (port.name === AGENT_LLM_STREAM_PORT) {
     attachAgentLlmStreamPort(port)
     return
@@ -219,7 +225,7 @@ initDevExtensionReload()
 initExtensionAuthTabListener()
 registerWebMcpSidePanelCommandListener()
 
-// Track live Side Panel presence so `<vws-agent-pill>` hides while the sidebar is open (matching Server).
+// Track live Side Panel presence so `<magky-agent-pill>` hides while the sidebar is open (matching Server).
 const SIDEPANEL_OPEN_SESSION_KEY = 'magickmonkey.sidePanelOpen'
 const activeSidePanelPorts = new Set<chrome.runtime.Port>()
 

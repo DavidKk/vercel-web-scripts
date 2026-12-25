@@ -118,7 +118,9 @@ export function registerExtensionWatchFiles(extensionDir: string, addWatchFile: 
   // Vite plugins imported by vite.config.ts (config itself still needs a process restart).
   globAndWatch(path.join(extensionDir, 'vite-plugins'), (rel) => /\.(ts|mjs)$/.test(rel), 'vite-plugins/', addWatchFile, registered)
 
-  globAndWatch(path.join(extensionDir, '../shared'), (rel) => /\.ts$/.test(rel), '../shared/', addWatchFile, registered)
+  globAndWatch(path.join(extensionDir, '../shared'), (rel) => /\.(ts|tsx|css)$/.test(rel), '../shared/', addWatchFile, registered)
+  globAndWatch(path.join(extensionDir, '../preset/src/ui'), (rel) => /\.(ts|html|css)$/.test(rel), '../preset/src/ui/', addWatchFile, registered)
+  globAndWatch(path.join(extensionDir, '../preset/src/helpers'), (rel) => /\.ts$/.test(rel), '../preset/src/helpers/', addWatchFile, registered)
 
   return registered
 }
@@ -133,7 +135,9 @@ export function watchExtensionNewFiles(extensionDir: string, onNewFile: (absolut
     { baseDir: path.join(extensionDir, 'src'), shouldInclude: isExtensionSourceFile },
     { baseDir: path.join(extensionDir, 'icons'), shouldInclude: () => true },
     { baseDir: path.join(extensionDir, 'vite-plugins'), shouldInclude: (rel: string) => /\.(ts|mjs)$/.test(rel) },
-    { baseDir: path.join(extensionDir, '../shared'), shouldInclude: (rel: string) => /\.ts$/.test(rel) },
+    { baseDir: path.join(extensionDir, '../shared'), shouldInclude: (rel: string) => /\.(ts|tsx|css)$/.test(rel) },
+    { baseDir: path.join(extensionDir, '../preset/src/ui'), shouldInclude: (rel: string) => /\.(ts|html|css)$/.test(rel) },
+    { baseDir: path.join(extensionDir, '../preset/src/helpers'), shouldInclude: (rel: string) => /\.ts$/.test(rel) },
     {
       baseDir: path.join(extensionDir, 'scripts'),
       shouldInclude: (rel: string) => rel === 'compile-extension-html.mjs',

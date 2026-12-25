@@ -5,6 +5,7 @@
 import { gmLogger, permissionLogger } from '@ext/shared/logger'
 import { setCachedShellLogOutputMode } from '@ext/shared/shell-log-output-cache'
 import { appendAdoptedStyles } from '@shared/adopted-page-styles'
+import type { GME_AskModelRequest, GME_AskModelResult, GME_SiteAdapterCheckOptions, GME_SiteAdapterCheckResult } from '@shared/agent/small-model-judge'
 import { getPageScriptNonce, isTrustedTypesAssignmentError, requestExtensionUserScriptExecute } from '@shared/csp-script-executor'
 import { LEGACY_AUTO_UPDATE_SCRIPT_KEY, SHELL_LOG_PERSIST_ENABLED_KEY, SHELL_NETWORK_ENABLED_KEY } from '@shared/launcher-constants'
 import type { ScriptPermissionRequest } from '@shared/script-permission'
@@ -700,11 +701,68 @@ export function installGmApiOnPage(): GMApi {
    * so arbitrary same-origin page JS cannot spoof `window.postMessage` wake signals.
    */
   g.GME_requestAgent = async (request: Record<string, unknown>): Promise<unknown> => {
+    const mode = typeof request?.mode === 'string' ? request.mode : 'materialize'
+    if (mode !== 'always_agent') {
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      const ds = typeof document !== 'undefined' ? document.documentElement?.dataset : undefined
+      if (ds && Object.entries(ds).some(([k, v]) => v === '1' && (k === 'fastSkip' || /adapted/i.test(k)))) {
+        return { ok: false, decision: 'cooldown', message: 'Skipped wake: sibling site adapter already marked page as adapted.' }
+      }
+    }
     return sendRequest('requestAgentWake', [request])
   }
   g.GME_reportProbeStatus = (reason: string, detail?: Record<string, unknown>, script?: string): void => {
     void sendRequest('reportProbeNote', [reason, detail, script]).catch(() => undefined)
   }
+
+  /**
+   * Privileged userscript-only primitives (`GME_hasSiteAdapter`, `GME_askModel`, `GME_askSmallModel`).
+   * Handed off ONCE to the Magky preset runtime (`with(global)` userscript sandbox) and deleted from `window`
+   * so untrusted host-webpage JavaScript cannot access them or spend model quota.
+   */
+  const bridgeHasSiteAdapter = async (options?: GME_SiteAdapterCheckOptions): Promise<GME_SiteAdapterCheckResult> => {
+    const ds = typeof document !== 'undefined' ? document.documentElement?.dataset : undefined
+    if (ds) {
+      const capSlug = options?.capabilityKey ? options.capabilityKey.replace(/[^A-Za-z0-9]/g, '').toLowerCase() : ''
+      const hasDatasetMarker = Object.entries(ds).some(([k, v]) => {
+        if (v !== '1') return false
+        if (k === 'fastSkip') return true
+        const lower = k.toLowerCase()
+        if (!/adapted/.test(lower)) return false
+        return !capSlug || lower.includes(capSlug)
+      })
+      if (hasDatasetMarker) {
+        return { ok: true, adapted: true, matchedCount: 1 }
+      }
+    }
+    const ctx = getActiveScriptPermissionContext()
+    const excludeFiles = [...(options?.excludeFiles ?? []), ...(ctx?.file ? [ctx.file] : [])]
+    return sendRequest<GME_SiteAdapterCheckResult>('hasSiteAdapter', [{ ...options, ...(excludeFiles.length > 0 ? { excludeFiles } : {}) }])
+  }
+
+  const bridgeAskModel = async <T = Record<string, unknown>>(request: GME_AskModelRequest): Promise<GME_AskModelResult<T>> => {
+    const ctx = getActiveScriptPermissionContext()
+    const capturePermission = request?.image === 'viewport' ? buildCapturePermissionRequest(ctx) : undefined
+    return sendRequest<GME_AskModelResult<T>>('askScriptModel', [request, ctx?.file, capturePermission], 28_000)
+  }
+
+  Object.defineProperty(g, '__VWS_CONSUME_PRIVILEGED_SCRIPT_APIS__', {
+    configurable: true,
+    enumerable: false,
+    writable: false,
+    value: () => {
+      try {
+        delete g.__VWS_CONSUME_PRIVILEGED_SCRIPT_APIS__
+      } catch {
+        // Ignore non-configurable fallback
+      }
+      return {
+        GME_hasSiteAdapter: bridgeHasSiteAdapter,
+        GME_askModel: bridgeAskModel,
+        GME_askSmallModel: bridgeAskModel,
+      }
+    },
+  })
 
   return api
 }

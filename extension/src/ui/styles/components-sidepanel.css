@@ -19,11 +19,6 @@
     @apply flex h-11 items-center justify-between gap-2 px-3;
   }
 
-  .mm-sidepanel-header-chat[hidden],
-  .mm-sidepanel-main[hidden] {
-    display: none !important;
-  }
-
   .mm-sidepanel-brand-title {
     @apply min-w-0 truncate text-xs font-semibold;
     color: var(--mm-ink-strong);
@@ -46,10 +41,6 @@
     @apply absolute right-0 top-[calc(100%+6px)] z-[60] flex max-h-72 w-72 max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-lg border border-solid py-1 shadow-xl;
     border-color: var(--mm-border);
     background-color: var(--mm-surface);
-  }
-
-  .mm-sidepanel-session-menu[hidden] {
-    display: none !important;
   }
 
   .mm-sidepanel-channel-option {
@@ -309,14 +300,8 @@
     @apply flex flex-col items-end gap-1;
   }
 
-  .mm-sidepanel-message--assistant {
-    @apply flex flex-col items-start gap-1;
-  }
-
-  .mm-sidepanel-message--tool {
-    @apply flex flex-col items-start gap-1;
-  }
-
+  .mm-sidepanel-message--assistant,
+  .mm-sidepanel-message--tool,
   .mm-sidepanel-message--thinking {
     @apply flex flex-col items-start gap-1;
   }
@@ -386,10 +371,6 @@
     @apply border-t border-mm-border-light/70 bg-mm-surface/70 px-3 py-2;
   }
 
-  .mm-sidepanel-thinking-body[hidden] {
-    display: none !important;
-  }
-
   .mm-sidepanel-thinking-log {
     @apply m-0 flex list-none flex-col gap-1.5 p-0;
   }
@@ -416,7 +397,8 @@
   }
 
   .mm-sidepanel-markdown {
-    @apply max-w-[92%] min-w-0 rounded-xl border border-solid px-3 py-2.5 text-xs leading-relaxed select-text;
+    @apply w-full max-w-[92%] min-w-0 overflow-hidden break-words rounded-xl border border-solid px-3 py-2.5 text-xs leading-relaxed select-text;
+    overflow-wrap: anywhere;
     border-color: var(--mm-border-subtle);
     background-color: color-mix(in srgb, var(--mm-surface-2) 50%, transparent);
     color: var(--mm-ink);
@@ -476,19 +458,21 @@
   }
 
   .mm-sidepanel-markdown code {
-    @apply rounded px-1 py-0.5 font-mono text-[11px];
+    @apply whitespace-pre-wrap break-all rounded px-1 py-0.5 font-mono text-[11px];
+    overflow-wrap: anywhere;
     background-color: var(--mm-surface-2);
     color: var(--mm-ink);
   }
 
   .mm-sidepanel-markdown pre {
-    @apply overflow-x-auto rounded-md border border-solid p-2.5;
+    @apply max-w-full overflow-x-auto rounded-md border border-solid p-2.5;
     border-color: var(--mm-border);
     background-color: var(--mm-canvas);
   }
 
   .mm-sidepanel-markdown pre code {
-    @apply bg-transparent p-0 text-[11px];
+    @apply whitespace-pre break-normal bg-transparent p-0 text-[11px];
+    overflow-wrap: normal;
   }
 
   .mm-sidepanel-markdown blockquote {
@@ -496,12 +480,13 @@
   }
 
   .mm-sidepanel-markdown table {
-    @apply w-full border-collapse text-left text-xs;
+    @apply block w-full max-w-full overflow-x-auto border-collapse text-left text-xs;
   }
 
   .mm-sidepanel-markdown th,
   .mm-sidepanel-markdown td {
-    @apply border border-mm-border-light px-2 py-1;
+    @apply break-words border border-mm-border-light px-2 py-1 align-top;
+    overflow-wrap: anywhere;
   }
 
   .mm-sidepanel-markdown hr {
@@ -578,10 +563,6 @@
     @apply max-h-48 overflow-y-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11px] leading-relaxed text-mm-secondary;
   }
 
-  .mm-sidepanel-tool-call-body-shell[hidden] {
-    display: none !important;
-  }
-
   .mm-sidepanel-composer {
     @apply shrink-0 border-0 border-t border-solid p-0;
     border-color: var(--mm-border);
@@ -643,10 +624,6 @@
     @apply h-3 w-3;
   }
 
-  .mm-sidepanel-model-status[hidden] {
-    display: none !important;
-  }
-
   .mm-sidepanel-model-chevron {
     @apply flex shrink-0 text-mm-icon transition-transform;
   }
@@ -655,10 +632,6 @@
   .mm-sidepanel-model-chevron .mm-icon-slot svg,
   .mm-sidepanel-model-chevron svg {
     @apply h-3.5 w-3.5;
-  }
-
-  .mm-sidepanel-model-chevron[hidden] {
-    display: none !important;
   }
 
   .mm-sidepanel-model-picker[open] .mm-sidepanel-model-chevron {
@@ -676,10 +649,6 @@
 
   .mm-sidepanel-model-menu {
     @apply absolute bottom-[calc(100%+6px)] right-0 z-40 flex max-h-60 min-w-[14rem] max-w-[min(18rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-mm-border-light bg-mm-surface py-1 shadow-mm-sm;
-  }
-
-  .mm-sidepanel-model-menu[hidden] {
-    display: none !important;
   }
 
   .mm-sidepanel-model-option {

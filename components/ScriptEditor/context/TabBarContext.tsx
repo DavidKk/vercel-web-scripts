@@ -99,10 +99,20 @@ export function TabBarProvider({ children }: TabBarProviderProps) {
         if (!mounted) return
 
         if (state && state.openTabs.length > 0) {
-          // First, restore all tabs (don't filter yet, files may not be loaded)
-          // We'll validate them later when file state is ready
-          setOpenTabs(state.openTabs)
-          setActiveTab(state.activeTab || state.openTabs[0] || null)
+          // Restore persisted tabs without clobbering an early `?file=` deep-link tab opened before IndexedDB finished
+          setOpenTabs((prev) => {
+            if (prev.length === 0) {
+              return state.openTabs
+            }
+            const merged = [...state.openTabs]
+            for (const p of prev) {
+              if (!merged.includes(p)) {
+                merged.push(p)
+              }
+            }
+            return merged
+          })
+          setActiveTab((prev) => prev || state.activeTab || state.openTabs[0] || null)
         }
 
         setIsInitialized(true)

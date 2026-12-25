@@ -4,6 +4,7 @@
  */
 
 import type { ScriptOtaPolicy } from '@/shared/script-ota-policy'
+import type { ScriptTsDiagnostic } from '@/shared/scripts/ts-diagnostics'
 
 /** Namespace keys that child components may mount via {@link useEditorPageSlot}. One registration per key; duplicates are rejected with a console warning. */
 export type EditorPageSlot = 'session' | 'tabs' | 'buffer' | 'publish' | 'monaco' | 'ai' | 'rules' | 'layout' | 'devMode'
@@ -117,9 +118,10 @@ export interface PublishSlot {
   publishStable(): Promise<{ ok: boolean; message?: string }>
 }
 
-/** Monaco namespace — editor surface. */
+/** Code editor surface namespace (slot id `'monaco'` preserved for backward compatibility). */
 export interface MonacoSlot {
   navigateToLine(line: number): void
+  getDiagnostics(): ScriptTsDiagnostic[]
 }
 
 /** AI panel namespace. */

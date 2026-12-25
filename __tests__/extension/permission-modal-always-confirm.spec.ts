@@ -76,8 +76,8 @@ function installChromeMock() {
 describe('permission-modal always-allow secondary confirmation', () => {
   beforeEach(async () => {
     document.body.innerHTML = ''
-    document.getElementById('vws-permission-modal-host')?.remove()
-    document.getElementById('vws-custom-confirm-host')?.remove()
+    document.getElementById('magky-permission-modal-host')?.remove()
+    document.getElementById('magky-confirm-host')?.remove()
     setLocale('zh')
     invalidateExtensionServicesStateCache()
     installChromeMock()
@@ -104,7 +104,7 @@ describe('permission-modal always-allow secondary confirmation', () => {
 
     showPermissionModal(payload)
 
-    const modalShadow = document.getElementById('vws-permission-modal-host')?.shadowRoot
+    const modalShadow = document.getElementById('magky-permission-modal-host')?.shadowRoot
     expect(modalShadow).toBeTruthy()
 
     const alwaysBtn = modalShadow?.querySelector<HTMLButtonElement>('button.always')
@@ -116,7 +116,7 @@ describe('permission-modal always-allow secondary confirmation', () => {
 
     // Click Always allow -> secondary confirmation must appear without submitting yet
     alwaysBtn?.click()
-    const confirmHost = document.getElementById('vws-custom-confirm-host')
+    const confirmHost = document.getElementById('magky-confirm-host')
     expect(confirmHost).toBeTruthy()
     const confirmMsg = confirmHost?.shadowRoot?.querySelector('.message')?.textContent ?? ''
     expect(confirmMsg).toContain('SSRF')
@@ -127,12 +127,12 @@ describe('permission-modal always-allow secondary confirmation', () => {
     const cancelBtn = confirmHost?.shadowRoot?.querySelectorAll<HTMLButtonElement>('button')[0]
     cancelBtn?.click()
     await Promise.resolve()
-    expect(document.getElementById('vws-permission-modal-host')).toBeTruthy()
+    expect(document.getElementById('magky-permission-modal-host')).toBeTruthy()
     expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: PERMISSION_MODAL_RESULT_MESSAGE_TYPE }))
 
     // Click Always allow again and confirm secondary dialog -> submits persistent allow
     alwaysBtn?.click()
-    const confirmHost2 = document.getElementById('vws-custom-confirm-host')
+    const confirmHost2 = document.getElementById('magky-confirm-host')
     const dangerConfirmBtn = confirmHost2?.shadowRoot?.querySelector<HTMLButtonElement>('button.danger')
     expect(dangerConfirmBtn).toBeTruthy()
     dangerConfirmBtn?.click()

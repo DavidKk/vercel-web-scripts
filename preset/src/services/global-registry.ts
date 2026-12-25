@@ -8,7 +8,7 @@
  * Must be loaded after all helpers, services, and UI modules and before main.
  */
 
-import { GME_reportProbeStatus, GME_requestAgent } from '@/helpers/agent-wake'
+import { consumePrivilegedScriptRuntimeApis, GME_reportProbeStatus, GME_requestAgent } from '@/helpers/agent-wake'
 import * as captureScreenshot from '@/helpers/capture-screenshot'
 import * as dom from '@/helpers/dom'
 import * as http from '@/helpers/http'
@@ -53,6 +53,8 @@ import { GME_notification as GME_notificationUI, GME_notification_close, GME_not
  * Called once at preset load; main.ts and GIST scripts rely on these globals.
  */
 export function registerGlobals(): void {
+  // Consume one-time privileged script APIs immediately so the handoff property is removed from window.
+  consumePrivilegedScriptRuntimeApis()
   const g = typeof __GLOBAL__ !== 'undefined' ? __GLOBAL__ : typeof globalThis !== 'undefined' ? globalThis : typeof window !== 'undefined' ? window : ({} as any)
   const runtimeCore = ensureRuntimeCore()
 

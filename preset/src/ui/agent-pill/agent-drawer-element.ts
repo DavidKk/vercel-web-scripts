@@ -1,5 +1,5 @@
 /**
- * Injected dock-right Kiki Agent drawer (<vws-agent-drawer>).
+ * Injected dock-right Kiki Agent drawer (<magky-agent-drawer>).
  * Shares its UI shell, Markdown renderer, Thinking card, empty state, and CSS design tokens
  * with Chrome's native Side Panel via `@shared/agent/sidebar-view`, running inside Shadow DOM
  * so automated `/browser` Agents can inspect and debug Kiki when the debug setting is enabled.
@@ -15,6 +15,8 @@ import { getActiveModelProfile, parseModelProfiles, setActiveModelProfile, upser
 import { streamOpenApiChat } from '@shared/agent/openapi-client'
 import { getModelPreset } from '@shared/agent/presets'
 import { buildProfileModelSelectOptions, QuickModelPopoverController } from '@shared/agent/quick-model-popover'
+import type { ActiveAgentRunSnapshot, AgentRuntimeServerEvent } from '@shared/agent/runtime-sync'
+import { type AgentRuntimeClientState, AgentRuntimeSyncClient, hasExtensionRuntimeSync } from '@shared/agent/runtime-sync-client'
 import { appendSharedAgentMessage, readSharedAgentSessions, type SharedAgentSession, subscribeSharedAgentSessions } from '@shared/agent/shared-sessions'
 import {
   type AgentThinkingOutcome,
@@ -23,21 +25,27 @@ import {
   createSidebarThinkingCard,
   finalizeSidebarThinkingCard,
   mountUpgradeCountdownBanner,
+  renderAgentMarkdownToHtml,
+  SidebarSlashMenuController,
   updateSidebarThinkingCard,
   type UpgradeBannerHandle,
 } from '@shared/agent/sidebar-view'
 import sidebarStyles from '@shared/agent/sidebar-view/sidebar.css?raw'
-import { COMPACT_SYSTEM_PROMPT_BODY, resolveEffectivePromptMode } from '@shared/agent/system-prompt'
-import { shouldSuggestModelUpgrade, type TaskComplexityLevel } from '@shared/agent/task-complexity'
+import { buildL1BoundaryPromptNotice, COMPACT_SYSTEM_PROMPT_BODY, resolveEffectivePromptMode } from '@shared/agent/system-prompt'
+import { detectPrunedL2CapabilityBoundary, hasProfileCredentials, suggestUpgradeByToolTierBoundary, type TaskComplexityLevel } from '@shared/agent/task-complexity'
 import { lookupToolCatalogEntry } from '@shared/agent/tool-catalog'
 import { formatCompactToolSignature } from '@shared/agent/tool-code-parser'
 import { executeMagkyDiscoverTools, MAGKY_DISCOVER_TOOL_DEFINITION, MAGKY_DISCOVER_TOOL_NAME } from '@shared/agent/tool-discovery'
 import { selectActiveToolsAsync } from '@shared/agent/tool-pruning'
 import type { AgentChatMessage, AgentToolDefinition, ModelChannelStore } from '@shared/agent/types'
 import { fetchExtensionActiveChannelModels, loadWebModelProfiles, saveWebModelProfiles, subscribeWebModelProfiles } from '@shared/agent/web-storage-client'
-import { t } from '@shared/i18n'
+import { currentLocale, t } from '@shared/i18n'
 import { recordAgentTrace } from '@shared/logging/agentTraceStore'
 import type { AgentTraceToolExecution } from '@shared/logging/types'
+import { buildSkillsSystemPrompt } from '@shared/skills/matcher'
+import { BUILTIN_SKILLS } from '@shared/skills/presets'
+import { buildManualSlashSkillPrompt, resolveDirectSlashSkillSubmission, type SlashSkillCandidate } from '@shared/skills/slash-command'
+import type { SkillDescriptor } from '@shared/skills/types'
 
 import { applyShadowStyles, GME_setInnerHTML } from '../../helpers/safe-inner-html'
 import {
@@ -50,7 +58,7 @@ import {
 } from './agent-bridge-client'
 import { KIKI_IDLE_SPRITE_DATA_URL, KIKI_WORKING_SPRITE_DATA_URL } from './kiki-sprites'
 
-const DRAWER_TAG = 'vws-agent-drawer'
+const DRAWER_TAG = 'magky-agent-drawer'
 const WIDTH_KEY = 'magickmonkey.injectedDrawerWidth'
 const BROWSER_AI_OPTION_ID = 'browser-ai::gemini-nano'
 
@@ -91,7 +99,7 @@ function detectTheme(): 'light' | 'dark' {
   if (typeof document === 'undefined') return 'light'
   const attr = document.documentElement.dataset.theme
   if (attr === 'dark' || attr === 'light') return attr
-  if (document.documentElement.classList.contains('dark')) return 'dark'
+  if (document.documentElement?.classList.contains('dark')) return 'dark'
   return window.matchMedia?.('(prefers-color-scheme: dark)')?.matches ? 'dark' : 'light'
 }
 
@@ -102,9 +110,23 @@ function resolveQuickPromptText(promptKey: string): string {
   return promptKey
 }
 
-export class VwsAgentDrawerElement extends HTMLElement {
+/** Public imperative API exposed on `<magky-agent-drawer>` host elements. */
+export interface MagkyAgentDrawerHostElement extends HTMLElement {
+  open(): void
+  close(): void
+  toggle(): void
+  getIsOpen(): boolean
+  previewUpgradeBanner(level?: TaskComplexityLevel, countdownSeconds?: number): void
+  clearUpgradeBannerPreview(): void
+  applyUiDebugPreset(preset: DrawerUiDebugPreset): void
+}
+
+class VwsAgentDrawerController {
+  private readonly host: HTMLElement
   private shadow: ShadowRoot
+  private isConnectedState = false
   private drawerEl: HTMLElement | null = null
+  private slashMenuCtrl: SidebarSlashMenuController | null = null
   private chatStageEl: HTMLElement | null = null
   private chatLogEl: HTMLElement | null = null
   private emptyAvatarEl: HTMLImageElement | null = null
@@ -141,17 +163,24 @@ export class VwsAgentDrawerElement extends HTMLElement {
   private outsideClickListener: ((event: MouseEvent) => void) | null = null
   private thinkingCardEl: HTMLElement | null = null
   private thinkingStartedAt = 0
+  private runtimeClient: AgentRuntimeSyncClient | null = null
+  private activeBackgroundRun: ActiveAgentRunSnapshot | null = null
+  private renderedThinkingRunId = ''
+  private renderedThinkingStepIds = new Set<string>()
+  private streamingMessageEl: HTMLElement | null = null
   private suppressSessionSyncUntil = 0
   private activeUpgradeBanner: UpgradeBannerHandle | null = null
   private savedHtmlMarginRight: string | null = null
   private savedHtmlTransition: string | null = null
 
-  constructor() {
-    super()
-    this.shadow = this.attachShadow({ mode: 'open' })
+  constructor(host: HTMLElement) {
+    this.host = host
+    this.shadow = host.shadowRoot ?? host.attachShadow({ mode: 'open' })
   }
 
-  connectedCallback(): void {
+  connect(): void {
+    if (this.isConnectedState) return
+    this.isConnectedState = true
     this.renderShell()
     this.syncTheme()
     this.bindEvents()
@@ -162,18 +191,25 @@ export class VwsAgentDrawerElement extends HTMLElement {
     this.themeObserver = new MutationObserver(() => this.syncTheme())
     this.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] })
 
-    this.unsubscribeSessions = subscribeSharedAgentSessions((snapshot) => {
-      if (!snapshot) return
-      this.sessions = snapshot.sessions
-      this.renderSessionMenu()
-      const active = snapshot.sessions.find((s) => s.sessionId === this.sessionId)
-      if (!active || this.isRunning || Date.now() < this.suppressSessionSyncUntil) return
-      if (active.messages.length === this.messages.length && active.messages.every((m, i) => m.id === this.messages[i]?.id && m.content === this.messages[i]?.content)) {
-        return
-      }
-      this.messages = active.messages.map((m) => ({ id: m.id, role: m.role, content: m.content }))
-      this.renderMessages()
-    })
+    if (!isServerAgentOwnedDocument() && hasExtensionRuntimeSync()) {
+      this.runtimeClient = new AgentRuntimeSyncClient()
+      this.runtimeClient.subscribe((event, state) => {
+        this.handleRuntimeSyncEvent(event, state)
+      })
+    } else {
+      this.unsubscribeSessions = subscribeSharedAgentSessions((snapshot) => {
+        if (!snapshot) return
+        this.sessions = snapshot.sessions
+        this.renderSessionMenu()
+        const active = snapshot.sessions.find((s) => s.sessionId === this.sessionId)
+        if (!active || this.isRunning || Date.now() < this.suppressSessionSyncUntil) return
+        if (active.messages.length === this.messages.length && active.messages.every((m, i) => m.id === this.messages[i]?.id && m.content === this.messages[i]?.content)) {
+          return
+        }
+        this.messages = active.messages.map((m) => ({ id: m.id, role: m.role, content: m.content }))
+        this.renderMessages()
+      })
+    }
 
     this.unsubscribeModels = subscribeWebModelProfiles((store) => {
       this.store = store
@@ -192,13 +228,20 @@ export class VwsAgentDrawerElement extends HTMLElement {
     this.shadow.addEventListener('click', this.outsideClickListener as EventListener)
   }
 
-  disconnectedCallback(): void {
+  disconnect(): void {
+    if (!this.isConnectedState) return
+    this.isConnectedState = false
     this.modelPopoverCtrl?.destroy()
     this.modelPopoverCtrl = null
     this.activeUpgradeBanner?.cancel()
     this.activeUpgradeBanner = null
     this.restoreHostLayoutPush()
-    this.abortController?.abort()
+    if (this.runtimeClient) {
+      this.runtimeClient.destroy()
+      this.runtimeClient = null
+    } else {
+      this.abortController?.abort()
+    }
     this.unsubscribeSessions?.()
     this.unsubscribeModels?.()
     this.themeObserver?.disconnect()
@@ -237,7 +280,7 @@ export class VwsAgentDrawerElement extends HTMLElement {
 
   open(): void {
     this.isOpen = true
-    this.hidden = false
+    this.host.hidden = false
     this.syncTheme()
     const width = readDrawerWidth()
     if (this.drawerEl) {
@@ -257,7 +300,7 @@ export class VwsAgentDrawerElement extends HTMLElement {
     this.drawerEl?.classList.remove('is-open')
     this.restoreHostLayoutPush()
     setTimeout(() => {
-      if (!this.isOpen) this.hidden = true
+      if (!this.isOpen) this.host.hidden = true
     }, 180)
     this.notifyPillVisibility(false)
   }
@@ -388,14 +431,14 @@ export class VwsAgentDrawerElement extends HTMLElement {
 
   private notifyPillVisibility(drawerOpen: boolean): void {
     window.dispatchEvent(new CustomEvent('vws:drawer_state', { detail: { open: drawerOpen } }))
-    const pill = document.querySelector('vws-agent-pill') as HTMLElement | null
+    const pill = document.querySelector('magky-agent-pill') as HTMLElement | null
     if (pill) {
       pill.style.display = drawerOpen ? 'none' : ''
     }
   }
 
   private syncTheme(): void {
-    this.setAttribute('data-theme', detectTheme())
+    this.host.setAttribute('data-theme', detectTheme())
     this.modelPopoverCtrl?.update()
   }
 
@@ -439,7 +482,7 @@ export class VwsAgentDrawerElement extends HTMLElement {
         onOpenSettings: () => this.openSettings(),
       })
     }
-    this.hidden = true
+    this.host.hidden = true
   }
 
   private setSessionMenuOpen(open: boolean): void {
@@ -488,6 +531,15 @@ export class VwsAgentDrawerElement extends HTMLElement {
   private bindEvents(): void {
     this.shadow.querySelector('[data-action="close"]')?.addEventListener('click', () => this.close())
     this.shadow.querySelector('[data-action="new-session"]')?.addEventListener('click', () => {
+      if (this.runtimeClient && hasExtensionRuntimeSync()) {
+        this.sessionId = ''
+        this.messages = []
+        this.setSessionMenuOpen(false)
+        this.runtimeClient.sendCommand({ type: 'new_session' })
+        this.renderMessages()
+        this.inputEl?.focus()
+        return
+      }
       if (this.isRunning) return
       this.sessionId = `drawer_${Date.now()}`
       this.messages = []
@@ -533,12 +585,31 @@ export class VwsAgentDrawerElement extends HTMLElement {
     })
     this.stopBtnEl?.addEventListener('click', () => {
       this.activeUpgradeBanner?.cancel()
-      this.abortController?.abort()
+      if (this.runtimeClient && hasExtensionRuntimeSync()) {
+        this.runtimeClient.sendCommand({ type: 'stop_run' })
+      } else {
+        this.abortController?.abort()
+      }
     })
 
     this.inputEl?.addEventListener('input', () => {
       this.syncComposerSendState()
     })
+    const composerShell = this.shadow.querySelector<HTMLElement>('.mm-sidepanel-composer-shell')
+    if (composerShell && this.inputEl) {
+      this.slashMenuCtrl = new SidebarSlashMenuController({
+        container: composerShell,
+        input: this.inputEl,
+        loadSkills: () => this.fetchAvailableSlashSkills(),
+        onInputChanged: () => this.syncComposerSendState(),
+        onSubmitSkill: (skill) => {
+          if (!this.isRunning && this.inputEl) {
+            this.inputEl.value = `/${skill.name}`
+            void this.sendCurrent()
+          }
+        },
+      })
+    }
     this.inputEl?.addEventListener('keydown', (e: KeyboardEvent) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault()
@@ -595,23 +666,28 @@ export class VwsAgentDrawerElement extends HTMLElement {
     this.sessionMenuEl.replaceChildren()
     if (this.sessions.length === 0) {
       const empty = document.createElement('div')
-      empty.className = 'mm-sidepanel-session-empty'
+      empty.className = 'mm-sidepanel-session-empty px-3 py-2.5 text-mm-ui'
       empty.textContent = t('sidepanel.noChats')
       this.sessionMenuEl.appendChild(empty)
       return
     }
     for (const s of this.sessions) {
       const item = document.createElement('div')
-      item.className = 'mm-sidepanel-session-item'
+      item.className = 'mm-sidepanel-session-item flex w-full items-center gap-1'
       const btn = document.createElement('button')
       btn.type = 'button'
-      btn.className = 'mm-sidepanel-session-option'
+      btn.className = 'mm-sidepanel-session-option flex min-w-0 flex-1 items-center rounded-md border-0 bg-transparent px-2 py-1.5 text-left text-mm-ui cursor-pointer'
       btn.setAttribute('aria-current', s.sessionId === this.sessionId ? 'true' : 'false')
       const label = document.createElement('span')
-      label.className = 'mm-sidepanel-session-option-label'
+      label.className = 'mm-sidepanel-session-option-label min-w-0 truncate'
       label.textContent = s.title || s.messages[0]?.content?.slice(0, 42) || t('sidepanel.newChat')
       btn.appendChild(label)
       btn.addEventListener('click', () => {
+        if (this.runtimeClient && hasExtensionRuntimeSync()) {
+          this.setSessionMenuOpen(false)
+          this.runtimeClient.sendCommand({ type: 'switch_session', sessionId: s.sessionId })
+          return
+        }
         if (this.isRunning) return
         this.sessionId = s.sessionId
         this.messages = s.messages.map((m) => ({ id: m.id, role: m.role, content: m.content }))
@@ -722,7 +798,7 @@ export class VwsAgentDrawerElement extends HTMLElement {
   }
 
   private buildQuickPopoverState() {
-    const theme = this.getAttribute('data-theme') === 'dark' ? ('dark' as const) : ('light' as const)
+    const theme = this.host.getAttribute('data-theme') === 'dark' ? ('dark' as const) : ('light' as const)
     const store = this.store ?? parseModelProfiles(null)
     const active = getActiveModelProfile(store)
     const channels = store.profiles.map((p) => ({
@@ -785,7 +861,7 @@ export class VwsAgentDrawerElement extends HTMLElement {
     for (const opt of this.options) {
       const btn = document.createElement('button')
       btn.type = 'button'
-      btn.className = 'mm-sidepanel-model-option'
+      btn.className = 'mm-sidepanel-model-option flex w-full items-center rounded-[7px] border-0 bg-transparent px-2.5 py-1.5 text-left text-mm-ui cursor-pointer'
       btn.setAttribute('role', 'option')
       btn.setAttribute('aria-selected', String(opt.value === this.selectedValue))
       btn.textContent = opt.label
@@ -802,15 +878,117 @@ export class VwsAgentDrawerElement extends HTMLElement {
   private renderMessages(): void {
     if (!this.chatLogEl) return
     this.chatLogEl.replaceChildren()
-    const isEmpty = this.messages.length === 0
+    this.thinkingCardEl = null
+    this.renderedThinkingRunId = ''
+    this.renderedThinkingStepIds.clear()
+    this.streamingMessageEl = null
+    const isEmpty = this.messages.length === 0 && !this.activeBackgroundRun
     if (this.chatStageEl) {
       this.chatStageEl.dataset.empty = isEmpty ? 'true' : 'false'
     }
-    if (isEmpty) return
     for (const msg of this.messages) {
       this.appendMessageNode(msg)
     }
+    this.syncLiveBackgroundRunDom()
     this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight
+  }
+
+  private handleRuntimeSyncEvent(event: AgentRuntimeServerEvent, state: AgentRuntimeClientState): void {
+    if (event.type === 'state_sync') {
+      this.activeBackgroundRun = state.activeRun
+      this.sessionId = state.activeSessionId ?? ''
+      this.sessions = state.sessions.map((s) => ({
+        sessionId: s.id,
+        title: s.title,
+        updatedAt: s.updatedAt,
+        messages: [],
+      }))
+      this.messages = state.activeMessages
+        .filter((m): m is Extract<typeof m, { kind: 'user' | 'assistant' }> => m.kind === 'user' || m.kind === 'assistant')
+        .map((m) => ({
+          id: m.id,
+          role: m.kind,
+          content: m.text,
+        }))
+      this.setRunning(Boolean(state.activeRun))
+      this.renderSessionMenu()
+      this.renderMessages()
+      return
+    }
+
+    if (event.type === 'run_updated') {
+      this.activeBackgroundRun = event.activeRun
+      this.setRunning(true)
+      this.syncLiveBackgroundRunDom()
+      return
+    }
+
+    if (event.type === 'run_finished') {
+      if (this.streamingMessageEl) {
+        this.streamingMessageEl.remove()
+        this.streamingMessageEl = null
+      }
+      this.finishThinking(event.outcome)
+      this.activeBackgroundRun = null
+      this.renderedThinkingRunId = ''
+      this.renderedThinkingStepIds.clear()
+      this.setRunning(false)
+    }
+  }
+
+  private syncLiveBackgroundRunDom(): void {
+    const run = this.activeBackgroundRun
+    if (!run || !this.chatLogEl || (this.sessionId && run.sessionId !== this.sessionId)) {
+      if (this.streamingMessageEl) {
+        this.streamingMessageEl.remove()
+        this.streamingMessageEl = null
+      }
+      return
+    }
+
+    if (this.chatStageEl) {
+      this.chatStageEl.dataset.empty = 'false'
+    }
+
+    if (this.renderedThinkingRunId && this.renderedThinkingRunId !== run.runId) {
+      this.thinkingCardEl?.remove()
+      this.thinkingCardEl = null
+      this.renderedThinkingStepIds.clear()
+    }
+    this.renderedThinkingRunId = run.runId
+
+    if (!this.thinkingCardEl || !this.thinkingCardEl.isConnected) {
+      this.thinkingStartedAt = run.startedAt
+      this.thinkingCardEl = createSidebarThinkingCard()
+      this.chatLogEl.appendChild(this.thinkingCardEl)
+    }
+
+    for (const step of run.thinkingSteps) {
+      if (!this.renderedThinkingStepIds.has(step.id)) {
+        this.renderedThinkingStepIds.add(step.id)
+        updateSidebarThinkingCard(this.thinkingCardEl, step.label, step.detail)
+      }
+    }
+
+    if (run.streamingAssistantText.trim()) {
+      if (!this.streamingMessageEl || !this.streamingMessageEl.isConnected) {
+        const el = createSidebarMessageElement('assistant', run.streamingAssistantText, (text) => {
+          void navigator.clipboard?.writeText(text).catch(() => undefined)
+        })
+        el.dataset.role = 'streaming-assistant'
+        this.streamingMessageEl = el
+        this.chatLogEl.appendChild(el)
+      } else {
+        const md = this.streamingMessageEl.querySelector<HTMLElement>('.mm-sidepanel-markdown')
+        if (md) {
+          GME_setInnerHTML(md, renderAgentMarkdownToHtml(run.streamingAssistantText))
+        }
+      }
+      this.chatLogEl.scrollTop = this.chatLogEl.scrollHeight
+    } else if (this.streamingMessageEl) {
+      this.streamingMessageEl.remove()
+      this.streamingMessageEl = null
+    }
   }
 
   private appendMessageNode(msg: DrawerMessage): void {
@@ -872,12 +1050,70 @@ export class VwsAgentDrawerElement extends HTMLElement {
     this.syncComposerSendState()
   }
 
+  private async fetchAvailableSlashSkills(): Promise<SlashSkillCandidate[]> {
+    try {
+      const res = await callAgentTool('ext_skills_list', {}, false, 5_000)
+      if (res.ok && res.result && typeof res.result === 'object') {
+        const raw = (res.result as { skills?: unknown }).skills
+        if (Array.isArray(raw)) {
+          return raw
+            .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+            .map((item) => ({
+              id: String(item.id ?? item.name ?? ''),
+              name: String(item.name ?? item.id ?? ''),
+              description: typeof item.description === 'string' ? item.description : '',
+              sourceType: typeof item.sourceType === 'string' ? item.sourceType : undefined,
+              allowManual: item.allowManual !== false,
+              enabled: item.enabled !== false,
+            }))
+            .filter((s) => s.id && s.name)
+        }
+      }
+    } catch {
+      // Fall back to BUILTIN_SKILLS
+    }
+    return BUILTIN_SKILLS.map((s) => ({
+      id: s.id,
+      name: s.name,
+      description: s.description,
+      sourceType: s.source.type,
+      allowManual: s.triggers?.allowManual !== false,
+      enabled: s.enabled,
+    }))
+  }
+
   private async sendCurrent(): Promise<void> {
-    const text = this.inputEl?.value.trim() ?? ''
-    if (!text || this.isRunning) return
+    const rawText = this.inputEl?.value.trim() ?? ''
+    if (!rawText || this.isRunning) return
+    this.slashMenuCtrl?.close()
     if (this.inputEl) this.inputEl.value = ''
 
-    const userMsg: DrawerMessage = { id: `u_${Date.now()}`, role: 'user', content: text }
+    let explicitSlashSkill: SlashSkillCandidate | null = null
+    let text = rawText
+    if (rawText.startsWith('/')) {
+      const skills = await (this.slashMenuCtrl?.getSkills() ?? this.fetchAvailableSlashSkills())
+      const parsed = resolveDirectSlashSkillSubmission(rawText, skills)
+      if (parsed) {
+        explicitSlashSkill = parsed.skill
+        text = buildManualSlashSkillPrompt(parsed.skill.name, parsed.trailingPrompt, typeof window !== 'undefined' ? window.location.href : '', currentLocale() === 'zh')
+      }
+    }
+
+    if (this.runtimeClient && hasExtensionRuntimeSync() && !isServerAgentOwnedDocument()) {
+      this.setRunning(true)
+      this.runtimeClient.sendCommand({
+        type: 'start_run',
+        displayText: rawText,
+        ...(text !== rawText ? { executionPrompt: text } : {}),
+        ...(explicitSlashSkill ? { explicitSkillId: explicitSlashSkill.id } : {}),
+        tabUrl: typeof window !== 'undefined' ? window.location.href : '',
+        sessionId: this.sessionId || null,
+        source: 'extension-sidepanel',
+      })
+      return
+    }
+
+    const userMsg: DrawerMessage = { id: `u_${Date.now()}`, role: 'user', content: rawText }
     this.messages.push(userMsg)
     this.appendMessageNode(userMsg)
     appendSharedAgentMessage({
@@ -892,10 +1128,10 @@ export class VwsAgentDrawerElement extends HTMLElement {
     const upgradeCandidates = this.options.map((opt) => {
       const prof = opt.channelId ? this.store?.profiles.find((p) => p.id === opt.channelId) : undefined
       const hasCredentials =
-        Boolean(opt.serverBacked) || opt.provider === 'browser-ai' || opt.provider === 'browser-local' || opt.provider === 'ollama' || Boolean(prof?.config.apiKey?.trim())
+        Boolean(opt.serverBacked) || opt.provider === 'browser-ai' || opt.provider === 'browser-local' || hasProfileCredentials(prof?.config ?? { provider: opt.provider })
       return { ...opt, hasCredentials }
     })
-    const suggestion = shouldSuggestModelUpgrade({
+    const suggestion = suggestUpgradeByToolTierBoundary({
       prompt: text,
       currentProvider: selected?.provider,
       candidates: upgradeCandidates,
@@ -967,22 +1203,42 @@ export class VwsAgentDrawerElement extends HTMLElement {
         .map((tool) => `- [tool] ${isCompact ? formatCompactToolSignature(tool) : tool.function.name}: ${(tool.function.description || '').slice(0, isCompact ? 90 : 140)}`)
         .join('\n')
 
+      let skillsContext = ''
+      if (explicitSlashSkill) {
+        try {
+          const skillRes = await callAgentTool('ext_skills_get', { id: explicitSlashSkill.id }, false, 5_000)
+          if (skillRes.ok && skillRes.result && typeof skillRes.result === 'object') {
+            skillsContext = buildSkillsSystemPrompt([{ skill: skillRes.result as SkillDescriptor, score: 100, reasons: ['explicit'] }], 'full')
+          }
+        } catch {
+          // Fallback below
+        }
+        if (!skillsContext) {
+          const builtin = BUILTIN_SKILLS.find((s) => s.id === explicitSlashSkill.id || s.name === explicitSlashSkill.name)
+          if (builtin) {
+            skillsContext = buildSkillsSystemPrompt([{ skill: builtin, score: 100, reasons: ['explicit'] }], 'full')
+          }
+        }
+      }
+
       const promptMode = resolveEffectivePromptMode({ isSmallModel: isCompact })
+      const l1BoundaryNotice = promptMode === 'compact' ? buildL1BoundaryPromptNotice(detectPrunedL2CapabilityBoundary(text)) : ''
       const sysPrompt = [
         promptMode === 'compact' ? COMPACT_SYSTEM_PROMPT_BODY : `You are Kiki, Magky's in-page AI assistant.\n\n${AGENT_MAINTENANCE_PRINCIPLE}`,
         `Current URL: ${window.location.href}`,
         capBlock ? `## Available Tools\n${capBlock}` : '',
+        skillsContext,
+        l1BoundaryNotice,
       ]
         .filter(Boolean)
         .join('\n\n')
 
-      const history: AgentChatMessage[] = [
-        { role: 'system', content: sysPrompt },
-        ...this.messages
-          .filter((m): m is DrawerMessage & { role: 'user' | 'assistant' } => m.role === 'user' || m.role === 'assistant')
-          .slice(-10)
-          .map((m) => ({ role: m.role, content: m.content })),
-      ]
+      const priorHistory = this.messages
+        .slice(0, -1)
+        .filter((m): m is DrawerMessage & { role: 'user' | 'assistant' } => m.role === 'user' || m.role === 'assistant')
+        .slice(-9)
+        .map((m) => ({ role: m.role, content: m.content }))
+      const history: AgentChatMessage[] = [{ role: 'system', content: sysPrompt }, ...priorHistory, { role: 'user', content: text }]
 
       const getTools = () => {
         const out = [...activeList]
@@ -1165,8 +1421,108 @@ export class VwsAgentDrawerElement extends HTMLElement {
   }
 }
 
+const drawerControllers = new WeakMap<HTMLElement, VwsAgentDrawerController>()
+
+function getOrCreateDrawerController(host: HTMLElement): VwsAgentDrawerController {
+  let ctrl = drawerControllers.get(host)
+  if (!ctrl) {
+    ctrl = new VwsAgentDrawerController(host)
+    drawerControllers.set(host, ctrl)
+  }
+  return ctrl
+}
+
+/**
+ * Imperatively mount `<magky-agent-drawer>` controller onto `host` (works even when `window.customElements === null`).
+ * @param host Target `<magky-agent-drawer>` element
+ * @returns Mounted drawer host element
+ */
+export function mountMagkyAgentDrawer(host: HTMLElement): MagkyAgentDrawerHostElement {
+  const ctrl = getOrCreateDrawerController(host)
+  const target = host as MagkyAgentDrawerHostElement
+  if (typeof target.open !== 'function') {
+    target.open = () => ctrl.open()
+    target.close = () => ctrl.close()
+    target.toggle = () => ctrl.toggle()
+    target.getIsOpen = () => ctrl.getIsOpen()
+    target.previewUpgradeBanner = (level, countdownSeconds) => ctrl.previewUpgradeBanner(level, countdownSeconds)
+    target.clearUpgradeBannerPreview = () => ctrl.clearUpgradeBannerPreview()
+    target.applyUiDebugPreset = (preset) => ctrl.applyUiDebugPreset(preset)
+  }
+  ctrl.connect()
+  return target
+}
+
+/**
+ * Imperatively tear down `<magky-agent-drawer>` controller.
+ * @param host Target `<magky-agent-drawer>` element
+ */
+export function unmountMagkyAgentDrawer(host: HTMLElement): void {
+  const ctrl = drawerControllers.get(host)
+  if (ctrl) {
+    ctrl.disconnect()
+    drawerControllers.delete(host)
+  }
+}
+
+/**
+ * Custom element wrapper for `<magky-agent-drawer>` when `CustomElementRegistry` is available.
+ */
+export class VwsAgentDrawerElement extends HTMLElement {
+  connectedCallback(): void {
+    mountMagkyAgentDrawer(this)
+  }
+
+  disconnectedCallback(): void {
+    unmountMagkyAgentDrawer(this)
+  }
+
+  open(): void {
+    const ctrl = getOrCreateDrawerController(this)
+    ctrl.connect()
+    ctrl.open()
+  }
+
+  close(): void {
+    const ctrl = getOrCreateDrawerController(this)
+    ctrl.connect()
+    ctrl.close()
+  }
+
+  toggle(): void {
+    const ctrl = getOrCreateDrawerController(this)
+    ctrl.connect()
+    ctrl.toggle()
+  }
+
+  getIsOpen(): boolean {
+    return getOrCreateDrawerController(this).getIsOpen()
+  }
+
+  previewUpgradeBanner(level: TaskComplexityLevel = 'complex', countdownSeconds = 10): void {
+    const ctrl = getOrCreateDrawerController(this)
+    ctrl.connect()
+    ctrl.previewUpgradeBanner(level, countdownSeconds)
+  }
+
+  clearUpgradeBannerPreview(): void {
+    const ctrl = getOrCreateDrawerController(this)
+    ctrl.connect()
+    ctrl.clearUpgradeBannerPreview()
+  }
+
+  applyUiDebugPreset(preset: DrawerUiDebugPreset): void {
+    const ctrl = getOrCreateDrawerController(this)
+    ctrl.connect()
+    ctrl.applyUiDebugPreset(preset)
+  }
+}
+
+/**
+ * Register `<magky-agent-drawer>` custom element when `window.customElements` is available.
+ */
 export function defineVwsAgentDrawer(): void {
-  if (typeof customElements !== 'undefined' && !customElements.get(DRAWER_TAG)) {
+  if (typeof customElements !== 'undefined' && customElements !== null && typeof customElements.get === 'function' && !customElements.get(DRAWER_TAG)) {
     customElements.define(DRAWER_TAG, VwsAgentDrawerElement)
   }
 }
@@ -1176,9 +1532,20 @@ function isServerAgentOwnedDocument(): boolean {
   return document.documentElement?.dataset?.magkyServerAgent === '1' || Boolean(document.querySelector('meta[name="magky-server-agent"]'))
 }
 
+function ensureDrawerHostMounted(): MagkyAgentDrawerHostElement {
+  defineVwsAgentDrawer()
+  let el = document.querySelector(DRAWER_TAG) as HTMLElement | null
+  if (!el) {
+    el = document.createElement(DRAWER_TAG)
+    ;(document.body || document.documentElement).appendChild(el)
+  }
+  return mountMagkyAgentDrawer(el)
+}
+
 /**
  * Mount (if needed) and open/toggle the injected dock-right Kiki drawer.
  * On Magky Server pages, delegates strictly to the native `WorkspaceAgentDrawer` so two sidebars never appear.
+ * @param mode Drawer action (`open`, `close`, or `toggle`)
  */
 export function openInjectedAgentDrawer(mode: 'open' | 'close' | 'toggle' = 'open'): void {
   if (typeof document === 'undefined') return
@@ -1186,12 +1553,7 @@ export function openInjectedAgentDrawer(mode: 'open' | 'close' | 'toggle' = 'ope
     void executeDirectPageWebMcpTool('mm_agent_drawer', { action: mode })
     return
   }
-  defineVwsAgentDrawer()
-  let el = document.querySelector(DRAWER_TAG) as VwsAgentDrawerElement | null
-  if (!el) {
-    el = document.createElement(DRAWER_TAG) as VwsAgentDrawerElement
-    ;(document.body || document.documentElement).appendChild(el)
-  }
+  const el = ensureDrawerHostMounted()
   if (mode === 'open') el.open()
   else if (mode === 'close') el.close()
   else el.toggle()
@@ -1201,6 +1563,8 @@ export type DrawerUiDebugPreset = 'empty' | 'upgrade-multi' | 'upgrade-complex' 
 
 /**
  * Debug helper to preview or clear the upgrade countdown banner inside the active sidebar.
+ * @param level Complexity level or `'clear'`
+ * @param countdownSeconds Countdown duration in seconds
  */
 export function previewInjectedDrawerUpgradeBanner(level: TaskComplexityLevel | 'clear' = 'complex', countdownSeconds = 10): void {
   if (typeof document === 'undefined') return
@@ -1212,12 +1576,7 @@ export function previewInjectedDrawerUpgradeBanner(level: TaskComplexityLevel | 
     window.dispatchEvent(new CustomEvent('mm:kiki_ui_debug', { detail: preset }))
     return
   }
-  defineVwsAgentDrawer()
-  let el = document.querySelector(DRAWER_TAG) as VwsAgentDrawerElement | null
-  if (!el) {
-    el = document.createElement(DRAWER_TAG) as VwsAgentDrawerElement
-    ;(document.body || document.documentElement).appendChild(el)
-  }
+  const el = ensureDrawerHostMounted()
   if (level === 'clear') {
     el.clearUpgradeBannerPreview()
   } else {
@@ -1227,6 +1586,7 @@ export function previewInjectedDrawerUpgradeBanner(level: TaskComplexityLevel | 
 
 /**
  * Debug helper to render any sidebar UI state immediately with zero Agent/LLM calls.
+ * @param preset Sidebar UI debug preset name
  */
 export function debugInjectedDrawerUi(preset: DrawerUiDebugPreset): void {
   if (typeof document === 'undefined') return
@@ -1237,11 +1597,6 @@ export function debugInjectedDrawerUi(preset: DrawerUiDebugPreset): void {
     window.dispatchEvent(new CustomEvent('mm:kiki_ui_debug', { detail: preset }))
     return
   }
-  defineVwsAgentDrawer()
-  let el = document.querySelector(DRAWER_TAG) as VwsAgentDrawerElement | null
-  if (!el) {
-    el = document.createElement(DRAWER_TAG) as VwsAgentDrawerElement
-    ;(document.body || document.documentElement).appendChild(el)
-  }
+  const el = ensureDrawerHostMounted()
   el.applyUiDebugPreset(preset)
 }

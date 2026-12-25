@@ -1,4 +1,5 @@
 import type { AgentWakeRequest } from '@shared/agent/agent-wake'
+import type { GME_AskModelRequest, GME_SiteAdapterCheckOptions } from '@shared/agent/small-model-judge'
 import type { AgentRunTrace, LogPruneResult, LogRetentionConfig } from '@shared/logging/types'
 import type {
   ScriptPermissionAdminPolicy,
@@ -192,7 +193,10 @@ export type ShellMessage =
   | { type: 'AGENT_SCRIPTS_LIST' }
   | { type: 'AGENT_SCRIPTS_GET'; details: { scriptKey?: string; file?: string } }
   | { type: 'AGENT_SCRIPTS_TOGGLE'; details: { scriptKey?: string; file?: string; enabled?: boolean } }
-  | { type: 'AGENT_SCRIPTS_UPSERT'; details: { scriptKey?: string; file?: string; content?: string } }
+  | { type: 'AGENT_SCRIPTS_UPSERT'; details: { scriptKey?: string; file?: string; content?: string; enabled?: boolean } }
+  | { type: 'AGENT_RULES_LIST'; details?: { scriptKey?: string } }
+  | { type: 'AGENT_RULES_UPSERT'; details: { id?: string; wildcard?: string; script?: string; targetType?: 'script' | 'skill'; scriptKey?: string } }
+  | { type: 'AGENT_RULES_DELETE'; details: { id?: string; wildcard?: string; script?: string; scriptKey?: string } }
   | { type: 'AGENT_CONFIG_UPDATE'; details: { key?: string; value?: string } }
   | { type: 'AGENT_BROWSER_CONTROL'; tool: string; details: Record<string, unknown>; tabId?: number }
   | { type: 'AGENT_SKILLS_LIST' }
@@ -206,6 +210,15 @@ export type ShellMessage =
       details: { url?: string; userText?: string; toolNames?: string[]; mode?: 'full' | 'compact'; maxMatched?: number; intent?: 'agent' | 'manual' | 'auto' }
     }
   | { type: 'REQUEST_AGENT_WAKE'; details: AgentWakeRequest }
+  | { type: 'CHECK_SITE_ADAPTER'; details?: GME_SiteAdapterCheckOptions }
+  | {
+      type: 'ASK_SCRIPT_MODEL'
+      details: {
+        request: GME_AskModelRequest
+        scriptFile?: string
+        permission?: ScriptPermissionRequest
+      }
+    }
   | { type: 'RECORD_PROBE_NOTE'; details: { reason: string; script?: string; detail?: Record<string, unknown> } }
   | { type: 'GET_PROBE_DIAGNOSTICS'; details?: { host?: string; tabId?: number } }
   | { type: 'RESET_WAKE_COOLDOWN'; details?: { key?: string } }

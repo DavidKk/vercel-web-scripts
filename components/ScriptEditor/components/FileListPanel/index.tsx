@@ -2,12 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FiPlus } from 'react-icons/fi'
-import { VscChevronDown, VscChevronRight, VscFileCode, VscFolder, VscMarkdown } from 'react-icons/vsc'
+import { LuBoxes, LuChevronDown, LuChevronRight, LuFileCode2, LuSparkles } from 'react-icons/lu'
+import { VscFileCode, VscFolder, VscMarkdown } from 'react-icons/vsc'
 
+import { useT } from '@/components/i18n/LocaleProvider'
 import { useFileState } from '@/components/ScriptEditor/context/FileStateContext'
 import { FileStatus } from '@/components/ScriptEditor/types'
 import { Tooltip } from '@/components/Tooltip'
 import { EmptyState, FileListSkeleton, InfiniteScrollSentinel, ScrollArea } from '@/components/ui'
+import { buildCapabilitySuiteGroups } from '@/shared/capabilities/capability-grouping'
 import { isManagedScriptFilename } from '@/shared/managed-script-files'
 import { isManagedSkillFilename } from '@/shared/skills/filenames'
 import { buildSkillMarkdown } from '@/shared/skills/parser'
@@ -24,14 +27,45 @@ import { isMacOS } from './utils'
 
 export type { FileListPanelProps } from './types'
 
-type ArtifactGroupKey = 'scripts' | 'skills'
+type ArtifactGroupKey = 'capabilities' | 'scripts' | 'skills'
 
 const GROUP_BATCH_SIZE = 20
 
-function classifyArtifactGroup(filePath: string): ArtifactGroupKey | null {
+function classifyArtifactGroup(filePath: string): 'scripts' | 'skills' | null {
   if (isManagedSkillFilename(filePath)) return 'skills'
   if (isManagedScriptFilename(filePath)) return 'scripts'
   return null
+}
+
+/**
+ * Strip the redundant `<capabilityId>.` / `<capabilityId>.dyn.` prefix for clean display inside a suite folder,
+ * while preserving the real `path` and `name` for selection, rename, and hover tooltips.
+ */
+function formatSuiteChildDisplayLabel(filename: string, capabilityId: string, role: 'skill' | 'probe' | 'adapter', site?: string): string {
+  const lowerFile = filename.toLowerCase()
+  const lowerCap = capabilityId.toLowerCase()
+  if (role === 'skill') {
+    if (lowerFile === `${lowerCap}.skill.md`) return 'skill.md'
+    if (lowerFile.startsWith(`${lowerCap}.`)) return filename.slice(capabilityId.length + 1)
+    return filename
+  }
+  if (role === 'probe') {
+    if (lowerFile.startsWith(`${lowerCap}.`)) return filename.slice(capabilityId.length + 1)
+    if (lowerFile.startsWith(`${lowerCap}-`)) return filename.slice(capabilityId.length + 1)
+    return filename
+  }
+  const dynPrefix = `${lowerCap}.dyn.`
+  if (lowerFile.startsWith(dynPrefix)) {
+    return filename.slice(dynPrefix.length)
+  }
+  if (site) {
+    const extMatch = /\.(ts|js)$/i.exec(filename)
+    return `${site}${extMatch ? extMatch[0] : ''}`
+  }
+  if (lowerFile.startsWith(`${lowerCap}.`)) {
+    return filename.slice(capabilityId.length + 1)
+  }
+  return filename
 }
 
 function buildNewScriptTemplate(fileName: string): string {
@@ -42,6 +76,8 @@ function buildNewScriptTemplate(fileName: string): string {
     '// @version      0.1.0',
     '// @description  Describe what this Agent-maintained script does',
     '// @match        *://*/*',
+    '// @magky-role   standalone',
+    '// @magky-source manual:editor',
     '// ==/UserScript==',
     '',
     'export default function main() {',
@@ -65,6 +101,9 @@ function buildNewSkillTemplate(fileName: string): string {
 }
 
 function sortFileNodes(tree: FileNode): FileNode[] {
+  if (tree.virtualGroup) {
+    return Array.from(tree.children.values())
+  }
   return Array.from(tree.children.values()).sort((a, b) => {
     if (a.isDirectory !== b.isDirectory) {
       return a.isDirectory ? -1 : 1
@@ -101,38 +140,46 @@ export default function FileListPanel({
   onRenameFile,
   isLoading = false,
   onResetToOnline,
+  onDeleteCapabilitySuite,
   readOnly = false,
 }: FileListPanelProps) {
+  const t = useT()
   const fileState = useFileState()
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(new Set())
+  const autoExpandedSuitesRef = useRef<Set<string>>(new Set())
   const [editingPath, setEditingPath] = useState<string | null>(null)
   const [editingValue, setEditingValue] = useState('')
   const [addingKind, setAddingKind] = useState<NewArtifactKind | null>(null)
   const [expandedGroups, setExpandedGroups] = useState<Record<ArtifactGroupKey, boolean>>({
+    capabilities: true,
     scripts: true,
     skills: true,
   })
   const [contextMenu, setContextMenu] = useState<FileListContextMenuState | null>(null)
   const [sectionQueries, setSectionQueries] = useState<Record<ArtifactGroupKey, string>>({
+    capabilities: '',
     scripts: '',
     skills: '',
   })
   const [visibleLimits, setVisibleLimits] = useState<Record<ArtifactGroupKey, number>>({
+    capabilities: GROUP_BATCH_SIZE,
     scripts: GROUP_BATCH_SIZE,
     skills: GROUP_BATCH_SIZE,
   })
   const [searchMenuOpen, setSearchMenuOpen] = useState<Record<ArtifactGroupKey, boolean>>({
+    capabilities: false,
     scripts: false,
     skills: false,
   })
   const [searchOpenSeq, setSearchOpenSeq] = useState<Record<ArtifactGroupKey, number>>({
+    capabilities: 0,
     scripts: 0,
     skills: 0,
   })
   const hoveredGroupRef = useRef<ArtifactGroupKey | null>(null)
   const [isResettingToOnline, setIsResettingToOnline] = useState(false)
   const [confirmState, setConfirmState] = useState<FileListConfirmState>({ open: false })
-  const isAnySearchOpen = searchMenuOpen.scripts || searchMenuOpen.skills
+  const isAnySearchOpen = searchMenuOpen.capabilities || searchMenuOpen.scripts || searchMenuOpen.skills
 
   // Get all file paths from context
   const filePaths = useMemo(() => {
@@ -149,43 +196,207 @@ export default function FileListPanel({
   const selectedItemRef = useRef<HTMLDivElement>(null)
   const fileTreePanelRef = useRef<HTMLDivElement>(null)
 
-  const totalCounts = useMemo(() => {
-    let scripts = 0
-    let skills = 0
+  const capabilityGrouping = useMemo(() => {
+    const scriptItems: Array<{ file: string; content: string }> = []
+    const skillItems: Array<{ file: string }> = []
     for (const path of filePaths) {
-      const group = classifyArtifactGroup(path)
-      if (group === 'skills') skills += 1
-      else if (group === 'scripts') scripts += 1
-    }
-    return { scripts, skills }
-  }, [filePaths])
-
-  const groupedTrees = useMemo(() => {
-    const scriptsQuery = sectionQueries.scripts.trim().toLowerCase()
-    const skillsQuery = sectionQueries.skills.trim().toLowerCase()
-    const scripts: string[] = []
-    const skills: string[] = []
-    for (const path of filePaths) {
-      const group = classifyArtifactGroup(path)
-      if (group === 'skills') {
-        if (!skillsQuery || path.toLowerCase().includes(skillsQuery)) skills.push(path)
-      } else if (group === 'scripts') {
-        if (!scriptsQuery || path.toLowerCase().includes(scriptsQuery)) scripts.push(path)
+      const kind = classifyArtifactGroup(path)
+      if (kind === 'scripts') {
+        scriptItems.push({
+          file: path,
+          content: fileState.files[path]?.content.modifiedContent ?? '',
+        })
+      } else if (kind === 'skills') {
+        skillItems.push({ file: path })
       }
     }
-    return {
-      scripts: { count: scripts.length, tree: buildFileTree(scripts) },
-      skills: { count: skills.length, tree: buildFileTree(skills) },
+    return buildCapabilitySuiteGroups({
+      scripts: scriptItems,
+      getScriptFile: (s) => s.file,
+      getScriptContent: (s) => s.content,
+      skills: skillItems,
+      getSkillFile: (s) => s.file,
+    })
+  }, [filePaths, fileState.files])
+
+  const fileGroupLookup = useMemo(() => {
+    const map = new Map<string, { group: ArtifactGroupKey; expandDirs: string[] }>()
+    for (const suite of capabilityGrouping.suites) {
+      const suiteDir = `__suite__/${suite.capabilityId}`
+      const dynDir = `__suite_dyn__/${suite.capabilityId}`
+      if (suite.skill) {
+        map.set(suite.skill.file, { group: 'capabilities', expandDirs: [suiteDir] })
+      }
+      for (const p of suite.probes) {
+        map.set(p.file, { group: 'capabilities', expandDirs: [suiteDir] })
+      }
+      for (const a of suite.adapters) {
+        map.set(a.file, { group: 'capabilities', expandDirs: [suiteDir, dynDir] })
+      }
     }
-  }, [filePaths, sectionQueries.scripts, sectionQueries.skills])
+    for (const s of capabilityGrouping.standaloneScripts) {
+      map.set(s.file, { group: 'scripts', expandDirs: [] })
+    }
+    for (const sk of capabilityGrouping.standaloneSkills) {
+      map.set(sk.file, { group: 'skills', expandDirs: [] })
+    }
+    return map
+  }, [capabilityGrouping])
+
+  // Auto-expand newly discovered capability suite roots once (keeping dynamic site sub-folders collapsed by default)
+  useEffect(() => {
+    const newSuitePaths: string[] = []
+    for (const suite of capabilityGrouping.suites) {
+      const suiteDir = `__suite__/${suite.capabilityId}`
+      if (!autoExpandedSuitesRef.current.has(suiteDir)) {
+        autoExpandedSuitesRef.current.add(suiteDir)
+        newSuitePaths.push(suiteDir)
+      }
+    }
+    if (newSuitePaths.length > 0) {
+      setExpandedPaths((prev) => {
+        const next = new Set(prev)
+        for (const p of newSuitePaths) next.add(p)
+        return next
+      })
+    }
+  }, [capabilityGrouping.suites])
+
+  const totalCounts = useMemo(() => {
+    return {
+      capabilities: capabilityGrouping.suites.length,
+      scripts: capabilityGrouping.standaloneScripts.length,
+      skills: capabilityGrouping.standaloneSkills.length,
+    }
+  }, [capabilityGrouping])
+
+  const groupedTrees = useMemo(() => {
+    const capQuery = sectionQueries.capabilities.trim().toLowerCase()
+    const scriptsQuery = sectionQueries.scripts.trim().toLowerCase()
+    const skillsQuery = sectionQueries.skills.trim().toLowerCase()
+
+    const capRoot: FileNode = {
+      name: '',
+      path: '',
+      isDirectory: true,
+      virtualGroup: true,
+      children: new Map(),
+    }
+    let matchedSuiteCount = 0
+    for (const suite of capabilityGrouping.suites) {
+      const suiteMatches =
+        !capQuery ||
+        suite.capabilityId.toLowerCase().includes(capQuery) ||
+        suite.allFiles.some((f) => f.toLowerCase().includes(capQuery)) ||
+        suite.adapters.some((a) => (a.provenance.site ?? '').toLowerCase().includes(capQuery))
+      if (!suiteMatches) continue
+      matchedSuiteCount += 1
+
+      const suitePath = `__suite__/${suite.capabilityId}`
+      const suiteChildren = new Map<string, FileNode>()
+
+      if (suite.skill && (!capQuery || suite.capabilityId.toLowerCase().includes(capQuery) || suite.skill.file.toLowerCase().includes(capQuery))) {
+        suiteChildren.set(suite.skill.file, {
+          name: suite.skill.file,
+          displayLabel: formatSuiteChildDisplayLabel(suite.skill.file, suite.capabilityId, 'skill'),
+          path: suite.skill.file,
+          isDirectory: false,
+          semanticRole: 'skill',
+          children: new Map(),
+        })
+      }
+
+      for (const probe of suite.probes) {
+        if (capQuery && !suite.capabilityId.toLowerCase().includes(capQuery) && !probe.file.toLowerCase().includes(capQuery)) {
+          continue
+        }
+        suiteChildren.set(probe.file, {
+          name: probe.file,
+          displayLabel: formatSuiteChildDisplayLabel(probe.file, suite.capabilityId, 'probe'),
+          path: probe.file,
+          isDirectory: false,
+          semanticRole: 'probe',
+          children: new Map(),
+        })
+      }
+
+      const filteredAdapters = suite.adapters.filter(
+        (a) =>
+          !capQuery || suite.capabilityId.toLowerCase().includes(capQuery) || a.file.toLowerCase().includes(capQuery) || (a.provenance.site ?? '').toLowerCase().includes(capQuery)
+      )
+
+      if (filteredAdapters.length > 0) {
+        const dynPath = `__suite_dyn__/${suite.capabilityId}`
+        const dynChildren = new Map<string, FileNode>()
+        for (const adapter of filteredAdapters) {
+          dynChildren.set(adapter.file, {
+            name: adapter.file,
+            displayLabel: formatSuiteChildDisplayLabel(adapter.file, suite.capabilityId, 'adapter', adapter.provenance.site),
+            path: adapter.file,
+            isDirectory: false,
+            semanticRole: 'adapter',
+            children: new Map(),
+          })
+        }
+        suiteChildren.set(dynPath, {
+          name: 'adapters',
+          displayLabel: 'adapters',
+          path: dynPath,
+          isDirectory: true,
+          virtualGroup: true,
+          badge: { text: String(filteredAdapters.length), tone: 'count' },
+          children: dynChildren,
+        })
+      }
+
+      capRoot.children.set(suitePath, {
+        name: suite.capabilityId,
+        displayLabel: suite.capabilityId,
+        path: suitePath,
+        isDirectory: true,
+        virtualGroup: true,
+        badge: suite.adapters.length > 0 ? { text: String(suite.adapters.length), tone: 'count', hideWhenExpanded: true } : undefined,
+        suiteDelete: readOnly
+          ? undefined
+          : {
+              capabilityId: suite.capabilityId,
+              files: suite.allFiles,
+            },
+        children: suiteChildren,
+      })
+    }
+
+    const standaloneScriptPaths = capabilityGrouping.standaloneScripts.map((s) => s.file).filter((path) => !scriptsQuery || path.toLowerCase().includes(scriptsQuery))
+
+    const standaloneSkillPaths = capabilityGrouping.standaloneSkills.map((s) => s.file).filter((path) => !skillsQuery || path.toLowerCase().includes(skillsQuery))
+
+    return {
+      capabilities: { count: matchedSuiteCount, tree: capRoot },
+      scripts: { count: standaloneScriptPaths.length, tree: buildFileTree(standaloneScriptPaths) },
+      skills: { count: standaloneSkillPaths.length, tree: buildFileTree(standaloneSkillPaths) },
+    }
+  }, [capabilityGrouping, sectionQueries.capabilities, sectionQueries.scripts, sectionQueries.skills, readOnly])
 
   // Auto-expand directories when searching
   useEffect(() => {
-    const activeQueries: Array<[ArtifactGroupKey, string]> = [
+    const pathsToExpand = new Set<string>()
+    const capQuery = sectionQueries.capabilities.trim().toLowerCase()
+    if (capQuery) {
+      for (const suite of capabilityGrouping.suites) {
+        if (
+          suite.capabilityId.toLowerCase().includes(capQuery) ||
+          suite.allFiles.some((f) => f.toLowerCase().includes(capQuery)) ||
+          suite.adapters.some((a) => (a.provenance.site ?? '').toLowerCase().includes(capQuery))
+        ) {
+          pathsToExpand.add(`__suite__/${suite.capabilityId}`)
+          pathsToExpand.add(`__suite_dyn__/${suite.capabilityId}`)
+        }
+      }
+    }
+    const activeQueries: Array<['scripts' | 'skills', string]> = [
       ['scripts', sectionQueries.scripts.trim().toLowerCase()],
       ['skills', sectionQueries.skills.trim().toLowerCase()],
     ]
-    const pathsToExpand = new Set<string>()
     for (const [group, query] of activeQueries) {
       if (!query) continue
       filePaths.forEach((filePath) => {
@@ -204,7 +415,7 @@ export default function FileListPanel({
         return next
       })
     }
-  }, [sectionQueries.scripts, sectionQueries.skills, filePaths])
+  }, [sectionQueries.capabilities, sectionQueries.scripts, sectionQueries.skills, filePaths, capabilityGrouping.suites])
 
   // Auto-focus file tree container when selection changes
   useEffect(() => {
@@ -220,8 +431,8 @@ export default function FileListPanel({
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') {
         e.preventDefault()
-        const selectedGroup = selectedFile ? classifyArtifactGroup(selectedFile) : null
-        const targetGroup: ArtifactGroupKey = hoveredGroupRef.current ?? selectedGroup ?? 'scripts'
+        const selectedGroup = selectedFile ? (fileGroupLookup.get(selectedFile)?.group ?? classifyArtifactGroup(selectedFile)) : null
+        const targetGroup: ArtifactGroupKey = hoveredGroupRef.current ?? selectedGroup ?? (totalCounts.capabilities > 0 ? 'capabilities' : 'scripts')
         setExpandedGroups((prev) => (prev[targetGroup] ? prev : { ...prev, [targetGroup]: true }))
         setSearchOpenSeq((prev) => ({ ...prev, [targetGroup]: prev[targetGroup] + 1 }))
       }
@@ -229,7 +440,7 @@ export default function FileListPanel({
 
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [selectedFile])
+  }, [selectedFile, fileGroupLookup, totalCounts.capabilities])
 
   // Auto-scroll to selected file
   useEffect(() => {
@@ -252,13 +463,14 @@ export default function FileListPanel({
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  // Auto-expand directories, group, and infinite-scroll batch containing selected file
+  // Auto-expand directories, suite parents, group, and infinite-scroll batch containing selected file
   useEffect(() => {
     if (selectedFile) {
-      const group = classifyArtifactGroup(selectedFile)
+      const lookup = fileGroupLookup.get(selectedFile)
+      const group = lookup?.group ?? classifyArtifactGroup(selectedFile)
       if (group) {
         setExpandedGroups((prev) => (prev[group] ? prev : { ...prev, [group]: true }))
-        const topSegment = selectedFile.split('/')[0]
+        const topSegment = lookup?.expandDirs[0] ?? selectedFile.split('/')[0]
         const topNodes = sortFileNodes(groupedTrees[group].tree)
         const idx = topNodes.findIndex((n) => n.name === topSegment || n.path === topSegment || n.path === selectedFile)
         if (idx >= 0) {
@@ -267,18 +479,20 @@ export default function FileListPanel({
         }
       }
 
+      const pathsToExpand = new Set<string>(lookup?.expandDirs ?? [])
       const parts = selectedFile.split('/')
-      const pathsToExpand = new Set<string>()
       for (let i = 1; i < parts.length; i++) {
         pathsToExpand.add(parts.slice(0, i).join('/'))
       }
-      setExpandedPaths((prev) => {
-        const next = new Set(prev)
-        pathsToExpand.forEach((path) => next.add(path))
-        return next
-      })
+      if (pathsToExpand.size > 0) {
+        setExpandedPaths((prev) => {
+          const next = new Set(prev)
+          pathsToExpand.forEach((path) => next.add(path))
+          return next
+        })
+      }
     }
-  }, [selectedFile, groupedTrees])
+  }, [selectedFile, groupedTrees, fileGroupLookup])
 
   const toggleExpand = (path: string) => {
     setExpandedPaths((prev) => {
@@ -364,9 +578,23 @@ export default function FileListPanel({
     setExpandedGroups((prev) => ({ ...prev, [key]: !prev[key] }))
   }
 
-  const handleContextMenu = (e: React.MouseEvent, path: string, name: string, isDirectory: boolean) => {
+  const handleContextMenu = (
+    e: React.MouseEvent,
+    path: string,
+    name: string,
+    isDirectory: boolean,
+    meta?: { virtualGroup?: boolean; suiteDelete?: { capabilityId: string; files: string[] } }
+  ) => {
     e.preventDefault()
-    setContextMenu({ x: e.clientX, y: e.clientY, path, name, isDirectory })
+    setContextMenu({
+      x: e.clientX,
+      y: e.clientY,
+      path,
+      name,
+      isDirectory,
+      virtualGroup: meta?.virtualGroup,
+      suiteDelete: meta?.suiteDelete,
+    })
   }
 
   const getFileStatus = (path: string) => fileState.getFile(path)?.status
@@ -383,6 +611,13 @@ export default function FileListPanel({
           filesToDelete.forEach((p) => onDeleteFile?.(p))
         } else {
           onDeleteFile?.(confirmState.path)
+        }
+      }
+      if (confirmState.type === 'deleteSuite') {
+        if (onDeleteCapabilitySuite) {
+          void Promise.resolve(onDeleteCapabilitySuite(confirmState.capabilityId, confirmState.files))
+        } else {
+          confirmState.files.forEach((p) => onDeleteFile?.(p))
         }
       }
       if (confirmState.type === 'resetFile') {
@@ -431,27 +666,39 @@ export default function FileListPanel({
           <FileListSkeleton />
         ) : root.children.size === 0 ? (
           /* Empty state */
-          <EmptyState density="panel" icon={<VscFolder className="h-9 w-9" aria-hidden="true" />} title="No artifacts" hint="Hover a group header and click + to create" />
+          <EmptyState density="panel" icon={<VscFolder className="h-9 w-9" aria-hidden="true" />} title={t('editor.emptyArtifactsTitle')} hint={t('editor.emptyArtifactsHint')} />
         ) : (
           /* Grouped artifact lists */
-          (
-            [
-              {
-                key: 'scripts' as const,
-                label: 'Scripts',
-                total: totalCounts.scripts,
-                data: groupedTrees.scripts,
-                badgeClass: 'bg-[var(--mm-accent-soft)] text-[var(--mm-accent-text)]',
-              },
-              {
-                key: 'skills' as const,
-                label: 'Skills',
-                total: totalCounts.skills,
-                data: groupedTrees.skills,
-                badgeClass: 'bg-[var(--mm-magic-soft)] text-[var(--mm-magic-text)]',
-              },
-            ] as const
-          ).map(({ key, label, total, data, badgeClass }) => {
+          [
+            ...(totalCounts.capabilities > 0 || sectionQueries.capabilities.trim().length > 0
+              ? [
+                  {
+                    key: 'capabilities' as const,
+                    label: t('editor.sectionCapabilities'),
+                    Icon: LuBoxes,
+                    total: totalCounts.capabilities,
+                    data: groupedTrees.capabilities,
+                    badgeClass: 'bg-emerald-500/15 text-emerald-500',
+                  },
+                ]
+              : []),
+            {
+              key: 'scripts' as const,
+              label: totalCounts.capabilities > 0 ? t('editor.sectionMyScripts') : t('editor.sectionScripts'),
+              Icon: LuFileCode2,
+              total: totalCounts.scripts,
+              data: groupedTrees.scripts,
+              badgeClass: 'bg-[var(--mm-accent-soft)] text-[var(--mm-accent-text)]',
+            },
+            {
+              key: 'skills' as const,
+              label: totalCounts.capabilities > 0 ? t('editor.sectionStandaloneSkills') : t('editor.sectionSkills'),
+              Icon: LuSparkles,
+              total: totalCounts.skills,
+              data: groupedTrees.skills,
+              badgeClass: 'bg-[var(--mm-magic-soft)] text-[var(--mm-magic-text)]',
+            },
+          ].map(({ key, label, Icon, total, data, badgeClass }) => {
             const query = sectionQueries[key]
             const hasQuery = query.trim().length > 0
             const toolsPinned = searchMenuOpen[key] || hasQuery
@@ -461,7 +708,9 @@ export default function FileListPanel({
             return (
               <div
                 key={key}
-                className={`border-b border-[var(--mm-border-subtle)] last:border-b-0 ${isEmptyOpen ? 'flex flex-1 min-h-[140px] flex-col' : 'shrink-0'}`}
+                className={`group/sec border-b border-transparent hover:border-[var(--mm-border-subtle)] last:border-b-0 transition-colors ${
+                  isEmptyOpen ? 'flex flex-1 min-h-[140px] flex-col' : 'shrink-0'
+                }`}
                 onMouseEnter={() => {
                   hoveredGroupRef.current = key
                 }}
@@ -469,14 +718,15 @@ export default function FileListPanel({
                   if (hoveredGroupRef.current === key) hoveredGroupRef.current = null
                 }}
               >
-                <div className="group sticky top-0 z-10 shrink-0 w-full h-[28px] px-2 flex items-center justify-between gap-1 bg-[var(--mm-header)] hover:bg-[var(--mm-surface-2)] transition-colors">
+                <div className="sticky top-0 z-10 shrink-0 w-full h-[28px] px-2 flex items-center justify-between gap-1 bg-[var(--mm-header)] transition-colors">
                   <button
                     type="button"
                     onClick={() => toggleGroup(key)}
-                    className="flex min-w-0 flex-1 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--mm-ink-muted)] group-hover:text-[var(--mm-ink)] transition-colors"
+                    className="flex min-w-0 flex-1 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--mm-ink-muted)] group-hover/sec:text-[var(--mm-ink)] transition-colors"
                     aria-expanded={isOpen}
                   >
-                    {isOpen ? <VscChevronDown className="w-3.5 h-3.5 shrink-0" /> : <VscChevronRight className="w-3.5 h-3.5 shrink-0" />}
+                    {isOpen ? <LuChevronDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> : <LuChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+                    <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     <span className="truncate">{label}</span>
                     <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-mono font-medium leading-none tabular-nums ${badgeClass}`}>{total}</span>
                   </button>
@@ -484,19 +734,19 @@ export default function FileListPanel({
                     className={`flex shrink-0 items-center gap-0.5 transition-opacity ${
                       toolsPinned
                         ? 'opacity-100'
-                        : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100'
+                        : 'pointer-events-none opacity-0 group-hover/sec:pointer-events-auto group-hover/sec:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100'
                     }`}
                   >
-                    {onAddFile ? (
+                    {onAddFile && key !== 'capabilities' ? (
                       <Tooltip
-                        content={readOnly ? 'Read-only mode' : key === 'skills' ? 'New Skill' : 'New Script'}
+                        content={readOnly ? t('editor.readOnlyMode') : key === 'skills' ? t('editor.newSkill') : t('editor.newScript')}
                         placement="bottom"
                         wrapperClassName={`inline-flex items-center ${readOnly ? 'cursor-not-allowed' : ''}`}
                       >
                         <button
                           type="button"
                           disabled={readOnly}
-                          aria-label={key === 'skills' ? 'New Skill' : 'New Script'}
+                          aria-label={key === 'skills' ? t('editor.newSkill') : t('editor.newScript')}
                           onClick={(e) => {
                             e.stopPropagation()
                             if (readOnly) return
@@ -511,8 +761,8 @@ export default function FileListPanel({
                       </Tooltip>
                     ) : null}
                     <SectionSearchDropdown
-                      label={`Search ${label}`}
-                      placeholder={`Search ${label.toLowerCase()}...`}
+                      label={t('editor.searchSection', { section: label })}
+                      placeholder={t('editor.searchSectionPlaceholder', { section: label })}
                       value={query}
                       openRequestSeq={searchOpenSeq[key]}
                       onOpenChange={(next) => {
@@ -558,9 +808,9 @@ export default function FileListPanel({
                         }}
                       >
                         {addingKind === 'skill' ? (
-                          <VscMarkdown className="w-4 h-4 mr-1.5 text-[#a78bfa] shrink-0" />
+                          <VscMarkdown className="w-3.5 h-3.5 mr-1.5 text-[#a78bfa] shrink-0" />
                         ) : (
-                          <VscFileCode className="w-4 h-4 mr-1.5 text-[#3178c6] shrink-0" />
+                          <VscFileCode className="w-3.5 h-3.5 mr-1.5 text-[#3178c6] shrink-0" />
                         )}
                         <div className="flex min-w-0 flex-1 items-center gap-0.5 rounded border border-[var(--mm-accent)]/70 bg-[var(--mm-input-bg)] px-1.5">
                           <input
@@ -588,14 +838,8 @@ export default function FileListPanel({
                         <EmptyState
                           density="compact"
                           className="flex-1"
-                          title={hasQuery ? 'No matching files' : key === 'skills' ? 'No skills yet' : 'No scripts yet'}
-                          hint={
-                            hasQuery
-                              ? 'Try a different keyword'
-                              : key === 'skills'
-                                ? 'Hover the group header and click + to add a skill'
-                                : 'Hover the group header and click + to add a script'
-                          }
+                          title={hasQuery ? t('editor.noMatchingFiles') : key === 'skills' ? t('editor.noSkillsYet') : t('editor.noScriptsYet')}
+                          hint={hasQuery ? t('editor.tryDifferentKeyword') : key === 'skills' ? t('editor.emptyAddSkillHint') : t('editor.emptyAddScriptHint')}
                         />
                       ) : null
                     ) : (

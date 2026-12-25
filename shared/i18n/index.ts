@@ -1,4 +1,4 @@
-export { currentLocale, currentLocalePreference, setLocale, subscribeLocale, t, tNow } from './current'
+export { applySyncedLocale, currentLocale, currentLocalePreference, setLocale, subscribeLocale, t, tNow } from './current'
 export { autoLocalize, localizeDocument } from './dom'
 export {
   DEFAULT_LOCALE,

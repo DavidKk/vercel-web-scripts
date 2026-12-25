@@ -3,6 +3,8 @@
  * inline approval banner, and Live Code block controls.
  */
 
+import { mountUpgradeCountdownBanner, type UpgradeBannerDecision, type UpgradeBannerHandle } from '@shared/agent/sidebar-view/sidebar-upgrade-banner'
+import type { TaskComplexityLevel } from '@shared/agent/task-complexity'
 import { currentLocale, t } from '@shared/i18n'
 
 import { ensureScrollIndicator, refreshScrollIndicator } from '../shared/scroll-indicator'
@@ -36,6 +38,7 @@ export class AgentQuickCardController {
   private isCollapsingState = false
   private collapseTimer: ReturnType<typeof setTimeout> | null = null
   private pendingApprovalResolve: ((approved: boolean) => void) | null = null
+  private activeUpgradeBanner: UpgradeBannerHandle | null = null
 
   /**
    * Initialize Quick Card controller wrapping the host element.
@@ -69,6 +72,8 @@ export class AgentQuickCardController {
   private bindEvents(): void {
     this.element.querySelector('[data-action="close-card"]')?.addEventListener('click', (e) => {
       e.stopPropagation()
+      this.activeUpgradeBanner?.cancel()
+      this.activeUpgradeBanner = null
       this.resolvePendingApproval(false)
       this.collapseCard('close')
     })
@@ -159,6 +164,7 @@ export class AgentQuickCardController {
     if (this.statusEl && !this.statusEl.classList.contains('hidden') && statusTarget?.textContent?.trim()) return true
     if (this.toolsEl && !this.toolsEl.classList.contains('hidden') && this.toolsEl.childElementCount > 0) return true
     if (this.approvalEl && !this.approvalEl.classList.contains('hidden') && this.approvalEl.childElementCount > 0) return true
+    if (this.activeUpgradeBanner) return true
     if (!this.codeBox.classList.contains('hidden') && this.currentCode.trim()) return true
     return false
   }
@@ -175,6 +181,8 @@ export class AgentQuickCardController {
    * Clear previous conversation text, tool badges, approval banner, and live code box.
    */
   reset(): void {
+    this.activeUpgradeBanner?.cancel()
+    this.activeUpgradeBanner = null
     this.streamContainer.textContent = ''
     this.setStatus('')
     this.clearTools()
@@ -206,7 +214,7 @@ export class AgentQuickCardController {
    */
   clearTools(): void {
     if (!this.toolsEl) return
-    this.toolsEl.innerHTML = ''
+    this.toolsEl.replaceChildren()
     this.toolsEl.classList.add('hidden')
   }
 
@@ -221,7 +229,7 @@ export class AgentQuickCardController {
     if (!chip) {
       chip = document.createElement('span')
       chip.dataset.toolId = id
-      chip.className = 'quick-card-tool-chip'
+      chip.className = 'quick-card-tool-chip inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-mm-caption'
       this.toolsEl.appendChild(chip)
     }
 
@@ -232,6 +240,42 @@ export class AgentQuickCardController {
     if (this.bodyEl) {
       refreshScrollIndicator(this.bodyEl)
     }
+  }
+
+  /**
+   * Show a 10-second non-blocking countdown banner recommending upgrade from a compact L1 model
+   * to a higher-capability L2 model when the user's request retrieves L2-only tools.
+   * @param targetLabel Display label of the recommended L2 model
+   * @param level Complexity level (`complex` or `multi_step`)
+   * @param countdownSeconds Countdown duration before auto-continuing on the current model
+   * @returns User decision (`switch`, `continue`, or `cancelled`)
+   */
+  async showUpgradeCountdownBanner(targetLabel: string, level: TaskComplexityLevel = 'complex', countdownSeconds = 10): Promise<UpgradeBannerDecision> {
+    this.show()
+    const host = this.bodyEl ?? this.element
+    this.activeUpgradeBanner?.cancel()
+    const banner = mountUpgradeCountdownBanner(host, {
+      targetLabel,
+      level,
+      countdownSeconds,
+    })
+    banner.element.classList.remove('mx-3', 'mt-2')
+    banner.element.classList.add('mb-2')
+    if (host.firstChild && host.firstChild !== banner.element) {
+      host.insertBefore(banner.element, host.firstChild)
+    }
+    this.activeUpgradeBanner = banner
+    if (this.bodyEl) {
+      refreshScrollIndicator(this.bodyEl)
+    }
+    const decision = await banner.promise
+    if (this.activeUpgradeBanner === banner) {
+      this.activeUpgradeBanner = null
+    }
+    if (this.bodyEl) {
+      refreshScrollIndicator(this.bodyEl)
+    }
+    return decision
   }
 
   /**
@@ -249,35 +293,35 @@ export class AgentQuickCardController {
     const isZh = currentLocale() === 'zh'
     const promptCopy = formatHumanApprovalPrompt(tool, params, isZh)
 
-    this.approvalEl.innerHTML = ''
+    this.approvalEl.replaceChildren()
     this.approvalEl.classList.remove('hidden')
 
     const header = document.createElement('div')
-    header.className = 'quick-card-approval-title'
+    header.className = 'quick-card-approval-title text-[12.5px] font-semibold'
     header.textContent = promptCopy.title
 
     const desc = document.createElement('p')
-    desc.className = 'quick-card-approval-desc'
+    desc.className = 'quick-card-approval-desc m-0 text-mm-body leading-[1.5]'
     desc.textContent = promptCopy.description
 
     const actions = document.createElement('div')
-    actions.className = 'quick-card-approval-actions'
+    actions.className = 'quick-card-approval-actions mt-1 flex justify-end gap-2'
 
     const allowBtn = document.createElement('button')
     allowBtn.type = 'button'
-    allowBtn.className = 'btn-approval-allow'
+    allowBtn.className = 'btn-approval-allow rounded-lg border-0 bg-mm-accent px-3.5 py-[5px] text-mm-ui font-medium text-white cursor-pointer'
     allowBtn.textContent = isZh ? '允许' : 'Allow'
 
     const denyBtn = document.createElement('button')
     denyBtn.type = 'button'
-    denyBtn.className = 'btn-approval-deny'
+    denyBtn.className = 'btn-approval-deny rounded-lg border-0 px-3.5 py-[5px] text-mm-ui font-medium cursor-pointer'
     denyBtn.textContent = isZh ? '拒绝' : 'Deny'
 
     actions.append(denyBtn, allowBtn)
     this.approvalEl.append(header, desc)
     if (promptCopy.detail) {
       const detail = document.createElement('div')
-      detail.className = 'quick-card-approval-detail'
+      detail.className = 'quick-card-approval-detail rounded-lg px-2.5 py-1.5 text-[12.5px] leading-[1.45] break-all'
       detail.textContent = promptCopy.detail
       this.approvalEl.append(detail)
     }
@@ -303,7 +347,7 @@ export class AgentQuickCardController {
   private resolvePendingApproval(approved: boolean): void {
     if (this.approvalEl) {
       this.approvalEl.classList.add('hidden')
-      this.approvalEl.innerHTML = ''
+      this.approvalEl.replaceChildren()
     }
     const resolver = this.pendingApprovalResolve
     this.pendingApprovalResolve = null
@@ -409,6 +453,8 @@ function formatFriendlyToolLabel(tool: string, isZh: boolean): string {
   if (/scroll/.test(lower)) return isZh ? '滚动页面' : 'Scroll page'
   if (/scripts_toggle/.test(lower)) return isZh ? '启停脚本' : 'Toggle script'
   if (/scripts_upsert/.test(lower)) return isZh ? '修改脚本' : 'Update script'
+  if (/rules_upsert/.test(lower)) return isZh ? '配置 URL 规则' : 'Bind URL rule'
+  if (/rules_delete/.test(lower)) return isZh ? '删除 URL 规则' : 'Delete URL rule'
   if (/skills_toggle/.test(lower)) return isZh ? '启停技能' : 'Toggle skill'
   if (/skills_upsert/.test(lower)) return isZh ? '修改技能' : 'Update skill'
   if (/config_update/.test(lower)) return isZh ? '更新配置' : 'Update settings'
@@ -537,6 +583,24 @@ function formatHumanApprovalPrompt(tool: string, params: Record<string, unknown>
       title,
       description: isZh ? `即将${verbZh}${isScript ? '脚本' : '技能'}，是否允许？` : `Allow Kiki to ${verbEn} this ${isScript ? 'script' : 'skill'}?`,
       ...(name ? { detail: name } : {}),
+    }
+  }
+
+  if (lower === 'ext_rules_upsert') {
+    const wildcard = readStringParam(params, 'wildcard')
+    const script = readStringParam(params, 'script')
+    return {
+      title,
+      description: isZh ? '即将配置 URL 匹配规则以绑定脚本执行范围，是否允许？' : 'Allow binding a URL matching rule for this script?',
+      ...(wildcard || script ? { detail: [wildcard, script].filter(Boolean).join(' → ') } : {}),
+    }
+  }
+  if (lower === 'ext_rules_delete') {
+    const detail = [readStringParam(params, 'wildcard'), readStringParam(params, 'script'), readStringParam(params, 'id')].filter(Boolean).join(' · ')
+    return {
+      title,
+      description: isZh ? '即将删除 URL 匹配规则，是否允许？' : 'Allow deleting this URL matching rule?',
+      ...(detail ? { detail } : {}),
     }
   }
 

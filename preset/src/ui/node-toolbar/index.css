@@ -1,6 +1,4 @@
-/* Node toolbar: tooltip-like bar at bottom of target node, clamped to viewport */
-
-.nt-host {
+:host {
   all: initial;
   contain: content;
   position: fixed;
@@ -12,19 +10,18 @@
     ui-sans-serif,
     system-ui,
     -apple-system,
-    Segoe UI,
+    'Segoe UI',
     Roboto,
     Helvetica,
     Arial,
     sans-serif;
   font-size: 12px;
-  box-sizing: border-box;
   transition:
     opacity 0.12s ease,
     visibility 0s linear 0.12s;
 }
 
-.nt-host.nt-host--visible {
+:host(.nt-host--visible) {
   pointer-events: auto;
   visibility: visible;
   opacity: 1;
@@ -34,54 +31,19 @@
 }
 
 .nt-bar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 6px;
   background: color-mix(in srgb, var(--vws-surface-raised) 96%, transparent);
   color: var(--vws-text-primary);
   border: 1px solid var(--vws-border);
-  border-radius: 6px;
   box-shadow: var(--vws-shadow-md);
   backdrop-filter: blur(8px);
-  white-space: nowrap;
-  box-sizing: border-box;
 }
 
 .nt-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
-  border: none;
-  border-radius: var(--vws-radius-sm);
   background: var(--vws-surface-hover);
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  transition: background 0.15s ease;
-  box-sizing: border-box;
 }
-
 .nt-btn:hover {
   background: var(--vws-border-strong);
 }
-
 .nt-btn:active {
   background: var(--vws-brand-muted);
-}
-
-.nt-btn__icon {
-  flex-shrink: 0;
-  width: 14px;
-  height: 14px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  line-height: 1;
-}
-
-.nt-btn__text {
-  line-height: 1.2;
 }

@@ -1,0 +1,196 @@
+/**
+ * Shared Shadow DOM Tailwind stylesheet input for all `<magky-*>` injected components.
+ * Compiled into `shared/styles/injected-tailwind.generated.css` via `scripts/build-injected-tailwind.mjs`.
+ */
+
+:host,
+:host([data-theme='light']),
+[data-theme='light'] {
+  --mm-canvas: #f6f8fb;
+  --mm-header: #f8fafc;
+  --mm-rail: #f8fafc;
+  --mm-surface: #ffffff;
+  --mm-surface-2: #f1f5f9;
+  --mm-hover: #e8edf5;
+  --mm-input-bg: #ffffff;
+  --mm-border: #d5dde8;
+  --mm-border-hover: #b6c2d4;
+  --mm-border-subtle: #e5eaf2;
+  --mm-ink: #1e293b;
+  --mm-ink-strong: #0f172a;
+  --mm-ink-muted: #475569;
+  --mm-ink-subtle: #64748b;
+
+  --mm-accent: #2563eb;
+  --mm-accent-hover: #1d4ed8;
+  --mm-accent-soft: rgba(37, 99, 235, 0.1);
+  --mm-accent-text: #1d4ed8;
+
+  --mm-magic: #7c3aed;
+  --mm-magic-soft: rgba(124, 58, 237, 0.1);
+  --mm-magic-text: #6d28d9;
+
+  --mm-overlay: rgba(15, 23, 42, 0.42);
+  --mm-shadow: 0 12px 32px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --mm-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --mm-shadow-glow: 0 0 0 1px rgba(124, 58, 237, 0.1), 0 10px 26px rgba(37, 99, 235, 0.16);
+
+  --mm-color-canvas: 246 248 251;
+  --mm-color-surface: 255 255 255;
+  --mm-color-muted: 241 245 249;
+  --mm-color-border: 213 221 232;
+  --mm-color-border-light: 229 234 242;
+  --mm-color-accent: 37 99 235;
+  --mm-color-accent-hover: 29 78 216;
+  --mm-color-accent-soft: 234 242 255;
+  --mm-color-magic: 124 58 237;
+  --mm-color-magic-soft: 243 238 255;
+  --mm-color-cyan: 8 145 178;
+  --mm-color-cyan-soft: 230 248 252;
+  --mm-color-ink: 15 23 42;
+  --mm-color-secondary: 30 41 59;
+  --mm-color-text-muted: 71 85 105;
+  --mm-color-label: 100 116 139;
+  --mm-color-icon: 100 116 139;
+  --mm-color-danger: 220 38 38;
+  --mm-color-danger-soft: 254 242 242;
+  --mm-color-warn: 217 119 6;
+  --mm-color-warn-hover: 180 83 9;
+  --mm-color-warn-soft: 255 251 235;
+  --mm-color-success: 22 163 74;
+  --mm-color-success-soft: 240 253 244;
+}
+
+:host([data-theme='dark']),
+[data-theme='dark'] {
+  --mm-canvas: #0e1015;
+  --mm-header: #111318;
+  --mm-rail: #111318;
+  --mm-surface: #151821;
+  --mm-surface-2: #1b1f2a;
+  --mm-hover: #222735;
+  --mm-input-bg: #0e1015;
+  --mm-border: #2a303d;
+  --mm-border-hover: #3a4354;
+  --mm-border-subtle: #202531;
+  --mm-ink: #e2e8f0;
+  --mm-ink-strong: #f1f5f9;
+  --mm-ink-muted: #94a3b8;
+  --mm-ink-subtle: #64748b;
+
+  --mm-accent: #3b82f6;
+  --mm-accent-hover: #60a5fa;
+  --mm-accent-soft: rgba(59, 130, 246, 0.16);
+  --mm-accent-text: #60a5fa;
+
+  --mm-magic: #8b5cf6;
+  --mm-magic-soft: rgba(139, 92, 246, 0.16);
+  --mm-magic-text: #c4b5fd;
+
+  --mm-overlay: rgba(0, 0, 0, 0.58);
+  --mm-shadow: 0 16px 42px rgba(0, 0, 0, 0.52), 0 2px 6px rgba(0, 0, 0, 0.32);
+  --mm-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --mm-shadow-glow: 0 0 0 1px rgba(139, 92, 246, 0.2), 0 12px 30px rgba(59, 130, 246, 0.24);
+
+  --mm-color-canvas: 14 16 21;
+  --mm-color-surface: 21 24 33;
+  --mm-color-muted: 27 31 42;
+  --mm-color-border: 42 48 61;
+  --mm-color-border-light: 32 37 49;
+  --mm-color-accent: 59 130 246;
+  --mm-color-accent-hover: 96 165 250;
+  --mm-color-accent-soft: 24 39 66;
+  --mm-color-magic: 139 92 246;
+  --mm-color-magic-soft: 40 31 64;
+  --mm-color-cyan: 34 211 238;
+  --mm-color-cyan-soft: 20 44 56;
+  --mm-color-ink: 241 245 249;
+  --mm-color-secondary: 226 232 240;
+  --mm-color-text-muted: 148 163 184;
+  --mm-color-label: 100 116 139;
+  --mm-color-icon: 148 163 184;
+  --mm-color-danger: 239 68 68;
+  --mm-color-danger-soft: 56 26 29;
+  --mm-color-warn: 245 158 11;
+  --mm-color-warn-hover: 251 191 36;
+  --mm-color-warn-soft: 54 40 19;
+  --mm-color-success: 34 197 94;
+  --mm-color-success-soft: 20 48 34;
+}
+
+@media (prefers-color-scheme: dark) {
+  :host(:not([data-theme='light'])) {
+    --mm-canvas: #0e1015;
+    --mm-header: #111318;
+    --mm-rail: #111318;
+    --mm-surface: #151821;
+    --mm-surface-2: #1b1f2a;
+    --mm-hover: #222735;
+    --mm-input-bg: #0e1015;
+    --mm-border: #2a303d;
+    --mm-border-hover: #3a4354;
+    --mm-border-subtle: #202531;
+    --mm-ink: #e2e8f0;
+    --mm-ink-strong: #f1f5f9;
+    --mm-ink-muted: #94a3b8;
+    --mm-ink-subtle: #64748b;
+
+    --mm-accent: #3b82f6;
+    --mm-accent-hover: #60a5fa;
+    --mm-accent-soft: rgba(59, 130, 246, 0.16);
+    --mm-accent-text: #60a5fa;
+
+    --mm-magic: #8b5cf6;
+    --mm-magic-soft: rgba(139, 92, 246, 0.16);
+    --mm-magic-text: #c4b5fd;
+
+    --mm-overlay: rgba(0, 0, 0, 0.58);
+    --mm-shadow: 0 16px 42px rgba(0, 0, 0, 0.52), 0 2px 6px rgba(0, 0, 0, 0.32);
+    --mm-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+    --mm-shadow-glow: 0 0 0 1px rgba(139, 92, 246, 0.2), 0 12px 30px rgba(59, 130, 246, 0.24);
+
+    --mm-color-canvas: 14 16 21;
+    --mm-color-surface: 21 24 33;
+    --mm-color-muted: 27 31 42;
+    --mm-color-border: 42 48 61;
+    --mm-color-border-light: 32 37 49;
+    --mm-color-accent: 59 130 246;
+    --mm-color-accent-hover: 96 165 250;
+    --mm-color-accent-soft: 24 39 66;
+    --mm-color-magic: 139 92 246;
+    --mm-color-magic-soft: 40 31 64;
+    --mm-color-cyan: 34 211 238;
+    --mm-color-cyan-soft: 20 44 56;
+    --mm-color-ink: 241 245 249;
+    --mm-color-secondary: 226 232 240;
+    --mm-color-text-muted: 148 163 184;
+    --mm-color-label: 100 116 139;
+    --mm-color-icon: 148 163 184;
+    --mm-color-danger: 239 68 68;
+    --mm-color-danger-soft: 56 26 29;
+    --mm-color-warn: 245 158 11;
+    --mm-color-warn-hover: 251 191 36;
+    --mm-color-warn-soft: 54 40 19;
+    --mm-color-success: 34 197 94;
+    --mm-color-success-soft: 20 48 34;
+  }
+}
+
+:host,
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  border-width: 0;
+  border-style: solid;
+  border-color: var(--mm-border);
+}
+
+.hidden,
+[hidden] {
+  display: none !important;
+}
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
