@@ -307,6 +307,8 @@ class VwsAgentPillController {
   private disposeFullscreenObserver: (() => void) | undefined
   private isAutoFullscreenHidden = false
   private fullscreenUserOverride = false
+  private hasMountedFrame = false
+  private mountFrameId: number | null = null
   private themePref: 'auto' | 'light' | 'dark' = 'auto'
   private mediaQueryList: MediaQueryList | undefined
   private mediaQueryListener: (() => void) | undefined
@@ -319,6 +321,8 @@ class VwsAgentPillController {
   connect(): void {
     if (this.isConnectedState || this.host.shadowRoot) return
     this.isConnectedState = true
+    // Start hidden so the pill fades and glides in smoothly on initial mount.
+    this.host.classList.add('is-pill-hidden')
 
     const shadow = this.host.attachShadow({ mode: 'open' })
     applyShadowStyles(shadow, wrapUiStyles(pillStyles))
@@ -329,6 +333,7 @@ class VwsAgentPillController {
     this.initPosition()
     this.bindEvents()
     this.bindGlobalListeners()
+    this.scheduleInitialReveal()
 
     this.isPillEnabled = getStoredAgentPillEnabled()
     if (!this.isPillEnabled) {
@@ -536,6 +541,10 @@ class VwsAgentPillController {
     if (this.disposeFullscreenObserver) {
       this.disposeFullscreenObserver()
       this.disposeFullscreenObserver = undefined
+    }
+    if (this.mountFrameId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.mountFrameId)
+      this.mountFrameId = null
     }
   }
 
@@ -1523,10 +1532,30 @@ class VwsAgentPillController {
     })
   }
 
+  private scheduleInitialReveal(): void {
+    const reveal = (): void => {
+      this.mountFrameId = null
+      this.hasMountedFrame = true
+      this.syncHostVisibility()
+    }
+    if (typeof requestAnimationFrame === 'function') {
+      this.mountFrameId = requestAnimationFrame(() => {
+        this.mountFrameId = requestAnimationFrame(reveal)
+      })
+    } else {
+      reveal()
+    }
+  }
+
   private syncHostVisibility(): void {
-    const shouldHide = this.sidePanelOpenState || (this.isAutoFullscreenHidden && !this.fullscreenUserOverride)
-    this.host.classList.toggle('is-fullscreen-hidden', this.isAutoFullscreenHidden && !this.fullscreenUserOverride)
-    this.host.style.display = shouldHide ? 'none' : ''
+    const hiddenByFullscreen = this.isAutoFullscreenHidden && !this.fullscreenUserOverride
+    const shouldHide = !this.hasMountedFrame || this.sidePanelOpenState || hiddenByFullscreen
+    this.host.classList.toggle('is-fullscreen-hidden', hiddenByFullscreen)
+    this.host.classList.toggle('is-pill-hidden', shouldHide)
+    // Keep display active so CSS opacity/translate transitions animate smoothly instead of snapping.
+    if (this.host.style.display === 'none') {
+      this.host.style.display = ''
+    }
   }
 
   private applyFullscreenVisibility(isFullscreen: boolean): void {

@@ -1,9 +1,12 @@
 /**
- * Native Side Panel Vault Security Card (`extension/src/ui/sidepanel/vault-prompt-card.ts`).
+ * Exclusive Full-Screen Side Panel Vault Security Page (`extension/src/ui/sidepanel/vault-prompt-card.ts`).
  *
- * Uses the unified `mm-*` extension form component system (`<mm-input>`, `<mm-secret-input>`,
- * `mm-input-combobox` merged input+action boxes, `<mm-checkbox>`, `<mm-button>`) inside
- * `chrome-extension://<id>/sidepanel.html` so host webpages never render password inputs.
+ * Completely separated from the Agent chat view inside `chrome-extension://<id>/sidepanel.html`:
+ * - When one or more `PendingVaultSidepanelPrompt` requests are active, `.mm-sidepanel-page.is-vault-active`
+ *   smoothly cross-fades out `<mm-sidepanel-app>` (header, chat stage, composer) and reveals this
+ *   exclusive full-height Vault screen so the user must either Cancel or Confirm to return to Agent.
+ * - Supports FIFO queueing when multiple scripts/Agent calls request credentials sequentially.
+ * - Uses the unified `mm-*` form components (`<mm-input>`, `<mm-secret-input>`, `<mm-checkbox>`, `<mm-button>`).
  */
 
 import { sendShellMessage } from '@ext/shared/messages'
@@ -14,6 +17,8 @@ import { isVaultWebAuthnSupported, unlockVaultWithWebAuthn } from '@ext/ui/vault
 import { subscribeLocale, t } from '@shared/i18n'
 import type { VaultSecretType } from '@shared/vault/vault-crypto'
 import { type PendingVaultSidepanelPrompt, VAULT_PENDING_PROMPT_SESSION_KEY } from '@shared/vault/vault-types'
+
+import { VAULT_DEBUG_PROMPT_EVENT } from './mm-sidepanel-debug-panel'
 
 function escapeHtml(raw: string): string {
   return raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
@@ -39,14 +44,14 @@ function restoreSecretHostValue(root: ParentNode, selector: string, val: string)
 }
 
 /**
- * Controller mounting and syncing the pending Vault prompt card at the top of the Side Panel.
+ * Controller managing the exclusive full-screen Vault security view and FIFO prompt queue inside `sidepanel.html`.
  */
 export class VaultSidepanelPromptController {
+  private pageRoot: HTMLElement | null
   private hostContainer: HTMLElement
-  private cardEl: HTMLElement | null = null
+  private queue: PendingVaultSidepanelPrompt[] = []
   private prompt: PendingVaultSidepanelPrompt | null = null
   private unlockTab: 'totp' | 'passphrase' = 'totp'
-  private draftType: VaultSecretType = 'login'
   private draftUsername = ''
   private draftValue = ''
   private draftPassphrase = ''
@@ -56,13 +61,15 @@ export class VaultSidepanelPromptController {
   private errorText = ''
   private unsubLocale: (() => void) | undefined
   private storageListener: ((changes: Record<string, chrome.storage.StorageChange>, area: string) => void) | undefined
+  private debugPromptListener: ((event: Event) => void) | undefined
 
   /**
-   * Create a Side Panel Vault prompt controller attached to `hostContainer` (`[data-ref="chat-main"]`).
-   * @param hostContainer Parent flex column inside `sidepanel.html`
+   * Create a Side Panel Vault exclusive page controller attached to `hostContainer` (`[data-ref="vault-exclusive-page"]`).
+   * @param hostContainer Exclusive Vault overlay container inside `.mm-sidepanel-page`
    */
   constructor(hostContainer: HTMLElement) {
     this.hostContainer = hostContainer
+    this.pageRoot = hostContainer.closest<HTMLElement>('.mm-sidepanel-page')
     this.unsubLocale = subscribeLocale(() => {
       if (this.prompt) {
         this.render()
@@ -72,11 +79,16 @@ export class VaultSidepanelPromptController {
       this.storageListener = (changes, area) => {
         if (area === 'session' && changes[VAULT_PENDING_PROMPT_SESSION_KEY]) {
           const next = (changes[VAULT_PENDING_PROMPT_SESSION_KEY].newValue as PendingVaultSidepanelPrompt | undefined) ?? null
-          this.applyPrompt(next)
+          this.syncSessionPrompt(next)
         }
       }
       chrome.storage.onChanged.addListener(this.storageListener)
     }
+    this.debugPromptListener = (event: Event) => {
+      const detail = (event as CustomEvent<PendingVaultSidepanelPrompt | PendingVaultSidepanelPrompt[] | null>).detail ?? null
+      this.applyDebugPayload(detail)
+    }
+    window.addEventListener(VAULT_DEBUG_PROMPT_EVENT, this.debugPromptListener)
   }
 
   /**
@@ -90,12 +102,12 @@ export class VaultSidepanelPromptController {
       details: activeTabId != null ? { tabId: activeTabId } : undefined,
     }).catch(() => null)
     if (res && res.ok && 'vaultPendingPrompt' in res) {
-      this.applyPrompt(res.vaultPendingPrompt ?? null)
+      this.syncSessionPrompt(res.vaultPendingPrompt ?? null)
     }
   }
 
   /**
-   * Tear down listeners and remove any mounted card element.
+   * Tear down listeners and restore the Agent view.
    * @returns Void
    */
   destroy(): void {
@@ -105,28 +117,80 @@ export class VaultSidepanelPromptController {
       chrome.storage.onChanged.removeListener(this.storageListener)
       this.storageListener = undefined
     }
-    this.cardEl?.remove()
-    this.cardEl = null
+    if (this.debugPromptListener) {
+      window.removeEventListener(VAULT_DEBUG_PROMPT_EVENT, this.debugPromptListener)
+      this.debugPromptListener = undefined
+    }
+    this.queue = []
     this.prompt = null
+    this.syncPageVisibility(false)
+    this.hostContainer.innerHTML = ''
   }
 
-  private applyPrompt(next: PendingVaultSidepanelPrompt | null): void {
+  private syncSessionPrompt(next: PendingVaultSidepanelPrompt | null): void {
+    const debugItems = this.queue.filter((p) => p.requestId.startsWith('debug-'))
+    if (!next) {
+      this.queue = debugItems
+      this.activateHeadPrompt()
+      return
+    }
+    const existingNonDebug = this.queue.filter((p) => !p.requestId.startsWith('debug-'))
+    const idx = existingNonDebug.findIndex((p) => p.requestId === next.requestId)
+    if (idx >= 0) {
+      existingNonDebug[idx] = next
+    } else {
+      existingNonDebug.push(next)
+    }
+    this.queue = [...existingNonDebug, ...debugItems]
+    this.activateHeadPrompt()
+  }
+
+  private applyDebugPayload(payload: PendingVaultSidepanelPrompt | PendingVaultSidepanelPrompt[] | null): void {
+    const realItems = this.queue.filter((p) => !p.requestId.startsWith('debug-'))
+    if (!payload) {
+      this.queue = realItems
+      this.activateHeadPrompt()
+      return
+    }
+    const items = Array.isArray(payload) ? payload : [payload]
+    this.queue = [...realItems, ...items]
+    this.activateHeadPrompt()
+  }
+
+  private popActivePrompt(): void {
+    if (!this.prompt) return
+    const removedId = this.prompt.requestId
+    this.queue = this.queue.filter((p) => p.requestId !== removedId)
+    this.activateHeadPrompt()
+    if (this.queue.every((p) => !p.requestId.startsWith('debug-'))) {
+      window.dispatchEvent(new CustomEvent(VAULT_DEBUG_PROMPT_EVENT, { detail: null }))
+    }
+  }
+
+  private activateHeadPrompt(): void {
+    const next = this.queue[0] ?? null
     if (!next) {
       this.prompt = null
       this.errorText = ''
       this.submitting = false
-      this.cardEl?.remove()
-      this.cardEl = null
+      this.syncPageVisibility(false)
       return
     }
-    if (this.cardEl && this.prompt && JSON.stringify(this.prompt) === JSON.stringify(next)) {
+
+    const isSameRendered =
+      this.prompt &&
+      JSON.stringify(this.prompt) === JSON.stringify(next) &&
+      this.hostContainer.dataset.queueCount === String(this.queue.length) &&
+      Boolean(this.hostContainer.querySelector('[data-ref="vault-sp-form"]'))
+    if (isSameRendered) {
+      this.syncPageVisibility(true)
       return
     }
+
     const isNewRequest = this.prompt?.requestId !== next.requestId
     this.prompt = next
     if (isNewRequest) {
       this.unlockTab = next.hasTotpQuickUnlock ? 'totp' : 'passphrase'
-      this.draftType = next.secretType ?? 'login'
       this.draftUsername = ''
       this.draftValue = ''
       this.draftPassphrase = ''
@@ -138,23 +202,26 @@ export class VaultSidepanelPromptController {
       this.unlockTab = 'passphrase'
     }
     this.render()
+    this.syncPageVisibility(true)
+  }
+
+  private syncPageVisibility(active: boolean): void {
+    this.pageRoot?.classList.toggle('is-vault-active', active)
+    this.hostContainer.setAttribute('aria-hidden', active ? 'false' : 'true')
   }
 
   private render(): void {
     const prompt = this.prompt
     if (!prompt) {
-      this.cardEl?.remove()
-      this.cardEl = null
+      this.syncPageVisibility(false)
       return
     }
 
-    if (!this.cardEl) {
-      this.cardEl = document.createElement('div')
-      this.cardEl.setAttribute('data-ref', 'vault-sidepanel-card')
-      this.hostContainer.prepend(this.cardEl)
-    }
+    this.hostContainer.dataset.queueCount = String(this.queue.length)
 
     const isCapture = prompt.kind === 'capture'
+    const captureType: VaultSecretType = prompt.secretType ?? 'login'
+    const captureTypeLabel = captureType === 'login' ? t('vault.typeLogin') : t('vault.typeSecret')
     const canPasskey = Boolean(prompt.needsUnlock && prompt.hasPasskeyUnlock && isVaultWebAuthnSupported())
     const canTotp = Boolean(prompt.needsUnlock && prompt.hasTotpQuickUnlock)
     const activeTab = canTotp && this.unlockTab === 'totp' ? 'totp' : 'passphrase'
@@ -169,191 +236,193 @@ export class VaultSidepanelPromptController {
           script: prompt.scriptFile,
           key: prompt.secretKey,
         })
+    const queueTotal = this.queue.length
+    const submitLabel = isCapture ? t('vault.sidepanelSaveAndContinue') : t('vault.unlockAction')
 
-    const inlineUnlockTrailingHtml = !isCapture
-      ? `<div class="mm-input-trailing-group">
-          <span class="mm-input-inline-divider" aria-hidden="true"></span>
-          <button type="submit" class="mm-input-inline-btn mm-input-inline-btn--accent" ${this.submitting ? 'disabled' : ''}>
-            <span data-icon="unlock" class="mm-icon-slot" aria-hidden="true"></span>
-            <span>${escapeHtml(t('vault.unlockAction'))}</span>
-          </button>
-          <button
-            type="button"
-            class="mm-input-inline-chevron"
-            data-action="cancel-prompt"
-            ${this.submitting ? 'disabled' : ''}
-            aria-label="${escapeHtml(t('common.cancel'))}"
-            data-mm-tooltip="${escapeHtml(t('common.cancel'))}"
-            data-mm-tooltip-placement="bottom"
-          >
-            <span data-icon="close" class="mm-icon-slot" aria-hidden="true"></span>
-          </button>
-        </div>`
-      : ''
-
-    this.cardEl.className = 'mx-2.5 mt-2.5 shrink-0 rounded-xl border border-solid border-mm-accent/40 bg-mm-surface p-3.5 text-mm-ink shadow-mm-sm'
-    this.cardEl.innerHTML = `
-      <div class="flex items-start justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-mm-accent/10 text-mm-accent">
+    this.hostContainer.innerHTML = `
+      <div class="flex h-11 shrink-0 items-center justify-between gap-2 border-0 border-b border-solid border-mm-border-light bg-mm-surface px-3 select-none">
+        <div class="flex min-w-0 items-center gap-2">
+          <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-mm-accent/10 text-mm-accent">
             ${mmIcon(isCapture ? mmPopupIcons.vault : mmPopupIcons.lock, 'h-3.5 w-3.5')}
           </span>
-          <div class="text-xs font-semibold text-mm-ink">${escapeHtml(titleText)}</div>
+          <span class="truncate text-xs font-semibold text-mm-ink">${escapeHtml(titleText)}</span>
         </div>
-        <code class="rounded border border-solid border-mm-border-light bg-mm-canvas px-1.5 py-0.5 font-mono text-[10px] text-mm-secondary">${escapeHtml(prompt.host)}</code>
+        <div class="flex shrink-0 items-center gap-1.5">
+          ${queueTotal > 1 ? `<span class="rounded-full bg-mm-accent/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-mm-accent">1 / ${String(queueTotal)}</span>` : ''}
+          <code class="rounded border border-solid border-mm-border-light bg-mm-canvas px-1.5 py-0.5 font-mono text-[10px] text-mm-secondary">${escapeHtml(prompt.host)}</code>
+        </div>
       </div>
-      <p class="mt-1.5 mb-0 text-[11px] leading-relaxed text-mm-text-muted">${escapeHtml(descText)}</p>
-      ${prompt.description ? `<div class="mt-1.5 rounded-md bg-mm-canvas px-2 py-1 text-[11px] text-mm-secondary">${escapeHtml(prompt.description)}</div>` : ''}
 
-      <form data-ref="vault-sp-form" class="mt-2.5 flex flex-col gap-2">
-        ${
-          prompt.needsUnlock
-            ? `
-              ${
-                canPasskey
-                  ? `<mm-button variant="primary" block>
-                      <button type="button" data-action="sp-webauthn-unlock" ${this.submitting ? 'disabled' : ''}>
-                        <span data-icon="fingerprint" class="mm-icon-slot" aria-hidden="true"></span>
-                        <span>${escapeHtml(t('vault.passkeyUnlockBtn'))}</span>
-                      </button>
-                    </mm-button>`
-                  : ''
-              }
-              ${
-                canTotp
-                  ? `<div class="grid grid-cols-2 gap-1 rounded-lg border border-solid border-mm-border-light bg-mm-canvas p-0.5">
-                      <button
-                        type="button"
-                        data-sp-unlock-tab="totp"
-                        class="cursor-pointer rounded-md border-0 px-2 py-1 font-sans text-[11px] font-medium transition-colors ${
-                          activeTab === 'totp' ? 'bg-mm-surface text-mm-ink shadow-mm-sm' : 'bg-transparent text-mm-text-muted hover:text-mm-ink'
-                        }"
-                      >${escapeHtml(t('vault.totpUnlockTab'))}</button>
-                      <button
-                        type="button"
-                        data-sp-unlock-tab="passphrase"
-                        class="cursor-pointer rounded-md border-0 px-2 py-1 font-sans text-[11px] font-medium transition-colors ${
-                          activeTab === 'passphrase' ? 'bg-mm-surface text-mm-ink shadow-mm-sm' : 'bg-transparent text-mm-text-muted hover:text-mm-ink'
-                        }"
-                      >${escapeHtml(t('vault.passphraseUnlockTab'))}</button>
-                    </div>`
-                  : ''
-              }
-              ${
-                activeTab === 'totp'
-                  ? `<mm-input class="${!isCapture ? 'mm-input-combobox ' : ''}w-full">
-                      <input
-                        type="text"
-                        class="mm-input-script-key"
-                        data-field="totpCode"
-                        inputmode="numeric"
-                        value="${escapeHtml(this.draftTotpCode)}"
-                        placeholder="${escapeHtml(t('vault.totpCodePlaceholder'))}"
-                        autocomplete="one-time-code"
-                        spellcheck="false"
-                      />
-                      ${inlineUnlockTrailingHtml}
-                    </mm-input>`
-                  : `<div>
-                      ${isCapture ? `<label class="mb-1 block text-[11px] font-medium text-mm-ink">${escapeHtml(t('vault.passphraseLabel'))}</label>` : ''}
-                      <mm-secret-input
-                        class="${!isCapture ? 'mm-input-combobox ' : ''}w-full"
-                        input-id="vaultSidepanelPassphraseInput"
-                        data-field="passphrase"
-                        aria-label="${escapeHtml(t('vault.passphraseLabel'))}"
-                        placeholder="${escapeHtml(t('vault.passphrasePlaceholder'))}"
-                      >${inlineUnlockTrailingHtml}</mm-secret-input>
-                    </div>`
-              }
-            `
-            : ''
-        }
+      <form data-ref="vault-sp-form" class="flex min-h-0 flex-1 flex-col">
+        <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3.5">
+          <div class="rounded-xl border border-solid border-mm-border-light bg-mm-surface p-3.5 shadow-mm-sm">
+            <p class="m-0 text-xs leading-relaxed text-mm-ink">${escapeHtml(descText)}</p>
+            ${prompt.description ? `<p class="mt-1.5 mb-0 text-[11px] leading-relaxed text-mm-text-muted">${escapeHtml(prompt.description)}</p>` : ''}
+            ${
+              isCapture
+                ? `<div class="mt-2.5 flex items-center gap-1.5">
+                    <span class="text-[11px] text-mm-text-muted">${escapeHtml(t('vault.fieldType'))}</span>
+                    <span class="rounded border border-solid border-mm-border-light bg-mm-canvas px-1.5 py-0.5 text-[10px] font-medium text-mm-ink">${escapeHtml(captureTypeLabel)}</span>
+                  </div>`
+                : ''
+            }
+          </div>
 
-        ${
-          isCapture
-            ? `<div class="grid grid-cols-2 gap-1 rounded-lg border border-solid border-mm-border-light bg-mm-canvas p-0.5">
-                <button
-                  type="button"
-                  data-type-choice="login"
-                  class="cursor-pointer rounded-md border-0 px-2 py-1 font-sans text-[11px] font-medium transition-colors ${
-                    this.draftType === 'login' ? 'bg-mm-surface text-mm-ink shadow-mm-sm' : 'bg-transparent text-mm-text-muted hover:text-mm-ink'
-                  }"
-                >${escapeHtml(t('vault.typeLogin'))}</button>
-                <button
-                  type="button"
-                  data-type-choice="secret"
-                  class="cursor-pointer rounded-md border-0 px-2 py-1 font-sans text-[11px] font-medium transition-colors ${
-                    this.draftType === 'secret' ? 'bg-mm-surface text-mm-ink shadow-mm-sm' : 'bg-transparent text-mm-text-muted hover:text-mm-ink'
-                  }"
-                >${escapeHtml(t('vault.typeSecret'))}</button>
-              </div>
-              ${
-                this.draftType === 'login'
-                  ? `<mm-input class="w-full">
-                      <input
-                        type="text"
-                        data-field="username"
-                        value="${escapeHtml(this.draftUsername)}"
-                        placeholder="${escapeHtml(t('vault.fieldUsernamePlaceholder'))}"
-                        autocomplete="off"
-                      />
-                    </mm-input>`
-                  : ''
-              }
-              <mm-secret-input
-                class="w-full"
-                input-id="vaultSidepanelSecretValueInput"
-                data-field="value"
-                aria-label="${escapeHtml(t('vault.fieldValue'))}"
-                placeholder="${escapeHtml(t('vault.fieldValuePlaceholder'))}"
-              ></mm-secret-input>
-              <mm-checkbox>
-                <label class="mm-checkbox">
-                  <input type="checkbox" data-field="syncEnabled" ${this.draftSyncEnabled ? 'checked' : ''} />
-                  <span>${escapeHtml(t('vault.fieldSyncEnabled'))}</span>
-                </label>
-              </mm-checkbox>`
-            : ''
-        }
+          ${
+            prompt.needsUnlock
+              ? `<div class="flex flex-col gap-3 rounded-xl border border-solid border-mm-border-light bg-mm-surface p-3.5 shadow-mm-sm">
+                  ${
+                    canPasskey
+                      ? `<mm-button variant="primary" block>
+                          <button type="button" data-action="sp-webauthn-unlock" ${this.submitting ? 'disabled' : ''}>
+                            <span data-icon="fingerprint" class="mm-icon-slot" aria-hidden="true"></span>
+                            <span>${escapeHtml(t('vault.passkeyUnlockBtn'))}</span>
+                          </button>
+                        </mm-button>`
+                      : ''
+                  }
+                  ${
+                    canTotp
+                      ? `<div class="grid grid-cols-2 gap-1 rounded-lg border border-solid border-mm-border-light bg-mm-surface p-0.5">
+                          <button
+                            type="button"
+                            data-sp-unlock-tab="totp"
+                            class="cursor-pointer rounded-md border-0 px-2 py-1.5 font-sans text-xs font-medium transition-colors ${
+                              activeTab === 'totp' ? 'bg-mm-canvas text-mm-ink shadow-mm-sm' : 'bg-transparent text-mm-text-muted hover:text-mm-ink'
+                            }"
+                          >${escapeHtml(t('vault.totpUnlockTab'))}</button>
+                          <button
+                            type="button"
+                            data-sp-unlock-tab="passphrase"
+                            class="cursor-pointer rounded-md border-0 px-2 py-1.5 font-sans text-xs font-medium transition-colors ${
+                              activeTab === 'passphrase' ? 'bg-mm-canvas text-mm-ink shadow-mm-sm' : 'bg-transparent text-mm-text-muted hover:text-mm-ink'
+                            }"
+                          >${escapeHtml(t('vault.passphraseUnlockTab'))}</button>
+                        </div>`
+                      : ''
+                  }
+                  ${
+                    activeTab === 'totp'
+                      ? `<div class="flex flex-col gap-1.5">
+                          <label for="vaultSidepanelTotpInput" class="text-xs font-medium text-mm-ink">${escapeHtml(t('vault.totpRowTitle'))}</label>
+                          <mm-input class="w-full">
+                            <input
+                              id="vaultSidepanelTotpInput"
+                              type="text"
+                              class="mm-input-script-key"
+                              data-field="totpCode"
+                              inputmode="numeric"
+                              value="${escapeHtml(this.draftTotpCode)}"
+                              placeholder="${escapeHtml(t('vault.totpCodePlaceholder'))}"
+                              autocomplete="one-time-code"
+                              spellcheck="false"
+                            />
+                          </mm-input>
+                        </div>`
+                      : `<div class="flex flex-col gap-1.5">
+                          <label for="vaultSidepanelPassphraseInput" class="text-xs font-medium text-mm-ink">${escapeHtml(t('vault.passphraseLabel'))}</label>
+                          <mm-secret-input
+                            class="w-full"
+                            input-id="vaultSidepanelPassphraseInput"
+                            data-field="passphrase"
+                            aria-label="${escapeHtml(t('vault.passphraseLabel'))}"
+                            placeholder="${escapeHtml(t('vault.passphrasePlaceholder'))}"
+                          ></mm-secret-input>
+                        </div>`
+                  }
+                </div>`
+              : ''
+          }
 
-        ${this.errorText ? `<div class="rounded-md bg-red-500/10 px-2 py-1 text-[11px] text-red-500">${escapeHtml(this.errorText)}</div>` : ''}
+          ${
+            isCapture
+              ? `<div class="flex flex-col gap-3 rounded-xl border border-solid border-mm-border-light bg-mm-surface p-3.5 shadow-mm-sm">
+                  ${
+                    captureType === 'login'
+                      ? `<div class="flex flex-col gap-1.5">
+                          <label for="vaultSidepanelUsernameInput" class="text-xs font-medium text-mm-ink">${escapeHtml(t('vault.fieldUsername'))}</label>
+                          <mm-input class="w-full">
+                            <input
+                              id="vaultSidepanelUsernameInput"
+                              type="text"
+                              data-field="username"
+                              value="${escapeHtml(this.draftUsername)}"
+                              placeholder="${escapeHtml(t('vault.fieldUsernamePlaceholder'))}"
+                              autocomplete="off"
+                            />
+                          </mm-input>
+                        </div>`
+                      : ''
+                  }
 
-        ${
-          isCapture
-            ? `<div class="mt-0.5 flex items-center justify-end gap-1.5">
-                <mm-button variant="secondary">
-                  <button type="button" data-action="cancel-prompt" ${this.submitting ? 'disabled' : ''}>${escapeHtml(t('common.cancel'))}</button>
-                </mm-button>
-                <mm-button variant="primary">
-                  <button type="submit" ${this.submitting ? 'disabled' : ''}>${escapeHtml(t('vault.sidepanelSaveAndContinue'))}</button>
-                </mm-button>
-              </div>`
-            : ''
-        }
+                  <div class="flex flex-col gap-1.5">
+                    <label for="vaultSidepanelSecretValueInput" class="text-xs font-medium text-mm-ink">${escapeHtml(t('vault.fieldValue'))}</label>
+                    <mm-secret-input
+                      class="w-full"
+                      input-id="vaultSidepanelSecretValueInput"
+                      data-field="value"
+                      aria-label="${escapeHtml(t('vault.fieldValue'))}"
+                      placeholder="${escapeHtml(t('vault.fieldValuePlaceholder'))}"
+                    ></mm-secret-input>
+                  </div>
+
+                  <div class="pt-0.5">
+                    <mm-checkbox>
+                      <label class="mm-checkbox">
+                        <input type="checkbox" data-field="syncEnabled" ${this.draftSyncEnabled ? 'checked' : ''} />
+                        <span>${escapeHtml(t('vault.fieldSyncEnabled'))}</span>
+                      </label>
+                    </mm-checkbox>
+                  </div>
+                </div>`
+              : ''
+          }
+
+          ${
+            this.errorText
+              ? `<div class="rounded-lg border border-solid border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-500" role="alert">${escapeHtml(this.errorText)}</div>`
+              : ''
+          }
+        </div>
+
+        <div class="flex shrink-0 items-center justify-between gap-2 border-0 border-t border-solid border-mm-border-light bg-mm-surface px-4 py-3">
+          <mm-button variant="secondary">
+            <button type="button" data-action="cancel-prompt" ${this.submitting ? 'disabled' : ''}>
+              <span>${escapeHtml(t('common.cancel'))}</span>
+            </button>
+          </mm-button>
+          <mm-button variant="primary">
+            <button type="submit" ${this.submitting ? 'disabled' : ''}>
+              <span data-icon="${isCapture ? 'check' : 'unlock'}" class="mm-icon-slot" aria-hidden="true"></span>
+              <span>${escapeHtml(submitLabel)}</span>
+            </button>
+          </mm-button>
+        </div>
       </form>
     `
 
-    restoreSecretHostValue(this.cardEl, '[data-field="passphrase"]', this.draftPassphrase)
-    restoreSecretHostValue(this.cardEl, '[data-field="value"]', this.draftValue)
-    hydrateMmIcons(this.cardEl)
+    hydrateMmIcons(this.hostContainer)
+
+    // Restore in-progress secret input drafts across re-renders without exposing plaintext in DOM attributes.
+    restoreSecretHostValue(this.hostContainer, '[data-field="passphrase"]', this.draftPassphrase)
+    restoreSecretHostValue(this.hostContainer, '[data-field="value"]', this.draftValue)
 
     const syncFromDom = (): void => {
-      if (!this.cardEl) return
-      if (this.cardEl.querySelector('[data-field="passphrase"]')) {
-        this.draftPassphrase = readSecretHostValue(this.cardEl, '[data-field="passphrase"]')
+      if (this.hostContainer.querySelector('[data-field="passphrase"]')) {
+        this.draftPassphrase = readSecretHostValue(this.hostContainer, '[data-field="passphrase"]')
       }
-      if (this.cardEl.querySelector('[data-field="value"]')) {
-        this.draftValue = readSecretHostValue(this.cardEl, '[data-field="value"]')
+      if (this.hostContainer.querySelector('[data-field="value"]')) {
+        this.draftValue = readSecretHostValue(this.hostContainer, '[data-field="value"]')
       }
-      const totpEl = this.cardEl.querySelector<HTMLInputElement>('[data-field="totpCode"]')
-      const userEl = this.cardEl.querySelector<HTMLInputElement>('[data-field="username"]')
-      const syncEl = this.cardEl.querySelector<HTMLInputElement>('[data-field="syncEnabled"]')
+      const totpEl = this.hostContainer.querySelector<HTMLInputElement>('[data-field="totpCode"]')
+      const userEl = this.hostContainer.querySelector<HTMLInputElement>('[data-field="username"]')
+      const syncEl = this.hostContainer.querySelector<HTMLInputElement>('[data-field="syncEnabled"]')
       if (totpEl) this.draftTotpCode = totpEl.value
       if (userEl) this.draftUsername = userEl.value
       if (syncEl) this.draftSyncEnabled = syncEl.checked
     }
 
-    this.cardEl.querySelectorAll<HTMLButtonElement>('[data-sp-unlock-tab]').forEach((btn) => {
+    this.hostContainer.querySelectorAll<HTMLButtonElement>('[data-sp-unlock-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         syncFromDom()
         const nextTab = btn.dataset.spUnlockTab
@@ -365,9 +434,14 @@ export class VaultSidepanelPromptController {
       })
     })
 
-    this.cardEl.querySelector('[data-action="sp-webauthn-unlock"]')?.addEventListener('click', () => {
+    this.hostContainer.querySelector('[data-action="sp-webauthn-unlock"]')?.addEventListener('click', () => {
       syncFromDom()
       if (this.submitting) return
+      if (this.prompt?.requestId.startsWith('debug-')) {
+        showMmNotification('[DEBUG] WebAuthn unlock simulated.', 'info')
+        this.popActivePrompt()
+        return
+      }
       this.submitting = true
       this.errorText = ''
       this.render()
@@ -375,7 +449,9 @@ export class VaultSidepanelPromptController {
         .then(() => {
           this.submitting = false
           if (this.prompt?.kind === 'unlock') {
-            this.applyPrompt(null)
+            this.popActivePrompt()
+          } else {
+            void this.refresh()
           }
         })
         .catch((err: unknown) => {
@@ -385,27 +461,19 @@ export class VaultSidepanelPromptController {
         })
     })
 
-    this.cardEl.querySelectorAll<HTMLButtonElement>('[data-type-choice]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        syncFromDom()
-        const nextType = btn.dataset.typeChoice
-        if (nextType === 'login' || nextType === 'secret') {
-          this.draftType = nextType
-          this.render()
-        }
-      })
-    })
-
-    this.cardEl.querySelector('[data-action="cancel-prompt"]')?.addEventListener('click', () => {
+    this.hostContainer.querySelector('[data-action="cancel-prompt"]')?.addEventListener('click', () => {
       const reqId = this.prompt?.requestId
-      this.applyPrompt(null)
+      this.popActivePrompt()
+      if (reqId?.startsWith('debug-')) {
+        return
+      }
       void sendShellMessage({
         type: 'VAULT_UNLOCK_CANCEL',
         details: reqId ? { requestId: reqId } : undefined,
       })
     })
 
-    this.cardEl.querySelector<HTMLFormElement>('[data-ref="vault-sp-form"]')?.addEventListener('submit', (e) => {
+    this.hostContainer.querySelector<HTMLFormElement>('[data-ref="vault-sp-form"]')?.addEventListener('submit', (e) => {
       e.preventDefault()
       syncFromDom()
       void this.handleSubmit(activeTab)
@@ -434,10 +502,17 @@ export class VaultSidepanelPromptController {
       return
     }
 
+    if (prompt.requestId.startsWith('debug-')) {
+      showMmNotification(`[DEBUG] Vault ${prompt.kind} preview submitted (${prompt.secretKey}).`, 'info')
+      this.popActivePrompt()
+      return
+    }
+
     this.submitting = true
     this.errorText = ''
     this.render()
 
+    const captureType: VaultSecretType = prompt.secretType ?? 'login'
     const res = await sendShellMessage({
       type: 'VAULT_RESOLVE_PROMPT',
       details: {
@@ -445,8 +520,8 @@ export class VaultSidepanelPromptController {
         ...(prompt.needsUnlock ? (activeTab === 'totp' ? { totpCode: this.draftTotpCode.trim() } : { passphrase: this.draftPassphrase }) : {}),
         ...(prompt.kind === 'capture'
           ? {
-              type: this.draftType,
-              username: this.draftType === 'login' ? this.draftUsername.trim() : undefined,
+              type: captureType,
+              username: captureType === 'login' ? this.draftUsername.trim() : undefined,
               value: this.draftValue,
               syncEnabled: this.draftSyncEnabled,
             }
@@ -468,6 +543,6 @@ export class VaultSidepanelPromptController {
     if (prompt.kind === 'capture') {
       showMmNotification(t('vault.savedToast', { key: prompt.secretKey }), 'success')
     }
-    this.applyPrompt(null)
+    this.popActivePrompt()
   }
 }

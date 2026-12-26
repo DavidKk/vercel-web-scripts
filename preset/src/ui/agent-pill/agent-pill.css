@@ -12,6 +12,11 @@
   overflow: visible;
   z-index: 2147483640;
   pointer-events: none;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0s;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 
@@ -279,7 +284,34 @@
   }
 }
 
-:host(.is-fullscreen-hidden),
+:host(.is-pill-hidden),
+:host(.is-fullscreen-hidden) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none !important;
+  transition:
+    opacity 200ms cubic-bezier(0.4, 0, 1, 1),
+    visibility 0s linear 200ms;
+}
+:host(.is-pill-hidden) .agent-pill-bar,
+:host(.is-fullscreen-hidden) .agent-pill-bar {
+  translate: 0 10px;
+  pointer-events: none !important;
+  transition:
+    translate 200ms cubic-bezier(0.4, 0, 1, 1),
+    opacity 200ms cubic-bezier(0.4, 0, 1, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  :host,
+  :host(.is-pill-hidden),
+  :host(.is-fullscreen-hidden),
+  .agent-pill-bar,
+  :host(.is-pill-hidden) .agent-pill-bar,
+  :host(.is-fullscreen-hidden) .agent-pill-bar {
+    translate: 0 0;
+    transition: none;
+  }
+}
 .agent-pill-bar.is-dormant {
   display: none !important;
 }
@@ -318,12 +350,14 @@
   color: var(--vws-pill-text);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
+  translate: 0 0;
   transition:
     width 300ms cubic-bezier(0.4, 0, 0.2, 1),
     background-color 200ms ease,
     border-color 200ms ease,
     box-shadow 200ms ease,
-    opacity 250ms ease;
+    opacity 250ms ease,
+    translate 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .agent-pill-bar:not(.is-expanded):not(.is-closing) {
   width: 92px;

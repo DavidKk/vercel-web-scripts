@@ -94,7 +94,7 @@
     @apply flex flex-1 items-center justify-center bg-mm-surface px-6 py-12 text-center text-mm-ui leading-relaxed text-mm-danger;
   }
 
-  :is(mm-scripts-debug-panel, mm-logs-debug-panel, mm-permissions-debug-panel, mm-models-debug-panel) {
+  :is(mm-scripts-debug-panel, mm-logs-debug-panel, mm-permissions-debug-panel, mm-models-debug-panel, mm-sidepanel-debug-panel) {
     @apply fixed bottom-24 right-2.5 z-[9999] block;
   }
 
@@ -103,7 +103,7 @@
   }
 
   .mm-debug-panel-sheet {
-    @apply flex min-w-[260px] flex-col rounded-lg border border-mm-border-light bg-mm-surface p-3 text-mm-ink shadow-mm-sm;
+    @apply flex min-w-[260px] flex-col rounded-xl border border-solid border-mm-border bg-mm-surface p-3 text-mm-ink shadow-mm;
   }
 
   .mm-debug-panel-sheet-wide {
@@ -111,15 +111,15 @@
   }
 
   .mm-debug-panel-section-label {
-    @apply mb-1 mt-2 text-[10px] font-semibold uppercase tracking-wide text-mm-text-muted first:mt-0;
+    @apply mb-1.5 mt-2.5 text-[10px] font-semibold uppercase tracking-wide text-mm-text-muted first:mt-0;
   }
 
   .mm-debug-panel-action {
-    @apply mb-1.5 w-full rounded border border-mm-border-light bg-mm-surface px-2 py-1.5 text-left text-xs font-medium text-mm-secondary transition hover:bg-mm-muted;
+    @apply mb-1.5 w-full rounded-lg border border-solid border-mm-border-light bg-mm-surface px-2.5 py-1.5 text-left text-xs font-medium text-mm-secondary shadow-mm-sm transition hover:border-mm-border hover:bg-mm-muted;
   }
 
   .mm-debug-panel-action-primary {
-    @apply border-mm-accent bg-mm-accent-soft font-semibold text-mm-ink;
+    @apply border-mm-accent/40 bg-mm-accent-soft font-semibold text-mm-accent hover:border-mm-accent/60 hover:bg-mm-accent-soft;
   }
 
   .mm-debug-panel-title {
@@ -139,15 +139,15 @@
   }
 
   .mm-debug-panel-input {
-    @apply mb-2 w-full rounded border border-mm-border-light px-2 py-1 text-xs text-mm-ink;
+    @apply mb-2 w-full rounded-md border border-solid border-mm-border-light bg-mm-surface px-2 py-1 text-xs text-mm-ink shadow-mm-sm;
   }
 
   .mm-debug-panel-reset {
-    @apply mt-1 w-full rounded border-0 bg-mm-muted px-2 py-1.5 text-xs font-medium text-mm-secondary transition hover:bg-mm-accent-soft;
+    @apply mt-1 w-full rounded-lg border border-solid border-mm-border-light bg-mm-muted px-2.5 py-1.5 text-xs font-medium text-mm-secondary transition hover:border-mm-border hover:bg-mm-accent-soft hover:text-mm-ink;
   }
 
   .mm-debug-panel-trigger {
-    @apply relative flex h-9 w-9 shrink-0 cursor-grab items-center justify-center rounded-full border border-mm-border-light bg-mm-surface text-mm-secondary shadow-mm-sm transition-opacity hover:opacity-90 active:cursor-grabbing;
+    @apply relative flex h-9 w-9 shrink-0 cursor-grab items-center justify-center rounded-full border border-solid border-mm-border bg-mm-surface text-mm-secondary shadow-mm transition-opacity hover:opacity-90 active:cursor-grabbing;
   }
 
   .mm-debug-panel-trigger-icon {
@@ -156,6 +156,55 @@
 
   .mm-debug-panel-trigger-dot {
     @apply absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-amber-500;
+  }
+
+  .mm-sp-debug-sheet {
+    @apply w-[min(324px,calc(100vw-20px))] gap-0 overflow-hidden p-0;
+    background-color: var(--mm-canvas);
+  }
+
+  .mm-sp-debug-header {
+    @apply flex items-center justify-between gap-2 border-0 border-b border-solid border-mm-border-light bg-mm-surface px-3 py-2.5;
+  }
+
+  .mm-sp-debug-body {
+    @apply flex max-h-[min(420px,calc(100vh-120px))] flex-col gap-2.5 overflow-y-auto p-2.5;
+  }
+
+  .mm-sp-debug-group {
+    @apply flex flex-col gap-2 rounded-xl border border-solid border-mm-border-light bg-mm-surface p-2.5 shadow-mm-sm;
+  }
+
+  .mm-sp-debug-group-title {
+    @apply text-[10px] font-semibold uppercase tracking-wide text-mm-text-muted;
+  }
+
+  .mm-sp-debug-card {
+    @apply flex min-w-0 cursor-pointer flex-col items-start gap-0.5 rounded-lg border border-solid border-mm-border-light bg-mm-canvas px-2.5 py-2 text-left transition hover:border-mm-accent/50 hover:bg-mm-accent-soft/60;
+  }
+
+  .mm-sp-debug-card.is-active {
+    @apply border-mm-accent/60 bg-mm-accent-soft;
+  }
+
+  .mm-sp-debug-card-title {
+    @apply flex w-full items-center gap-1.5 truncate text-[11px] font-semibold leading-tight text-mm-ink;
+  }
+
+  .mm-sp-debug-card.is-active .mm-sp-debug-card-title {
+    @apply text-mm-accent;
+  }
+
+  .mm-sp-debug-card-desc {
+    @apply w-full truncate text-[10px] leading-snug text-mm-text-muted;
+  }
+
+  .mm-sp-debug-shortcut {
+    @apply flex min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-solid border-mm-border-light bg-mm-canvas px-2 py-1.5 text-[11px] font-medium text-mm-secondary transition hover:border-mm-border hover:bg-mm-muted hover:text-mm-ink;
+  }
+
+  .mm-sp-debug-footer {
+    @apply flex items-center justify-end gap-2 border-0 border-t border-solid border-mm-border-light bg-mm-surface px-3 py-2;
   }
 
   .mm-list-toolbar {

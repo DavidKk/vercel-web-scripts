@@ -158,9 +158,9 @@ export class MmSidepanelApp extends HTMLElement {
     this.bindEvents()
     this.bindPanelScrollIndicators()
     this.syncComposerSendState()
-    const chatMain = this.querySelector<HTMLElement>('[data-ref="chat-main"]')
-    if (chatMain) {
-      this.vaultPromptCtrl = new VaultSidepanelPromptController(chatMain)
+    const vaultExclusivePage = document.querySelector<HTMLElement>('[data-ref="vault-exclusive-page"]')
+    if (vaultExclusivePage) {
+      this.vaultPromptCtrl = new VaultSidepanelPromptController(vaultExclusivePage)
       void this.vaultPromptCtrl.refresh(this.activeTabId)
     }
     chrome.tabs.onActivated.addListener(this.onTabActivated)

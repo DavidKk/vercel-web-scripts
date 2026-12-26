@@ -1135,14 +1135,15 @@ export async function resolvePendingVaultSidepanelPrompt(input: {
     const existing = store.items[prompt.secretKey]
     const allowedHosts = existing && !existing.deletedAt && doesUrlMatchVaultAllowedHosts(`https://${prompt.host}/`, existing.allowedHosts) ? existing.allowedHosts : [prompt.host]
 
+    const fixedType: VaultSecretType = prompt.secretType ?? input.type ?? 'login'
     await upsertVaultSecretItem({
       key: prompt.secretKey,
-      type: input.type ?? prompt.secretType ?? 'login',
+      type: fixedType,
       allowedHosts,
       syncEnabled: input.syncEnabled ?? prompt.defaultSyncEnabled ?? true,
       payload: {
         label: prompt.label || prompt.secretKey,
-        ...(input.username?.trim() ? { username: input.username.trim() } : {}),
+        ...(fixedType === 'login' && input.username?.trim() ? { username: input.username.trim() } : {}),
         value: secretVal,
       },
     })

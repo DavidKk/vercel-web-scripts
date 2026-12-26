@@ -337,6 +337,44 @@ describe('vault-manager and template runtime gates', () => {
           options: { forceUpdate: true },
         })
       ).rejects.toThrow(/VAULT_HOST_DENIED/)
+
+      // Requested secretType is fixed by the caller and cannot be overridden by the prompt submission
+      mockTabsSendMessage.mockImplementationOnce(async (_tabId: number, msg: { type?: string }) => {
+        if (msg.type === VAULT_UNLOCK_MODAL_MESSAGE_TYPE) {
+          const pending = await getPendingVaultSidepanelPrompt(202)
+          expect(pending?.secretType).toBe('secret')
+          await resolvePendingVaultSidepanelPrompt({
+            requestId: pending!.requestId,
+            type: 'login',
+            username: 'should-be-ignored',
+            value: 'tok_fixed_secret_value',
+            syncEnabled: false,
+          })
+        }
+      })
+
+      const capturedSecret = await ensureVaultSecretForTab({
+        tabId: 202,
+        tabUrl: 'https://oa.internal.example.com/settings',
+        secretKey: 'oa.api_token',
+        options: {
+          type: 'secret',
+          label: 'OA API Token',
+        },
+        permission: {
+          scriptKey: 'sk1',
+          file: 'oa-token.ts',
+          contentHash: 'h3',
+          capability: 'vault',
+          resource: 'oa.api_token',
+        },
+      })
+
+      expect(capturedSecret).toEqual({
+        key: 'oa.api_token',
+        type: 'secret',
+        value: 'tok_fixed_secret_value',
+      })
     }, 25_000)
   })
 })

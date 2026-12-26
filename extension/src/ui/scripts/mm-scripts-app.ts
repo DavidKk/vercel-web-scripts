@@ -1078,10 +1078,7 @@ export class MmScriptsApp extends HTMLElement {
           if (standaloneRows.length > 0) {
             fragment.appendChild(renderGroupRows(this, standaloneRows, index))
           } else {
-            const emptyRow = document.createElement('div')
-            emptyRow.className = 'flex h-9 items-center border-0 border-b border-solid border-mm-border-light/40 px-12 text-xs text-mm-text-muted'
-            emptyRow.textContent = t('editor.noScriptsYet')
-            fragment.appendChild(emptyRow)
+            fragment.appendChild(this.createSectionEmptyState(t('editor.noScriptsYet')))
           }
         }
         index += standaloneRows.length
@@ -1107,10 +1104,7 @@ export class MmScriptsApp extends HTMLElement {
               index += 1
             }
           } else {
-            const emptySkillRow = document.createElement('div')
-            emptySkillRow.className = 'flex h-9 items-center border-0 border-b border-solid border-mm-border-light/40 px-12 text-xs text-mm-text-muted'
-            emptySkillRow.textContent = t('editor.noSkillsYet')
-            fragment.appendChild(emptySkillRow)
+            fragment.appendChild(this.createSectionEmptyState(t('editor.noSkillsYet')))
           }
         } else {
           index += sortedStandaloneSkills.length
@@ -1121,6 +1115,23 @@ export class MmScriptsApp extends HTMLElement {
     content.replaceChildren(fragment)
     hydrateMmIcons(content)
     updateScrollIndicator(this)
+  }
+
+  private createSectionEmptyState(title: string): HTMLElement {
+    const wrap = document.createElement('div')
+    wrap.className = 'mm-nodata !flex-none !py-6 border-0 border-b border-solid border-mm-border-light/40'
+
+    const icon = document.createElement('span')
+    icon.className = 'mm-nodata-icon'
+    icon.setAttribute('data-icon', 'nodata')
+    icon.setAttribute('aria-hidden', 'true')
+
+    const titleEl = document.createElement('p')
+    titleEl.className = 'mm-nodata-title'
+    titleEl.textContent = title
+
+    wrap.append(icon, titleEl)
+    return wrap
   }
 
   async handleSkillToggle(skill: SkillRow, enabled: boolean): Promise<void> {
