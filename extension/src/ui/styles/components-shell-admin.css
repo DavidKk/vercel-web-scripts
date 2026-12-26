@@ -12,9 +12,13 @@
   mm-scripts-app,
   mm-permissions-app,
   mm-rules-app,
+  mm-vault-app,
+  mm-vault-settings-app,
   mm-models-app,
   mm-embedding-app,
   mm-inpage-agent-config,
+  mm-general-app,
+  mm-agent-logs-app,
   mm-logs-app,
   .mm-admin-view-host {
     @apply flex min-h-0 w-full flex-1 flex-col;

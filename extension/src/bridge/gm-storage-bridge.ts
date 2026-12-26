@@ -1,10 +1,12 @@
 import type { ScriptPermissionContext, ScriptPermissionRequest } from '@shared/script-permission'
+import type { GME_EnsureSecretOptions } from '@shared/vault/vault-types'
 
 import type { GMRequestDetails } from '../page/gm-types'
 import { createExtensionLogger, permissionLogger } from '../shared/logger'
 import type { ShellResponse } from '../shared/messages'
 import { BRIDGE_MESSAGE_SOURCE, GM_STORAGE_PREFIX, RESPONSE_EVENT, STORAGE_CHANGED_EVENT } from './constants'
 import { isExtensionContextInvalidated } from './extension-context'
+import { executeIsolatedVaultDomFill, type SerializedVaultFillDescriptor } from './vault-dom-filler'
 
 const screenshotLogger = createExtensionLogger('Screenshot')
 const CAPTURE_MESSAGE_TIMEOUT_MS = 65_000
@@ -210,6 +212,42 @@ export function handleBridgeRequest(value: unknown): void {
           return
         }
         respond(id, response.data)
+        return
+      }
+      if (method === 'vaultGetSecret') {
+        const [secretKey, permission] = args as [string, ScriptPermissionRequest | undefined]
+        const response = (await sendShellMessageWithTimeout(
+          {
+            type: 'VAULT_CONSUME_SECRET',
+            details: { key: secretKey, permission },
+          },
+          185_000
+        )) as { ok?: boolean; data?: unknown; error?: string }
+        if (!response?.ok) {
+          throw new Error(response?.error ?? 'VAULT_CONSUME_SECRET failed')
+        }
+        respond(id, response.data)
+        return
+      }
+      if (method === 'vaultEnsureSecret') {
+        const [secretKey, options, permission] = args as [string, GME_EnsureSecretOptions | undefined, ScriptPermissionRequest | undefined]
+        const response = (await sendShellMessageWithTimeout(
+          {
+            type: 'VAULT_ENSURE_SECRET',
+            details: { key: secretKey, options, permission },
+          },
+          185_000
+        )) as { ok?: boolean; data?: unknown; error?: string }
+        if (!response?.ok) {
+          throw new Error(response?.error ?? 'VAULT_ENSURE_SECRET failed')
+        }
+        respond(id, response.data)
+        return
+      }
+      if (method === 'vaultFillSecret') {
+        const [descriptor, secretKey, permission] = args as [SerializedVaultFillDescriptor, string, ScriptPermissionRequest | undefined]
+        const result = await executeIsolatedVaultDomFill(descriptor, secretKey, permission)
+        respond(id, result)
         return
       }
       respond(id, undefined, `Unknown method: ${method}`)

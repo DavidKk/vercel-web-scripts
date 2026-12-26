@@ -1,0 +1,1070 @@
+        <div class="mm-servers-main">
+          <div class="mm-logs-page-head">
+            <div class="flex min-w-0 flex-1 items-center gap-3">
+              <button
+                type="button"
+                class="hidden h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-md border border-solid border-mm-border-light bg-mm-surface text-mm-secondary transition-colors hover:bg-mm-muted hover:text-mm-ink"
+                data-ref="settings-back-btn"
+                data-action="back-to-overview"
+                data-i18n-title="common.back"
+                aria-label="Back"
+              >
+                <span data-icon="back" class="mm-icon-slot h-4 w-4" aria-hidden="true"></span>
+              </button>
+              <div class="mm-logs-head-copy">
+                <h2 class="mm-servers-pane-title" data-ref="settings-head-title" data-i18n="vault.settingsTitle">Vault Settings</h2>
+                <p class="mm-servers-pane-desc" data-ref="settings-head-desc" data-i18n="vault.settingsDesc">
+                  Initialize or pair your zero-knowledge Vault, manage session auto-lock policies, rotate your Master Passphrase, or reset the Vault.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="min-h-0 flex-1 overflow-y-auto bg-mm-canvas p-4" data-ref="settings-body">
+            <div class="flex max-w-5xl flex-col gap-4" data-ref="settings-cards">
+              <!-- Page 1: Initial Setup or Cloud Pairing (when uninitialized / needs_pairing) -->
+              <div class="hidden flex-col gap-4" data-settings-page="setup">
+                <section class="rounded-lg border border-solid border-mm-border-light bg-mm-surface p-5">
+                  <div class="flex flex-col gap-3 border-0 border-b border-solid border-mm-border-light/75 pb-3.5 sm:flex-row sm:items-start sm:justify-between">
+                    <div class="flex min-w-0 items-start gap-2.5">
+                      <span class="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-solid border-mm-border-light bg-mm-canvas text-mm-accent">
+                        <span data-icon="vault" class="mm-icon-slot h-3.5 w-3.5" aria-hidden="true"></span>
+                      </span>
+                      <div class="min-w-0">
+                        <h3 class="m-0 text-xs font-bold text-mm-ink" data-ref="setup-card-title" data-i18n="vault.setupTitle">Initialize Zero-Knowledge Vault</h3>
+                        <p class="mt-0.5 mb-0 text-[11px] leading-relaxed text-mm-text-muted" data-ref="setup-card-desc" data-i18n="vault.setupDesc">
+                          Set a Master Passphrase (at least 6 characters). A 256-bit random Vault Key is generated locally and never uploaded.
+                        </p>
+                      </div>
+                    </div>
+                    <div
+                      class="inline-flex shrink-0 self-start rounded-lg border border-solid border-mm-border-light bg-mm-canvas p-0.5"
+                      role="tablist"
+                      data-ref="setup-mode-tabs"
+                    >
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected="true"
+                        data-setup-tab="create"
+                        class="cursor-pointer rounded-md border-0 bg-mm-surface px-3 py-1 font-sans text-xs font-medium text-mm-ink shadow-mm-sm transition-colors"
+                        data-i18n="vault.setupTabCreate"
+                      >Create New Vault</button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected="false"
+                        data-setup-tab="pair"
+                        class="cursor-pointer rounded-md border-0 bg-transparent px-3 py-1 font-sans text-xs font-medium text-mm-text-muted transition-colors hover:text-mm-ink"
+                        data-i18n="vault.setupTabPair"
+                      >Pair Existing Vault</button>
+                    </div>
+                  </div>
+
+                  <form data-ref="setup-form" class="divide-y divide-mm-border-light/75">
+                    <div class="hidden flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:justify-between" data-ref="setup-pair-key-row">
+                      <div class="min-w-0 sm:pr-6">
+                        <label for="vaultSetupPairKeyInput" class="block text-xs font-medium text-mm-ink" data-i18n="vault.vaultKeyLabel">Recovery Key (MKV1-...)</label>
+                        <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="vault.pairDesc">
+                          Paste your MKV1 Recovery Key and enter your Master Passphrase to bind this browser.
+                        </p>
+                      </div>
+                      <div class="w-full shrink-0 sm:w-72">
+                        <mm-input class="w-full">
+                          <input
+                            id="vaultSetupPairKeyInput"
+                            type="text"
+                            class="mm-input-script-key"
+                            data-ref="setup-pair-key"
+                            placeholder="MKV1-XXXX-XXXX-XXXX-..."
+                            data-i18n-placeholder="vault.vaultKeyPlaceholder"
+                            autocomplete="off"
+                            spellcheck="false"
+                          />
+                        </mm-input>
+                      </div>
+                    </div>
+
+                    <div class="flex flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                      <div class="min-w-0 sm:pr-6">
+                        <label for="vaultSetupPassphraseInput" class="block text-xs font-medium text-mm-ink" data-i18n="vault.passphraseLabel">Master Passphrase</label>
+                        <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-ref="setup-passphrase-hint" data-i18n="vault.setupPassphraseHint">
+                          At least 6 characters used to derive your local E2EE decryption key.
+                        </p>
+                      </div>
+                      <div class="w-full shrink-0 sm:w-72">
+                        <mm-secret-input
+                          input-id="vaultSetupPassphraseInput"
+                          data-ref="setup-passphrase"
+                          placeholder="Enter Master Passphrase"
+                          data-i18n-placeholder="vault.passphrasePlaceholder"
+                        ></mm-secret-input>
+                      </div>
+                    </div>
+
+                    <div class="hidden flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:justify-between" data-ref="setup-pair-totp-row">
+                      <div class="min-w-0 sm:pr-6">
+                        <label for="vaultSetupPairTotpInput" class="block text-xs font-medium text-mm-ink" data-i18n="vault.totpRowTitle">2FA Authenticator (TOTP)</label>
+                        <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="vault.totpRequiredForCloudHint">
+                          Cloud Vault is protected by 2FA. Enter your 6-digit code (or recovery code):
+                        </p>
+                      </div>
+                      <div class="w-full shrink-0 sm:w-72">
+                        <mm-input class="w-full">
+                          <input
+                            id="vaultSetupPairTotpInput"
+                            type="text"
+                            class="mm-input-script-key"
+                            data-ref="setup-pair-totp"
+                            inputmode="numeric"
+                            placeholder="6-digit code (or recovery code)"
+                            data-i18n-placeholder="vault.totpCodePlaceholder"
+                            autocomplete="one-time-code"
+                            spellcheck="false"
+                          />
+                        </mm-input>
+                      </div>
+                    </div>
+
+                    <div class="flex flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:justify-between" data-ref="setup-confirm-row">
+                      <div class="min-w-0 sm:pr-6">
+                        <label for="vaultSetupConfirmInput" class="block text-xs font-medium text-mm-ink" data-i18n="vault.confirmPassphraseLabel">Confirm Master Passphrase</label>
+                        <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="vault.setupConfirmHint">
+                          Re-enter your Master Passphrase to confirm.
+                        </p>
+                      </div>
+                      <div class="w-full shrink-0 sm:w-72">
+                        <mm-secret-input
+                          input-id="vaultSetupConfirmInput"
+                          data-ref="setup-confirm"
+                          placeholder="Re-enter Master Passphrase"
+                          data-i18n-placeholder="vault.confirmPassphrasePlaceholder"
+                        ></mm-secret-input>
+                      </div>
+                    </div>
+
+                    <div class="flex flex-col gap-2.5 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div class="min-w-0">
+                        <p data-ref="setup-error" class="m-0 hidden text-xs font-medium text-red-500" role="alert"></p>
+                      </div>
+                      <div class="ml-auto flex shrink-0 items-center gap-2">
+                        <mm-button variant="primary">
+                          <button type="submit" data-ref="setup-submit" data-i18n="vault.createAction">Create Vault</button>
+                        </mm-button>
+                      </div>
+                    </div>
+                  </form>
+                </section>
+
+                <!-- Danger reset shortcut when in needs_pairing state -->
+                <section class="hidden rounded-lg border border-solid border-red-500/25 bg-red-500/[0.02] p-5" data-ref="setup-danger-card">
+                  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="min-w-0 sm:pr-6">
+                      <h3 class="m-0 text-xs font-bold text-red-500" data-i18n="vault.dangerZoneTitle">Danger Zone</h3>
+                      <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="vault.dangerZoneDesc">
+                        Permanently clear all local encrypted credentials, MKV1 key bindings, and synced cloud ciphertext.
+                      </p>
+                    </div>
+                    <div class="w-full shrink-0 sm:w-44">
+                      <mm-button variant="danger" block>
+                        <button type="button" class="whitespace-nowrap" data-nav-settings="reset">
+                          <span data-icon="reset" class="mm-icon-slot" aria-hidden="true"></span>
+                          <span data-i18n="vault.resetVault">Reset Vault</span>
+                        </button>
+                      </mm-button>
+                    </div>
+                  </div>
+                </section>
+              </div>
+
+              <!-- Page 2: Post-Creation 256-bit MKV1 Backup Key Inner Page (#vault/settings/backup) -->
+              <div class="hidden flex-col gap-4" data-settings-page="backup">
+                <section class="rounded-lg border border-solid border-amber-500/40 bg-mm-surface p-5">
+                  <div class="flex items-start gap-2.5 border-0 border-b border-solid border-mm-border-light/75 pb-3.5">
+                    <span class="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-amber-500/10 text-amber-500">
+                      <span data-icon="vault" class="mm-icon-slot h-4 w-4" aria-hidden="true"></span>
+                    </span>
+                    <div class="min-w-0">
+                      <h3 class="m-0 text-xs font-bold text-mm-ink" data-i18n="vault.backupTitle">Back Up Your 256-bit Recovery Key (Vault Key)</h3>
+                      <p class="mt-0.5 mb-0 text-[11px] leading-relaxed text-mm-text-muted" data-i18n="vault.backupDesc">
+                        This key is never uploaded to the server! Store it safely in your password manager — both this Vault Key and your Master Passphrase are required to pair a new device.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="divide-y divide-mm-border-light/75">
+                    <div class="py-4">
+                      <label for="vaultBackupKeyReadonly" class="mb-1.5 block text-xs font-medium text-mm-ink" data-i18n="vault.backupKeyLabel">
+                        Vault Key (shown only once on creation)
+                      </label>
+                      <mm-input class="mm-input-combobox w-full">
+                        <input id="vaultBackupKeyReadonly" type="text" class="mm-input-script-key" data-ref="backup-key-input" readonly />
+                        <div class="mm-input-trailing-group">
+                          <span class="mm-input-inline-divider" aria-hidden="true"></span>
+                          <button type="button" class="mm-input-inline-btn" data-action="copy-backup-key">
+                            <span data-icon="copy" class="mm-icon-slot" aria-hidden="true"></span>
+                            <span data-i18n="common.copy">Copy</span>
+                          </button>
+                        </div>
+                      </mm-input>
+                    </div>
+
+                    <div class="flex flex-col gap-3 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                      <mm-checkbox>
+                        <label class="mm-checkbox">
+                          <input type="checkbox" data-ref="backup-ack" />
+                          <span data-i18n="vault.backupAcknowledge">I have safely backed up this Vault Key</span>
+                        </label>
+                      </mm-checkbox>
+                      <div class="flex shrink-0 justify-end">
+                        <mm-button variant="primary">
+                          <button type="button" data-action="finish-backup" data-ref="finish-backup-btn" disabled data-i18n="vault.enterVaultAction">
+                            Enter Credential Vault
+                          </button>
+                        </mm-button>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              </div>
+
+              <!-- Page 3: Main Configured Settings Overview (#vault/settings) — Static 4-Card Layout -->
+              <div class="hidden flex-col gap-4" data-settings-page="overview">
+                <!-- Card 1: Core Session, Auto-Lock, Cloud Sync & Security Links -->
+                <section class="rounded-lg border border-solid border-mm-border-light bg-mm-surface p-5">
+                  <div class="flex items-start justify-between gap-4 border-0 border-b border-solid border-mm-border-light/75 pb-3">
+                    <div class="min-w-0">
+                      <h3 class="m-0 text-xs font-bold text-mm-ink" data-i18n="vault.title">Credential Vault</h3>
+                      <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="vault.desc">
+                        End-to-end encrypted (2SKD + AES-256-GCM) passwords and tokens for userscripts. Plaintext never leaves your unlocked browser session.
+                      </p>
+                    </div>
+                    <span
+                      class="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-600 dark:text-amber-400"
+                      data-ref="overview-status-badge"
+                    >
+                      <span data-ref="overview-status-icon" data-icon="lock" class="mm-icon-slot h-3 w-3" aria-hidden="true"></span>
+                      <span data-ref="overview-status-text" data-i18n="vault.statusLockedBadge">Locked</span>
+                    </span>
+                  </div>
+
+                  <div class="divide-y divide-mm-border-light/75">
+                    <!-- Group 1: Session & Cloud Sync -->
+                    <div class="flex flex-col gap-3.5 py-4">
+                      <div class="text-[11px] font-semibold uppercase tracking-wide text-mm-text-muted" data-i18n="vault.settingsGroupSession">
+                        Session &amp; Cloud Sync
+                      </div>
+
+                      <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                        <div class="min-w-0 sm:pr-6">
+                          <div class="text-xs font-medium text-mm-ink" data-i18n="vault.sessionStatusLabel">Current Session Status</div>
+                          <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-ref="overview-session-desc" data-i18n="vault.lockedDesc">
+                            Enter your Master Passphrase to unlock this browser session.
+                          </p>
+                        </div>
+
+                        <!-- Unlocked action slot -->
+                        <div class="hidden w-full shrink-0 sm:w-44" data-ref="overview-unlocked-actions">
+                          <mm-button variant="secondary" block>
+                            <button type="button" class="whitespace-nowrap" data-action="lock-now">
+                              <span data-icon="lock" class="mm-icon-slot" aria-hidden="true"></span>
+                              <span data-i18n="vault.lockNow">Lock Now</span>
+                            </button>
+                          </mm-button>
+                        </div>
+
+                        <!-- Locked combobox slot (pre-mounted so typing never loses focus) -->
+                        <div class="w-full shrink-0 sm:w-72" data-ref="overview-locked-actions">
+                          <form data-ref="inline-unlock-form" class="w-full">
+                            <div class="hidden" data-ref="overview-totp-combobox">
+                              <mm-input class="mm-input-combobox w-full">
+                                <input
+                                  id="vaultSettingsInlineTotpInput"
+                                  type="text"
+                                  class="mm-input-script-key"
+                                  data-ref="inline-unlock-totp"
+                                  inputmode="numeric"
+                                  placeholder="6-digit code (or recovery code)"
+                                  data-i18n-placeholder="vault.totpCodePlaceholder"
+                                  autocomplete="one-time-code"
+                                  spellcheck="false"
+                                />
+                                <div class="mm-input-trailing-group">
+                                  <button
+                                    type="button"
+                                    class="mm-input-inline-chevron"
+                                    data-inline-unlock-switch="passphrase"
+                                    data-i18n-tooltip="vault.passphraseUnlockTab"
+                                    data-mm-tooltip="Passphrase"
+                                    data-mm-tooltip-placement="bottom"
+                                    aria-label="Passphrase"
+                                  >
+                                    <span data-icon="vault" class="mm-icon-slot" aria-hidden="true"></span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    class="mm-input-inline-chevron hidden"
+                                    data-action="webauthn-unlock"
+                                    data-ref="inline-webauthn-btn-totp"
+                                    data-i18n-tooltip="vault.passkeyUnlockBtn"
+                                    data-mm-tooltip="Unlock with WebAuthn"
+                                    data-mm-tooltip-placement="bottom"
+                                    aria-label="Unlock with WebAuthn"
+                                  >
+                                    <span data-icon="fingerprint" class="mm-icon-slot" aria-hidden="true"></span>
+                                  </button>
+                                  <span class="mm-input-inline-divider" aria-hidden="true"></span>
+                                  <button type="submit" class="mm-input-inline-btn mm-input-inline-btn--accent" data-ref="inline-unlock-totp-submit">
+                                    <span data-icon="unlock" class="mm-icon-slot" aria-hidden="true"></span>
+                                    <span data-i18n="vault.unlockAction">Unlock</span>
+                                  </button>
+                                </div>
+                              </mm-input>
+                            </div>
+
+                            <div data-ref="overview-pass-combobox">
+                              <mm-secret-input
+                                class="mm-input-combobox w-full"
+                                input-id="vaultSettingsInlineUnlockInput"
+                                data-ref="inline-unlock-pass"
+                                placeholder="Enter Master Passphrase"
+                                data-i18n-placeholder="vault.passphrasePlaceholder"
+                              >
+                                <div class="mm-input-trailing-group">
+                                  <button
+                                    type="button"
+                                    class="mm-input-inline-chevron hidden"
+                                    data-inline-unlock-switch="totp"
+                                    data-ref="inline-switch-to-totp-btn"
+                                    data-i18n-tooltip="vault.totpUnlockTab"
+                                    data-mm-tooltip="2FA Code"
+                                    data-mm-tooltip-placement="bottom"
+                                    aria-label="2FA Code"
+                                  >
+                                    <span data-icon="shieldCheck" class="mm-icon-slot" aria-hidden="true"></span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    class="mm-input-inline-chevron hidden"
+                                    data-action="webauthn-unlock"
+                                    data-ref="inline-webauthn-btn-pass"
+                                    data-i18n-tooltip="vault.passkeyUnlockBtn"
+                                    data-mm-tooltip="Unlock with WebAuthn"
+                                    data-mm-tooltip-placement="bottom"
+                                    aria-label="Unlock with WebAuthn"
+                                  >
+                                    <span data-icon="fingerprint" class="mm-icon-slot" aria-hidden="true"></span>
+                                  </button>
+                                  <span class="mm-input-inline-divider" aria-hidden="true"></span>
+                                  <button type="submit" class="mm-input-inline-btn mm-input-inline-btn--accent" data-ref="inline-unlock-pass-submit">
+                                    <span data-icon="unlock" class="mm-icon-slot" aria-hidden="true"></span>
+                                    <span data-i18n="vault.unlockAction">Unlock</span>
+                                  </button>
+                                </div>
+                              </mm-secret-input>
+                            </div>
+                          </form>
+                        </div>
+                      </div>
+
+                      <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                        <div class="min-w-0 sm:pr-6">
+                          <label for="vaultAutoLockSelect" class="block text-xs font-medium text-mm-ink" data-ref="overview-autolock-label" data-i18n="vault.autoLockLabel">
+                            Auto-Lock
+                          </label>
+                          <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="vault.autoLockDesc">
+                            Automatically wipe the in-memory session decryption key after idle timeout or browser close.
+                          </p>
+                        </div>
+                        <div class="w-full shrink-0 sm:w-44">
+                          <mm-select id="vaultAutoLockSelect" class="w-full" data-ref="autolock-select">
+                            <input type="hidden" data-ref="autolock-value" value="30" />
+                            <button
+                              type="button"
+                              class="mm-select-trigger w-full"
+                              data-ref="select-trigger"
+                              aria-haspopup="listbox"
+                              aria-expanded="false"
+                              aria-label="Auto-Lock"
+                            >
+                              <span class="mm-select-value" data-ref="select-value" data-i18n="vault.autoLock30m">30 minutes</span>
+                              <%- include('../mm-select-chevron') %>
+                            </button>
+                            <div class="mm-select-menu" role="listbox">
+                              <button type="button" class="mm-select-option" data-value="15" aria-selected="false">
+                                <span class="mm-select-option-label" data-i18n="vault.autoLock15m">15 minutes</span>
+                              </button>
+                              <button type="button" class="mm-select-option" data-value="30" aria-selected="true">
+                                <span class="mm-select-option-label" data-i18n="vault.autoLock30m">30 minutes</span>
+                              </button>
+                              <button type="button" class="mm-select-option" data-value="60" aria-selected="false">
+                                <span class="mm-select-option-label" data-i18n="vault.autoLock60m">60 minutes</span>
+                              </button>
+                              <button type="button" class="mm-select-option" data-value="0" aria-selected="false">
+                                <span class="mm-select-option-label" data-i18n="vault.autoLockSession">On browser close</span>
+                              </button>
+                            </div>
+                          </mm-select>
+                        </div>
+                      </div>
+
+                      <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                        <div class="min-w-0 sm:pr-6">
+                          <div class="text-xs font-medium text-mm-ink" data-i18n="vault.fieldSyncEnabled">Multi-device E2EE cloud sync</div>
+                          <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted">
+                            <span data-i18n="vault.fieldSyncEnabledDesc">Sync zero-knowledge AES-256-GCM ciphertext to your Magky server.</span>
+                            <span class="ml-1 font-medium text-mm-secondary" data-ref="overview-sync-time"></span>
+                          </p>
+                        </div>
+                        <div class="w-full shrink-0 sm:w-44">
+                          <mm-button variant="secondary" block>
+                            <button type="button" class="whitespace-nowrap" data-action="sync-now" data-ref="overview-sync-btn">
+                              <span data-icon="sync" class="mm-icon-slot" aria-hidden="true"></span>
+                              <span data-ref="overview-sync-text" data-i18n="vault.syncNow">Sync E2EE</span>
+                            </button>
+                          </mm-button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Group 2: Passphrase & Local Recovery Key Binding (navigate to inner subpages) -->
+                    <div class="flex flex-col gap-3.5 pt-4">
+                      <div class="text-[11px] font-semibold uppercase tracking-wide text-mm-text-muted" data-i18n="vault.settingsGroupSecurity">
+                        Passphrase &amp; Recovery Key
+                      </div>
+
+                      <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                        <div class="min-w-0 sm:pr-6">
+                          <div class="text-xs font-medium text-mm-ink" data-i18n="vault.changePassphraseTitle">Change Master Passphrase</div>
+                          <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="vault.changePassphraseDesc">
+                            Re-wrap the 256-bit Master Data Key with a new passphrase without re-encrypting individual items.
+                          </p>
+                        </div>
+                        <div class="w-full shrink-0 sm:w-44">
+                          <mm-button variant="secondary" block>
+                            <button type="button" class="whitespace-nowrap" data-nav-settings="passphrase">
+                              <span data-icon="vault" class="mm-icon-slot" aria-hidden="true"></span>
+                              <span data-i18n="vault.changePassphraseTitle">Change Master Passphrase</span>
+                            </button>
+                          </mm-button>
+                        </div>
+                      </div>
+
+                      <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                        <div class="min-w-0 sm:pr-6">
+                          <div class="text-xs font-medium text-mm-ink" data-i18n="vault.deviceKeyRowTitle">Local Recovery Key Binding (MKV1)</div>
+                          <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="vault.deviceKeyRowDesc">
+                            This browser has a sealed 256-bit MKV1 Recovery Key binding; re-pair to switch or repair cloud Vault binding.
+                          </p>
+                        </div>
+                        <div class="w-full shrink-0 sm:w-44">
+                          <mm-button variant="secondary" block>
+                            <button type="button" class="whitespace-nowrap" data-nav-settings="pair">
+                              <span data-icon="reload" class="mm-icon-slot" aria-hidden="true"></span>
+                              <span data-i18n="vault.repairWithKeyLink">Re-pair Key</span>
+                            </button>
+                          </mm-button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                <!-- Card 2: Dedicated WebAuthn Device Key Unlock Card -->
+                <section class="rounded-lg border border-solid border-mm-border-light bg-mm-surface p-5">
+                  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div class="flex min-w-0 items-start gap-2.5">
+                      <span class="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-solid border-mm-border-light bg-mm-canvas text-mm-accent">
+                        <span data-icon="fingerprint" class="mm-icon-slot h-3.5 w-3.5" aria-hidden="true"></span>
+                      </span>
+                      <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <h3 class="m-0 text-xs font-bold text-mm-ink" data-i18n="vault.passkeysRowTitle">WebAuthn Device Key Unlock</h3>
+                          <span
+                            class="inline-flex shrink-0 items-center rounded-full bg-mm-muted px-2 py-0.5 text-[10px] font-medium text-mm-text-muted"
+                            data-ref="overview-passkey-count"
+                            data-i18n="vault.passkeyNotRegisteredBadge"
+                          >Not Registered</span>
+                        </div>
+                        <p class="mt-0.5 mb-0 text-[11px] leading-relaxed text-mm-text-muted" data-i18n="vault.passkeysRowDesc">
+                          Register Touch ID, Windows Hello, or a hardware security key (YubiKey) for 1-click biometric unlock.
+                        </p>
+                      </div>
+                    </div>
+                    <div class="w-full shrink-0 sm:w-44" data-ref="overview-webauthn-btn-wrap" data-mm-tooltip-placement="bottom">
+                      <mm-button variant="secondary" block>
+                        <button type="button" class="whitespace-nowrap" data-nav-settings="webauthn" data-ref="overview-webauthn-btn">
+                          <span data-icon="fingerprint" class="mm-icon-slot" aria-hidden="true"></span>
+                          <span data-i18n="vault.passkeyAddBtn">Register Device</span>
+                        </button>
+                      </mm-button>
+                    </div>
+                  </div>
+                </section>
+
+                <!-- Card 3: Dedicated Two-Factor Authenticator (TOTP 2FA) Card -->
+                <section class="rounded-lg border border-solid border-mm-border-light bg-mm-surface p-5">
+                  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div class="flex min-w-0 items-start gap-2.5">
+                      <span
+                        class="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-solid border-mm-border-light bg-mm-canvas text-mm-accent"
+                        data-ref="overview-totp-icon-wrap"
+                      >
+                        <span data-icon="shieldCheck" class="mm-icon-slot h-3.5 w-3.5" aria-hidden="true"></span>
+                      </span>
+                      <div class="min-w-0">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <h3 class="m-0 text-xs font-bold text-mm-ink" data-i18n="vault.totpRowTitle">2FA Authenticator (TOTP)</h3>
+                          <span
+                            class="inline-flex shrink-0 items-center rounded-full bg-mm-muted px-2 py-0.5 text-[10px] font-medium text-mm-text-muted"
+                            data-ref="overview-totp-badge"
+                            data-i18n="vault.totpNotEnabledBadge"
+                          >Not Enabled</span>
+                        </div>
+                        <p class="mt-0.5 mb-0 text-[11px] leading-relaxed text-mm-text-muted" data-i18n="vault.totpRowDesc">
+                          Bind an authenticator app for 6-digit quick unlock on this device and 2FA protection on new-device cloud sync &amp; reset.
+                        </p>
+                      </div>
+                    </div>
+                    <div class="w-full shrink-0 sm:w-44" data-ref="overview-totp-btn-wrap" data-mm-tooltip-placement="bottom">
+                      <mm-button variant="secondary" block>
+                        <button type="button" class="whitespace-nowrap" data-nav-settings="totp" data-ref="overview-totp-btn">
+                          <span data-icon="shieldCheck" class="mm-icon-slot" aria-hidden="true"></span>
+                          <span data-ref="overview-totp-btn-text" data-i18n="vault.totpEnableBtn">Enable 2FA</span>
+                        </button>
+                      </mm-button>
+                    </div>
+                  </div>
+                </section>
+
+                <!-- Card 4: Danger Zone Card -->
+                <section class="rounded-lg border border-solid border-red-500/25 bg-red-500/[0.02] p-5">
+                  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="min-w-0 sm:pr-6">
+                      <h3 class="m-0 text-xs font-bold text-red-500" data-i18n="vault.dangerZoneTitle">Danger Zone</h3>
+                      <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="vault.dangerZoneDesc">
+                        Permanently clear all local encrypted credentials, MKV1 key bindings, and synced cloud ciphertext.
+                      </p>
+                    </div>
+                    <div class="w-full shrink-0 sm:w-44">
+                      <mm-button variant="danger" block>
+                        <button type="button" class="whitespace-nowrap" data-nav-settings="reset">
+                          <span data-icon="reset" class="mm-icon-slot" aria-hidden="true"></span>
+                          <span data-i18n="vault.resetVault">Reset Vault</span>
+                        </button>
+                      </mm-button>
+                    </div>
+                  </div>
+                </section>
+              </div>
+
+              <!-- Page 4: Change Master Passphrase Inner Page (#vault/settings/passphrase) -->
+              <div class="hidden flex-col gap-4" data-settings-page="passphrase">
+                <section class="rounded-lg border border-solid border-mm-border-light bg-mm-surface p-5">
+                  <div class="flex items-start gap-2.5 border-0 border-b border-solid border-mm-border-light/75 pb-3.5">
+                    <span class="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-solid border-mm-border-light bg-mm-canvas text-mm-accent">
+                      <span data-icon="vault" class="mm-icon-slot h-3.5 w-3.5" aria-hidden="true"></span>
+                    </span>
+                    <div class="min-w-0">
+                      <h3 class="m-0 text-xs font-bold text-mm-ink" data-i18n="vault.changePassphraseTitle">Change Master Passphrase</h3>
+                      <p class="mt-0.5 mb-0 text-[11px] leading-relaxed text-mm-text-muted" data-i18n="vault.changePassphraseDesc">
+                        Re-wrap the 256-bit Master Data Key with a new passphrase without re-encrypting individual items.
+                      </p>
+                    </div>
+                  </div>
+
+                  <form data-ref="change-pass-form" class="divide-y divide-mm-border-light/75">
+                    <div class="flex flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                      <div class="min-w-0 sm:pr-6">
+                        <label for="vaultCurrPassInput" class="block text-xs font-medium text-mm-ink" data-i18n="vault.currentPassphraseLabel">Current Master Passphrase</label>
+                        <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="vault.currentPassphraseHint">
+                          Enter your existing Master Passphrase to authorize updating the Vault key wrap.
+                        </p>
+                      </div>
+                      <div class="w-full shrink-0 sm:w-72">
+                        <mm-secret-input
+                          input-id="vaultCurrPassInput"
+                          data-ref="curr-pass"
+                          placeholder="Enter Master Passphrase"
+                          data-i18n-placeholder="vault.passphrasePlaceholder"
+                        ></mm-secret-input>
+                      </div>
+                    </div>
+
+                    <div class="flex flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                      <div class="min-w-0 sm:pr-6">
+                        <label for="vaultNewPassInput" class="block text-xs font-medium text-mm-ink" data-i18n="vault.newPassphraseLabel">New Master Passphrase</label>
+                        <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="vault.setupPassphraseHint">
+                          At least 6 characters used to derive your local E2EE decryption key.
+                        </p>
+                      </div>
+                      <div class="w-full shrink-0 sm:w-72">
+                        <mm-secret-input
+                          input-id="vaultNewPassInput"
+                          data-ref="new-pass"
+                          placeholder="Enter Master Passphrase"
+                          data-i18n-placeholder="vault.passphrasePlaceholder"
+                        ></mm-secret-input>
+                      </div>
+                    </div>
+
+                    <div class="flex flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                      <div class="min-w-0 sm:pr-6">
+                        <label for="vaultConfirmNewPassInput" class="block text-xs font-medium text-mm-ink" data-i18n="vault.confirmPassphraseLabel">Confirm Master Passphrase</label>
+                        <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="vault.setupConfirmHint">
+                          Re-enter your Master Passphrase to confirm.
+                        </p>
+                      </div>
+                      <div class="w-full shrink-0 sm:w-72">
+                        <mm-secret-input
+                          input-id="vaultConfirmNewPassInput"
+                          data-ref="confirm-new-pass"
+                          placeholder="Re-enter Master Passphrase"
+                          data-i18n-placeholder="vault.confirmPassphrasePlaceholder"
+                        ></mm-secret-input>
+                      </div>
+                    </div>
+
+                    <div class="flex flex-col gap-3 pt-4">
+                      <p data-ref="change-pass-error" class="m-0 hidden text-xs font-medium text-red-500" role="alert"></p>
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <mm-button variant="secondary">
+                          <button
+                            type="button"
+                            data-action="back-to-overview"
+                            data-mm-tooltip="Vault Settings"
+                            data-i18n-tooltip="vault.settingsNav"
+                            data-mm-tooltip-placement="top"
+                            aria-label="Back to Vault Settings"
+                          >
+                            <span data-icon="back" class="mm-icon-slot" aria-hidden="true"></span>
+                            <span data-i18n="common.back">Back</span>
+                          </button>
+                        </mm-button>
+                        <mm-button variant="primary">
+                          <button type="submit" data-ref="change-pass-submit" data-i18n="vault.changePassphraseAction">Update Master Passphrase</button>
+                        </mm-button>
+                      </div>
+                    </div>
+                  </form>
+                </section>
+              </div>
+
+              <!-- Page 5: Re-pair MKV1 Recovery Key Inner Page (#vault/settings/pair) -->
+              <div class="hidden flex-col gap-4" data-settings-page="pair">
+                <section class="rounded-lg border border-solid border-mm-border-light bg-mm-surface p-5">
+                  <div class="flex items-start gap-2.5 border-0 border-b border-solid border-mm-border-light/75 pb-3.5">
+                    <span class="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-solid border-mm-border-light bg-mm-canvas text-mm-accent">
+                      <span data-icon="vault" class="mm-icon-slot h-3.5 w-3.5" aria-hidden="true"></span>
+                    </span>
+                    <div class="min-w-0">
+                      <h3 class="m-0 text-xs font-bold text-mm-ink" data-i18n="vault.pairTitle">Pair Existing Cloud Vault</h3>
+                      <p class="mt-0.5 mb-0 text-[11px] leading-relaxed text-mm-text-muted" data-i18n="vault.pairDesc">
+                        Paste your MKV1 Recovery Key and enter your Master Passphrase to bind this browser.
+                      </p>
+                    </div>
+                  </div>
+
+                  <form data-ref="repair-form" class="divide-y divide-mm-border-light/75">
+                    <div class="flex flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                      <div class="min-w-0 sm:pr-6">
+                        <label for="vaultRepairKeyInput" class="block text-xs font-medium text-mm-ink" data-i18n="vault.vaultKeyLabel">Recovery Key (MKV1-...)</label>
+                        <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="vault.deviceKeyRowDesc">
+                          Re-pair to switch or repair your local 256-bit MKV1 Recovery Key binding.
+                        </p>
+                      </div>
+                      <div class="w-full shrink-0 sm:w-72">
+                        <mm-input class="w-full">
+                          <input
+                            id="vaultRepairKeyInput"
+                            type="text"
+                            class="mm-input-script-key"
+                            data-ref="repair-vault-key"
+                            placeholder="MKV1-XXXX-XXXX-XXXX-..."
+                            data-i18n-placeholder="vault.vaultKeyPlaceholder"
+                            autocomplete="off"
+                            spellcheck="false"
+                          />
+                        </mm-input>
+                      </div>
+                    </div>
+
+                    <div class="flex flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                      <div class="min-w-0 sm:pr-6">
+                        <label for="vaultRepairPassInput" class="block text-xs font-medium text-mm-ink" data-i18n="vault.passphraseLabel">Master Passphrase</label>
+                        <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="vault.pairPassphraseHint">
+                          Enter the Master Passphrase set when creating the cloud Vault.
+                        </p>
+                      </div>
+                      <div class="w-full shrink-0 sm:w-72">
+                        <mm-secret-input
+                          input-id="vaultRepairPassInput"
+                          data-ref="repair-passphrase"
+                          placeholder="Enter Master Passphrase"
+                          data-i18n-placeholder="vault.passphrasePlaceholder"
+                        ></mm-secret-input>
+                      </div>
+                    </div>
+
+                    <div class="hidden flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:justify-between" data-ref="repair-totp-row">
+                      <div class="min-w-0 sm:pr-6">
+                        <label for="vaultRepairTotpInput" class="block text-xs font-medium text-mm-ink" data-i18n="vault.totpRowTitle">2FA Authenticator (TOTP)</label>
+                        <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="vault.totpRequiredForCloudHint">
+                          Cloud Vault is protected by 2FA. Enter your 6-digit code (or recovery code):
+                        </p>
+                      </div>
+                      <div class="w-full shrink-0 sm:w-72">
+                        <mm-input class="w-full">
+                          <input
+                            id="vaultRepairTotpInput"
+                            type="text"
+                            class="mm-input-script-key"
+                            data-ref="repair-totp-code"
+                            inputmode="numeric"
+                            placeholder="6-digit code (or recovery code)"
+                            data-i18n-placeholder="vault.totpCodePlaceholder"
+                            autocomplete="one-time-code"
+                            spellcheck="false"
+                          />
+                        </mm-input>
+                      </div>
+                    </div>
+
+                    <div class="flex flex-col gap-3 pt-4">
+                      <p data-ref="repair-error" class="m-0 hidden text-xs font-medium text-red-500" role="alert"></p>
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <mm-button variant="secondary">
+                          <button
+                            type="button"
+                            data-action="back-to-overview"
+                            data-mm-tooltip="Vault Settings"
+                            data-i18n-tooltip="vault.settingsNav"
+                            data-mm-tooltip-placement="top"
+                            aria-label="Back to Vault Settings"
+                          >
+                            <span data-icon="back" class="mm-icon-slot" aria-hidden="true"></span>
+                            <span data-i18n="common.back">Back</span>
+                          </button>
+                        </mm-button>
+                        <mm-button variant="primary">
+                          <button type="submit" data-ref="repair-submit" data-i18n="vault.pairAction">Pair &amp; Unlock</button>
+                        </mm-button>
+                      </div>
+                    </div>
+                  </form>
+                </section>
+              </div>
+
+              <!-- Page 6: WebAuthn Device Key Inner Page (#vault/settings/webauthn) -->
+              <div class="hidden flex-col gap-4" data-settings-page="webauthn">
+                <section class="rounded-lg border border-solid border-mm-border-light bg-mm-surface p-5">
+                  <div class="flex items-start gap-2.5 border-0 border-b border-solid border-mm-border-light/75 pb-3.5">
+                    <span class="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-solid border-mm-border-light bg-mm-canvas text-mm-accent">
+                      <span data-icon="fingerprint" class="mm-icon-slot h-3.5 w-3.5" aria-hidden="true"></span>
+                    </span>
+                    <div class="min-w-0">
+                      <h3 class="m-0 text-xs font-bold text-mm-ink" data-i18n="vault.passkeysRowTitle">WebAuthn Device Key Unlock</h3>
+                      <p class="mt-0.5 mb-0 text-[11px] leading-relaxed text-mm-text-muted" data-i18n="vault.passkeysRowDesc">
+                        Register Touch ID, Windows Hello, or a hardware security key (YubiKey) for 1-click biometric unlock.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="divide-y divide-mm-border-light/75">
+                    <div class="hidden flex-col gap-2.5 py-4 sm:flex-row sm:items-center sm:justify-between" data-ref="webauthn-locked-guard">
+                      <p class="m-0 text-xs text-amber-600 dark:text-amber-400" data-i18n="vault.lockedDesc">
+                        Unlock your Vault session first before registering or removing WebAuthn device keys.
+                      </p>
+                      <div class="shrink-0">
+                        <mm-button variant="primary">
+                          <button type="button" data-action="back-to-overview">
+                            <span data-icon="unlock" class="mm-icon-slot" aria-hidden="true"></span>
+                            <span data-i18n="vault.unlockAction">Unlock</span>
+                          </button>
+                        </mm-button>
+                      </div>
+                    </div>
+
+                    <form data-ref="add-passkey-form" class="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div class="min-w-0 sm:pr-6">
+                        <label for="vaultPasskeyLabelInput" class="block text-xs font-medium text-mm-ink" data-i18n="vault.passkeyAddBtn">Register This Device</label>
+                        <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="vault.passkeysRowDesc">
+                          Register Touch ID, Windows Hello, or a hardware security key (YubiKey).
+                        </p>
+                      </div>
+                      <div class="w-full shrink-0 sm:w-80">
+                        <mm-input class="mm-input-combobox w-full">
+                          <input
+                            id="vaultPasskeyLabelInput"
+                            type="text"
+                            data-ref="passkey-label-input"
+                            placeholder="Device name (e.g. MacBook Touch ID)"
+                            data-i18n-placeholder="vault.passkeyNamePlaceholder"
+                            autocomplete="off"
+                          />
+                          <div class="mm-input-trailing-group">
+                            <span class="mm-input-inline-divider" aria-hidden="true"></span>
+                            <button type="submit" class="mm-input-inline-btn mm-input-inline-btn--accent" data-ref="add-passkey-submit">
+                              <span data-icon="fingerprint" class="mm-icon-slot" aria-hidden="true"></span>
+                              <span data-i18n="vault.passkeyAddBtn">Register This Device</span>
+                            </button>
+                          </div>
+                        </mm-input>
+                      </div>
+                    </form>
+
+                    <div class="flex flex-col gap-2.5 py-4">
+                      <div
+                        class="rounded-lg border border-dashed border-mm-border-light bg-mm-canvas/50 px-3.5 py-3 text-xs text-mm-text-muted"
+                        data-ref="webauthn-page-empty"
+                        data-i18n="vault.passkeyEmptyHint"
+                      >
+                        No WebAuthn device keys registered in this browser yet.
+                      </div>
+                      <div
+                        class="hidden divide-y divide-mm-border-light/75 overflow-hidden rounded-lg border border-solid border-mm-border-light bg-mm-canvas/40"
+                        data-ref="webauthn-page-list"
+                      ></div>
+                    </div>
+
+                    <div class="flex items-center justify-start pt-4">
+                      <mm-button variant="secondary">
+                        <button
+                          type="button"
+                          data-action="back-to-overview"
+                          data-mm-tooltip="Vault Settings"
+                          data-i18n-tooltip="vault.settingsNav"
+                          data-mm-tooltip-placement="top"
+                          aria-label="Back to Vault Settings"
+                        >
+                          <span data-icon="back" class="mm-icon-slot" aria-hidden="true"></span>
+                          <span data-i18n="common.back">Back</span>
+                        </button>
+                      </mm-button>
+                    </div>
+                  </div>
+                </section>
+              </div>
+
+              <!-- Page 7: 2FA Authenticator (TOTP) Inner Page (#vault/settings/totp) -->
+              <div class="hidden flex-col gap-4" data-settings-page="totp">
+                <section class="rounded-lg border border-solid border-mm-border-light bg-mm-surface p-5">
+                  <div class="flex items-start gap-2.5 border-0 border-b border-solid border-mm-border-light/75 pb-3.5">
+                    <span class="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-solid border-mm-border-light bg-mm-canvas text-mm-accent">
+                      <span data-icon="shieldCheck" class="mm-icon-slot h-3.5 w-3.5" aria-hidden="true"></span>
+                    </span>
+                    <div class="min-w-0">
+                      <h3 class="m-0 text-xs font-bold text-mm-ink" data-ref="totp-page-card-title" data-i18n="vault.totpRowTitle">2FA Authenticator (TOTP)</h3>
+                      <p class="mt-0.5 mb-0 text-[11px] leading-relaxed text-mm-text-muted" data-ref="totp-page-card-desc" data-i18n="vault.totpRowDesc">
+                        Bind an authenticator app for 6-digit quick unlock on this device and 2FA protection on new-device cloud sync &amp; reset.
+                      </p>
+                    </div>
+                  </div>
+
+                  <!-- Guard when Vault is locked and 2FA is not yet enabled -->
+                  <div class="hidden flex-col gap-2.5 pt-4 sm:flex-row sm:items-center sm:justify-between" data-ref="totp-locked-guard">
+                    <p class="m-0 text-xs text-amber-600 dark:text-amber-400" data-i18n="vault.lockedDesc">
+                      Unlock your Vault session first before binding a 2FA authenticator.
+                    </p>
+                    <div class="shrink-0">
+                      <mm-button variant="primary">
+                        <button type="button" data-action="back-to-overview">
+                          <span data-icon="unlock" class="mm-icon-slot" aria-hidden="true"></span>
+                          <span data-i18n="vault.unlockAction">Unlock</span>
+                        </button>
+                      </mm-button>
+                    </div>
+                  </div>
+
+                  <!-- Sub-section A: Enable 2FA (QR + Secret Copy Combobox + Verify Combobox) -->
+                  <form data-ref="totp-confirm-form" class="hidden flex-col gap-4 pt-4 sm:flex-row sm:items-center">
+                    <div
+                      class="flex h-[184px] w-[184px] shrink-0 items-center justify-center self-center rounded-lg border border-solid border-mm-border-light bg-white p-2 shadow-mm-sm"
+                      data-ref="totp-qr-box"
+                    ></div>
+                    <div class="flex min-w-0 flex-1 flex-col gap-2.5">
+                      <p class="m-0 text-xs leading-relaxed text-mm-ink" data-i18n="vault.totpSetupStepDesc">
+                        Scan this offline QR code with Google Authenticator / 1Password and enter the 6-digit code to activate:
+                      </p>
+                      <mm-input class="mm-input-combobox w-full">
+                        <input type="text" class="mm-input-script-key" data-ref="totp-secret-readonly" readonly />
+                        <div class="mm-input-trailing-group">
+                          <span class="mm-input-inline-divider" aria-hidden="true"></span>
+                          <button type="button" class="mm-input-inline-btn" data-action="copy-totp-secret">
+                            <span data-icon="copy" class="mm-icon-slot" aria-hidden="true"></span>
+                            <span data-i18n="common.copy">Copy</span>
+                          </button>
+                        </div>
+                      </mm-input>
+                      <mm-input class="mm-input-combobox w-full">
+                        <input
+                          type="text"
+                          class="mm-input-script-key"
+                          data-ref="totp-verify-code"
+                          inputmode="numeric"
+                          maxlength="12"
+                          placeholder="6-digit code (or recovery code)"
+                          data-i18n-placeholder="vault.totpCodePlaceholder"
+                          autocomplete="one-time-code"
+                          spellcheck="false"
+                        />
+                        <div class="mm-input-trailing-group">
+                          <span class="mm-input-inline-divider" aria-hidden="true"></span>
+                          <button type="submit" class="mm-input-inline-btn mm-input-inline-btn--accent" data-ref="totp-verify-submit">
+                            <span data-icon="check" class="mm-icon-slot" aria-hidden="true"></span>
+                            <span data-i18n="vault.totpVerifyAndEnableBtn">Verify &amp; Enable</span>
+                          </button>
+                        </div>
+                      </mm-input>
+                      <p data-ref="totp-setup-error" class="m-0 hidden text-xs font-medium text-red-500" role="alert"></p>
+                    </div>
+                  </form>
+
+                  <!-- Sub-section B: One-time Recovery Codes (after enabling 2FA) -->
+                  <div class="hidden divide-y divide-mm-border-light/75 pt-4" data-ref="totp-recovery-box">
+                    <div class="pb-4">
+                      <p class="mt-0 mb-2.5 text-xs text-mm-ink" data-i18n="vault.totpRecoveryCardDesc">
+                        Each recovery code can replace a 6-digit code once if your authenticator is unavailable.
+                      </p>
+                      <div
+                        class="grid grid-cols-2 gap-2 rounded-lg border border-solid border-mm-border-light bg-mm-canvas p-3.5 sm:grid-cols-4"
+                        data-ref="totp-recovery-grid"
+                      ></div>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-end gap-2 pt-4">
+                      <mm-button variant="secondary">
+                        <button type="button" data-action="copy-recovery-codes">
+                          <span data-icon="copy" class="mm-icon-slot" aria-hidden="true"></span>
+                          <span data-i18n="common.copy">Copy</span>
+                        </button>
+                      </mm-button>
+                      <mm-button variant="primary">
+                        <button type="button" data-action="dismiss-recovery-codes" data-i18n="common.confirm">Confirm</button>
+                      </mm-button>
+                    </div>
+                  </div>
+
+                  <!-- Sub-section C: Disable Active 2FA -->
+                  <form data-ref="totp-disable-form" class="hidden divide-y divide-mm-border-light/75">
+                    <div class="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div class="min-w-0 sm:pr-6">
+                        <label for="vaultTotpDisableCodeInput" class="block text-xs font-medium text-mm-ink" data-i18n="vault.totpDisableBtn">Disable 2FA</label>
+                        <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-ref="totp-disable-status-hint"></p>
+                      </div>
+                      <div class="w-full shrink-0 sm:w-80">
+                        <mm-input class="mm-input-combobox w-full">
+                          <input
+                            id="vaultTotpDisableCodeInput"
+                            type="text"
+                            class="mm-input-script-key"
+                            data-ref="totp-disable-code"
+                            inputmode="numeric"
+                            placeholder="6-digit code (or recovery code)"
+                            data-i18n-placeholder="vault.totpCodePlaceholder"
+                            autocomplete="one-time-code"
+                            spellcheck="false"
+                          />
+                          <div class="mm-input-trailing-group">
+                            <span class="mm-input-inline-divider" aria-hidden="true"></span>
+                            <button type="submit" class="mm-input-inline-btn mm-input-inline-btn--danger" data-ref="totp-disable-submit">
+                              <span data-i18n="vault.totpDisableBtn">Disable 2FA</span>
+                            </button>
+                          </div>
+                        </mm-input>
+                      </div>
+                    </div>
+                    <div class="flex items-center justify-start pt-4">
+                      <mm-button variant="secondary">
+                        <button
+                          type="button"
+                          data-action="back-to-overview"
+                          data-mm-tooltip="Vault Settings"
+                          data-i18n-tooltip="vault.settingsNav"
+                          data-mm-tooltip-placement="top"
+                          aria-label="Back to Vault Settings"
+                        >
+                          <span data-icon="back" class="mm-icon-slot" aria-hidden="true"></span>
+                          <span data-i18n="common.back">Back</span>
+                        </button>
+                      </mm-button>
+                    </div>
+                  </form>
+                </section>
+              </div>
+
+              <!-- Page 8: Danger Zone Reset Inner Page (#vault/settings/reset) -->
+              <div class="hidden flex-col gap-4" data-settings-page="reset">
+                <section class="rounded-lg border border-solid border-red-500/30 bg-mm-surface p-5">
+                  <div class="flex items-start gap-2.5 border-0 border-b border-solid border-mm-border-light/75 pb-3.5">
+                    <span class="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-red-500/10 text-red-500">
+                      <span data-icon="reset" class="mm-icon-slot h-3.5 w-3.5" aria-hidden="true"></span>
+                    </span>
+                    <div class="min-w-0">
+                      <h3 class="m-0 text-xs font-bold text-red-500" data-i18n="vault.resetConfirmTitle">Reset Credential Vault?</h3>
+                      <p class="mt-0.5 mb-0 text-[11px] leading-relaxed text-mm-text-muted" data-i18n="vault.dangerZoneDesc">
+                        Permanently clear all local encrypted credentials, MKV1 key bindings, and synced cloud ciphertext.
+                      </p>
+                    </div>
+                  </div>
+
+                  <form data-ref="danger-reset-form" class="divide-y divide-mm-border-light/75">
+                    <div class="py-4">
+                      <p class="m-0 whitespace-pre-line text-xs leading-relaxed text-mm-ink" data-i18n="vault.resetConfirmMsg">
+                        This action permanently wipes all local encrypted credentials, local recovery key bindings, and synced cloud ciphertext.
+                      </p>
+                    </div>
+
+                    <div class="hidden flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:justify-between" data-ref="reset-totp-row">
+                      <div class="min-w-0 sm:pr-6">
+                        <label for="vaultDangerResetTotpInput" class="block text-xs font-medium text-mm-ink" data-i18n="vault.totpRowTitle">2FA Authenticator (TOTP)</label>
+                        <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="vault.totpRequiredForCloudHint">
+                          Cloud Vault is protected by 2FA. Enter your 6-digit code (or recovery code):
+                        </p>
+                      </div>
+                      <div class="w-full shrink-0 sm:w-72">
+                        <mm-input class="w-full">
+                          <input
+                            id="vaultDangerResetTotpInput"
+                            type="text"
+                            class="mm-input-script-key"
+                            data-ref="danger-reset-totp"
+                            inputmode="numeric"
+                            placeholder="6-digit code (or recovery code)"
+                            data-i18n-placeholder="vault.totpCodePlaceholder"
+                            autocomplete="one-time-code"
+                            spellcheck="false"
+                          />
+                        </mm-input>
+                      </div>
+                    </div>
+
+                    <div class="flex flex-col gap-3 pt-4">
+                      <p data-ref="reset-error" class="m-0 hidden text-xs font-medium text-red-500" role="alert"></p>
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <mm-button variant="secondary">
+                          <button
+                            type="button"
+                            data-action="back-to-overview"
+                            data-mm-tooltip="Vault Settings"
+                            data-i18n-tooltip="vault.settingsNav"
+                            data-mm-tooltip-placement="top"
+                            aria-label="Back to Vault Settings"
+                          >
+                            <span data-icon="back" class="mm-icon-slot" aria-hidden="true"></span>
+                            <span data-i18n="common.back">Back</span>
+                          </button>
+                        </mm-button>
+                        <mm-button variant="danger">
+                          <button type="submit" data-ref="danger-reset-submit">
+                            <span data-icon="reset" class="mm-icon-slot" aria-hidden="true"></span>
+                            <span data-i18n="vault.resetConfirmBtn">Permanently Reset</span>
+                          </button>
+                        </mm-button>
+                      </div>
+                    </div>
+                  </form>
+                </section>
+              </div>
+            </div>
+          </div>
+        </div>

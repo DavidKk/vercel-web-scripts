@@ -169,17 +169,18 @@ Default to `GME_*` helpers when they match the task. Use `GM_*` when you need Ta
 
 **MagickMonkey `GME_*` (preset extensions — prefer these when they match your need)**
 
-| Area                     | APIs                                                                                                                                                 |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Menus (richer than GM)   | `GME_registerMenuCommand`, `GME_updateMenuCommand`                                                                                                   |
-| Command palette          | `GME_registerCommandPaletteCommand`, `GME_openCommandPalette`                                                                                        |
-| Node toolbar / dev UX    | `GME_registerNodeToolbar`, `GME_registerNodeToolbarQuery`, `GME_unregisterNodeToolbar`                                                               |
-| Network / tooling        | `GME_fetch`, `GME_curl`, `GME_preview`, `GME_captureScreenshot` (extension shell only)                                                               |
-| WebMCP (extension Agent) | `GME_registerWebMcpTool` — register page tools as `vws.{scriptKey}.{name}` for MagickMonkey extension Agent; see `/docs/gme-webmcp-skill.md`         |
-| Agent wake & script AI   | `GME_hasSiteAdapter`, `GME_askModel` (alias `GME_askSmallModel`), `GME_requestAgent`, `GME_reportProbeStatus` (userscript-isolated, extension shell) |
-| DOM / timing             | `GME_waitFor`, `GME_watchFor`, `GME_watchForVisible`, `GME_pollFor`, `GME_sleep`, `GME_isVisible`                                                    |
-| Utilities                | `GME_debounce`, `GME_throttle`, `GME_sha1`, `GME_md5`, `GME_uuid`                                                                                    |
-| Logging / notifications  | `GME_ok`, `GME_info`, `GME_warn`, `GME_fail`, `GME_group`, `GME_notification`, `GME_notification_update`, `GME_notification_close`                   |
+| Area                     | APIs                                                                                                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Menus (richer than GM)   | `GME_registerMenuCommand`, `GME_updateMenuCommand`                                                                                                            |
+| Command palette          | `GME_registerCommandPaletteCommand`, `GME_openCommandPalette`                                                                                                 |
+| Node toolbar / dev UX    | `GME_registerNodeToolbar`, `GME_registerNodeToolbarQuery`, `GME_unregisterNodeToolbar`                                                                        |
+| Network / tooling        | `GME_fetch`, `GME_curl`, `GME_preview`, `GME_captureScreenshot` (extension shell only)                                                                        |
+| WebMCP (extension Agent) | `GME_registerWebMcpTool` — register page tools as `vws.{scriptKey}.{name}` for MagickMonkey extension Agent; see `/docs/gme-webmcp-skill.md`                  |
+| Agent wake & script AI   | `GME_hasSiteAdapter`, `GME_askModel` (alias `GME_askSmallModel`), `GME_requestAgent`, `GME_reportProbeStatus` (userscript-isolated, extension shell)          |
+| Secret Vault (E2EE)      | `GME_getSecret`, `GME_fillSecret` (isolated DOM fill), `GME_ensureSecret` (native Side Panel capture if missing), plus `{{vault:key}}` in `GM_xmlhttpRequest` |
+| DOM / timing             | `GME_waitFor`, `GME_watchFor`, `GME_watchForVisible`, `GME_pollFor`, `GME_sleep`, `GME_isVisible`                                                             |
+| Utilities                | `GME_debounce`, `GME_throttle`, `GME_sha1`, `GME_md5`, `GME_uuid`                                                                                             |
+| Logging / notifications  | `GME_ok`, `GME_info`, `GME_warn`, `GME_fail`, `GME_group`, `GME_notification`, `GME_notification_update`, `GME_notification_close`                            |
 
 **Logging (authoring)**
 

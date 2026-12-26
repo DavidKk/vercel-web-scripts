@@ -35,7 +35,7 @@ export default (): Config.InitialOptions => ({
     '^@/ui/(.*)$': '<rootDir>/preset/src/ui/$1',
     '^@/helpers/(.*)$': '<rootDir>/preset/src/helpers/$1',
     // Root Next.js `services/*` must win over preset `@/services/*` (same alias prefix).
-    '^@/services/(2fa|ai|artifacts|auth|context|curl|extension|fetch|gist|git|oauth-login|rules|runtime|scripts|security|skills|tampermonkey|turso)(/.*)?$':
+    '^@/services/(2fa|ai|artifacts|auth|context|curl|extension|fetch|gist|git|oauth-login|rules|runtime|scripts|security|skills|tampermonkey|turso|vault)(/.*)?$':
       '<rootDir>/services/$1$2',
     '^@/services/(.*)$': '<rootDir>/preset/src/services/$1',
     ...pathsToModuleNameMapper(tsconfigPaths, {

@@ -122,6 +122,10 @@ export class MmScriptsApp extends HTMLElement {
             if (row) {
               row.autoUpgrade = autoUpgrade
             }
+            const skill = group.skills?.find((sk) => sk.file === parsed.file)
+            if (skill) {
+              skill.autoUpgrade = autoUpgrade
+            }
           }
         }
         if (!this.bulkToggleInProgress) {
@@ -145,6 +149,10 @@ export class MmScriptsApp extends HTMLElement {
             const row = group.rows.find((r) => r.file === parsed.file)
             if (row) {
               row.acceptAlpha = acceptAlpha
+            }
+            const skill = group.skills?.find((sk) => sk.file === parsed.file)
+            if (skill) {
+              skill.acceptAlpha = acceptAlpha
             }
           }
         }
@@ -192,6 +200,11 @@ export class MmScriptsApp extends HTMLElement {
               } else {
                 row.enabled = false
               }
+            }
+            const skill = group.skills?.find((sk) => sk.file === parsed.file)
+            if (skill) {
+              skill.installed = installed
+              skill.enabled = installed
             }
           }
         }
@@ -259,6 +272,10 @@ export class MmScriptsApp extends HTMLElement {
       if (row) {
         row.autoUpgrade = autoUpgrade
       }
+      const skill = group.skills?.find((sk) => sk.scriptKey === scriptKey && sk.file === file)
+      if (skill) {
+        skill.autoUpgrade = autoUpgrade
+      }
     }
     this.toast.show(autoUpgrade ? t('scripts.autoUpdateEnabledToast', { file }) : t('scripts.autoUpdateLockedToast', { file }), 'success')
     this.applyFilters()
@@ -268,13 +285,23 @@ export class MmScriptsApp extends HTMLElement {
     await setAcceptAlphaForScript(scriptKey, file, acceptAlpha)
     const mapKey = this.acceptAlphaMapKey(scriptKey, file)
     this.acceptAlphaByFile.set(mapKey, acceptAlpha)
+    let isSkillTarget = false
     for (const group of this.groups) {
       const row = group.rows.find((r) => r.scriptKey === scriptKey && r.file === file)
       if (row) {
         row.acceptAlpha = acceptAlpha
       }
+      const skill = group.skills?.find((sk) => sk.scriptKey === scriptKey && sk.file === file)
+      if (skill) {
+        skill.acceptAlpha = acceptAlpha
+        isSkillTarget = true
+      }
     }
-    this.toast.show(acceptAlpha ? `${file}: OTA track ALP — reload tabs to apply` : `${file}: OTA track STB`)
+    if (isSkillTarget) {
+      this.toast.show(acceptAlpha ? `${file}: OTA track ALP` : `${file}: OTA track STB`)
+    } else {
+      this.toast.show(acceptAlpha ? `${file}: OTA track ALP — reload tabs to apply` : `${file}: OTA track STB`)
+    }
     this.applyFilters()
   }
 
@@ -307,7 +334,7 @@ export class MmScriptsApp extends HTMLElement {
   }
 
   private getActiveSkillRows(): SkillRow[] {
-    return this.groups.flatMap((group) => (group.skills ?? []).filter((sk) => sk.groupActive))
+    return this.groups.flatMap((group) => (group.skills ?? []).filter((sk) => sk.groupActive && sk.installed))
   }
 
   private syncMasterSwitchState(): void {
@@ -559,24 +586,27 @@ export class MmScriptsApp extends HTMLElement {
         }
         return true
       })
-      const skills =
-        filter === 'uninstalled'
-          ? []
-          : (group.skills ?? []).filter((sk) => {
-              if (serviceFilter !== 'all' && sk.serviceLabel !== serviceFilter) {
-                return false
-              }
-              if (
-                search &&
-                !sk.file.toLowerCase().includes(search) &&
-                !sk.label.toLowerCase().includes(search) &&
-                !(sk.description?.toLowerCase().includes(search) ?? false) &&
-                !(sk.version?.toLowerCase().includes(search) ?? false)
-              ) {
-                return false
-              }
-              return true
-            })
+      const skills = (group.skills ?? []).filter((sk) => {
+        if (serviceFilter !== 'all' && sk.serviceLabel !== serviceFilter) {
+          return false
+        }
+        if (
+          search &&
+          !sk.file.toLowerCase().includes(search) &&
+          !sk.label.toLowerCase().includes(search) &&
+          !(sk.description?.toLowerCase().includes(search) ?? false) &&
+          !(sk.version?.toLowerCase().includes(search) ?? false)
+        ) {
+          return false
+        }
+        if (filter === 'installed') {
+          return sk.installed
+        }
+        if (filter === 'uninstalled') {
+          return !sk.installed
+        }
+        return true
+      })
       visibleRows += rows.length + skills.length
       if (rows.length > 0 || skills.length > 0) {
         filteredGroups.push({ group, rows, skills })
@@ -835,8 +865,12 @@ export class MmScriptsApp extends HTMLElement {
               scriptKey: primaryRow.scriptKey,
               file: skillFile,
               label: suite.capabilityId,
+              ota: primaryRow.ota,
+              acceptAlpha: this.acceptAlphaByFile.get(this.acceptAlphaMapKey(primaryRow.scriptKey, skillFile)) === true,
+              autoUpgrade: this.autoUpgradeByFile.get(this.autoUpgradeMapKey(primaryRow.scriptKey, skillFile)) !== false,
               serviceLabel: primaryRow.serviceLabel,
               serviceUrl: primaryRow.serviceUrl,
+              installed: true,
               enabled: true,
               groupActive: primaryRow.groupActive,
             }
@@ -934,15 +968,15 @@ export class MmScriptsApp extends HTMLElement {
             actionsCell.append(openWebLink)
           }
 
-          // Col 8: Suite master switch (aggregates Skill + installed Probe & Site Adapters)
+          // Col 8: Suite master switch (aggregates installed Skill + installed Probe & Site Adapters)
           const installedSuiteRows = suiteRows.filter((r) => r.installed)
-          const totalInSuite = 1 + installedSuiteRows.length
-          const enabledInSuite = (effectiveSkillRow.enabled ? 1 : 0) + installedSuiteRows.filter((r) => r.enabled).length
-          const allSuiteEnabled = enabledInSuite === totalInSuite
+          const totalInSuite = (effectiveSkillRow.installed ? 1 : 0) + installedSuiteRows.length
+          const enabledInSuite = (effectiveSkillRow.installed && effectiveSkillRow.enabled ? 1 : 0) + installedSuiteRows.filter((r) => r.enabled).length
+          const allSuiteEnabled = totalInSuite > 0 && enabledInSuite === totalInSuite
           const { root: suiteSwitchRoot, input: suiteSwitchInput } = createMmScriptsSwitch({
             variant: 'on-off',
             checked: allSuiteEnabled,
-            disabled: !primaryRow.groupActive,
+            disabled: !primaryRow.groupActive || totalInSuite === 0,
           })
           suiteSwitchRoot.addEventListener('click', (e) => {
             e.stopPropagation()
@@ -1053,21 +1087,22 @@ export class MmScriptsApp extends HTMLElement {
         index += standaloneRows.length
       }
 
-      // 3. Top-level Section Group: STANDALONE SKILLS / 独立技能 (always present like Web `/editor`, except under "Uninstalled only" filter)
-      if (filterMode !== 'uninstalled' && (grouped.standaloneSkills.length > 0 || !hasSearch)) {
+      // 3. Top-level Section Group: STANDALONE SKILLS / 独立技能 (installed first, uninstalled at bottom of group)
+      if (grouped.standaloneSkills.length > 0 || (!hasSearch && filterMode !== 'uninstalled')) {
+        const sortedStandaloneSkills = [...grouped.standaloneSkills].sort((a, b) => Number(b.item.installed) - Number(a.item.installed) || a.file.localeCompare(b.file))
         const skillsSection = this.renderSectionGroupBar({
           sectionKey: 'standalone-skills',
           icon: 'chatSparkle',
           label: t('scripts.sectionStandaloneSkills'),
-          count: grouped.standaloneSkills.length,
+          count: sortedStandaloneSkills.length,
           pillTone: 'purple',
           hasSearch,
           forceOpen: Boolean(this.pendingScriptFocus),
         })
         fragment.appendChild(skillsSection.bar)
         if (skillsSection.isOpen) {
-          if (grouped.standaloneSkills.length > 0) {
-            for (const entry of grouped.standaloneSkills) {
+          if (sortedStandaloneSkills.length > 0) {
+            for (const entry of sortedStandaloneSkills) {
               fragment.appendChild(renderSkillFileRow(this, entry.item, index))
               index += 1
             }
@@ -1078,7 +1113,7 @@ export class MmScriptsApp extends HTMLElement {
             fragment.appendChild(emptySkillRow)
           }
         } else {
-          index += grouped.standaloneSkills.length
+          index += sortedStandaloneSkills.length
         }
       }
     }
@@ -1113,13 +1148,15 @@ export class MmScriptsApp extends HTMLElement {
     try {
       await Promise.all([
         ...rows.map((row) => setScriptEnabled(row.scriptKey, row.file, enabled, { incognito: this.scriptTogglesIncognito })),
-        sendShellMessage({ type: 'AGENT_SKILLS_TOGGLE', details: { id: skill.id, enabled } }).catch(() => undefined),
+        ...(skill.installed ? [sendShellMessage({ type: 'AGENT_SKILLS_TOGGLE', details: { id: skill.id, enabled } }).catch(() => undefined)] : []),
       ])
-      skill.enabled = enabled
-      for (const group of this.groups) {
-        const targetSkill = group.skills?.find((sk) => sk.id === skill.id || (sk.scriptKey === skill.scriptKey && sk.file === skill.file))
-        if (targetSkill) {
-          targetSkill.enabled = enabled
+      if (skill.installed) {
+        skill.enabled = enabled
+        for (const group of this.groups) {
+          const targetSkill = group.skills?.find((sk) => sk.id === skill.id || (sk.scriptKey === skill.scriptKey && sk.file === skill.file))
+          if (targetSkill) {
+            targetSkill.enabled = enabled
+          }
         }
       }
       for (const row of rows) {
@@ -1127,7 +1164,7 @@ export class MmScriptsApp extends HTMLElement {
         this.enabledByKey.set(this.enabledMapKey(row.scriptKey, row.file), enabled)
       }
       this.applyFilters()
-      const totalItems = 1 + rows.length
+      const totalItems = (skill.installed ? 1 : 0) + rows.length
       this.toast.show(
         enabled ? t('scripts.suiteEnabledToast', { name: capabilityId, count: totalItems }) : t('scripts.suitePausedToast', { name: capabilityId, count: totalItems }),
         'success'

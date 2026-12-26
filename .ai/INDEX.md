@@ -38,6 +38,9 @@ Purpose: task -> file routing. Do not read the full `.ai/**` tree by default.
 - **CodeMirror 6 + TS Language Service & Agent Self-Heal（Web `/editor` 迁移 CM6 + 本地 TS 5.9 Worker + 内联 Diff + Agent 诊断自愈闭环）**
   - Read: `specs/codemirror-ts-editor.md`
   - Related: `components/ScriptEditor/components/Editor/`, `preset/src/editor-typings.d.ts`, `services/scripts/tsDiagnostics.server.ts`, `app/editor/webmcp/`
+- **E2EE Secret Vault（端到端加密凭据保险箱：多设备零知识共享、服务端随机延迟、本地首次解密强制认证与脚本盲填/直取注入）**
+  - Read: `specs/secret-vault.requirements.md`, `specs/secret-vault.md`
+  - Related: `extension/src/shared/credential-vault.ts`, `extension/src/shell/permission-manager.ts`, `shared/security/secret-rules.ts`
 - **Agent chat panel** (script management Agent — backlog)
   - Read: `tasks/backlog/agent-chat-panel.md`
   - Related: `.cursor/skills/scripts-api-mcp/SKILL.md`, `public/docs/scripts-ai-skill.md`

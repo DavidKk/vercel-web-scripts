@@ -23,6 +23,25 @@ describe('admin-hash', () => {
     it('should parse top-level admin tabs and legacy aliases', () => {
       expect(parseAdminHash('#servers')).toEqual({ tab: 'servers', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
       expect(parseAdminHash('#scripts')).toEqual({ tab: 'scripts', subview: 'scripts', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#vault')).toEqual({ tab: 'vault', subview: 'vault', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#vault/settings')).toEqual({ tab: 'vault', subview: 'settings', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#vault/settings/passphrase')).toEqual({
+        tab: 'vault',
+        subview: 'settings',
+        vaultSettingsPage: 'passphrase',
+        rules: EMPTY_RULES,
+        scripts: EMPTY_SCRIPTS,
+      })
+      expect(parseAdminHash('#vault/settings/totp')).toEqual({
+        tab: 'vault',
+        subview: 'settings',
+        vaultSettingsPage: 'totp',
+        rules: EMPTY_RULES,
+        scripts: EMPTY_SCRIPTS,
+      })
+      expect(parseAdminHash('#vault/items')).toEqual({ tab: 'vault', subview: 'vault', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(buildAdminHash({ tab: 'vault', subview: 'settings' })).toBe('#vault/settings')
+      expect(buildAdminHash({ tab: 'vault', subview: 'settings', vaultSettingsPage: 'passphrase' })).toBe('#vault/settings/passphrase')
       expect(parseAdminHash('#permissions')).toEqual({ tab: 'scripts', subview: 'permissions', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
       expect(parseAdminHash('#rules')).toEqual({ tab: 'scripts', subview: 'rules', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
       expect(parseAdminHash('#logs')).toEqual({ tab: 'logs', subview: 'logs', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
@@ -78,7 +97,7 @@ describe('admin-hash', () => {
 
   describe('buildAdminHash', () => {
     it('should round-trip top-level tabs', () => {
-      for (const tab of ['servers', 'scripts', 'agents', 'logs'] as const) {
+      for (const tab of ['servers', 'scripts', 'vault', 'agents', 'logs'] as const) {
         const hash = buildAdminHash({ tab, rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
         expect(parseAdminHash(hash).tab).toBe(tab)
       }
@@ -112,6 +131,7 @@ describe('admin-hash', () => {
   describe('buildAdminPageUrl', () => {
     it('should build extension-relative admin urls', () => {
       expect(buildAdminPageUrl({ tab: 'scripts' })).toBe('admin.html#scripts')
+      expect(buildAdminPageUrl({ tab: 'vault' })).toBe('admin.html#vault')
       expect(buildAdminPageUrl({ tab: 'logs' })).toBe('admin.html#logs')
       expect(buildAdminPageUrl({ tab: 'rules', rules: { kind: 'script', scriptValue: 'k|f.ts' } })).toBe('admin.html#rules/script/k%7Cf.ts')
       expect(buildAdminPageUrl({ tab: 'scripts', scripts: { kind: 'script', scriptKey: 'k', file: 'f.ts' } })).toBe('admin.html#scripts/script/k%7Cf.ts')

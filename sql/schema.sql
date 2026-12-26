@@ -193,3 +193,37 @@ CREATE TABLE IF NOT EXISTS extension_sessions (
 
 CREATE INDEX IF NOT EXISTS idx_extension_sessions_user
   ON extension_sessions(user_id, revoked_at);
+
+-- Zero-knowledge E2EE Secret Vault configuration (wrapped 256-bit DEK + optional cloud 2FA gate; server never holds Vault Key or passphrase).
+CREATE TABLE IF NOT EXISTS user_vault_configs (
+  user_id TEXT PRIMARY KEY,
+  vault_id TEXT NOT NULL,
+  wrapped_dek_json TEXT NOT NULL,
+  vault_key_proof_hash TEXT,
+  totp_enabled INTEGER NOT NULL DEFAULT 0,
+  totp_secret_enc TEXT,
+  totp_recovery_hashes_json TEXT NOT NULL DEFAULT '[]',
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- Zero-knowledge E2EE Secret Vault items (domain-salted host_slots_json + AES-256-GCM envelopes with allowedHosts bound in AAD).
+CREATE TABLE IF NOT EXISTS user_vault_items (
+  user_id TEXT NOT NULL,
+  secret_key TEXT NOT NULL,
+  item_type TEXT NOT NULL CHECK (item_type IN ('login', 'secret')),
+  allowed_hosts_json TEXT NOT NULL,
+  host_slots_json TEXT NOT NULL DEFAULT '[]',
+  label_hint TEXT NOT NULL DEFAULT '',
+  require_confirm INTEGER NOT NULL DEFAULT 0,
+  iv TEXT NOT NULL,
+  ciphertext TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1,
+  updated_at INTEGER NOT NULL,
+  deleted_at INTEGER,
+  PRIMARY KEY (user_id, secret_key),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_vault_items_user_updated
+  ON user_vault_items(user_id, updated_at);

@@ -1,4 +1,5 @@
 import type { MmOptionsApp } from '../servers/mm-options-app'
+import type { MmVaultApp } from '../vault/mm-vault-app'
 import { type AdminRoute, type AdminTab, adminTabTitle, buildAdminHash, parseAdminHash } from './mm-admin-hash'
 import { playAdminNavIndicatorEntrance, syncAdminNavIndicator } from './mm-admin-nav'
 import { emitAdminViewActivated } from './mm-admin-view-lifecycle'
@@ -12,7 +13,11 @@ function getOptionsApp(): MmOptionsApp | null {
   return document.querySelector('mm-options-app') as MmOptionsApp | null
 }
 
-function syncSubnavPane(tab: 'scripts' | 'agents' | 'logs', subview: string): void {
+function getVaultApp(): MmVaultApp | null {
+  return document.querySelector('mm-vault-app') as MmVaultApp | null
+}
+
+function syncSubnavPane(tab: 'servers' | 'scripts' | 'vault' | 'agents' | 'logs', subview: string): void {
   const shell = document.querySelector(`[data-ref="${tab}-subnav-shell"]`)
   if (!shell) return
 
@@ -44,8 +49,12 @@ function setActiveView(route: AdminRoute): void {
     view.setAttribute('aria-hidden', isActive ? 'false' : 'true')
   }
 
-  if (route.tab === 'scripts') {
+  if (route.tab === 'servers') {
+    syncSubnavPane('servers', route.subview || 'servers')
+  } else if (route.tab === 'scripts') {
     syncSubnavPane('scripts', route.subview || 'scripts')
+  } else if (route.tab === 'vault') {
+    syncSubnavPane('vault', route.subview || 'vault')
   } else if (route.tab === 'agents') {
     syncSubnavPane('agents', route.subview || 'models')
   } else if (route.tab === 'logs') {
@@ -63,12 +72,14 @@ function setActiveView(route: AdminRoute): void {
   emitAdminViewActivated(route)
 }
 
-async function canLeaveServersView(): Promise<boolean> {
-  const app = getOptionsApp()
-  if (!app) {
-    return true
+async function canLeaveActiveView(): Promise<boolean> {
+  if (activeTab === 'servers') {
+    return getOptionsApp()?.confirmDiscardDetailChanges() ?? true
   }
-  return app.confirmDiscardDetailChanges()
+  if (activeTab === 'vault') {
+    return getVaultApp()?.confirmDiscardDetailChanges() ?? true
+  }
+  return true
 }
 
 async function applyHash(hash: string): Promise<void> {
@@ -77,8 +88,8 @@ async function applyHash(hash: string): Promise<void> {
     history.replaceState(null, '', '#scripts')
   }
   const route = parseAdminHash(hash)
-  if (route.tab !== activeTab && activeTab === 'servers') {
-    const allowed = await canLeaveServersView()
+  if (route.tab !== activeTab && (activeTab === 'servers' || activeTab === 'vault')) {
+    const allowed = await canLeaveActiveView()
     if (!allowed) {
       history.replaceState(null, '', buildAdminHash({ tab: activeTab }))
       return
@@ -102,8 +113,8 @@ function onTabClick(event: Event): void {
     return
   }
   void (async () => {
-    if (activeTab === 'servers' && tab !== 'servers') {
-      const allowed = await canLeaveServersView()
+    if (tab !== activeTab && (activeTab === 'servers' || activeTab === 'vault')) {
+      const allowed = await canLeaveActiveView()
       if (!allowed) {
         return
       }
@@ -121,8 +132,13 @@ function onSubnavClick(event: Event): void {
   if (!target) return
 
   event.preventDefault()
-  if (shell.dataset.ref === 'scripts-subnav-shell') {
+  if (shell.dataset.ref === 'servers-subnav-shell') {
+    location.hash = 'servers'
+  } else if (shell.dataset.ref === 'scripts-subnav-shell') {
     const nextHash = target === 'scripts' ? '#scripts' : `#scripts/${target}`
+    location.hash = nextHash.slice(1)
+  } else if (shell.dataset.ref === 'vault-subnav-shell') {
+    const nextHash = target === 'vault' ? '#vault' : `#vault/${target}`
     location.hash = nextHash.slice(1)
   } else if (shell.dataset.ref === 'agents-subnav-shell') {
     const nextHash = target === 'models' ? '#agents/models' : `#agents/${target}`

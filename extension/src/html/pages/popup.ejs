@@ -107,6 +107,24 @@
                 <span data-icon="capabilities"></span>
                 <span data-i18n="popup.manageScripts">Manage capabilities</span>
               </button>
+              <div class="flex items-center">
+                <button type="button" data-action="vault" class="mm-row-btn min-w-0 flex-1">
+                  <span data-icon="vault"></span>
+                  <span class="truncate" data-i18n="popup.manageVault">Credential Vault</span>
+                </button>
+                <button
+                  type="button"
+                  data-action="vault-lock"
+                  data-ref="vault-lock-btn"
+                  class="mm-icon-btn mr-1.5 hidden shrink-0"
+                  title="Lock Vault"
+                  data-i18n-title="popup.lockVault"
+                  aria-label="Lock Vault"
+                  data-i18n-aria="popup.lockVault"
+                >
+                  <span data-icon="lock" class="mm-icon-slot"></span>
+                </button>
+              </div>
               <button type="button" data-action="rules-page" class="mm-row-btn">
                 <span data-icon="rulesManage"></span>
                 <span data-i18n="popup.manageLocalRules">Manage local rules</span>

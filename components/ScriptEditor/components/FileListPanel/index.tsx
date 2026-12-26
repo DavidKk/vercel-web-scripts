@@ -30,6 +30,7 @@ export type { FileListPanelProps } from './types'
 type ArtifactGroupKey = 'capabilities' | 'scripts' | 'skills'
 
 const GROUP_BATCH_SIZE = 20
+const SECTION_OPEN_PREF_KEY = 'magky.editor.sectionOpen.v1'
 
 function classifyArtifactGroup(filePath: string): 'scripts' | 'skills' | null {
   if (isManagedSkillFilename(filePath)) return 'skills'
@@ -150,11 +151,39 @@ export default function FileListPanel({
   const [editingPath, setEditingPath] = useState<string | null>(null)
   const [editingValue, setEditingValue] = useState('')
   const [addingKind, setAddingKind] = useState<NewArtifactKind | null>(null)
-  const [expandedGroups, setExpandedGroups] = useState<Record<ArtifactGroupKey, boolean>>({
-    capabilities: true,
-    scripts: true,
-    skills: true,
+  const [expandedGroups, setExpandedGroups] = useState<Record<ArtifactGroupKey, boolean>>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = window.localStorage.getItem(SECTION_OPEN_PREF_KEY)
+        if (saved) {
+          const parsed = JSON.parse(saved) as Partial<Record<ArtifactGroupKey, unknown>>
+          if (parsed && typeof parsed === 'object') {
+            return {
+              capabilities: typeof parsed.capabilities === 'boolean' ? parsed.capabilities : true,
+              scripts: typeof parsed.scripts === 'boolean' ? parsed.scripts : true,
+              skills: typeof parsed.skills === 'boolean' ? parsed.skills : true,
+            }
+          }
+        }
+      } catch {
+        // Ignore storage read errors and fall back to default all-open split
+      }
+    }
+    return {
+      capabilities: true,
+      scripts: true,
+      skills: true,
+    }
   })
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    try {
+      window.localStorage.setItem(SECTION_OPEN_PREF_KEY, JSON.stringify(expandedGroups))
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [expandedGroups])
   const [contextMenu, setContextMenu] = useState<FileListContextMenuState | null>(null)
   const [sectionQueries, setSectionQueries] = useState<Record<ArtifactGroupKey, string>>({
     capabilities: '',
@@ -192,7 +221,15 @@ export default function FileListPanel({
 
   const root = useMemo(() => buildFileTree(filePaths), [filePaths])
   const contextMenuRef = useRef<HTMLDivElement>(null)
-  const scrollContainerRef = useRef<HTMLDivElement>(null)
+  const treeContainerRef = useRef<HTMLDivElement>(null)
+  const capabilitiesScrollRef = useRef<HTMLDivElement>(null)
+  const scriptsScrollRef = useRef<HTMLDivElement>(null)
+  const skillsScrollRef = useRef<HTMLDivElement>(null)
+  const sectionScrollRefs: Record<ArtifactGroupKey, React.RefObject<HTMLDivElement | null>> = {
+    capabilities: capabilitiesScrollRef,
+    scripts: scriptsScrollRef,
+    skills: skillsScrollRef,
+  }
   const selectedItemRef = useRef<HTMLDivElement>(null)
   const fileTreePanelRef = useRef<HTMLDivElement>(null)
 
@@ -419,9 +456,9 @@ export default function FileListPanel({
 
   // Auto-focus file tree container when selection changes
   useEffect(() => {
-    if (selectedFile && scrollContainerRef.current && !editingPath && !isAnySearchOpen) {
+    if (selectedFile && treeContainerRef.current && !editingPath && !isAnySearchOpen) {
       setTimeout(() => {
-        scrollContainerRef.current?.focus()
+        treeContainerRef.current?.focus()
       }, 0)
     }
   }, [selectedFile, editingPath, isAnySearchOpen])
@@ -636,39 +673,43 @@ export default function FileListPanel({
     >
       <FileListPanelHeader onResetToOnline={onResetToOnline} setConfirmState={setConfirmState} readOnly={readOnly} isResettingToOnline={isResettingToOnline} />
 
-      {/* File tree */}
-      <ScrollArea
-        scrollRef={scrollContainerRef}
-        reserveGutter={false}
-        className="flex-1 min-h-0"
-        scrollClassName="flex flex-col outline-none focus:ring-0"
-        scrollProps={{
-          role: 'tree',
-          tabIndex: 0,
-          onKeyDown: (e) => {
-            if (selectedFile && !editingPath && !isAnySearchOpen) {
-              if ((isMacOS() && e.key === 'Enter') || (!isMacOS() && e.key === 'F2')) {
-                e.preventDefault()
-                e.stopPropagation()
-                const selectedNode = findNodeByPath(root, selectedFile)
-                if (selectedNode) {
-                  setEditingPath(selectedFile)
-                  const itemName = selectedFile.split('/').pop() || selectedFile
-                  setEditingValue(itemName)
-                }
+      {/* File tree (YGGIT-style split accordion sections: expanded sections share height via flex-1 and scroll independently) */}
+      <div
+        ref={treeContainerRef}
+        role="tree"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (selectedFile && !editingPath && !isAnySearchOpen) {
+            if ((isMacOS() && e.key === 'Enter') || (!isMacOS() && e.key === 'F2')) {
+              e.preventDefault()
+              e.stopPropagation()
+              const selectedNode = findNodeByPath(root, selectedFile)
+              if (selectedNode) {
+                setEditingPath(selectedFile)
+                const itemName = selectedFile.split('/').pop() || selectedFile
+                setEditingValue(itemName)
               }
             }
-          },
+          }
         }}
+        className="flex flex-1 min-h-0 flex-col overflow-hidden outline-none focus:ring-0"
       >
         {/* Loading state */}
         {isLoading ? (
-          <FileListSkeleton />
+          <div className="flex-1 min-h-0 overflow-auto">
+            <FileListSkeleton />
+          </div>
         ) : root.children.size === 0 ? (
           /* Empty state */
-          <EmptyState density="panel" icon={<VscFolder className="h-9 w-9" aria-hidden="true" />} title={t('editor.emptyArtifactsTitle')} hint={t('editor.emptyArtifactsHint')} />
+          <EmptyState
+            density="panel"
+            className="flex-1"
+            icon={<VscFolder className="h-9 w-9" aria-hidden="true" />}
+            title={t('editor.emptyArtifactsTitle')}
+            hint={t('editor.emptyArtifactsHint')}
+          />
         ) : (
-          /* Grouped artifact lists */
+          /* Grouped artifact lists — expanded panels split height equally (`flex-1 min-h-0`), collapsed panels dock at `28px` (`shrink-0`) */
           [
             ...(totalCounts.capabilities > 0 || sectionQueries.capabilities.trim().length > 0
               ? [
@@ -704,12 +745,12 @@ export default function FileListPanel({
             const toolsPinned = searchMenuOpen[key] || hasQuery
             const isAddingInGroup = (key === 'skills' && addingKind === 'skill') || (key === 'scripts' && addingKind === 'script')
             const isOpen = isAddingInGroup || hasQuery || expandedGroups[key]
-            const isEmptyOpen = isOpen && data.count === 0 && !isAddingInGroup
+            const sectionScrollRef = sectionScrollRefs[key]
             return (
-              <div
+              <section
                 key={key}
-                className={`group/sec border-b border-transparent hover:border-[var(--mm-border-subtle)] last:border-b-0 transition-colors ${
-                  isEmptyOpen ? 'flex flex-1 min-h-[140px] flex-col' : 'shrink-0'
+                className={`group/sec flex flex-col border-b border-transparent hover:border-[var(--mm-border-subtle)] last:border-b-0 transition-colors ${
+                  isOpen ? 'min-h-[28px] flex-1 overflow-hidden' : 'shrink-0'
                 }`}
                 onMouseEnter={() => {
                   hoveredGroupRef.current = key
@@ -718,7 +759,7 @@ export default function FileListPanel({
                   if (hoveredGroupRef.current === key) hoveredGroupRef.current = null
                 }}
               >
-                <div className="sticky top-0 z-10 shrink-0 w-full h-[28px] px-2 flex items-center justify-between gap-1 bg-[var(--mm-header)] transition-colors">
+                <div className="shrink-0 w-full h-[28px] px-2 flex items-center justify-between gap-1 bg-[var(--mm-header)] transition-colors">
                   <button
                     type="button"
                     onClick={() => toggleGroup(key)}
@@ -796,7 +837,7 @@ export default function FileListPanel({
                   <>
                     {isAddingInGroup ? (
                       <div
-                        className="flex min-w-0 items-center overflow-hidden px-2"
+                        className="flex shrink-0 min-w-0 items-center overflow-hidden px-2"
                         style={{
                           paddingLeft: '20px',
                           paddingRight: FILE_LIST_ROW.paddingRight,
@@ -833,60 +874,67 @@ export default function FileListPanel({
                         </div>
                       </div>
                     ) : null}
-                    {data.count === 0 ? (
-                      !isAddingInGroup ? (
-                        <EmptyState
-                          density="compact"
-                          className="flex-1"
-                          title={hasQuery ? t('editor.noMatchingFiles') : key === 'skills' ? t('editor.noSkillsYet') : t('editor.noScriptsYet')}
-                          hint={hasQuery ? t('editor.tryDifferentKeyword') : key === 'skills' ? t('editor.emptyAddSkillHint') : t('editor.emptyAddScriptHint')}
-                        />
-                      ) : null
-                    ) : (
-                      (() => {
-                        const sortedNodes = sortFileNodes(data.tree)
-                        const visibleNodes = sortedNodes.slice(0, visibleLimits[key])
-                        const hasMoreNodes = visibleNodes.length < sortedNodes.length
-                        return (
-                          <>
-                            {visibleNodes.map((node) => (
-                              <FileTreeNode
-                                key={node.path}
-                                node={node}
-                                expandedPaths={expandedPaths}
-                                selectedFile={selectedFile}
-                                editingPath={editingPath}
-                                editingValue={editingValue}
-                                selectedItemRef={selectedItemRef}
-                                getFileStatus={getFileStatus}
-                                onSelectFile={onSelectFile}
-                                toggleExpand={toggleExpand}
-                                setEditingPath={setEditingPath}
-                                setEditingValue={setEditingValue}
-                                onContextMenu={handleContextMenu}
-                                onFinishRename={handleFinishRename}
-                                setConfirmState={setConfirmState}
-                                onDeleteFile={onDeleteFile}
+                    <ScrollArea
+                      scrollRef={sectionScrollRef}
+                      reserveGutter={false}
+                      className="flex-1 min-h-0"
+                      scrollClassName={data.count === 0 && !isAddingInGroup ? 'flex min-h-full flex-col' : 'flex flex-col'}
+                    >
+                      {data.count === 0 ? (
+                        !isAddingInGroup ? (
+                          <EmptyState
+                            density="compact"
+                            className="flex-1"
+                            title={hasQuery ? t('editor.noMatchingFiles') : key === 'skills' ? t('editor.noSkillsYet') : t('editor.noScriptsYet')}
+                            hint={hasQuery ? t('editor.tryDifferentKeyword') : key === 'skills' ? t('editor.emptyAddSkillHint') : t('editor.emptyAddScriptHint')}
+                          />
+                        ) : null
+                      ) : (
+                        (() => {
+                          const sortedNodes = sortFileNodes(data.tree)
+                          const visibleNodes = sortedNodes.slice(0, visibleLimits[key])
+                          const hasMoreNodes = visibleNodes.length < sortedNodes.length
+                          return (
+                            <>
+                              {visibleNodes.map((node) => (
+                                <FileTreeNode
+                                  key={node.path}
+                                  node={node}
+                                  expandedPaths={expandedPaths}
+                                  selectedFile={selectedFile}
+                                  editingPath={editingPath}
+                                  editingValue={editingValue}
+                                  selectedItemRef={selectedItemRef}
+                                  getFileStatus={getFileStatus}
+                                  onSelectFile={onSelectFile}
+                                  toggleExpand={toggleExpand}
+                                  setEditingPath={setEditingPath}
+                                  setEditingValue={setEditingValue}
+                                  onContextMenu={handleContextMenu}
+                                  onFinishRename={handleFinishRename}
+                                  setConfirmState={setConfirmState}
+                                  onDeleteFile={onDeleteFile}
+                                />
+                              ))}
+                              <InfiniteScrollSentinel
+                                hasMore={hasMoreNodes}
+                                onLoadMore={() => setVisibleLimits((prev) => ({ ...prev, [key]: prev[key] + GROUP_BATCH_SIZE }))}
+                                rootRef={sectionScrollRef}
+                                loadedCount={visibleNodes.length}
+                                totalCount={sortedNodes.length}
                               />
-                            ))}
-                            <InfiniteScrollSentinel
-                              hasMore={hasMoreNodes}
-                              onLoadMore={() => setVisibleLimits((prev) => ({ ...prev, [key]: prev[key] + GROUP_BATCH_SIZE }))}
-                              rootRef={scrollContainerRef}
-                              loadedCount={visibleNodes.length}
-                              totalCount={sortedNodes.length}
-                            />
-                          </>
-                        )
-                      })()
-                    )}
+                            </>
+                          )
+                        })()
+                      )}
+                    </ScrollArea>
                   </>
                 )}
-              </div>
+              </section>
             )
           })
         )}
-      </ScrollArea>
+      </div>
 
       <FileListContextMenu
         contextMenu={contextMenu}

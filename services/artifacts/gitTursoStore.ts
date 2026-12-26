@@ -49,9 +49,12 @@ export interface HotSkillSummary {
   contentHash: string | null
   byteLength: number
   commitSha: string | null
+  ota?: ScriptOtaPolicy
   enabled: boolean
   updatedAt: number
   content?: string
+  alphaContent?: string
+  stableContent?: string
 }
 
 export function classifyArtifactFilename(filename: string): { type: ArtifactType; gitPath: string } | null {
@@ -501,13 +504,15 @@ export async function saveWorkspaceArtifacts(
 }
 
 /**
- * Fleet-lock a script to a semver (defaults to its stored header `@version`).
+ * Fleet-lock a script or skill artifact to a semver (defaults to its stored `@version` / frontmatter `version`).
  */
 export async function lockArtifactVersion(userId: string, filename: string, version?: string, options?: { db?: Client; traceId?: string }): Promise<ArtifactRecord> {
   const db = options?.db ?? requireTursoClient()
-  const record = await getArtifactByKey(userId, 'script', filename, db)
+  const classified = classifyArtifactFilename(filename)
+  const targetType: ArtifactType = classified?.type === 'skill' ? 'skill' : 'script'
+  const record = await getArtifactByKey(userId, targetType, filename, db)
   if (!record || record.deletedAt !== null) {
-    throw new Error(`Script not found: ${filename}`)
+    throw new Error(`Artifact not found: ${filename}`)
   }
   const lockedVersion = version?.trim() || record.version?.trim() || '0.0.0'
   const now = Date.now()
@@ -515,29 +520,31 @@ export async function lockArtifactVersion(userId: string, filename: string, vers
     sql: `UPDATE artifacts SET locked_version = ?, auto_upgrade = 0, optimistic_ver = optimistic_ver + 1, updated_at = ? WHERE id = ? AND user_id = ?`,
     args: [lockedVersion, now, record.id, userId],
   })
-  const updated = await getArtifactByKey(userId, 'script', filename, db)
+  const updated = await getArtifactByKey(userId, targetType, filename, db)
   if (!updated) throw new Error('Failed to reload locked artifact.')
-  await recordAudit(db, userId, 'user', 'script.lock_version', 'script', record.id, { filename, lockedVersion }, options?.traceId)
+  await recordAudit(db, userId, 'user', `${targetType}.lock_version`, targetType, record.id, { filename, lockedVersion }, options?.traceId)
   return updated
 }
 
 /**
- * Remove fleet lock from a script and re-enable auto-upgrade.
+ * Remove fleet lock from a script or skill artifact and re-enable auto-upgrade.
  */
 export async function unlockArtifactVersion(userId: string, filename: string, options?: { db?: Client; traceId?: string }): Promise<ArtifactRecord> {
   const db = options?.db ?? requireTursoClient()
-  const record = await getArtifactByKey(userId, 'script', filename, db)
+  const classified = classifyArtifactFilename(filename)
+  const targetType: ArtifactType = classified?.type === 'skill' ? 'skill' : 'script'
+  const record = await getArtifactByKey(userId, targetType, filename, db)
   if (!record || record.deletedAt !== null) {
-    throw new Error(`Script not found: ${filename}`)
+    throw new Error(`Artifact not found: ${filename}`)
   }
   const now = Date.now()
   await db.execute({
     sql: `UPDATE artifacts SET locked_version = NULL, auto_upgrade = 1, optimistic_ver = optimistic_ver + 1, updated_at = ? WHERE id = ? AND user_id = ?`,
     args: [now, record.id, userId],
   })
-  const updated = await getArtifactByKey(userId, 'script', filename, db)
+  const updated = await getArtifactByKey(userId, targetType, filename, db)
   if (!updated) throw new Error('Failed to reload unlocked artifact.')
-  await recordAudit(db, userId, 'user', 'script.unlock_version', 'script', record.id, { filename }, options?.traceId)
+  await recordAudit(db, userId, 'user', `${targetType}.unlock_version`, targetType, record.id, { filename }, options?.traceId)
   return updated
 }
 
@@ -627,24 +634,26 @@ export async function listHotScriptModulesForManifest(
 }
 
 /**
- * Promote a script's current `alpha` hot build to `stable` without recompiling or calling GitHub.
+ * Promote a script or skill's current `alpha` hot build to `stable` without recompiling or calling GitHub.
  */
 export async function publishArtifactStable(userId: string, filename: string, options?: { db?: Client; traceId?: string }) {
   const db = options?.db ?? requireTursoClient()
-  const record = await getArtifactByKey(userId, 'script', filename, db)
+  const classified = classifyArtifactFilename(filename)
+  const targetType: ArtifactType = classified?.type === 'skill' ? 'skill' : 'script'
+  const record = await getArtifactByKey(userId, targetType, filename, db)
   if (!record || record.deletedAt !== null) {
-    throw new Error(`Script not found: ${filename}`)
+    throw new Error(`Artifact not found: ${filename}`)
   }
   const promoted = await promoteAlphaToStable(userId, record.id, db)
   if (!promoted) {
-    throw new Error(`No compiled alpha build found for ${filename}. Save the script first.`)
+    throw new Error(`No alpha build found for ${filename}. Save the file first.`)
   }
-  await recordAudit(db, userId, 'user', 'script.publish_stable', 'script', record.id, { filename, commitSha: promoted.commitSha }, options?.traceId)
+  await recordAudit(db, userId, 'user', `${targetType}.publish_stable`, targetType, record.id, { filename, commitSha: promoted.commitSha }, options?.traceId)
   return promoted
 }
 
 /**
- * Hot read of all active Skills directly from Turso (zero GitHub API calls).
+ * Hot read of all active Skills directly from Turso (zero GitHub API calls), including both `stable` and `alpha` track snapshots.
  */
 export async function listHotSkills(userId: string, options?: { includeContent?: boolean; db?: Client }): Promise<HotSkillSummary[]> {
   const db = options?.db ?? requireTursoClient()
@@ -652,11 +661,19 @@ export async function listHotSkills(userId: string, options?: { includeContent?:
 
   const results: HotSkillSummary[] = []
   for (const row of rows) {
-    let content: string | undefined
+    let alphaContent: string | undefined
+    let stableContent: string | undefined
     if (options?.includeContent) {
-      const cached = await getCompiledArtifact(row.id, 'alpha', db)
-      content = cached?.compiledContent
+      const [alphaRow, stableRow] = await Promise.all([getCompiledArtifact(row.id, 'alpha', db), getCompiledArtifact(row.id, 'stable', db)])
+      alphaContent = alphaRow?.compiledContent
+      stableContent = stableRow?.compiledContent
     }
+    const defaultContent = row.otaStage === 'stable' ? (stableContent ?? alphaContent) : (stableContent ?? alphaContent)
+    const ota = resolveScriptOtaPolicy({
+      stage: row.otaStage,
+      autoUpgrade: row.autoUpgrade,
+      ...(row.lockedVersion ? { lockedVersion: row.lockedVersion } : {}),
+    })
     results.push({
       id: row.id,
       filename: row.filename,
@@ -667,9 +684,16 @@ export async function listHotSkills(userId: string, options?: { includeContent?:
       contentHash: row.contentHash,
       byteLength: row.byteLength,
       commitSha: row.headCommitSha,
+      ota,
       enabled: row.enabled,
       updatedAt: row.updatedAt,
-      ...(options?.includeContent ? { content: content ?? '' } : {}),
+      ...(options?.includeContent
+        ? {
+            content: defaultContent ?? '',
+            ...(alphaContent !== undefined ? { alphaContent } : {}),
+            ...(stableContent !== undefined ? { stableContent } : {}),
+          }
+        : {}),
     })
   }
   return results

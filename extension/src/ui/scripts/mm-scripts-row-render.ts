@@ -1,4 +1,5 @@
 import { setScriptEnabled, setScriptInstalled } from '@ext/shared/extension-storage'
+import { setSkillEnabledFlag } from '@ext/shared/extension-storage/skills-cache'
 import { navigateExtensionPage } from '@ext/shared/focus-or-open-tab'
 import { t } from '@shared/i18n'
 
@@ -27,6 +28,39 @@ function wrapScriptTextCell(column: 'index' | 'name' | 'release' | 'file' | 'ser
   cell.className = `mm-script-cell mm-script-cell--${column}`
   cell.append(inner)
   return cell
+}
+
+function formatCleanDisplayTitle(rawTitle: string): string {
+  return rawTitle.replace(/\s*(?:[([（【]\s*Site\s+Adapter\s*[)\]）】]|[-–—·]\s*Site\s+Adapter)\s*$/i, '').trim() || rawTitle
+}
+
+function formatCompactSuiteFilename(filename: string, capabilityId?: string, role?: 'skill' | 'probe' | 'materialized' | 'standalone', site?: string): string {
+  const lower = filename.toLowerCase()
+  if (role === 'skill' || lower.endsWith('.skill.md')) {
+    return 'skill.md'
+  }
+  const cap = capabilityId?.trim().toLowerCase() || ''
+  if (cap) {
+    const dynPrefix = `${cap}.dyn.`
+    if (lower.startsWith(dynPrefix)) {
+      return filename.slice(dynPrefix.length)
+    }
+    if (lower.startsWith(`${cap}.`)) {
+      return filename.slice(cap.length + 1)
+    }
+    if (lower.startsWith(`${cap}-`)) {
+      return filename.slice(cap.length + 1)
+    }
+  }
+  const genericDynMatch = /^[^.]+\.dyn\.(.+)$/i.exec(filename)
+  if (genericDynMatch?.[1]) {
+    return genericDynMatch[1]
+  }
+  if (role === 'materialized' && site) {
+    const ext = /\.(ts|js)$/i.exec(filename)?.[0] ?? '.ts'
+    return `${site}${ext}`
+  }
+  return filename
 }
 
 function renderNameCell(item: ScriptRow): HTMLDivElement {
@@ -69,7 +103,8 @@ function renderNameCell(item: ScriptRow): HTMLDivElement {
   const text = document.createElement('div')
   text.className = 'mm-script-name-text'
 
-  const nameText = item.label || item.file
+  const rawNameText = item.label || item.file
+  const nameText = item.role === 'materialized' ? formatCleanDisplayTitle(rawNameText) : rawNameText
   const titleLine = document.createElement('div')
   titleLine.className = 'mm-script-name-title flex items-center gap-1.5'
 
@@ -77,18 +112,6 @@ function renderNameCell(item: ScriptRow): HTMLDivElement {
   nameInner.className = 'mm-script-name truncate'
   nameInner.textContent = nameText
   titleLine.append(nameInner)
-
-  if (item.role === 'probe') {
-    const roleBadge = document.createElement('span')
-    roleBadge.className = 'shrink-0 rounded bg-amber-500/12 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-amber-600 dark:text-amber-400'
-    roleBadge.textContent = 'probe'
-    titleLine.append(roleBadge)
-  } else if (item.role === 'materialized') {
-    const roleBadge = document.createElement('span')
-    roleBadge.className = 'shrink-0 rounded bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-emerald-600 dark:text-emerald-400'
-    roleBadge.textContent = item.site ? item.site : 'adapter'
-    titleLine.append(roleBadge)
-  }
 
   const authorText = item.author?.trim()
   if (authorText) {
@@ -187,21 +210,21 @@ function setSwitchTooltip(root: HTMLLabelElement, input: HTMLInputElement, item:
   input.setAttribute('aria-label', text)
 }
 
-function setOtaSwitchTooltip(root: HTMLLabelElement, input: HTMLInputElement, item: ScriptRow): void {
+function setOtaSwitchTooltip(root: HTMLLabelElement, input: HTMLInputElement, item: { groupActive: boolean }): void {
   const text = !item.groupActive ? t('scripts.serviceDisabledTip') : input.checked ? t('scripts.useStableTip') : t('scripts.useAlphaTip')
   applyScriptTooltipPlacement(root)
   updateMmTooltip(root, text, 'bottom')
   input.setAttribute('aria-label', text)
 }
 
-function setAutoUpgradeSwitchTooltip(root: HTMLLabelElement, input: HTMLInputElement, item: ScriptRow): void {
+function setAutoUpgradeSwitchTooltip(root: HTMLLabelElement, input: HTMLInputElement, item: { groupActive: boolean }): void {
   const text = !item.groupActive ? t('scripts.serviceDisabledTip') : input.checked ? t('scripts.autoUpdateOnTip') : t('scripts.autoUpdateOffTip')
   applyScriptTooltipPlacement(root)
   updateMmTooltip(root, text, 'bottom')
   input.setAttribute('aria-label', text)
 }
 
-function renderAutoUpgradeCell(host: MmScriptsRowRenderHost, item: ScriptRow): HTMLDivElement {
+function renderAutoUpgradeCell(host: MmScriptsRowRenderHost, item: { scriptKey: string; file: string; autoUpgrade: boolean; groupActive: boolean }): HTMLDivElement {
   const cell = document.createElement('div')
   cell.className = 'mm-script-cell mm-script-cell--auto'
 
@@ -222,7 +245,7 @@ function renderAutoUpgradeCell(host: MmScriptsRowRenderHost, item: ScriptRow): H
   return cell
 }
 
-function renderOtaCell(host: MmScriptsRowRenderHost, item: ScriptRow): HTMLDivElement {
+function renderOtaCell(host: MmScriptsRowRenderHost, item: { scriptKey: string; file: string; acceptAlpha: boolean; groupActive: boolean }): HTMLDivElement {
   const cell = document.createElement('div')
   cell.className = 'mm-script-cell mm-script-cell--ota'
 
@@ -310,12 +333,13 @@ function renderInstallButton(host: MmScriptsRowRenderHost, item: ScriptRow): HTM
   return btn
 }
 
-function renderFileServiceCell(item: ScriptRow): HTMLDivElement {
+function renderFileServiceCell(item: ScriptRow, options?: { suiteChild?: boolean }): HTMLDivElement {
   const cell = document.createElement('div')
   cell.className = 'mm-script-cell mm-script-cell--file'
 
   const inner = document.createElement('div')
   inner.className = 'mm-script-file-service-inner'
+  const displayFile = options?.suiteChild ? formatCompactSuiteFilename(item.file, item.capabilityId, item.role, item.site) : item.file
 
   if (item.serviceUrl) {
     const fileLink = document.createElement('a')
@@ -323,7 +347,7 @@ function renderFileServiceCell(item: ScriptRow): HTMLDivElement {
     fileLink.href = `${item.serviceUrl}/editor?file=${encodeURIComponent(item.file)}`
     fileLink.target = '_blank'
     fileLink.rel = 'noopener noreferrer'
-    fileLink.textContent = item.file
+    fileLink.textContent = displayFile
     fileLink.setAttribute('data-mm-tooltip', `${item.file} — ${t('scripts.openFileInService')}`)
     applyScriptTooltipPlacement(fileLink)
     fileLink.addEventListener('click', (event) => {
@@ -333,7 +357,7 @@ function renderFileServiceCell(item: ScriptRow): HTMLDivElement {
   } else {
     const fileInner = document.createElement('span')
     fileInner.className = 'mm-script-file'
-    fileInner.textContent = item.file
+    fileInner.textContent = displayFile
     fileInner.setAttribute('data-mm-tooltip', item.file)
     applyScriptTooltipPlacement(fileInner)
     inner.append(fileInner)
@@ -407,7 +431,7 @@ function renderRow(host: MmScriptsRowRenderHost, item: ScriptRow, index: number,
   const rowChildren: HTMLElement[] = [
     wrapScriptTextCell('index', indexInner),
     renderNameCell(item),
-    renderFileServiceCell(item),
+    renderFileServiceCell(item, options),
     renderReleaseCell(item),
     renderOtaCell(host, item),
     renderAutoUpgradeCell(host, item),
@@ -489,11 +513,7 @@ export function renderSkillFileRow(host: MmScriptsRowRenderHost, skill: SkillRow
   nameInner.className = 'mm-script-name truncate'
   nameInner.textContent = skill.label || skill.file
 
-  const roleBadge = document.createElement('span')
-  roleBadge.className = 'shrink-0 rounded bg-purple-500/12 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-purple-600 dark:text-purple-400'
-  roleBadge.textContent = 'skill'
-
-  titleLine.append(nameInner, roleBadge)
+  titleLine.append(nameInner)
   titleLine.setAttribute('data-mm-tooltip', `${skill.label || skill.file} (${skill.file})`)
   applyScriptTooltipPlacement(titleLine)
   text.append(titleLine)
@@ -516,13 +536,14 @@ export function renderSkillFileRow(host: MmScriptsRowRenderHost, skill: SkillRow
   fileCell.className = 'mm-script-cell mm-script-cell--file'
   const fileInner = document.createElement('div')
   fileInner.className = 'mm-script-file-service-inner'
+  const displaySkillFile = options?.suiteChild ? formatCompactSuiteFilename(skill.file, undefined, 'skill') : skill.file
   if (skill.serviceUrl) {
     const fileLink = document.createElement('a')
     fileLink.className = 'mm-script-file mm-script-file-link'
     fileLink.href = `${skill.serviceUrl}/editor?file=${encodeURIComponent(skill.file)}`
     fileLink.target = '_blank'
     fileLink.rel = 'noopener noreferrer'
-    fileLink.textContent = skill.file
+    fileLink.textContent = displaySkillFile
     fileLink.setAttribute('data-mm-tooltip', `${skill.file} — ${t('scripts.openFileInService')}`)
     applyScriptTooltipPlacement(fileLink)
     fileLink.addEventListener('click', (e) => e.stopPropagation())
@@ -553,7 +574,7 @@ export function renderSkillFileRow(host: MmScriptsRowRenderHost, skill: SkillRow
   }
   fileCell.append(fileInner)
 
-  // Col 4: Version + updated relative time
+  // Col 4: Version + OTA stage/lock badges + updated relative time (unified with script rows)
   const releaseCell = document.createElement('div')
   releaseCell.className = 'mm-script-cell mm-script-cell--release'
   const releaseInner = document.createElement('div')
@@ -564,6 +585,28 @@ export function renderSkillFileRow(host: MmScriptsRowRenderHost, skill: SkillRow
   versionSpan.className = 'mm-script-version'
   versionSpan.textContent = skill.version?.trim() || '1.0.0'
   versionLine.append(versionSpan)
+
+  const stageBadge = document.createElement('span')
+  stageBadge.className = STAGE_BADGE_CLASS[skill.ota.stage]
+  stageBadge.textContent = skill.ota.stage === 'alpha' ? 'ALP' : 'STB'
+  versionLine.append(stageBadge)
+
+  if (skill.ota.autoUpgrade === false) {
+    const autoBadge = document.createElement('span')
+    autoBadge.className = 'mm-script-stage-badge mm-script-stage-badge--manual'
+    autoBadge.textContent = 'MAN'
+    autoBadge.title = 'Auto-upgrade disabled (server policy)'
+    versionLine.append(autoBadge)
+  }
+
+  if (skill.ota.lockedVersion) {
+    const lockBadge = document.createElement('span')
+    lockBadge.className = 'mm-script-lock-badge'
+    lockBadge.textContent = `🔒 ${skill.ota.lockedVersion}`
+    lockBadge.title = `Fleet-locked to version ${skill.ota.lockedVersion}`
+    versionLine.append(lockBadge)
+  }
+
   releaseInner.append(versionLine)
   if (skill.updatedAt) {
     const updatedSpan = document.createElement('span')
@@ -573,22 +616,11 @@ export function renderSkillFileRow(host: MmScriptsRowRenderHost, skill: SkillRow
   }
   releaseCell.append(releaseInner)
 
-  // Col 5 & Col 6: Track & Auto-upgrade (not applicable to markdown skill files)
-  const otaCell = document.createElement('div')
-  otaCell.className = 'mm-script-cell mm-script-cell--ota'
-  const otaDash = document.createElement('span')
-  otaDash.className = 'font-mono text-[11px] text-mm-label'
-  otaDash.textContent = '—'
-  otaCell.append(otaDash)
+  // Col 5 & Col 6: Unified OTA Track (`STB` / `ALP`) & Auto-upgrade (`ON` / `OFF`) switches
+  const otaCell = renderOtaCell(host, skill)
+  const autoCell = renderAutoUpgradeCell(host, skill)
 
-  const autoCell = document.createElement('div')
-  autoCell.className = 'mm-script-cell mm-script-cell--auto'
-  const autoDash = document.createElement('span')
-  autoDash.className = 'font-mono text-[11px] text-mm-label'
-  autoDash.textContent = '—'
-  autoCell.append(autoDash)
-
-  // Col 7: Open in Web Editor link (authoring & management live on Web Server)
+  // Col 7: Open in Web Editor link + device-local Install/Uninstall button (unified with script rows)
   const actionsCell = document.createElement('div')
   actionsCell.className = 'mm-script-cell mm-script-cell--actions'
   if (skill.serviceUrl) {
@@ -609,30 +641,76 @@ export function renderSkillFileRow(host: MmScriptsRowRenderHost, skill: SkillRow
     actionsCell.append(editLink)
   }
 
-  // Col 8: Skill enabled switch
-  const { root: switchRoot, input } = createMmScriptsSwitch({
-    variant: 'on-off',
-    checked: skill.enabled,
-    disabled: !skill.groupActive,
+  const installBtn = document.createElement('button')
+  installBtn.type = 'button'
+  installBtn.className = `mm-script-install-btn mm-icon-btn-sm ${skill.installed ? 'is-installed' : 'is-uninstalled'}`
+  installBtn.disabled = !skill.groupActive
+  const installIcon = document.createElement('span')
+  installIcon.className = 'mm-icon-slot'
+  installIcon.setAttribute('data-icon', skill.installed ? 'uninstall' : 'install')
+  installBtn.append(installIcon)
+  const initInstallTip = skill.installed ? t('scripts.uninstallScriptTip') : t('scripts.installScriptTip')
+  installBtn.setAttribute('aria-label', initInstallTip)
+  installBtn.setAttribute('data-mm-tooltip', initInstallTip)
+  applyScriptTooltipPlacement(installBtn)
+  installBtn.addEventListener('click', (event) => {
+    event.stopPropagation()
+    if (!skill.groupActive) return
+    void (async () => {
+      const nextInstalled = !skill.installed
+      installBtn.disabled = true
+      host.installToggleInProgress = true
+      try {
+        await setScriptInstalled(skill.scriptKey, skill.file, nextInstalled, nextInstalled ? undefined : skill.contentHash)
+        await setSkillEnabledFlag(skill.id, nextInstalled)
+        skill.installed = nextInstalled
+        skill.enabled = nextInstalled
+        host.applyFilters()
+        host.toast.show(nextInstalled ? `Installed ${skill.file}` : `Uninstalled ${skill.file}`, 'success')
+      } finally {
+        host.installToggleInProgress = false
+        installBtn.disabled = false
+        installBtn.classList.toggle('is-installed', skill.installed)
+        installBtn.classList.toggle('is-uninstalled', !skill.installed)
+        installIcon.setAttribute('data-icon', skill.installed ? 'uninstall' : 'install')
+        hydrateMmIcons(installBtn)
+        const nextTip = skill.installed ? t('scripts.uninstallScriptTip') : t('scripts.installScriptTip')
+        installBtn.setAttribute('aria-label', nextTip)
+        updateMmTooltip(installBtn, nextTip, 'bottom')
+      }
+    })()
   })
-  const switchTip = !skill.groupActive
-    ? t('scripts.serviceDisabledTip')
-    : input.checked
-      ? t('scripts.disableFileTip', { file: skill.file })
-      : t('scripts.enableFileTip', { file: skill.file })
-  applyScriptTooltipPlacement(switchRoot)
-  updateMmTooltip(switchRoot, switchTip, 'bottom')
-  input.setAttribute('aria-label', switchTip)
-  if (skill.groupActive) {
-    input.addEventListener('change', () => {
-      const next = input.checked
-      skill.enabled = next
-      updateMmTooltip(switchRoot, next ? t('scripts.disableFileTip', { file: skill.file }) : t('scripts.enableFileTip', { file: skill.file }), 'bottom')
-      void host.handleSkillToggle?.(skill, next)
+  actionsCell.append(installBtn)
+
+  const rowChildren: HTMLElement[] = [wrapScriptTextCell('index', indexInner), nameCell, fileCell, releaseCell, otaCell, autoCell, actionsCell]
+
+  // Col 8: Skill enabled switch (shown when installed on this browser, matching script rows)
+  if (skill.installed) {
+    const { root: switchRoot, input } = createMmScriptsSwitch({
+      variant: 'on-off',
+      checked: skill.enabled,
+      disabled: !skill.groupActive,
     })
+    const switchTip = !skill.groupActive
+      ? t('scripts.serviceDisabledTip')
+      : input.checked
+        ? t('scripts.disableFileTip', { file: skill.file })
+        : t('scripts.enableFileTip', { file: skill.file })
+    applyScriptTooltipPlacement(switchRoot)
+    updateMmTooltip(switchRoot, switchTip, 'bottom')
+    input.setAttribute('aria-label', switchTip)
+    if (skill.groupActive) {
+      input.addEventListener('change', () => {
+        const next = input.checked
+        skill.enabled = next
+        updateMmTooltip(switchRoot, next ? t('scripts.disableFileTip', { file: skill.file }) : t('scripts.enableFileTip', { file: skill.file }), 'bottom')
+        void host.handleSkillToggle?.(skill, next)
+      })
+    }
+    rowChildren.push(switchRoot)
   }
 
-  row.append(wrapScriptTextCell('index', indexInner), nameCell, fileCell, releaseCell, otaCell, autoCell, actionsCell, switchRoot)
+  row.append(...rowChildren)
   return row
 }
 

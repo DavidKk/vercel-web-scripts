@@ -52,6 +52,7 @@ import { appendExtensionAgentTrace, initExtensionAgentLogStore } from './agent-l
 import { handleAgentSkillsGet, handleAgentSkillsList, handleAgentSkillsToggle, handleAgentSkillsUpsert } from './agent-skill-tools'
 import { getProbeDiagnostics, resetWakeCooldown } from './agent-wake-store'
 import { executeBackgroundBrowserTool } from './background-browser-tools'
+import { getVaultStatus } from './vault-manager'
 import { generateAgentLlmResponse } from './webmcp/agent-llm'
 import { ensureOllamaOriginBypassRules } from './webmcp/agent-llm-ollama-origin-bypass'
 import type { AgentLlmMessage, AgentLlmToolDefinition } from './webmcp/agent-types'
@@ -300,6 +301,22 @@ async function executeExtensionToolDirect(
     case 'ext_skills_list': {
       const res = await handleAgentSkillsList()
       return res.ok ? { ok: true, result: res.data } : { ok: false, error: res.error }
+    }
+    case 'ext_vault_list': {
+      const status = await getVaultStatus()
+      const summary =
+        status.items.length > 0
+          ? `${status.items.length} Vault credential(s) (${status.state}): ${status.items.map((i) => `${i.key} [${i.type}] -> ${i.allowedHosts.join(', ')}`).join('; ')}.`
+          : `0 Vault credentials (${status.state}). Direct user to Extension Admin -> Vault (admin.html#vault) to add credentials.`
+      return {
+        ok: true,
+        result: {
+          state: status.state,
+          count: status.items.length,
+          summary,
+          items: status.items,
+        },
+      }
     }
     case 'ext_skills_get': {
       const res = await handleAgentSkillsGet(args as { id?: string; filename?: string })

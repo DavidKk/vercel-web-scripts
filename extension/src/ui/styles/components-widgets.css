@@ -231,17 +231,28 @@
     @apply font-mono text-xs tracking-tight;
   }
 
-  mm-input > input {
-    @apply box-border block h-8 w-full rounded border-0 bg-mm-surface px-2.5 text-mm-ui leading-normal text-mm-ink placeholder:text-mm-text-muted;
+  mm-input > input,
+  mm-input > textarea {
+    @apply box-border block w-full rounded border-0 bg-mm-surface px-2.5 text-mm-ui leading-normal text-mm-ink placeholder:text-mm-text-muted;
     outline: none;
     box-shadow: 0 0 0 1px theme('colors.mm.border-light');
   }
 
-  mm-input > input:hover {
+  mm-input > input {
+    @apply h-8;
+  }
+
+  mm-input > textarea {
+    @apply resize-y py-2 font-mono text-xs leading-relaxed;
+  }
+
+  mm-input > input:hover,
+  mm-input > textarea:hover {
     box-shadow: 0 0 0 1px rgb(37 99 235 / 0.4);
   }
 
-  mm-input > input:focus {
+  mm-input > input:focus,
+  mm-input > textarea:focus {
     @apply bg-mm-surface;
     box-shadow: 0 0 0 1px theme('colors.mm.accent');
   }
@@ -251,8 +262,9 @@
     @apply text-mm-accent;
   }
 
-  /* Unified combobox input: merges free-text input + inline action (fetch / download) + chevron into one control box. */
-  mm-input.mm-input-combobox {
+  /* Unified combobox input: merges free-text / secret input + inline action (unlock / fetch / verify) into one control box. */
+  mm-input.mm-input-combobox,
+  mm-secret-input.mm-input-combobox {
     @apply relative box-border flex h-8 w-full items-center overflow-hidden rounded bg-mm-surface;
     box-shadow: 0 0 0 1px theme('colors.mm.border-light');
   }
@@ -265,17 +277,22 @@
     @apply h-full bg-emerald-500 transition-[width] duration-200 ease-out;
   }
 
-  mm-input.mm-input-combobox:hover {
+  mm-input.mm-input-combobox:hover,
+  mm-secret-input.mm-input-combobox:hover {
     box-shadow: 0 0 0 1px rgb(37 99 235 / 0.4);
   }
 
-  mm-input.mm-input-combobox:focus-within {
+  mm-input.mm-input-combobox:focus-within,
+  mm-secret-input.mm-input-combobox:focus-within {
     box-shadow: 0 0 0 1px theme('colors.mm.accent');
   }
 
   mm-input.mm-input-combobox > input,
+  mm-secret-input.mm-input-combobox > input.mm-secret-input-field,
   .mm-options-field mm-input.mm-input-combobox > input,
-  .mm-servers-detail-form .mm-options-field mm-input.mm-input-combobox > input {
+  .mm-options-field mm-secret-input.mm-input-combobox > input.mm-secret-input-field,
+  .mm-servers-detail-form .mm-options-field mm-input.mm-input-combobox > input,
+  .mm-servers-detail-form .mm-options-field mm-secret-input.mm-input-combobox > input.mm-secret-input-field {
     @apply h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-2.5 shadow-none;
     box-shadow: none !important;
   }
@@ -289,7 +306,15 @@
   }
 
   .mm-input-inline-btn {
-    @apply inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded border-0 bg-transparent px-2 text-[11px] font-medium text-mm-ink transition hover:bg-mm-muted disabled:pointer-events-none disabled:opacity-50;
+    @apply inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded border-0 bg-transparent px-2 text-[11px] font-medium text-mm-ink transition hover:bg-mm-muted disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .mm-input-inline-btn--accent {
+    @apply text-mm-accent hover:bg-mm-accent-soft;
+  }
+
+  .mm-input-inline-btn--danger {
+    @apply text-mm-danger hover:bg-mm-danger/10;
   }
 
   .mm-input-inline-btn .mm-icon-slot,

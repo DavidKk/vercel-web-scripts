@@ -6,10 +6,14 @@ import { buildScriptsHash, parseScriptsHashSegment, type ScriptsHashRoute } from
 
 export { ADMIN_PAGE }
 
-export type AdminTab = 'servers' | 'scripts' | 'agents' | 'logs' | 'permissions' | 'rules' | 'models'
+export type AdminTab = 'servers' | 'scripts' | 'vault' | 'agents' | 'logs' | 'permissions' | 'rules' | 'models'
 export type ScriptsSubview = 'scripts' | 'permissions' | 'rules'
+export type VaultSubview = 'vault' | 'settings'
+export type VaultSettingsPage = 'passphrase' | 'pair' | 'webauthn' | 'totp' | 'reset' | 'backup'
 export type AgentsSubview = 'models' | 'embedding' | 'inpage'
 export type LogsSubview = 'logs' | 'agent' | 'settings'
+
+const VAULT_SETTINGS_PAGES = new Set<VaultSettingsPage>(['passphrase', 'pair', 'webauthn', 'totp', 'reset', 'backup'])
 
 const EMPTY_SCRIPTS_ROUTE: ScriptsHashRoute = { kind: 'empty' }
 const EMPTY_RULES_ROUTE: RulesHashRoute = { kind: 'empty' }
@@ -17,6 +21,7 @@ const EMPTY_RULES_ROUTE: RulesHashRoute = { kind: 'empty' }
 export type AdminRoute = {
   tab: AdminTab
   subview?: string
+  vaultSettingsPage?: VaultSettingsPage
   serviceId?: string
   rules: RulesHashRoute
   scripts: ScriptsHashRoute
@@ -42,6 +47,20 @@ export function parseAdminHash(hash: string): AdminRoute {
   }
   if (raw === 'logs/settings' || raw === 'general') {
     return { tab: 'logs', subview: 'settings', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
+  }
+  if (raw === 'vault/settings' || raw.startsWith('vault/settings/')) {
+    const seg = raw === 'vault/settings' ? '' : decodeURIComponent(raw.slice('vault/settings/'.length)).split('/')[0].trim()
+    const vaultSettingsPage = VAULT_SETTINGS_PAGES.has(seg as VaultSettingsPage) ? (seg as VaultSettingsPage) : undefined
+    return {
+      tab: 'vault',
+      subview: 'settings',
+      ...(vaultSettingsPage ? { vaultSettingsPage } : {}),
+      rules: EMPTY_RULES_ROUTE,
+      scripts: EMPTY_SCRIPTS_ROUTE,
+    }
+  }
+  if (raw === 'vault' || raw.startsWith('vault/')) {
+    return { tab: 'vault', subview: 'vault', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
   }
 
   // Skills are unified directly into Capabilities (#scripts); legacy hashes redirect cleanly.
@@ -100,10 +119,27 @@ export function parseAdminHash(hash: string): AdminRoute {
   return { tab: 'servers', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
 }
 
-/** Serialize admin tab route (with optional sub-path). */
-export function buildAdminHash(route: { tab: AdminTab; subview?: string; serviceId?: string; rules?: RulesHashRoute; scripts?: ScriptsHashRoute }): string {
+/**
+ * Serialize admin tab route (with optional sub-path).
+ * @param route Structured admin route descriptor
+ * @returns Hash string starting with `#`
+ */
+export function buildAdminHash(route: {
+  tab: AdminTab
+  subview?: string
+  vaultSettingsPage?: VaultSettingsPage
+  serviceId?: string
+  rules?: RulesHashRoute
+  scripts?: ScriptsHashRoute
+}): string {
   if (route.tab === 'servers') {
     return route.serviceId ? `#servers/${encodeURIComponent(route.serviceId)}` : '#servers'
+  }
+  if (route.tab === 'vault') {
+    if (route.subview === 'settings') {
+      return route.vaultSettingsPage ? `#vault/settings/${route.vaultSettingsPage}` : '#vault/settings'
+    }
+    return '#vault'
   }
   if (route.tab === 'logs') {
     if (route.subview === 'agent') return '#logs/agent'
@@ -145,6 +181,8 @@ export function adminTabTitle(tab: AdminTab): string {
       return t('nav.servers')
     case 'scripts':
       return t('nav.capabilities')
+    case 'vault':
+      return t('nav.vault')
     case 'agents':
       return t('nav.agents')
     case 'logs':

@@ -155,6 +155,9 @@ async function executeExtensionAgentTool(
     case 'ext_skills_list':
       response = (await sendShellMessage({ type: 'AGENT_SKILLS_LIST' })) as typeof response
       break
+    case 'ext_vault_list':
+      response = (await sendShellMessage({ type: 'AGENT_VAULT_LIST' })) as typeof response
+      break
     case 'ext_skills_get':
       response = (await sendShellMessage({ type: 'AGENT_SKILLS_GET', details: args })) as typeof response
       break

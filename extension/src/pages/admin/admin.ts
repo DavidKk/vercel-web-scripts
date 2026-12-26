@@ -21,7 +21,10 @@ import { MmScriptsApp } from '@ext/ui/scripts/mm-scripts-app'
 import { mountScriptsDebugPanel } from '@ext/ui/scripts/mm-scripts-debug-panel'
 import { MmOptionsApp } from '@ext/ui/servers/mm-options-app'
 import { defineMmTooltip, initMmTooltipDelegation } from '@ext/ui/shared/mm-tooltip'
+import { defineMmVaultApp } from '@ext/ui/vault/mm-vault-app'
+import { defineMmVaultSettingsApp } from '@ext/ui/vault/mm-vault-settings-app'
 import { AGENT_INJECTED_DRAWER_STORAGE_KEY } from '@shared/agent/web-storage-client'
+import { autoLocalize } from '@shared/i18n'
 import { initTheme } from '@shared/theme'
 
 import { initAgentPill } from '../../../../preset/src/ui/agent-pill/index'
@@ -32,11 +35,16 @@ defineMmAdminTabs()
 defineMmTooltip()
 initMmTooltipDelegation(document.body)
 hydrateMmIcons(document.body)
+for (const sidebar of document.querySelectorAll<HTMLElement>('.mm-admin-subnav-sidebar')) {
+  autoLocalize(sidebar)
+}
 defineMmModelsApp()
 defineMmEmbeddingApp()
 defineMmInpageAgentConfig()
 defineMmGeneralApp()
 defineMmAgentLogsApp()
+defineMmVaultApp()
+defineMmVaultSettingsApp()
 
 if (!customElements.get('mm-options-app')) {
   customElements.define('mm-options-app', MmOptionsApp)

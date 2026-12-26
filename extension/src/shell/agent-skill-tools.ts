@@ -7,8 +7,10 @@ import { fetchWithServiceAuth } from '@ext/shared/extension-auth'
 import { ensureExtensionServicesState, loadAllSkillRules } from '@ext/shared/extension-storage'
 import { deleteLocalSkillDraft, loadMergedSkills, saveLocalSkillDraft, setSkillEnabledFlag, syncRemoteSkillsForEnabledServices } from '@ext/shared/extension-storage/skills-cache'
 import { formatSecretFindings, hasBlockingSecrets, maskSensitiveTokens, scanContentForSecrets } from '@shared/security/secret-rules'
+import { isStrictSemverVersion } from '@shared/semver-compare'
 import { isManagedSkillFilename, toManagedSkillFilename } from '@shared/skills/filenames'
 import { buildSkillsSystemPrompt, matchSkillsForContext, resolveSkillInvocationPolicy, type SkillMatchIntent } from '@shared/skills/matcher'
+import { parseSkillMarkdown } from '@shared/skills/parser'
 import type { SkillPromptInjectionMode } from '@shared/skills/types'
 
 export type AgentSkillToolResult = { ok: true; data?: unknown } | { ok: false; error: string }
@@ -211,8 +213,19 @@ export async function handleAgentSkillsUpsert(details: {
       return { ok: false, error: `Failed to save skill "${filename}" (HTTP ${res.status}): ${maskSensitiveTokens(text).slice(0, 300)}` }
     }
 
+    const parsed = parseSkillMarkdown(content)
+    let publishedStable = false
+    if (parsed.version && isStrictSemverVersion(parsed.version)) {
+      const otaRes = await fetchWithServiceAuth(service, `/api/v1/skills/${encodeURIComponent(filename)}/ota`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'publish-stable' }),
+      }).catch(() => null)
+      publishedStable = Boolean(otaRes?.ok)
+    }
+
     await syncRemoteSkillsForEnabledServices().catch(() => undefined)
-    return { ok: true, data: { scriptKey: service.scriptKey, filename, saved: true, target: 'remote' } }
+    return { ok: true, data: { scriptKey: service.scriptKey, filename, saved: true, publishedStable, target: 'remote' } }
   } catch (error) {
     return { ok: false, error: maskSensitiveTokens(error instanceof Error ? error.message : String(error)) }
   }

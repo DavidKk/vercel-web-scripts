@@ -6,9 +6,32 @@
 <%- include('../partials/admin-header') %>
       <div class="mm-admin-views">
         <div class="mm-admin-view is-active" data-admin-view="servers">
-          <mm-options-app class="mm-admin-view-host">
+          <div class="mm-admin-subnav-shell" data-ref="servers-subnav-shell">
+            <aside class="mm-admin-subnav-sidebar" aria-label="Servers navigation">
+              <nav class="mm-admin-subnav-nav">
+                <button
+                  type="button"
+                  class="mm-admin-subnav-item"
+                  data-subnav-target="servers"
+                  aria-current="page"
+                  data-mm-tooltip="Servers"
+                  data-i18n-tooltip="nav.servers"
+                  data-mm-tooltip-placement="right"
+                  data-i18n-title="nav.servers"
+                  aria-label="Servers"
+                >
+                  <span class="mm-icon-slot" data-icon="servers"></span>
+                </button>
+              </nav>
+            </aside>
+            <div class="mm-admin-subnav-content">
+              <div class="mm-admin-subnav-pane" data-subview="servers">
+                <mm-options-app class="mm-admin-view-host">
 <%- include('../partials/views/servers-panel') %>
-          </mm-options-app>
+                </mm-options-app>
+              </div>
+            </div>
+          </div>
         </div>
         <div class="mm-admin-view" data-admin-view="scripts" hidden>
           <div class="mm-admin-subnav-shell" data-ref="scripts-subnav-shell">
@@ -68,6 +91,51 @@
                 <mm-rules-app class="mm-admin-view-host">
 <%- include('../partials/views/rules-panel') %>
                 </mm-rules-app>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="mm-admin-view" data-admin-view="vault" hidden>
+          <div class="mm-admin-subnav-shell" data-ref="vault-subnav-shell">
+            <aside class="mm-admin-subnav-sidebar" aria-label="Vault navigation">
+              <nav class="mm-admin-subnav-nav">
+                <button
+                  type="button"
+                  class="mm-admin-subnav-item"
+                  data-subnav-target="vault"
+                  aria-current="page"
+                  data-mm-tooltip="Vault"
+                  data-i18n-tooltip="nav.vault"
+                  data-mm-tooltip-placement="right"
+                  data-i18n-title="nav.vault"
+                  aria-label="Vault"
+                >
+                  <span class="mm-icon-slot" data-icon="vault"></span>
+                </button>
+                <button
+                  type="button"
+                  class="mm-admin-subnav-item"
+                  data-subnav-target="settings"
+                  data-mm-tooltip="Vault Settings"
+                  data-i18n-tooltip="vault.settingsNav"
+                  data-mm-tooltip-placement="right"
+                  data-i18n-title="vault.settingsNav"
+                  aria-label="Vault Settings"
+                >
+                  <span class="mm-icon-slot" data-icon="settings"></span>
+                </button>
+              </nav>
+            </aside>
+            <div class="mm-admin-subnav-content">
+              <div class="mm-admin-subnav-pane" data-subview="vault">
+                <mm-vault-app class="mm-admin-view-host">
+<%- include('../partials/views/vault-panel') %>
+                </mm-vault-app>
+              </div>
+              <div class="mm-admin-subnav-pane" data-subview="settings" hidden>
+                <mm-vault-settings-app class="mm-admin-view-host">
+<%- include('../partials/views/vault-settings-panel') %>
+                </mm-vault-settings-app>
               </div>
             </div>
           </div>

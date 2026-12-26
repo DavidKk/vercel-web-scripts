@@ -11,6 +11,7 @@ import { LEGACY_AUTO_UPDATE_SCRIPT_KEY, SHELL_LOG_PERSIST_ENABLED_KEY, SHELL_NET
 import type { ScriptPermissionRequest } from '@shared/script-permission'
 import { normalizePermissionNetworkHost } from '@shared/script-permission'
 import { normalizeShellLogOutputMode, SHELL_LOG_OUTPUT_MODE_KEY } from '@shared/shell-log-output'
+import type { GME_EnsureSecretOptions, GME_FillSecretOptions, GME_FillSecretResult, GME_FillSecretTarget, GME_VaultSecretResult } from '@shared/vault/vault-types'
 import { readBoundProxyTargetProperty } from '@shared/with-global-sandbox'
 
 import type { GMApi, GMRequestDetails, GMResponse, GMValue } from './gm-types'
@@ -746,6 +747,64 @@ export function installGmApiOnPage(): GMApi {
     return sendRequest<GME_AskModelResult<T>>('askScriptModel', [request, ctx?.file, capturePermission], 28_000)
   }
 
+  const stampDomTargetToSelector = (target: string | HTMLElement | undefined): string | undefined => {
+    if (!target) return undefined
+    if (typeof target === 'string') return target.trim() || undefined
+    if (typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) {
+      const token = `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
+      target.setAttribute('data-magky-vault-target', token)
+      return `[data-magky-vault-target="${token}"]`
+    }
+    return undefined
+  }
+
+  const buildVaultPermissionRequest = (secretKey: string): ScriptPermissionRequest | undefined => {
+    const ctx = getActiveScriptPermissionContext()
+    if (!ctx) return undefined
+    return {
+      scriptKey: ctx.scriptKey,
+      file: ctx.file,
+      contentHash: ctx.contentHash,
+      capability: 'vault',
+      resource: secretKey.trim(),
+    }
+  }
+
+  const bridgeGetSecret = async (secretKey: string): Promise<GME_VaultSecretResult> => {
+    const key = typeof secretKey === 'string' ? secretKey.trim() : ''
+    if (!key) {
+      throw new Error('GME_getSecret requires a non-empty secret key.')
+    }
+    return sendRequest<GME_VaultSecretResult>('vaultGetSecret', [key, buildVaultPermissionRequest(key)], 190_000)
+  }
+
+  const bridgeEnsureSecret = async (secretKey: string, options?: GME_EnsureSecretOptions): Promise<GME_VaultSecretResult> => {
+    const key = typeof secretKey === 'string' ? secretKey.trim() : ''
+    if (!key) {
+      throw new Error('GME_ensureSecret requires a non-empty secret key.')
+    }
+    return sendRequest<GME_VaultSecretResult>('vaultEnsureSecret', [key, options, buildVaultPermissionRequest(key)], 190_000)
+  }
+
+  const bridgeFillSecret = async (target: GME_FillSecretTarget, secretKey: string, options?: GME_FillSecretOptions): Promise<GME_FillSecretResult> => {
+    const key = typeof secretKey === 'string' ? secretKey.trim() : ''
+    if (!key) {
+      return { ok: false, filled: [], error: 'GME_fillSecret requires a non-empty secret key.' }
+    }
+    const isSingle = typeof target === 'string' || (typeof HTMLElement !== 'undefined' && target instanceof HTMLElement)
+    const descriptor = isSingle
+      ? {
+          singleSelector: stampDomTargetToSelector(target as string | HTMLElement),
+          singleField: options?.field === 'username' ? 'username' : 'value',
+        }
+      : {
+          usernameSelector: stampDomTargetToSelector((target as { username?: string | HTMLElement })?.username),
+          passwordSelector: stampDomTargetToSelector((target as { password?: string | HTMLElement })?.password),
+          valueSelector: stampDomTargetToSelector((target as { value?: string | HTMLElement })?.value),
+        }
+    return sendRequest<GME_FillSecretResult>('vaultFillSecret', [descriptor, key, buildVaultPermissionRequest(key)], 190_000)
+  }
+
   Object.defineProperty(g, '__VWS_CONSUME_PRIVILEGED_SCRIPT_APIS__', {
     configurable: true,
     enumerable: false,
@@ -760,6 +819,9 @@ export function installGmApiOnPage(): GMApi {
         GME_hasSiteAdapter: bridgeHasSiteAdapter,
         GME_askModel: bridgeAskModel,
         GME_askSmallModel: bridgeAskModel,
+        GME_getSecret: bridgeGetSecret,
+        GME_ensureSecret: bridgeEnsureSecret,
+        GME_fillSecret: bridgeFillSecret,
       }
     },
   })

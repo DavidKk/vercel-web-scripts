@@ -142,14 +142,16 @@ export default function EditorHeader({
           </Tooltip>
         )}
 
-        {isSkillMode ? (
-          <Tooltip content={t('editor.saveSkillTip')} placement="bottom">
+        <div className="relative ml-1" ref={publishMenuRef}>
+          <Tooltip content={t('editor.publishTip')} placement="bottom">
             <button
               type="button"
-              onClick={handlePublishAlpha}
+              onClick={() => setPublishMenuOpen((open) => !open)}
               disabled={isSaving}
-              className={`${iconBtnActiveBrand} ml-1 gap-1.5 px-2.5 text-xs font-medium`}
-              aria-label={t('editor.saveSkillTip')}
+              className={`${iconBtnActiveBrand} w-8`}
+              aria-label={t('editor.publishTip')}
+              aria-expanded={publishMenuOpen}
+              aria-haspopup="menu"
             >
               {isSaving ? (
                 <span className="w-4 h-4 flex items-center justify-center">
@@ -158,69 +160,46 @@ export default function EditorHeader({
               ) : (
                 <MdOutlineCloudUpload className="w-4 h-4" />
               )}
-              <span className="hidden sm:inline">{t('editor.saveSkill')}</span>
             </button>
           </Tooltip>
-        ) : (
-          <div className="relative ml-1" ref={publishMenuRef}>
-            <Tooltip content={t('editor.publishTip')} placement="bottom">
+          {publishMenuOpen ? (
+            <div
+              className="absolute right-0 top-full mt-1.5 py-1 bg-[var(--mm-surface)] border border-[var(--mm-border)] rounded-lg shadow-xl min-w-[232px] z-[70]"
+              style={{ boxShadow: 'var(--mm-shadow)' }}
+              role="menu"
+            >
               <button
                 type="button"
-                onClick={() => setPublishMenuOpen((open) => !open)}
+                role="menuitem"
+                className="w-full flex items-start gap-2.5 px-3 py-2 text-left hover:bg-[var(--mm-hover)] disabled:opacity-50"
                 disabled={isSaving}
-                className={`${iconBtnActiveBrand} w-8`}
-                aria-label={t('editor.publishTip')}
-                aria-expanded={publishMenuOpen}
-                aria-haspopup="menu"
+                onClick={handlePublishAlpha}
               >
-                {isSaving ? (
-                  <span className="w-4 h-4 flex items-center justify-center">
-                    <Spinner />
-                  </span>
-                ) : (
-                  <MdOutlineCloudUpload className="w-4 h-4" />
-                )}
+                <span className="mt-0.5 inline-flex shrink-0 items-center rounded-sm bg-[#f59e0b] px-1 py-0.5 text-[8px] font-bold uppercase leading-none text-white">ALP</span>
+                <span className="min-w-0">
+                  <span className="block text-xs font-medium text-[var(--mm-ink-strong)]">{t('editor.publishAlpha')}</span>
+                  <span className="block text-[11px] text-[var(--mm-ink-muted)]">{t('editor.publishAlphaDesc')}</span>
+                </span>
               </button>
-            </Tooltip>
-            {publishMenuOpen ? (
-              <div
-                className="absolute right-0 top-full mt-1.5 py-1 bg-[var(--mm-surface)] border border-[var(--mm-border)] rounded-lg shadow-xl min-w-[232px] z-[70]"
-                style={{ boxShadow: 'var(--mm-shadow)' }}
-                role="menu"
-              >
+              {onPublishStable ? (
                 <button
                   type="button"
                   role="menuitem"
                   className="w-full flex items-start gap-2.5 px-3 py-2 text-left hover:bg-[var(--mm-hover)] disabled:opacity-50"
-                  disabled={isSaving}
-                  onClick={handlePublishAlpha}
+                  disabled={isSaving || !canPublishStable}
+                  onClick={handlePublishStable}
+                  title={canPublishStable ? undefined : t('editor.selectScriptFirst')}
                 >
-                  <span className="mt-0.5 inline-flex shrink-0 items-center rounded-sm bg-[#f59e0b] px-1 py-0.5 text-[8px] font-bold uppercase leading-none text-white">ALP</span>
+                  <span className="mt-0.5 inline-flex shrink-0 items-center rounded-sm bg-[#22c55e] px-1 py-0.5 text-[8px] font-bold uppercase leading-none text-white">STB</span>
                   <span className="min-w-0">
-                    <span className="block text-xs font-medium text-[var(--mm-ink-strong)]">{t('editor.publishAlpha')}</span>
-                    <span className="block text-[11px] text-[var(--mm-ink-muted)]">{t('editor.publishAlphaDesc')}</span>
+                    <span className="block text-xs font-medium text-[var(--mm-ink-strong)]">{t('editor.publishStable')}</span>
+                    <span className="block text-[11px] text-[var(--mm-ink-muted)]">{canPublishStable ? t('editor.publishStableDesc') : t('editor.selectScriptFirst')}</span>
                   </span>
                 </button>
-                {onPublishStable ? (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="w-full flex items-start gap-2.5 px-3 py-2 text-left hover:bg-[var(--mm-hover)] disabled:opacity-50"
-                    disabled={isSaving || !canPublishStable}
-                    onClick={handlePublishStable}
-                    title={canPublishStable ? undefined : t('editor.selectScriptFirst')}
-                  >
-                    <span className="mt-0.5 inline-flex shrink-0 items-center rounded-sm bg-[#22c55e] px-1 py-0.5 text-[8px] font-bold uppercase leading-none text-white">STB</span>
-                    <span className="min-w-0">
-                      <span className="block text-xs font-medium text-[var(--mm-ink-strong)]">{t('editor.publishStable')}</span>
-                      <span className="block text-[11px] text-[var(--mm-ink-muted)]">{canPublishStable ? t('editor.publishStableDesc') : t('editor.selectScriptFirst')}</span>
-                    </span>
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-        )}
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       </div>
 
       <span className="mx-1 h-4 w-px bg-[var(--mm-border)] shrink-0" aria-hidden="true" />

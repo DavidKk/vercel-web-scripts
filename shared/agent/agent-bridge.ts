@@ -308,6 +308,10 @@ export async function handleAgentToolMessage(event: MessageEvent, data: AgentToo
         response = (await chrome.runtime.sendMessage({ type: 'AGENT_SKILLS_LIST' })) as typeof response
         break
       }
+      case 'ext_vault_list': {
+        response = (await chrome.runtime.sendMessage({ type: 'AGENT_VAULT_LIST' })) as typeof response
+        break
+      }
       case 'ext_skills_get': {
         response = (await chrome.runtime.sendMessage({ type: 'AGENT_SKILLS_GET', details: params })) as typeof response
         break

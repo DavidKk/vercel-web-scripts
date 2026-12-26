@@ -19,6 +19,7 @@ import { installUniversalInPageAgentHost } from './inpage-agent-host'
 import { bootstrapPageBridge, notifyTabPageLoad } from './page-bootstrap'
 import { installPermissionAllowSyncListener } from './permission-allow-sync'
 import { installPermissionModalListener } from './permission-modal'
+import { installVaultUnlockModalListener } from './vault-unlock-modal'
 import { extractActiveExtSessionSnapshot, resolveEffectiveBridgeLocale } from './web-install-bridge'
 
 const EXT_CHAT_SESSIONS_KEY = 'vws_agent_chat_sessions'
@@ -50,6 +51,7 @@ if (isCloudflareChallengeRtTkUrl(pageUrl)) {
   installBridgeListeners()
   installPermissionModalListener()
   installPermissionAllowSyncListener()
+  installVaultUnlockModalListener()
   const handleOpenAdmin = (event: Event): void => {
     if (!getRuntimeId()) {
       window.removeEventListener('vws:open_admin_page', handleOpenAdmin as EventListener)

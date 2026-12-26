@@ -53,12 +53,22 @@ export interface SkillRow {
   description?: string
   /** Optional semantic version string */
   version?: string
+  /** SHA-1 content hash when available */
+  contentHash?: string
   /** Last synced/updated epoch timestamp in ms */
   updatedAt?: number
+  /** SERVER OTA policy (resolved defaults when omitted in index) */
+  ota: ScriptOtaPolicy
+  /** Per scriptKey+file: subscribe to alpha track (`ALP`) vs stable track (`STB`) */
+  acceptAlpha: boolean
+  /** Per scriptKey+file: auto-upgrade on OTA updates (default true; false freezes cached version) */
+  autoUpgrade: boolean
   /** Human-readable service profile label */
   serviceLabel: string
   /** Base URL of the service hosting Web `/editor` */
   serviceUrl: string
+  /** Device-local installed state on this browser */
+  installed: boolean
   /** Device-local enabled toggle state */
   enabled: boolean
   /** Whether the owning service group is active */

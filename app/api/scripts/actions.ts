@@ -4,6 +4,7 @@ import { updateRules } from '@/app/actions/tampermonkey'
 import { ENTRY_SCRIPT_RULES_FILE, SCRIPT_INDEX_FILE } from '@/constants/file'
 import { withAuthAction } from '@/initializer/wrapper'
 import {
+  classifyArtifactFilename,
   deleteWorkspaceCapabilitySuite,
   listWorkspaceSourceFiles,
   lockArtifactVersion,
@@ -96,12 +97,14 @@ export const saveScriptFiles = withAuthAction(async (files: Array<{ file: string
 })
 
 /**
- * Publish the active managed script's alpha build to stable in Turso.
+ * Publish the active managed script or skill's alpha build to stable in Turso.
  */
 export const publishScriptStable = withAuthAction(async (filename: string, options?: { traceId?: string }) => {
   const userId = await resolveWorkspaceOwnerUserId()
+  const classified = classifyArtifactFilename(filename)
+  const targetType = classified?.type === 'skill' ? 'skill' : 'script'
   const promoted = await publishArtifactStable(userId, filename, { traceId: options?.traceId })
-  const record = await getArtifactByKey(userId, 'script', filename, requireTursoClient())
+  const record = await getArtifactByKey(userId, targetType, filename, requireTursoClient())
   return record ? mapArtifactToEditorMeta(record) : { filename, commitSha: promoted.commitSha }
 })
 
@@ -135,11 +138,15 @@ export const deleteCapabilitySuite = withAuthAction(async (input: { capabilityId
 })
 
 /**
- * Read managed script metadata (including OTA policy) from Turso `artifacts`.
+ * Read managed script or skill metadata (including OTA policy) from Turso `artifacts`.
  */
 export const fetchManagedScriptMeta = withAuthAction(async (filename: string) => {
+  const classified = classifyArtifactFilename(filename)
+  if (!classified || (classified.type !== 'script' && classified.type !== 'skill')) {
+    return null
+  }
   const userId = await resolveWorkspaceOwnerUserId()
-  const record = await getArtifactByKey(userId, 'script', filename, requireTursoClient())
+  const record = await getArtifactByKey(userId, classified.type, filename, requireTursoClient())
   if (!record || record.deletedAt !== null) {
     return null
   }

@@ -110,6 +110,33 @@ import {
 } from './permission-manager'
 import { checkTabSiteAdapter } from './site-adapter-check'
 import { executeScriptModelJudgment } from './small-model-executor'
+import {
+  beginVaultTotpSetup,
+  beginVaultWebAuthnChallenge,
+  cancelPendingVaultUnlockPrompts,
+  changeVaultPassphrase,
+  completeVaultWebAuthnUnlock,
+  confirmVaultTotpSetup,
+  consumeVaultSecretForTab,
+  deleteVaultSecretItem,
+  deleteVaultWebAuthnPasskey,
+  disableVaultTotp,
+  ensureVaultSecretForTab,
+  finishVaultWebAuthnRegistration,
+  getPendingVaultSidepanelPrompt,
+  getVaultStatus,
+  lockVaultSession,
+  pairExistingVault,
+  readVaultItemForAdmin,
+  resetVaultCompletely,
+  resolvePendingVaultSidepanelPrompt,
+  setupNewVault,
+  syncVaultWithServer,
+  unlockVaultSession,
+  unlockVaultWithTotp,
+  updateVaultAutoLockMinutes,
+  upsertVaultSecretItem,
+} from './vault-manager'
 import { handleWebMcpShellMessage, isWebMcpShellMessage } from './webmcp/webmcp-message-handlers'
 
 export async function handleShellMessage(message: ShellMessage, sender: chrome.runtime.MessageSender): Promise<ShellResponse | void> {
@@ -162,6 +189,213 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
     }
     case 'AGENT_SKILLS_MATCH': {
       return handleAgentSkillsMatch(message.details)
+    }
+    case 'AGENT_VAULT_LIST': {
+      const status = await getVaultStatus()
+      const summary =
+        status.items.length > 0
+          ? `${status.items.length} Vault credential(s) (${status.state}): ${status.items.map((i) => `${i.key} [${i.type}] -> ${i.allowedHosts.join(', ')}`).join('; ')}.`
+          : `0 Vault credentials (${status.state}). Direct user to Extension Admin -> Vault (admin.html#vault) to add credentials.`
+      return {
+        ok: true,
+        data: {
+          state: status.state,
+          count: status.items.length,
+          summary,
+          items: status.items,
+        },
+      }
+    }
+    case 'VAULT_GET_STATUS': {
+      return { ok: true, vaultStatus: await getVaultStatus() }
+    }
+    case 'VAULT_SETUP': {
+      try {
+        const { vaultKey, status } = await setupNewVault(message.details.passphrase, { autoLockMinutes: message.details.autoLockMinutes })
+        return { ok: true, vaultKey, vaultStatus: status }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    case 'VAULT_PAIR': {
+      try {
+        const status = await pairExistingVault(message.details.vaultKey, message.details.passphrase, message.details.totpCode)
+        return { ok: true, vaultStatus: status }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    case 'VAULT_UNLOCK': {
+      try {
+        const status = await unlockVaultSession(message.details.passphrase)
+        return { ok: true, vaultStatus: status }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    case 'VAULT_TOTP_BEGIN_SETUP': {
+      try {
+        const vaultTotpDraft = await beginVaultTotpSetup()
+        return { ok: true, vaultTotpDraft }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    case 'VAULT_TOTP_CONFIRM_SETUP': {
+      try {
+        const { recoveryCodes, status } = await confirmVaultTotpSetup(message.details.code)
+        return { ok: true, vaultStatus: status, vaultRecoveryCodes: recoveryCodes }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    case 'VAULT_TOTP_DISABLE': {
+      try {
+        const status = await disableVaultTotp(message.details.code)
+        return { ok: true, vaultStatus: status }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    case 'VAULT_TOTP_UNLOCK': {
+      try {
+        const status = await unlockVaultWithTotp(message.details.code)
+        return { ok: true, vaultStatus: status }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    case 'VAULT_WEBAUTHN_BEGIN_CHALLENGE': {
+      try {
+        const vaultWebAuthnChallenge = await beginVaultWebAuthnChallenge(message.details.purpose)
+        return { ok: true, vaultWebAuthnChallenge }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    case 'VAULT_WEBAUTHN_FINISH_REGISTER': {
+      try {
+        const status = await finishVaultWebAuthnRegistration(message.details)
+        return { ok: true, vaultStatus: status }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    case 'VAULT_WEBAUTHN_UNLOCK': {
+      try {
+        const status = await completeVaultWebAuthnUnlock(message.details)
+        return { ok: true, vaultStatus: status }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    case 'VAULT_WEBAUTHN_DELETE': {
+      try {
+        const status = await deleteVaultWebAuthnPasskey(message.details.credentialId)
+        return { ok: true, vaultStatus: status }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    case 'VAULT_UNLOCK_CANCEL': {
+      cancelPendingVaultUnlockPrompts(message.details?.requestId)
+      return { ok: true }
+    }
+    case 'VAULT_GET_PENDING_PROMPT': {
+      return { ok: true, vaultPendingPrompt: await getPendingVaultSidepanelPrompt(message.details?.tabId) }
+    }
+    case 'VAULT_RESOLVE_PROMPT': {
+      try {
+        const status = await resolvePendingVaultSidepanelPrompt(message.details)
+        return { ok: true, vaultStatus: status }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    case 'VAULT_LOCK': {
+      return { ok: true, vaultStatus: await lockVaultSession() }
+    }
+    case 'VAULT_RESET': {
+      try {
+        return { ok: true, vaultStatus: await resetVaultCompletely(message.details) }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    case 'VAULT_CHANGE_PASSPHRASE': {
+      try {
+        const status = await changeVaultPassphrase(message.details.currentPassphrase, message.details.newPassphrase)
+        return { ok: true, vaultStatus: status }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    case 'VAULT_SET_AUTO_LOCK': {
+      try {
+        const status = await updateVaultAutoLockMinutes(message.details.autoLockMinutes)
+        return { ok: true, vaultStatus: status }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    case 'VAULT_UPSERT_ITEM': {
+      try {
+        await upsertVaultSecretItem(message.details)
+        return { ok: true, vaultStatus: await getVaultStatus() }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    case 'VAULT_READ_ADMIN_ITEM': {
+      try {
+        const vaultItem = await readVaultItemForAdmin(message.details.key)
+        return { ok: true, vaultItem }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    case 'VAULT_DELETE_ITEM': {
+      try {
+        const status = await deleteVaultSecretItem(message.details.key)
+        return { ok: true, vaultStatus: status }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    case 'VAULT_SYNC': {
+      try {
+        const status = await syncVaultWithServer(message.details)
+        return { ok: true, vaultStatus: status }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    case 'VAULT_CONSUME_SECRET': {
+      try {
+        const { secret } = await consumeVaultSecretForTab({
+          tabId: sender.tab?.id,
+          tabUrl: sender.tab?.url,
+          secretKey: message.details.key,
+          permission: message.details.permission,
+        })
+        return { ok: true, data: secret }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    }
+    case 'VAULT_ENSURE_SECRET': {
+      try {
+        const secret = await ensureVaultSecretForTab({
+          tabId: sender.tab?.id,
+          tabUrl: sender.tab?.url,
+          secretKey: message.details.key,
+          options: message.details.options,
+          permission: message.details.permission,
+        })
+        return { ok: true, data: secret }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
     }
     case 'GM_XHR': {
       return handleBridgeXhr(message.details, sender.tab?.id, sender.tab?.url)

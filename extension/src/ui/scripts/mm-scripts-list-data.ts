@@ -65,21 +65,20 @@ async function applyScriptGroups(
       group.scripts.map((s) => s.file),
       { incognito: host.scriptTogglesIncognito }
     )
-    const installedByName = await loadScriptInstalledMapForScriptKey(
-      group.scriptKey,
-      group.scripts.map((s) => s.file),
-      new Map(group.scripts.map((s) => [s.file, s.contentHash]))
-    )
+    const allGroupOtaFiles = [
+      ...group.scripts.map((s) => s.file),
+      ...(group.skills ?? []).map((sk) => sk.file),
+      ...remoteSkills.filter((sk) => sk.source.scriptKey === group.scriptKey && sk.source.filename).map((sk) => sk.source.filename!),
+    ]
+    const contentHashMap = new Map<string, string | undefined>([
+      ...group.scripts.map((s) => [s.file, s.contentHash] as const),
+      ...(group.skills ?? []).map((sk) => [sk.file, sk.contentHash] as const),
+    ])
+    const installedByName = await loadScriptInstalledMapForScriptKey(group.scriptKey, allGroupOtaFiles, contentHashMap)
     const serviceLabel = group.primaryServiceLabel
     const serviceUrl = group.editorBaseUrl.trim().replace(/\/+$/, '')
-    const acceptAlphaMap = await readAcceptAlphaMapForScriptKey(
-      group.scriptKey,
-      group.scripts.map((s) => s.file)
-    )
-    const autoUpgradeMap = await readAutoUpgradeMapForScriptKey(
-      group.scriptKey,
-      group.scripts.map((s) => s.file)
-    )
+    const acceptAlphaMap = await readAcceptAlphaMapForScriptKey(group.scriptKey, allGroupOtaFiles)
+    const autoUpgradeMap = await readAutoUpgradeMapForScriptKey(group.scriptKey, allGroupOtaFiles)
     const rows: ScriptRow[] = group.scripts.map((s) => {
       const installed = installedByName.get(s.file) !== false
       const enabled = installed && enabledByName.get(s.file) !== false
@@ -118,6 +117,12 @@ async function applyScriptGroups(
     const skillsByFile = new Map<string, SkillRow>()
     for (const metaSkill of group.skills ?? []) {
       const id = `remote:${group.scriptKey}:${metaSkill.file}`
+      const installed = installedByName.get(metaSkill.file) !== false
+      const ota = metaSkill.ota ?? LEGACY_SCRIPT_OTA_DEFAULTS
+      const acceptAlpha = acceptAlphaMap.get(metaSkill.file) === true
+      host.acceptAlphaByFile.set(host.acceptAlphaMapKey(group.scriptKey, metaSkill.file), acceptAlpha)
+      const autoUpgrade = autoUpgradeMap.get(metaSkill.file) !== false
+      host.autoUpgradeByFile.set(host.autoUpgradeMapKey(group.scriptKey, metaSkill.file), autoUpgrade)
       skillsByFile.set(metaSkill.file, {
         id,
         scriptKey: group.scriptKey,
@@ -125,27 +130,44 @@ async function applyScriptGroups(
         label: metaSkill.name || metaSkill.file,
         ...(metaSkill.description ? { description: metaSkill.description } : {}),
         ...(metaSkill.version ? { version: metaSkill.version } : {}),
+        ...(metaSkill.contentHash ? { contentHash: metaSkill.contentHash } : {}),
         ...(metaSkill.updatedAt ? { updatedAt: metaSkill.updatedAt } : {}),
+        ota,
+        acceptAlpha,
+        autoUpgrade,
         serviceLabel,
         serviceUrl,
-        enabled: skillEnabledMap[id] !== false,
+        installed,
+        enabled: installed && skillEnabledMap[id] !== false,
         groupActive,
       })
     }
     for (const sk of remoteSkills) {
       if (sk.source.scriptKey !== group.scriptKey || !sk.source.filename) continue
-      const existing = skillsByFile.get(sk.source.filename)
-      skillsByFile.set(sk.source.filename, {
+      const file = sk.source.filename
+      const existing = skillsByFile.get(file)
+      const installed = existing?.installed ?? installedByName.get(file) !== false
+      const ota = existing?.ota ?? LEGACY_SCRIPT_OTA_DEFAULTS
+      const acceptAlpha = existing?.acceptAlpha ?? acceptAlphaMap.get(file) === true
+      host.acceptAlphaByFile.set(host.acceptAlphaMapKey(group.scriptKey, file), acceptAlpha)
+      const autoUpgrade = existing?.autoUpgrade ?? autoUpgradeMap.get(file) !== false
+      host.autoUpgradeByFile.set(host.autoUpgradeMapKey(group.scriptKey, file), autoUpgrade)
+      skillsByFile.set(file, {
         id: sk.id,
         scriptKey: group.scriptKey,
-        file: sk.source.filename,
-        label: sk.name || existing?.label || sk.source.filename,
+        file,
+        label: sk.name || existing?.label || file,
         ...(sk.description || existing?.description ? { description: sk.description || existing?.description } : {}),
         ...(sk.version || existing?.version ? { version: sk.version || existing?.version } : {}),
+        ...(existing?.contentHash ? { contentHash: existing.contentHash } : {}),
         ...(existing?.updatedAt || sk.updatedAt ? { updatedAt: existing?.updatedAt || sk.updatedAt } : {}),
+        ota,
+        acceptAlpha,
+        autoUpgrade,
         serviceLabel,
         serviceUrl,
-        enabled: sk.enabled !== false,
+        installed,
+        enabled: installed && sk.enabled !== false,
         groupActive,
       })
     }
@@ -196,7 +218,7 @@ export async function reloadList(host: MmScriptsListDataHost, root: HTMLElement,
     return
   }
 
-  let [workingGroups, cachedSkills] = await Promise.all([loadScriptKeyScriptsGroupsFromCache(), loadCachedRemoteSkills().catch(() => [])])
+  let [workingGroups, cachedSkills] = await Promise.all([loadScriptKeyScriptsGroupsFromCache(), loadCachedRemoteSkills({ includeUninstalled: true }).catch(() => [])])
   if (token !== host.reloadToken) {
     return
   }
@@ -219,7 +241,7 @@ export async function reloadList(host: MmScriptsListDataHost, root: HTMLElement,
   }
 
   const skillsSyncPromise = syncRemoteSkillsForEnabledServices()
-    .then(() => loadCachedRemoteSkills())
+    .then(() => loadCachedRemoteSkills({ includeUninstalled: true }))
     .catch(() => null)
 
   for (const group of workingGroups) {

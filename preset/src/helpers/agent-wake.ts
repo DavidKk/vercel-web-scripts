@@ -13,6 +13,7 @@ import {
   PROBE_NOTE_MESSAGE_TYPE,
 } from '@shared/agent/agent-wake'
 import type { GME_AskModelRequest, GME_AskModelResult, GME_SiteAdapterCheckOptions, GME_SiteAdapterCheckResult } from '@shared/agent/small-model-judge'
+import type { GME_EnsureSecretOptions, GME_FillSecretOptions, GME_FillSecretResult, GME_FillSecretTarget, GME_VaultSecretResult } from '@shared/vault/vault-types'
 
 export type GME_AgentWakeRequest = AgentWakeRequest
 export type GME_AgentWakeResult = AgentWakeResult
@@ -25,6 +26,12 @@ export interface PrivilegedScriptRuntimeApis {
   GME_askModel: <T = Record<string, unknown>>(request: GME_AskModelRequest) => Promise<GME_AskModelResult<T>>
   /** Alias of `GME_askModel` prioritizing `isSmallModel`-tagged channels. */
   GME_askSmallModel: <T = Record<string, unknown>>(request: GME_AskModelRequest) => Promise<GME_AskModelResult<T>>
+  /** Retrieve a decrypted credential by key from the Magky Secret Vault (requires host allowlist + permission + unlocked session). */
+  GME_getSecret: (secretKey: string) => Promise<GME_VaultSecretResult>
+  /** Retrieve a credential by key, or prompt the user inside the Chrome Native Side Panel to create/update it when missing. */
+  GME_ensureSecret: (secretKey: string, options?: GME_EnsureSecretOptions) => Promise<GME_VaultSecretResult>
+  /** Blindly fill a login/password/token form input from the Magky Secret Vault without exposing plaintext to page JS. */
+  GME_fillSecret: (target: GME_FillSecretTarget, secretKey: string, options?: GME_FillSecretOptions) => Promise<GME_FillSecretResult>
 }
 
 let capturedPrivilegedScriptApis: PrivilegedScriptRuntimeApis | null = null
@@ -40,6 +47,17 @@ const FALLBACK_PRIVILEGED_SCRIPT_APIS: PrivilegedScriptRuntimeApis = {
     ok: false,
     errorCode: 'NO_MODEL_CONFIGURED',
     error: 'Magky Chrome extension runtime is required for GME_askSmallModel.',
+  }),
+  GME_getSecret: async () => {
+    throw new Error('Magky Chrome extension runtime is required for GME_getSecret.')
+  },
+  GME_ensureSecret: async () => {
+    throw new Error('Magky Chrome extension runtime is required for GME_ensureSecret.')
+  },
+  GME_fillSecret: async () => ({
+    ok: false,
+    filled: [],
+    error: 'Magky Chrome extension runtime is required for GME_fillSecret.',
   }),
 }
 
@@ -63,7 +81,10 @@ export function consumePrivilegedScriptRuntimeApis(): PrivilegedScriptRuntimeApi
       try {
         const apis = consumer() as PrivilegedScriptRuntimeApis | undefined
         if (apis && typeof apis.GME_askModel === 'function' && typeof apis.GME_hasSiteAdapter === 'function') {
-          capturedPrivilegedScriptApis = apis
+          capturedPrivilegedScriptApis = {
+            ...FALLBACK_PRIVILEGED_SCRIPT_APIS,
+            ...apis,
+          }
           return capturedPrivilegedScriptApis
         }
       } catch {

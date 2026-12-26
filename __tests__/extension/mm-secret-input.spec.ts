@@ -61,4 +61,60 @@ describe('mm-secret-input (YGGIT write-only secret input)', () => {
     expect(el.getPendingValue()).toBe('')
     el.remove()
   })
+
+  it('should merge trailing action buttons and eye toggle in mm-input-combobox mode and support setEditableValue', () => {
+    const el = document.createElement('mm-secret-input') as MmSecretInput
+    el.className = 'mm-input-combobox'
+    el.innerHTML = `
+      <div class="mm-input-trailing-group">
+        <span class="mm-input-inline-divider" aria-hidden="true"></span>
+        <button type="submit" class="mm-input-inline-btn mm-input-inline-btn--accent" data-ref="unlock-btn">Unlock</button>
+      </div>
+    `
+    document.body.append(el)
+
+    expect(el.classList.contains('mm-input-combobox')).toBe(true)
+    const group = el.querySelector<HTMLElement>('.mm-input-trailing-group')!
+    expect(group).not.toBeNull()
+
+    const eyeBtn = group.querySelector<HTMLButtonElement>('.mm-secret-eye-btn')!
+    const unlockBtn = group.querySelector<HTMLButtonElement>('[data-ref="unlock-btn"]')!
+    expect(eyeBtn).not.toBeNull()
+    expect(eyeBtn.classList.contains('mm-input-inline-chevron')).toBe(true)
+    expect(eyeBtn.classList.contains('hidden')).toBe(true)
+    expect(unlockBtn.textContent).toBe('Unlock')
+
+    el.setEditableValue('my-master-passphrase')
+    const input = el.querySelector<HTMLInputElement>('input.mm-secret-input-field')!
+    expect(input.value).toBe('my-master-passphrase')
+    expect(el.getRawValue()).toBe('my-master-passphrase')
+    expect(eyeBtn.classList.contains('hidden')).toBe(false)
+    expect((input.style as CSSStyleDeclaration & { webkitTextSecurity?: string }).webkitTextSecurity).toBe('disc')
+
+    eyeBtn.click()
+    expect((input.style as CSSStyleDeclaration & { webkitTextSecurity?: string }).webkitTextSecurity).toBe('none')
+
+    el.reset(false)
+    expect(input.value).toBe('')
+    expect(el.getRawValue()).toBe('')
+    expect(eyeBtn.classList.contains('hidden')).toBe(true)
+    el.remove()
+  })
+
+  it('should sync placeholder property and attribute updates to inner input for i18n autoLocalize', () => {
+    const el = document.createElement('mm-secret-input') as MmSecretInput
+    el.setAttribute('placeholder', 'Enter Master Passphrase')
+    document.body.append(el)
+
+    const input = el.querySelector<HTMLInputElement>('input.mm-secret-input-field')!
+    expect(input.placeholder).toBe('Enter Master Passphrase')
+
+    el.placeholder = '输入主口令'
+    expect(el.getAttribute('placeholder')).toBe('输入主口令')
+    expect(input.placeholder).toBe('输入主口令')
+
+    el.setAttribute('placeholder', 'Re-enter Master Passphrase')
+    expect(input.placeholder).toBe('Re-enter Master Passphrase')
+    el.remove()
+  })
 })

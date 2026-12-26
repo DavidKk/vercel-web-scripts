@@ -7,6 +7,7 @@ import { listArtifactsForUser } from '@/services/turso/artifacts'
 import { getTursoClient } from '@/services/turso/client'
 import { getGlobalUserSetting, resolvePrimaryAdminUserId, setGlobalUserSetting, URL_RULES_SETTING_KEY } from '@/services/turso/userSettings'
 import { type MagkyScriptRole, normalizeCapabilitySlug, resolveScriptProvenance, type ScriptProvenanceMeta } from '@/shared/capabilities/capability-metadata'
+import { resolveScriptOtaPolicy, type ScriptOtaPolicy } from '@/shared/script-ota-policy'
 
 export interface Script {
   name: string
@@ -33,6 +34,8 @@ export interface Script {
   source?: string
   /** Target domain for dynamically materialized site adapters */
   site?: string
+  /** Server OTA policy (`stage`, `autoUpgrade`, optional `lockedVersion`) */
+  ota?: ScriptOtaPolicy
 }
 
 /**
@@ -51,6 +54,8 @@ export interface SkillMeta {
   version?: string
   /** SHA-1 content hash from Turso artifacts */
   contentHash?: string
+  /** Server OTA policy (`stage`, `autoUpgrade`, optional `lockedVersion`) */
+  ota?: ScriptOtaPolicy
 }
 
 /**
@@ -123,6 +128,11 @@ export async function getScriptsWithMeta(): Promise<{ scripts: Script[]; skills:
       role: prov.role,
       ...(prov.source ? { source: prov.source } : {}),
       ...(prov.site ? { site: prov.site } : {}),
+      ota: resolveScriptOtaPolicy({
+        stage: row.otaStage,
+        autoUpgrade: row.autoUpgrade,
+        ...(row.lockedVersion ? { lockedVersion: row.lockedVersion } : {}),
+      }),
     }
   })
 
@@ -133,6 +143,11 @@ export async function getScriptsWithMeta(): Promise<{ scripts: Script[]; skills:
     ...(row.description ? { description: row.description } : {}),
     ...(row.version ? { version: row.version } : {}),
     ...(row.contentHash ? { contentHash: row.contentHash } : {}),
+    ota: resolveScriptOtaPolicy({
+      stage: row.otaStage,
+      autoUpgrade: row.autoUpgrade,
+      ...(row.lockedVersion ? { lockedVersion: row.lockedVersion } : {}),
+    }),
   }))
 
   return { scripts, skills, gistUpdatedAt: latestUpdated || Date.now() }

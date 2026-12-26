@@ -21,7 +21,7 @@ import { ensureExtensionServicesState, loadScriptKeyGroupMeta, serviceProfileToE
 import type { ManagedScriptListEntry, ManagedSkillListEntry, ScriptKeyScriptsGroupView, ScriptListCache } from './types'
 
 /** Increment when {@link ManagedScriptListEntry} / scripts API display fields change. */
-export const SCRIPT_LIST_META_SCHEMA = 5
+export const SCRIPT_LIST_META_SCHEMA = 6
 
 function scriptListScope(config: ExtensionConfig): string {
   return `${config.baseUrl}|${config.scriptKey}`
@@ -152,6 +152,8 @@ function parseManagedSkillRows(data: unknown): ManagedSkillListEntry[] {
     const contentHash = typeof hashRaw === 'string' && hashRaw.trim() ? hashRaw.trim() : undefined
     const updatedRaw = (row as ManagedSkillListEntry).updatedAt
     const updatedAt = typeof updatedRaw === 'number' && Number.isFinite(updatedRaw) && updatedRaw > 0 ? updatedRaw : undefined
+    const otaRaw = (row as { ota?: Partial<ScriptOtaPolicy> }).ota
+    const ota = otaRaw && typeof otaRaw === 'object' ? resolveScriptOtaPolicy(otaRaw) : undefined
     byFile.set(file, {
       file,
       name,
@@ -159,6 +161,7 @@ function parseManagedSkillRows(data: unknown): ManagedSkillListEntry[] {
       ...(version ? { version } : {}),
       ...(contentHash ? { contentHash } : {}),
       ...(updatedAt !== undefined ? { updatedAt } : {}),
+      ...(ota ? { ota } : {}),
     })
   }
   return Array.from(byFile.values()).sort((a, b) => a.file.localeCompare(b.file))

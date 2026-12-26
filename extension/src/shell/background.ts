@@ -208,6 +208,19 @@ chrome.runtime.onMessage.addListener((message: ShellMessage, sender, sendRespons
     sendResponse({ ok: true, open: activeSidePanelPorts.size > 0 } as unknown as ShellResponse)
     return false
   }
+  if (message?.type === 'OPEN_SIDE_PANEL') {
+    const target =
+      sender?.tab?.id != null ? { tabId: sender.tab.id } : sender?.tab?.windowId != null ? { windowId: sender.tab.windowId } : { windowId: chrome.windows.WINDOW_ID_CURRENT }
+    chrome.sidePanel
+      .open(target)
+      .then(() => {
+        sendResponse({ ok: true } satisfies ShellResponse)
+      })
+      .catch((err: unknown) => {
+        sendResponse({ ok: false, error: err instanceof Error ? err.message : String(err) } satisfies ShellResponse)
+      })
+    return true
+  }
   void (async (): Promise<void> => {
     try {
       const response = await handleShellMessage(message, sender)

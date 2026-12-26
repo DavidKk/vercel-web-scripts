@@ -52,6 +52,8 @@ export interface ManagedSkillListEntry {
   description?: string
   /** Optional semantic version string */
   version?: string
+  /** SERVER OTA policy from artifact index */
+  ota?: ScriptOtaPolicy
   /** Last content change time (epoch ms) */
   updatedAt?: number
   /** SHA-1 content hash when available */

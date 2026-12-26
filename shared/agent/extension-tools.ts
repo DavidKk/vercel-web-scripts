@@ -134,13 +134,23 @@ export const AGENT_EXTENSION_TOOLS: readonly AgentToolDefinition[] = [
     type: 'function',
     function: {
       name: 'ext_open_admin',
-      description: 'Open or focus a MagickMonkey extension Admin page tab (e.g. "admin.html#agents/models", "admin.html#scripts", "admin.html#scripts/rules", "admin.html#logs").',
+      description:
+        'Open or focus a MagickMonkey extension Admin page tab (e.g. "admin.html#agents/models", "admin.html#scripts", "admin.html#vault", "admin.html#scripts/rules", "admin.html#logs").',
       parameters: {
         type: 'object',
         properties: {
           page: { type: 'string', description: 'Extension admin URL with hash route.' },
         },
       },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'ext_vault_list',
+      description:
+        'List available E2EE Secret Vault credential metadata (key, type, allowedHosts, syncEnabled — never returns raw passwords or tokens). Use this when writing auto-login or authenticated API scripts so you can pass the exact key into GME_fillSecret({ username, password }, key), GM_xmlhttpRequest "{{vault:key}}" headers, or GME_getSecret(key), or open "admin.html#vault" if a credential needs to be added.',
+      parameters: { type: 'object', properties: {} },
     },
   },
   {

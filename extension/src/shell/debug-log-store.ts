@@ -1,4 +1,5 @@
 import { DEFAULT_EXTENSION_LOG_RETENTION, estimateLogEntryBytes, type LogPruneResult, type LogRetentionConfig, normalizeLogRetentionConfig } from '@shared/logging/types'
+import { maskRegisteredRuntimeSecrets } from '@shared/security/runtime-secret-mask'
 import { maskSensitiveTokens } from '@shared/security/secret-rules'
 
 import type { DebugLogAppendInput, DebugLogEntry, DebugLogPortMessage } from '../shared/debug-log-types'
@@ -163,18 +164,18 @@ function shouldAcceptEntry(input: DebugLogAppendInput): boolean {
 
 function normalizeAppendInput(input: DebugLogAppendInput): DebugLogAppendInput {
   const maxChars = retentionConfig.maxEntryBytes && retentionConfig.maxEntryBytes > 0 ? Math.max(256, Math.min(8192, Math.floor(retentionConfig.maxEntryBytes * 0.75))) : undefined
-  const maskedMessage = maskSensitiveTokens(input.message || '')
+  const maskedMessage = maskSensitiveTokens(maskRegisteredRuntimeSecrets(input.message || ''))
   const baseMessage = truncateDebugLogMessage(maskedMessage)
   const message = maxChars && baseMessage.length > maxChars ? `${baseMessage.slice(0, maxChars)}…[truncated]` : baseMessage
   const meta = input.meta
     ? {
         ...input.meta,
-        ...(typeof input.meta.url === 'string' ? { url: maskSensitiveTokens(input.meta.url) } : {}),
+        ...(typeof input.meta.url === 'string' ? { url: maskSensitiveTokens(maskRegisteredRuntimeSecrets(input.meta.url)) } : {}),
       }
     : undefined
   return {
     ...input,
-    scope: maskSensitiveTokens(input.scope.trim() || 'Unknown'),
+    scope: maskSensitiveTokens(maskRegisteredRuntimeSecrets(input.scope.trim() || 'Unknown')),
     message,
     ...(meta ? { meta } : {}),
   }

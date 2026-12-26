@@ -1,6 +1,15 @@
-import { listHotSkills, readWorkspaceArtifactSource, resolveActiveGitTursoContext, saveWorkspaceArtifacts } from '@/services/artifacts/gitTursoStore'
+import {
+  listHotSkills,
+  lockArtifactVersion,
+  publishArtifactStable,
+  readWorkspaceArtifactSource,
+  resolveActiveGitTursoContext,
+  saveWorkspaceArtifacts,
+  unlockArtifactVersion,
+} from '@/services/artifacts/gitTursoStore'
 import { fetchGist, getGistInfo, readGistFile, writeGistFiles } from '@/services/gist'
 import { getArtifactByKey, getCompiledArtifact } from '@/services/turso/artifacts'
+import { resolveScriptOtaPolicy, type ScriptOtaPolicy } from '@/shared/script-ota-policy'
 import { isManagedSkillFilename } from '@/shared/skills/filenames'
 import { parseSkillMarkdown } from '@/shared/skills/parser'
 import type { SkillTriggerSpec } from '@/shared/skills/types'
@@ -13,8 +22,15 @@ export interface ManagedSkillMeta {
   compactHint?: string
   triggers?: SkillTriggerSpec
   byteLength: number
-  /** Included when `includeContent` is requested. */
+  updatedAt?: number
+  contentHash?: string
+  ota?: ScriptOtaPolicy
+  /** Included when `includeContent` is requested (defaults to stable snapshot with alpha fallback). */
   content?: string
+  /** Latest alpha snapshot content when `includeContent` is requested. */
+  alphaContent?: string
+  /** Latest stable snapshot content when `includeContent` is requested. */
+  stableContent?: string
 }
 
 export interface ListManagedSkillsResult {
@@ -50,7 +66,16 @@ export async function listManagedSkillFiles(options?: { includeContent?: boolean
         compactHint: parsed?.compactHint,
         triggers: parsed?.triggers,
         byteLength: item.byteLength || Buffer.byteLength(rawContent, 'utf8'),
-        ...(includeContent ? { content: rawContent } : {}),
+        updatedAt: item.updatedAt,
+        ...(item.contentHash ? { contentHash: item.contentHash } : {}),
+        ota: item.ota,
+        ...(includeContent
+          ? {
+              content: rawContent,
+              ...(item.alphaContent !== undefined ? { alphaContent: item.alphaContent } : {}),
+              ...(item.stableContent !== undefined ? { stableContent: item.stableContent } : {}),
+            }
+          : {}),
       })
     }
     files.sort((a, b) => a.name.localeCompare(b.name) || a.filename.localeCompare(b.filename))
@@ -154,6 +179,80 @@ export async function upsertManagedSkillFile(filename: string, content: string):
     gistToken,
     files: [{ file: filename, content }],
   })
+}
+
+/**
+ * Promote a managed `*.skill.md` file's alpha build to stable in Turso.
+ * @param filename Managed `.skill.md` filename
+ * @returns Updated skill OTA metadata summary
+ */
+export async function publishManagedSkillStable(filename: string): Promise<{ filename: string; ota: ScriptOtaPolicy }> {
+  if (!isManagedSkillFilename(filename)) {
+    throw new Error(`Invalid skill filename: ${filename}`)
+  }
+  const ctx = await resolveActiveGitTursoContext()
+  if (!ctx) {
+    return { filename, ota: resolveScriptOtaPolicy({ stage: 'stable', autoUpgrade: true }) }
+  }
+  await publishArtifactStable(ctx.userId, filename, { db: ctx.db })
+  const record = await getArtifactByKey(ctx.userId, 'skill', filename, ctx.db)
+  return {
+    filename,
+    ota: resolveScriptOtaPolicy({
+      stage: record?.otaStage ?? 'stable',
+      autoUpgrade: record?.autoUpgrade ?? true,
+      ...(record?.lockedVersion ? { lockedVersion: record.lockedVersion } : {}),
+    }),
+  }
+}
+
+/**
+ * Fleet-lock a managed `*.skill.md` file to a semver version.
+ * @param filename Managed `.skill.md` filename
+ * @param version Optional target semver string
+ * @returns Updated skill OTA metadata summary
+ */
+export async function lockManagedSkillVersion(filename: string, version?: string): Promise<{ filename: string; ota: ScriptOtaPolicy }> {
+  if (!isManagedSkillFilename(filename)) {
+    throw new Error(`Invalid skill filename: ${filename}`)
+  }
+  const ctx = await resolveActiveGitTursoContext()
+  if (!ctx) {
+    throw new Error('Turso workspace is required to fleet-lock skill versions.')
+  }
+  const updated = await lockArtifactVersion(ctx.userId, filename, version, { db: ctx.db })
+  return {
+    filename,
+    ota: resolveScriptOtaPolicy({
+      stage: updated.otaStage,
+      autoUpgrade: updated.autoUpgrade,
+      ...(updated.lockedVersion ? { lockedVersion: updated.lockedVersion } : {}),
+    }),
+  }
+}
+
+/**
+ * Remove fleet version lock from a managed `*.skill.md` file.
+ * @param filename Managed `.skill.md` filename
+ * @returns Updated skill OTA metadata summary
+ */
+export async function unlockManagedSkillVersion(filename: string): Promise<{ filename: string; ota: ScriptOtaPolicy }> {
+  if (!isManagedSkillFilename(filename)) {
+    throw new Error(`Invalid skill filename: ${filename}`)
+  }
+  const ctx = await resolveActiveGitTursoContext()
+  if (!ctx) {
+    throw new Error('Turso workspace is required to unlock skill versions.')
+  }
+  const updated = await unlockArtifactVersion(ctx.userId, filename, { db: ctx.db })
+  return {
+    filename,
+    ota: resolveScriptOtaPolicy({
+      stage: updated.otaStage,
+      autoUpgrade: updated.autoUpgrade,
+      ...(updated.lockedVersion ? { lockedVersion: updated.lockedVersion } : {}),
+    }),
+  }
 }
 
 /**

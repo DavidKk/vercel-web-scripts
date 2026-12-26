@@ -11,6 +11,15 @@ import type {
   ScriptPermissionRequest,
 } from '@shared/script-permission'
 import type { ShellLogOutputMode } from '@shared/shell-log-output'
+import type { VaultSecretPayload, VaultSecretType } from '@shared/vault/vault-crypto'
+import type {
+  GME_EnsureSecretOptions,
+  PendingVaultSidepanelPrompt,
+  VaultPasskeySummary,
+  VaultPublicItemSummary,
+  VaultStatusSnapshot,
+  VaultTotpSetupDraft,
+} from '@shared/vault/vault-types'
 
 import type { RuntimeLoadResult } from '../runtime/loader-types'
 import type { PermissionModalResultPayload } from '../shell/permission-manager'
@@ -222,6 +231,75 @@ export type ShellMessage =
   | { type: 'RECORD_PROBE_NOTE'; details: { reason: string; script?: string; detail?: Record<string, unknown> } }
   | { type: 'GET_PROBE_DIAGNOSTICS'; details?: { host?: string; tabId?: number } }
   | { type: 'RESET_WAKE_COOLDOWN'; details?: { key?: string } }
+  | { type: 'VAULT_GET_STATUS' }
+  | { type: 'VAULT_SETUP'; details: { passphrase: string; autoLockMinutes?: number } }
+  | { type: 'VAULT_PAIR'; details: { vaultKey: string; passphrase: string; totpCode?: string } }
+  | { type: 'VAULT_UNLOCK'; details: { passphrase: string } }
+  | { type: 'VAULT_TOTP_BEGIN_SETUP' }
+  | { type: 'VAULT_TOTP_CONFIRM_SETUP'; details: { code: string } }
+  | { type: 'VAULT_TOTP_DISABLE'; details: { code: string } }
+  | { type: 'VAULT_TOTP_UNLOCK'; details: { code: string } }
+  | { type: 'VAULT_WEBAUTHN_BEGIN_CHALLENGE'; details: { purpose: 'register' | 'unlock' } }
+  | {
+      type: 'VAULT_WEBAUTHN_FINISH_REGISTER'
+      details: {
+        challengeId: string
+        credentialId: string
+        label: string
+        clientDataJSON: string
+        prfOutput?: string
+        spkiPublicKey?: string
+        coseAlg?: number
+        transports?: string[]
+      }
+    }
+  | {
+      type: 'VAULT_WEBAUTHN_UNLOCK'
+      details: {
+        challengeId: string
+        credentialId: string
+        clientDataJSON: string
+        authenticatorData: string
+        signature: string
+        prfOutput?: string
+      }
+    }
+  | { type: 'VAULT_WEBAUTHN_DELETE'; details: { credentialId: string } }
+  | { type: 'VAULT_UNLOCK_CANCEL'; details?: { requestId?: string } }
+  | { type: 'VAULT_GET_PENDING_PROMPT'; details?: { tabId?: number } }
+  | {
+      type: 'VAULT_RESOLVE_PROMPT'
+      details: {
+        requestId: string
+        passphrase?: string
+        totpCode?: string
+        type?: VaultSecretType
+        username?: string
+        value?: string
+        syncEnabled?: boolean
+      }
+    }
+  | { type: 'VAULT_LOCK' }
+  | { type: 'VAULT_RESET'; details?: { purgeCloud?: boolean; totpCode?: string } }
+  | { type: 'VAULT_CHANGE_PASSPHRASE'; details: { currentPassphrase: string; newPassphrase: string } }
+  | { type: 'VAULT_SET_AUTO_LOCK'; details: { autoLockMinutes: number } }
+  | {
+      type: 'VAULT_UPSERT_ITEM'
+      details: {
+        key: string
+        type: VaultSecretType
+        allowedHosts: string[]
+        syncEnabled: boolean
+        requireConfirmEachUse?: boolean
+        payload: VaultSecretPayload
+      }
+    }
+  | { type: 'VAULT_READ_ADMIN_ITEM'; details: { key: string } }
+  | { type: 'VAULT_DELETE_ITEM'; details: { key: string } }
+  | { type: 'VAULT_SYNC'; details?: { pullOnly?: boolean } }
+  | { type: 'VAULT_CONSUME_SECRET'; details: { key: string; permission?: ScriptPermissionRequest } }
+  | { type: 'VAULT_ENSURE_SECRET'; details: { key: string; options?: GME_EnsureSecretOptions; permission?: ScriptPermissionRequest } }
+  | { type: 'AGENT_VAULT_LIST' }
   | {
       type: 'AGENT_LLM_GENERATE'
       requestId: string
@@ -332,6 +410,20 @@ export type ShellResponse =
   | { ok: true; agentLlm?: AgentLlmGenerateResult }
   | { ok: true; agentLlmModels?: AgentLlmModelInfo[] }
   | { ok: true; extAuthSession?: PublicExtensionServiceAuthSession | null }
+  | { ok: true; vaultStatus?: VaultStatusSnapshot; vaultKey?: string; vaultRecoveryCodes?: string[] }
+  | { ok: true; vaultTotpDraft?: VaultTotpSetupDraft }
+  | {
+      ok: true
+      vaultWebAuthnChallenge?: {
+        challengeId: string
+        challenge: string
+        prfSalt: string
+        vaultId: string
+        passkeys: VaultPasskeySummary[]
+      }
+    }
+  | { ok: true; vaultItem?: { summary: VaultPublicItemSummary; payload: VaultSecretPayload } }
+  | { ok: true; vaultPendingPrompt?: PendingVaultSidepanelPrompt | null }
   | { ok: true; data?: unknown }
   | { ok: false; error: string }
 

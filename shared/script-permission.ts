@@ -1,5 +1,5 @@
 /** High-sensitivity script capabilities gated at runtime (extension path). */
-export type ScriptPermissionCapability = 'network' | 'clipboard-write' | 'open-tab' | 'download' | 'capture-screenshot' | 'unsafe-window'
+export type ScriptPermissionCapability = 'network' | 'clipboard-write' | 'open-tab' | 'download' | 'capture-screenshot' | 'unsafe-window' | 'vault'
 
 export const SCRIPT_PERMISSION_CAPABILITIES: readonly ScriptPermissionCapability[] = [
   'network',
@@ -8,6 +8,7 @@ export const SCRIPT_PERMISSION_CAPABILITIES: readonly ScriptPermissionCapability
   'download',
   'capture-screenshot',
   'unsafe-window',
+  'vault',
 ] as const
 
 export const PERMISSION_DENIED_CODE = 'PERMISSION_DENIED'
@@ -163,6 +164,8 @@ export function formatPermissionCapabilityLabel(capability: ScriptPermissionCapa
       return 'Capture page screenshot'
     case 'unsafe-window':
       return 'Access page window'
+    case 'vault':
+      return 'Access Vault secret'
     default:
       return capability
   }

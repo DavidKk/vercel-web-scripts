@@ -46,6 +46,7 @@ export function syncTagInputFromHidden(root: ParentNode, refName: string): void 
       const next = parseTagValues(hidden.value).filter((item) => item.toLowerCase() !== tag.toLowerCase())
       hidden.value = next.join(', ')
       syncTagInputFromHidden(root, refName)
+      hidden.dispatchEvent(new Event('change', { bubbles: true }))
     })
     pill.append(text, remove)
     list.appendChild(pill)
@@ -70,6 +71,7 @@ export function commitTagEntry(root: ParentNode, refName: string): void {
   hidden.value = merged.join(', ')
   entry.value = ''
   syncTagInputFromHidden(root, refName)
+  hidden.dispatchEvent(new Event('change', { bubbles: true }))
 }
 
 /**
@@ -98,6 +100,7 @@ export function bindTagInput(root: ParentNode, refName: string): void {
         current.pop()
         hidden.value = current.join(', ')
         syncTagInputFromHidden(root, refName)
+        hidden.dispatchEvent(new Event('change', { bubbles: true }))
       }
     }
   })
@@ -109,6 +112,7 @@ export function bindTagInput(root: ParentNode, refName: string): void {
       hidden.value = merged.join(', ')
       entry.value = ''
       syncTagInputFromHidden(root, refName)
+      hidden.dispatchEvent(new Event('change', { bubbles: true }))
     }
   })
   entry.addEventListener('blur', () => {

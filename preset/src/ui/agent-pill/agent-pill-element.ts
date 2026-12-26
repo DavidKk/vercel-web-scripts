@@ -72,6 +72,7 @@ import pillStyles from './agent-pill.css?raw'
 import { computeSafePosition, getDefaultBottomCenterPosition, loadPillPosition, PILL_WIDTH, type PillPosition, savePillPosition, shouldSnapToBottomCenter } from './agent-pill-drag'
 import { AgentQuickCardController } from './agent-quick-card'
 import { KIKI_IDLE_SPRITE_DATA_URL, KIKI_WORKING_SPRITE_DATA_URL } from './kiki-sprites'
+import { observePageFullscreen } from './page-fullscreen-detector'
 
 const SYSTEM_PROMPT = [
   'You are Kiki, Magky’s in-page AI browser assistant operating directly inside the user’s active web page.',
@@ -303,7 +304,9 @@ class VwsAgentPillController {
   private windowMessageListener: ((e: MessageEvent) => void) | undefined
   private pointerDownListener: ((e: PointerEvent) => void) | undefined
   private resizeListener: (() => void) | undefined
-  private fullscreenListener: (() => void) | undefined
+  private disposeFullscreenObserver: (() => void) | undefined
+  private isAutoFullscreenHidden = false
+  private fullscreenUserOverride = false
   private themePref: 'auto' | 'light' | 'dark' = 'auto'
   private mediaQueryList: MediaQueryList | undefined
   private mediaQueryListener: (() => void) | undefined
@@ -326,7 +329,6 @@ class VwsAgentPillController {
     this.initPosition()
     this.bindEvents()
     this.bindGlobalListeners()
-    this.syncFullscreenVisibility()
 
     this.isPillEnabled = getStoredAgentPillEnabled()
     if (!this.isPillEnabled) {
@@ -531,9 +533,9 @@ class VwsAgentPillController {
     if (this.resizeListener) {
       window.removeEventListener('resize', this.resizeListener)
     }
-    if (this.fullscreenListener) {
-      document.removeEventListener('fullscreenchange', this.fullscreenListener)
-      document.removeEventListener('webkitfullscreenchange', this.fullscreenListener)
+    if (this.disposeFullscreenObserver) {
+      this.disposeFullscreenObserver()
+      this.disposeFullscreenObserver = undefined
     }
   }
 
@@ -1427,9 +1429,9 @@ class VwsAgentPillController {
           this.modelPopoverCtrl?.close()
           this.quickCardCtrl?.hide()
           this.closeBar()
-          this.host.style.display = 'none'
+          this.syncHostVisibility()
         } else {
-          this.host.style.display = ''
+          this.syncHostVisibility()
           void loadWebModelProfiles().then((store) => {
             this.store = store
             this.modelPopoverCtrl?.update()
@@ -1513,18 +1515,26 @@ class VwsAgentPillController {
     }
     window.addEventListener('resize', this.resizeListener)
 
-    // Auto-hide Agent pill & card while document is in fullscreen
-    this.fullscreenListener = () => {
-      this.syncFullscreenVisibility()
-    }
-    document.addEventListener('fullscreenchange', this.fullscreenListener)
-    document.addEventListener('webkitfullscreenchange', this.fullscreenListener)
+    // Auto-hide Agent pill & card in native fullscreen or CSS web-fullscreen video modes
+    this.disposeFullscreenObserver = observePageFullscreen({
+      onChange: (isFullscreen) => {
+        this.applyFullscreenVisibility(isFullscreen)
+      },
+    })
   }
 
-  private syncFullscreenVisibility(): void {
-    const doc = document as Document & { webkitFullscreenElement?: Element | null }
-    const isFullscreen = Boolean(doc.fullscreenElement || doc.webkitFullscreenElement)
-    this.host.classList.toggle('is-fullscreen-hidden', isFullscreen)
+  private syncHostVisibility(): void {
+    const shouldHide = this.sidePanelOpenState || (this.isAutoFullscreenHidden && !this.fullscreenUserOverride)
+    this.host.classList.toggle('is-fullscreen-hidden', this.isAutoFullscreenHidden && !this.fullscreenUserOverride)
+    this.host.style.display = shouldHide ? 'none' : ''
+  }
+
+  private applyFullscreenVisibility(isFullscreen: boolean): void {
+    this.isAutoFullscreenHidden = isFullscreen
+    if (!isFullscreen) {
+      this.fullscreenUserOverride = false
+    }
+    this.syncHostVisibility()
   }
 
   /**
@@ -2019,6 +2029,10 @@ class VwsAgentPillController {
    * Reveal the bar if dormant and expand it into chat or command mode.
    */
   revealAndOpenBar(options?: { mode?: 'chat' | 'command' }): void {
+    if (this.isAutoFullscreenHidden) {
+      this.fullscreenUserOverride = true
+      this.syncHostVisibility()
+    }
     if (this.isDormant || this.bar?.classList.contains('is-dormant')) {
       this.isDormant = false
       this.bar?.classList.remove('is-dormant')

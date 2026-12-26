@@ -11,6 +11,8 @@ import {
   REDIRECT_STATUS_CODES,
   stripSensitiveHeadersForCrossOrigin,
 } from '@shared/security/url-risk'
+import { doesUrlMatchVaultAllowedHosts } from '@shared/vault/host-matcher'
+import { applyVaultTemplateReplacements, extractVaultTemplateMatches } from '@shared/vault/vault-types'
 
 import type { DebugLogAppendInput } from '../shared/debug-log-types'
 import { buildDebugLogMetaFromTab } from '../shared/debug-log-utils'
@@ -18,6 +20,7 @@ import { buildStatus } from './background-status'
 import { getActiveTab, reloadTab } from './background-tab-utils'
 import { captureVisibleTabThrottled } from './capture-visible-tab-throttle'
 import { ensureScriptPermissionForTab } from './permission-manager'
+import { consumeVaultSecretForTab } from './vault-manager'
 
 declare const __EXTENSION_IS_DEV_BUILD__: boolean | undefined
 const IS_LOCAL_DEV_BUILD = typeof __EXTENSION_IS_DEV_BUILD__ === 'boolean' && __EXTENSION_IS_DEV_BUILD__ === true
@@ -91,8 +94,44 @@ export async function handleBridgeXhr(details: Extract<ShellMessage, { type: 'GM
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : undefined
   const timeout = typeof details.timeout === 'number' && details.timeout > 0 ? details.timeout : 0
   const timer = timeout && controller ? setTimeout(() => controller.abort(), timeout) : undefined
-  let currentHeaders = details.headers
+  let currentHeaders = details.headers ? { ...details.headers } : undefined
   let currentBody = currentMethod === 'GET' || currentMethod === 'HEAD' ? undefined : details.data
+
+  // Expand `{{vault:key}}` / `{{vault:key.username}}` / `{{vault:key.value}}` placeholders inside Background
+  // so raw tokens never touch page JS, enforcing destination `allowedHosts` before outbound transmission.
+  const vaultMatches = extractVaultTemplateMatches(currentHeaders, typeof currentBody === 'string' ? currentBody : undefined)
+  const vaultBoundHostSets: string[][] = []
+  if (vaultMatches.length > 0) {
+    const replacements = new Map<string, string>()
+    const resolvedByKey = new Map<string, Awaited<ReturnType<typeof consumeVaultSecretForTab>>>()
+    for (const match of vaultMatches) {
+      let resolved = resolvedByKey.get(match.key)
+      if (!resolved) {
+        resolved = await consumeVaultSecretForTab({
+          tabId,
+          tabUrl,
+          outboundUrl: currentUrl,
+          secretKey: match.key,
+          permission: details.permission,
+        })
+        resolvedByKey.set(match.key, resolved)
+        vaultBoundHostSets.push(resolved.allowedHosts)
+      }
+      const fieldVal = match.field === 'username' ? (resolved.secret.username ?? '') : resolved.secret.value
+      replacements.set(match.rawToken, fieldVal)
+    }
+    if (currentHeaders) {
+      const expandedHeaders: Record<string, string> = {}
+      for (const [hk, hv] of Object.entries(currentHeaders)) {
+        expandedHeaders[hk] = typeof hv === 'string' ? applyVaultTemplateReplacements(hv, replacements) : hv
+      }
+      currentHeaders = expandedHeaders
+    }
+    if (typeof currentBody === 'string') {
+      currentBody = applyVaultTemplateReplacements(currentBody, replacements)
+    }
+  }
+
   let res: Response
   try {
     let hops = 0
@@ -132,6 +171,9 @@ export async function handleBridgeXhr(details: Extract<ShellMessage, { type: 'GM
       })
       if (nextRisk.kind === 'always-blocked') {
         throw new Error(`SSRF_BLOCKED: ${nextRisk.reason}`)
+      }
+      if (vaultBoundHostSets.length > 0 && vaultBoundHostSets.some((hosts) => !doesUrlMatchVaultAllowedHosts(nextUrl, hosts))) {
+        throw new Error('SSRF_BLOCKED: Redirect destination is outside Vault secret allowedHosts')
       }
 
       const nextMethod = res.status === 303 || ((res.status === 301 || res.status === 302) && currentMethod === 'POST') ? 'GET' : currentMethod

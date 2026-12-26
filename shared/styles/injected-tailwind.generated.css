@@ -931,6 +931,10 @@
   --tw-border-opacity: 1;
   border-color: rgb(var(--mm-color-border) / var(--tw-border-opacity, 1));
 }
+.border-mm-border-light {
+  --tw-border-opacity: 1;
+  border-color: rgb(var(--mm-color-border-light) / var(--tw-border-opacity, 1));
+}
 .border-mm-danger {
   --tw-border-opacity: 1;
   border-color: rgb(var(--mm-color-danger) / var(--tw-border-opacity, 1));
@@ -950,10 +954,6 @@
 }
 .border-transparent {
   border-color: transparent;
-}
-.border-mm-border-light {
-  --tw-border-opacity: 1;
-  border-color: rgb(var(--mm-color-border-light) / var(--tw-border-opacity, 1));
 }
 .bg-\[var\(--mm-overlay\)\] {
   background-color: var(--mm-overlay);

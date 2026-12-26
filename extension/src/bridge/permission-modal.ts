@@ -67,6 +67,8 @@ function localizeCapability(capability: ScriptPermissionCapability): string {
       return t('permissions.capCaptureScreenshot')
     case 'unsafe-window':
       return t('permissions.capUnsafeWindow')
+    case 'vault':
+      return t('permissions.capVault')
     default:
       return capability
   }

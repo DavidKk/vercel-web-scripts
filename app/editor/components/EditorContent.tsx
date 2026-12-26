@@ -221,7 +221,7 @@ export function EditorContent({
   )
 
   const refreshActiveScriptOta = useCallback(async (filename: string | null) => {
-    if (!filename || !isManagedScriptFilename(filename)) {
+    if (!filename || (!isManagedScriptFilename(filename) && !isManagedSkillFilename(filename))) {
       setActiveScriptOta(null)
       return
     }
@@ -386,7 +386,7 @@ export function EditorContent({
   }, [fileState, router, isPublishing, isSaving, notification, triggerScriptUpdatePush, tabBar.activeTab, refreshActiveScriptOta])
 
   /**
-   * Publish the active managed script to stable (releases snapshot).
+   * Publish the active managed script or skill to stable (releases snapshot).
    */
   const handlePublishStable = useCallback(async () => {
     if (isPublishing || isSaving) {
@@ -394,14 +394,16 @@ export function EditorContent({
     }
 
     const filename = tabBar.activeTab
-    if (!filename || !isManagedScriptFilename(filename)) {
-      notification.warning('Select a .ts or .js script file to publish stable')
+    const isSkill = Boolean(filename && isManagedSkillFilename(filename))
+    const isScript = Boolean(filename && isManagedScriptFilename(filename))
+    if (!filename || (!isScript && !isSkill)) {
+      notification.warning('Select a script (.ts/.js) or skill (.skill.md) file to publish stable')
       return
     }
 
     const file = fileState.getFile(filename)
     if (!file || file.status === FileStatus.Deleted) {
-      notification.warning('Script file is not available')
+      notification.warning('Artifact file is not available')
       return
     }
 
@@ -410,17 +412,30 @@ export function EditorContent({
     try {
       const traceId = createTraceId()
       // eslint-disable-next-line no-console -- editor action correlation
-      console.info(`[editor] publish-stable traceId=${traceId} short=${shortTraceId(traceId)}`)
-      const compileRes = await tracedFetch('/tampermonkey/compile', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ files: { [filename]: file.content.modifiedContent } }),
-        traceId,
-      })
-      if (!compileRes.ok) {
-        const errText = (await compileRes.text()).trim()
-        notification.error(errText || 'Failed to compile script')
-        return
+      console.info(`[editor] publish-stable traceId=${traceId} short=${shortTraceId(traceId)} file=${filename}`)
+      if (isSkill) {
+        const trimmed = file.content.modifiedContent.trim()
+        if (!trimmed.startsWith('---')) {
+          notification.error(`${filename}: Skill must start with YAML frontmatter (---)`)
+          return
+        }
+        const parsed = parseSkillMarkdown(file.content.modifiedContent)
+        if (!parsed.name || parsed.name === 'Untitled Skill') {
+          notification.error(`${filename}: Skill frontmatter must define a non-empty "name"`)
+          return
+        }
+      } else {
+        const compileRes = await tracedFetch('/tampermonkey/compile', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ files: { [filename]: file.content.modifiedContent } }),
+          traceId,
+        })
+        if (!compileRes.ok) {
+          const errText = (await compileRes.text()).trim()
+          notification.error(errText || 'Failed to compile script')
+          return
+        }
       }
 
       await saveScriptFiles([{ file: filename, content: file.content.modifiedContent }], { traceId })
@@ -431,7 +446,9 @@ export function EditorContent({
       await refreshActiveScriptOta(filename)
       router.refresh()
       notification.success(`Published ${filename} to stable`)
-      triggerScriptUpdatePush()
+      if (isScript) {
+        triggerScriptUpdatePush()
+      }
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error('Publish stable failed:', error)
@@ -486,8 +503,8 @@ export function EditorContent({
       return
     }
     const filename = tabBar.activeTab
-    if (!filename || !isManagedScriptFilename(filename)) {
-      notification.warning('Select a .ts or .js script file to lock version')
+    if (!filename || (!isManagedScriptFilename(filename) && !isManagedSkillFilename(filename))) {
+      notification.warning('Select a script or skill file to lock version')
       return
     }
     setVersionConfirm({ open: true, mode: 'lock', filename })
@@ -498,18 +515,18 @@ export function EditorContent({
       return
     }
     const filename = tabBar.activeTab
-    if (!filename || !isManagedScriptFilename(filename)) {
-      notification.warning('Select a .ts or .js script file to unlock version')
+    if (!filename || (!isManagedScriptFilename(filename) && !isManagedSkillFilename(filename))) {
+      notification.warning('Select a script or skill file to unlock version')
       return
     }
     if (!activeScriptOta?.lockedVersion) {
-      notification.warning('Script is not fleet-locked')
+      notification.warning('Artifact is not fleet-locked')
       return
     }
     setVersionConfirm({ open: true, mode: 'unlock', filename })
   }, [tabBar.activeTab, activeScriptOta?.lockedVersion, isPublishing, isSaving, notification])
 
-  const canPublishStable = Boolean(tabBar.activeTab && isManagedScriptFilename(tabBar.activeTab))
+  const canPublishStable = Boolean(tabBar.activeTab && (isManagedScriptFilename(tabBar.activeTab) || isManagedSkillFilename(tabBar.activeTab)))
   const activeArtifactType: EditorArtifactType = !tabBar.activeTab
     ? null
     : isManagedSkillFilename(tabBar.activeTab)

@@ -4,6 +4,7 @@
  * Never persists plaintext API keys, tokens, secrets, passwords, cookies, or auth headers.
  */
 
+import { maskRegisteredRuntimeSecrets } from '../security/runtime-secret-mask'
 import { isSensitiveObjectKey, maskSensitiveTokens, redactSensitiveValue } from '../security/secret-rules'
 
 const EXTRA_LOG_SENSITIVE_KEY_RE = /^script[-_]?key$/i
@@ -17,7 +18,7 @@ const MAX_ARRAY_ITEMS = 20
  */
 export function redactLogString(raw: string): string {
   if (!raw || typeof raw !== 'string') return ''
-  const cleaned = maskSensitiveTokens(raw)
+  const cleaned = maskSensitiveTokens(maskRegisteredRuntimeSecrets(raw))
   return cleaned.length > MAX_STRING_CHARS ? `${cleaned.slice(0, MAX_STRING_CHARS)}…[truncated]` : cleaned
 }
 

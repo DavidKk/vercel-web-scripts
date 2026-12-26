@@ -55,6 +55,9 @@ export interface PopupMessages {
   loggerViewer: string
   loggerOff: string
   manageScripts: string
+  manageVault: string
+  lockVault: string
+  vaultLockedToast: string
   manageLocalRules: string
   quickAddLocalRule: string
   summonInPageAgent: string
@@ -78,6 +81,7 @@ export interface NavMessages {
   servers: string
   capabilities: string
   scripts: string
+  vault: string
   permissions: string
   rules: string
   logs: string
@@ -308,6 +312,7 @@ export interface PermissionsMessages {
   capDownload: string
   capCaptureScreenshot: string
   capUnsafeWindow: string
+  capVault: string
   modalTitle: string
   modalDesc: string
   modalRememberLabel: string
@@ -1163,6 +1168,181 @@ export interface WorkspaceMessages {
   badgeTeam: string
 }
 
+export interface VaultMessages {
+  title: string
+  desc: string
+  unlockModalTitle: string
+  unlockModalDesc: string
+  passphrasePlaceholder: string
+  unlockAction: string
+  passphraseRequired: string
+  unlockFailed: string
+  setupTabCreate: string
+  setupTabPair: string
+  setupTitle: string
+  setupDesc: string
+  passphraseLabel: string
+  confirmPassphraseLabel: string
+  confirmPassphrasePlaceholder: string
+  passphraseMinLenError: string
+  passphraseMismatchError: string
+  createAction: string
+  backupTitle: string
+  backupDesc: string
+  backupKeyLabel: string
+  backupAcknowledge: string
+  enterVaultAction: string
+  pairTitle: string
+  pairDesc: string
+  vaultKeyLabel: string
+  vaultKeyPlaceholder: string
+  vaultKeyRequiredError: string
+  pairAction: string
+  pairedToast: string
+  lockedTitle: string
+  lockedDesc: string
+  lockedCooldownMsg: string
+  repairWithKeyLink: string
+  addCredential: string
+  editCredential: string
+  syncNow: string
+  syncing: string
+  syncSuccessToast: string
+  lockNow: string
+  lockedToast: string
+  autoLockLabel: string
+  autoLock15m: string
+  autoLock30m: string
+  autoLock60m: string
+  autoLockSession: string
+  autoLockUpdatedToast: string
+  searchPlaceholder: string
+  emptyTitle: string
+  emptyDesc: string
+  noCredentialSelected: string
+  noCredentialHint: string
+  sectionIdentity: string
+  sectionPolicy: string
+  colKey: string
+  colType: string
+  colHosts: string
+  colSync: string
+  colActions: string
+  typeLogin: string
+  typeSecret: string
+  syncCloud: string
+  syncLocalOnly: string
+  confirmEachUseBadge: string
+  fieldKey: string
+  fieldKeyPlaceholder: string
+  fieldKeyInvalidError: string
+  fieldType: string
+  fieldTypeDesc: string
+  fieldUsername: string
+  fieldUsernameDesc: string
+  fieldUsernamePlaceholder: string
+  fieldValue: string
+  fieldValueDesc: string
+  fieldValuePlaceholder: string
+  fieldValueRequiredError: string
+  fieldHosts: string
+  fieldHostsPlaceholder: string
+  fieldHostsHint: string
+  fieldHostsRequiredError: string
+  fieldSyncEnabled: string
+  fieldSyncEnabledDesc: string
+  fieldRequireConfirm: string
+  fieldRequireConfirmDesc: string
+  fieldNote: string
+  fieldNoteDesc: string
+  fieldNotePlaceholder: string
+  savedToast: string
+  deletedToast: string
+  deleteConfirmTitle: string
+  deleteConfirmMsg: string
+  copyUsageSnippet: string
+  copiedSnippetToast: string
+  showSecret: string
+  hideSecret: string
+  openSidepanelBannerTitle: string
+  openSidepanelUnlockDesc: string
+  openSidepanelCaptureDesc: string
+  openSidepanelAction: string
+  sidepanelCaptureTitle: string
+  sidepanelCaptureDesc: string
+  sidepanelSaveAndContinue: string
+  uninitializedListHint: string
+  lockedListHint: string
+  resetVault: string
+  resetVaultLink: string
+  resetConfirmTitle: string
+  resetConfirmMsg: string
+  resetConfirmBtn: string
+  resetSuccessToast: string
+  settingsNav: string
+  settingsTitle: string
+  settingsDesc: string
+  notConfiguredTitle: string
+  notConfiguredDesc: string
+  goToSettingsAction: string
+  sessionStatusLabel: string
+  statusUnlockedBadge: string
+  statusLockedBadge: string
+  changePassphraseTitle: string
+  changePassphraseDesc: string
+  currentPassphraseLabel: string
+  currentPassphraseHint: string
+  newPassphraseLabel: string
+  changePassphraseAction: string
+  passphraseChangedToast: string
+  dangerZoneTitle: string
+  dangerZoneDesc: string
+  settingsGroupSession: string
+  settingsGroupSecurity: string
+  setupPassphraseHint: string
+  setupConfirmHint: string
+  pairPassphraseHint: string
+  sessionUnlockedDesc: string
+  autoLockDesc: string
+  deviceKeyRowTitle: string
+  deviceKeyRowDesc: string
+  syncLastAt: string
+  syncNever: string
+  settingsGroupDeviceAnd2fa: string
+  passkeysRowTitle: string
+  passkeysRowDesc: string
+  passkeyAddBtn: string
+  passkeyNamePlaceholder: string
+  passkeyEmptyHint: string
+  passkeyRegisteredBadge: string
+  passkeyNotRegisteredBadge: string
+  passkeyUnlockRequiredTooltip: string
+  passkeyUnsupportedTooltip: string
+  passkeyAddedToast: string
+  passkeyRemovedToast: string
+  passkeyDeleteConfirmTitle: string
+  passkeyDeleteConfirmMsg: string
+  passkeyUnlockBtn: string
+  totpRowTitle: string
+  totpRowDesc: string
+  totpEnabledBadge: string
+  totpNotEnabledBadge: string
+  totpUnlockRequiredTooltip: string
+  totpEnableBtn: string
+  totpDisableBtn: string
+  totpSetupStepDesc: string
+  totpCodePlaceholder: string
+  totpVerifyAndEnableBtn: string
+  totpEnabledToast: string
+  totpDisabledToast: string
+  totpRecoveryCardTitle: string
+  totpRecoveryCardDesc: string
+  totpUnlockTab: string
+  passphraseUnlockTab: string
+  totpUnlockBtn: string
+  totpRequiredForCloudHint: string
+}
+
 export interface MessageTree {
   common: CommonMessages
   popup: PopupMessages
@@ -1184,4 +1364,5 @@ export interface MessageTree {
   editor: EditorMessages
   settings: SettingsMessages
   workspace: WorkspaceMessages
+  vault: VaultMessages
 }

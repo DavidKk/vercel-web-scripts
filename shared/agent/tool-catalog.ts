@@ -104,6 +104,13 @@ export const BUILTIN_TOOL_CATALOG: readonly ToolCatalogEntry[] = [
   { name: 'ext_rules_delete', tier: 'L2', priority: 'P1', readOnly: false, aliases: ['删除规则', '移除规则', '解绑规则', 'delete rule', 'remove rule'] },
   { name: 'ext_config_update', tier: 'L1', priority: 'P0', readOnly: false, aliases: ['修改配置', '插件设置', 'update config'] },
   { name: 'ext_open_admin', tier: 'L1', priority: 'P0', readOnly: false, aliases: ['打开后台', '管理页面', 'open admin'] },
+  {
+    name: 'ext_vault_list',
+    tier: 'L1',
+    priority: 'P0',
+    readOnly: true,
+    aliases: ['凭据列表', '密码保险箱', '密钥列表', '账号密码', 'vault', 'secrets', 'credentials', 'login password'],
+  },
   { name: 'ext_skills_list', tier: 'L1', priority: 'P0', readOnly: true, aliases: ['技能列表', 'list skills'] },
   { name: 'ext_skills_get', tier: 'L2', priority: 'P0', readOnly: true, aliases: ['读取技能', 'read skill'] },
   { name: 'ext_skills_toggle', tier: 'L1', priority: 'P0', readOnly: false, aliases: ['启用技能', '禁用技能', 'toggle skill'] },

@@ -1254,6 +1254,103 @@ interface TabBarHandle {
 declare function GME_ensureExplorerLib(): Promise<ExplorerLibApi | null>
 
 /**
+ * Decrypted credential returned by `GME_getSecret(key)` after passing `allowedHosts`,
+ * script `vault` permission, and First-Unlock Master Passphrase authentication.
+ */
+interface GME_VaultSecretResult {
+  /** Vault secret key identifier */
+  key: string
+  /** Credential kind (`login` or `secret`) */
+  type: 'login' | 'secret'
+  /** Optional login username when `type === 'login'` */
+  username?: string
+  /** Decrypted password, API key, or bearer token */
+  value: string
+}
+
+/**
+ * Target DOM input(s) accepted by `GME_fillSecret`:
+ * a single CSS selector, an `HTMLElement`, or a `{ username, password, value }` field map.
+ */
+type GME_FillSecretTarget =
+  | string
+  | HTMLElement
+  | {
+      username?: string | HTMLElement
+      password?: string | HTMLElement
+      value?: string | HTMLElement
+    }
+
+/**
+ * Options for `GME_fillSecret`.
+ */
+interface GME_FillSecretOptions {
+  /** Field to inject when `target` is a single selector or element (defaults to `'value'`) */
+  field?: 'value' | 'username'
+}
+
+/**
+ * Zero-plaintext result returned by `GME_fillSecret`.
+ */
+interface GME_FillSecretResult {
+  /** True when at least one form input was filled */
+  ok: boolean
+  /** Names of filled credential fields */
+  filled: Array<'username' | 'password' | 'value'>
+  /** Error message when `ok === false` */
+  error?: string
+}
+
+/**
+ * Blindly fill `<input>` / `<textarea>` form controls from the E2EE Secret Vault via the Isolated Content Script
+ * without exposing raw password strings to webpage JavaScript.
+ * @param target CSS selector, DOM element, or `{ username, password }` selector/element map
+ * @param secretKey Vault credential key configured in `Admin -> Vault`
+ * @param options Optional single-input field selector (`'value'` or `'username'`)
+ * @returns Promise resolving to `{ ok, filled, error? }`
+ */
+declare function GME_fillSecret(target: GME_FillSecretTarget, secretKey: string, options?: GME_FillSecretOptions): Promise<GME_FillSecretResult>
+
+/**
+ * Retrieve a decrypted secret by key from the E2EE Secret Vault.
+ * Throws `VAULT_KEY_NOT_FOUND` immediately when the key does not exist (use `GME_ensureSecret` instead
+ * if you want missing credentials to trigger input in the Chrome Native Side Panel).
+ * @param secretKey Vault credential key configured in `Admin -> Vault`
+ * @returns Promise resolving to `{ key, type, username?, value }`
+ */
+declare function GME_getSecret(secretKey: string): Promise<GME_VaultSecretResult>
+
+/**
+ * Options for `GME_ensureSecret(secretKey, options?)`.
+ */
+interface GME_EnsureSecretOptions {
+  /** Credential kind shown in the Chrome Native Side Panel capture card when missing (defaults to `'login'`) */
+  type?: 'login' | 'secret'
+  /** Human-readable display label shown in the Side Panel card (defaults to `secretKey`) */
+  label?: string
+  /** Optional hint explaining why the script needs this credential */
+  description?: string
+  /** Default multi-device E2EE cloud sync state in the Side Panel card (defaults to `true`) */
+  syncEnabled?: boolean
+  /** Force opening the Side Panel input card to update/overwrite an existing credential */
+  forceUpdate?: boolean
+  /** When `false`, ensures the credential is stored without returning plaintext `value` to script JS (e.g. before `GME_fillSecret`) */
+  returnValue?: boolean
+}
+
+/**
+ * Ensure a credential exists in the E2EE Secret Vault for the current website:
+ * - If `secretKey` already exists (and `forceUpdate` is not set), behaves like `GME_getSecret(secretKey)`.
+ * - If `secretKey` is missing (or `forceUpdate: true`), prompts the user strictly inside the **Chrome Native Side Panel**
+ *   (never rendering password inputs inside webpage DOM), binds `allowedHosts` to the current tab's hostname,
+ *   encrypts & saves the credential, and resolves immediately so the script can continue without a reload.
+ * @param secretKey Vault credential key identifier (`[a-zA-Z0-9_.-]{1,64}`)
+ * @param options Optional capture form type, label, description, sync flag, or `forceUpdate`
+ * @returns Promise resolving to `{ key, type, username?, value }`
+ */
+declare function GME_ensureSecret(secretKey: string, options?: GME_EnsureSecretOptions): Promise<GME_VaultSecretResult>
+
+/**
  * Browser File System Access API type definitions (ambient global declarations)
  */
 interface Window {

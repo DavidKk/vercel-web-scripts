@@ -39,6 +39,7 @@ import {
 import { loadAgentLlmConfig, loadAgentPrefs, updateActiveModelId } from './agent-storage'
 import { createThinkingCardElement, finalizeThinkingCard, updateThinkingCard } from './agent-thinking-card'
 import { filterToolsForAgent } from './agent-tools'
+import { VaultSidepanelPromptController } from './vault-prompt-card'
 
 /**
  * Pretty-print JSON tool summaries for readable wrapping in the tool card body.
@@ -93,6 +94,7 @@ export class MmSidepanelApp extends HTMLElement {
   private activeApprovalId = ''
   private activeUpgradeBanner: UpgradeBannerHandle | null = null
   private activeWakeBanner: WakeBannerHandle | null = null
+  private vaultPromptCtrl: VaultSidepanelPromptController | null = null
   private handledWakeIds = new Set<string>()
   private slashMenuCtrl: SidebarSlashMenuController | null = null
   private chatScrollRefresh: (() => void) | null = null
@@ -110,6 +112,7 @@ export class MmSidepanelApp extends HTMLElement {
     void this.refreshActiveTab().then(() => {
       void this.refreshWebMcpToolsStatus()
       void this.syncPendingAgentWake()
+      void this.vaultPromptCtrl?.refresh(this.activeTabId)
     })
   }
 
@@ -155,6 +158,11 @@ export class MmSidepanelApp extends HTMLElement {
     this.bindEvents()
     this.bindPanelScrollIndicators()
     this.syncComposerSendState()
+    const chatMain = this.querySelector<HTMLElement>('[data-ref="chat-main"]')
+    if (chatMain) {
+      this.vaultPromptCtrl = new VaultSidepanelPromptController(chatMain)
+      void this.vaultPromptCtrl.refresh(this.activeTabId)
+    }
     chrome.tabs.onActivated.addListener(this.onTabActivated)
     chrome.tabs.onUpdated.addListener(this.onTabUpdated)
     chrome.webNavigation.onHistoryStateUpdated.addListener(this.onHistoryStateUpdated)
@@ -219,6 +227,8 @@ export class MmSidepanelApp extends HTMLElement {
     this.activeUpgradeBanner = null
     this.activeWakeBanner?.cancel()
     this.activeWakeBanner = null
+    this.vaultPromptCtrl?.destroy()
+    this.vaultPromptCtrl = null
     // Disconnect runtime subscriber port WITHOUT aborting background runs on panel close.
     if (this.runtimeClient) {
       this.runtimeClient.destroy()
@@ -1935,6 +1945,8 @@ export class MmSidepanelApp extends HTMLElement {
     }
     this.activeWakeBanner?.cancel()
     this.activeWakeBanner = null
+    this.vaultPromptCtrl?.destroy()
+    this.vaultPromptCtrl = null
 
     if (wake.mode === 'silent' && !this.isAgentBusy()) {
       this.handledWakeIds.add(wake.wakeId)

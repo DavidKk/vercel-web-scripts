@@ -374,6 +374,20 @@ export class MmPopupApp extends HTMLElement {
     this.querySelector('[data-action="scripts"]')?.addEventListener('click', () => {
       void sendShellMessage({ type: 'OPEN_SCRIPTS_PAGE' })
     })
+    this.querySelector('[data-action="vault"]')?.addEventListener('click', () => {
+      void sendShellMessage({ type: 'OPEN_ADMIN_PAGE', page: 'admin.html#vault' })
+    })
+    this.querySelector('[data-action="vault-lock"]')?.addEventListener('click', (event) => {
+      event.stopPropagation()
+      void sendShellMessage({ type: 'VAULT_LOCK' }).then((res) => {
+        if (!res.ok) {
+          this.showToast(res.error, true)
+          return
+        }
+        this.querySelector('[data-ref="vault-lock-btn"]')?.classList.add('hidden')
+        this.showToast(t('popup.vaultLockedToast'))
+      })
+    })
     this.querySelector('[data-action="rules-page"]')?.addEventListener('click', () => {
       void sendShellMessage({ type: 'OPEN_RULES_PAGE' })
     })
@@ -710,6 +724,7 @@ export class MmPopupApp extends HTMLElement {
       network.checked = s.networkEnabled
     }
     void this.syncInPageAgentToggle()
+    void this.syncVaultLockButton()
     this.syncLogOutputTabs(s.logOutputMode)
     this.renderVersionFooter({ presetVersion: s.presetVersion, runtimeStage: s.runtimeStage, presetLoading: false })
     this.renderExtensionUpdateHint(s)
@@ -727,6 +742,18 @@ export class MmPopupApp extends HTMLElement {
       input.checked = data[AGENT_PILL_ENABLED_STORAGE_KEY] !== false
     } catch {
       input.checked = true
+    }
+  }
+
+  private async syncVaultLockButton(): Promise<void> {
+    const btn = this.querySelector<HTMLElement>('[data-ref="vault-lock-btn"]')
+    if (!btn) return
+    try {
+      const res = await sendShellMessage({ type: 'VAULT_GET_STATUS' })
+      const unlocked = res.ok && 'vaultStatus' in res && res.vaultStatus?.state === 'unlocked'
+      btn.classList.toggle('hidden', !unlocked)
+    } catch {
+      btn.classList.add('hidden')
     }
   }
 

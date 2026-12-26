@@ -168,6 +168,7 @@ function buildRuntimeSummary() {
       scriptLoggingRuntime: ['createScriptGMELogger', 'createScriptLogger', 'enterScriptLogScope', 'exitScriptLogScope'],
       webMcp: ['GME_registerWebMcpTool'],
       agentAndScriptModel: ['GME_hasSiteAdapter', 'GME_askModel', 'GME_askSmallModel', 'GME_requestAgent', 'GME_reportProbeStatus'],
+      secretVault: ['GME_getSecret', 'GME_fillSecret', 'GME_ensureSecret'],
     },
     integrationPaths: {
       httpMcp: {

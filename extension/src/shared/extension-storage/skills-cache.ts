@@ -3,12 +3,16 @@
  * for Skills. The backing Gist / server (`*.skill.md`) remains the Single Source of Truth.
  */
 
+import { resolveScriptOtaPolicy, type ScriptOtaPolicy } from '@shared/script-ota-policy'
 import { isManagedSkillFilename } from '@shared/skills/filenames'
 import { parseSkillMarkdown } from '@shared/skills/parser'
 import { BUILTIN_SKILLS } from '@shared/skills/presets'
 import type { SkillDescriptor, SkillTriggerSpec } from '@shared/skills/types'
 
 import { fetchWithServiceAuth } from '../extension-auth'
+import { readAcceptAlphaMapForScriptKey } from './accept-alpha'
+import { readAutoUpgradeMapForScriptKey } from './auto-upgrade'
+import { loadScriptInstalledMapForScriptKey } from './script-installed'
 import { ensureExtensionServicesState } from './services-state'
 
 export const SKILLS_CACHE_STORAGE_PREFIX = 'vws_skills_cache:'
@@ -22,7 +26,12 @@ interface CachedRemoteSkillEntry {
   version?: string
   compactHint?: string
   triggers?: SkillTriggerSpec
+  updatedAt?: number
+  contentHash?: string
+  ota?: ScriptOtaPolicy
   content: string
+  alphaContent?: string
+  stableContent?: string
 }
 
 interface SkillsCacheEnvelope {
@@ -150,8 +159,9 @@ export async function deleteLocalSkillDraft(id: string): Promise<boolean> {
 
 /**
  * Load cached remote Skills across all enabled scriptKeys.
+ * @param options Optional flags (`includeUninstalled: true` keeps skills uninstalled on this browser for Admin list display)
  */
-export async function loadCachedRemoteSkills(): Promise<SkillDescriptor[]> {
+export async function loadCachedRemoteSkills(options?: { includeUninstalled?: boolean }): Promise<SkillDescriptor[]> {
   const state = await ensureExtensionServicesState()
   const enabledServices = state.services.filter((s) => s.enabled !== false && s.scriptKey.trim())
   const seenScriptKeys = new Set<string>()
@@ -169,18 +179,28 @@ export async function loadCachedRemoteSkills(): Promise<SkillDescriptor[]> {
     if (!envelope || !Array.isArray(envelope.skills)) continue
 
     const baseUrl = service.baseUrl.trim().replace(/\/+$/, '')
-    for (const entry of envelope.skills) {
-      if (!entry || !isManagedSkillFilename(entry.filename)) continue
-      const parsed = parseSkillMarkdown(entry.content || '')
+    const validEntries = envelope.skills.filter((e): e is CachedRemoteSkillEntry => Boolean(e && isManagedSkillFilename(e.filename)))
+    const entryFilenames = validEntries.map((e) => e.filename)
+    const [acceptAlphaMap, installedMap] = await Promise.all([
+      readAcceptAlphaMapForScriptKey(scriptKey, entryFilenames),
+      loadScriptInstalledMapForScriptKey(scriptKey, entryFilenames, new Map(validEntries.map((e) => [e.filename, e.contentHash]))),
+    ])
+    for (const entry of validEntries) {
+      if (!options?.includeUninstalled && installedMap.get(entry.filename) === false) {
+        continue
+      }
+      const useAlpha = acceptAlphaMap.get(entry.filename) === true
+      const effectiveContent = useAlpha ? (entry.alphaContent ?? entry.content ?? '') : (entry.stableContent ?? entry.content ?? '')
+      const parsed = parseSkillMarkdown(effectiveContent)
       const id = `remote:${scriptKey}:${entry.filename}`
       out.push({
         id,
-        name: entry.name || parsed.name,
-        description: entry.description || parsed.description,
-        version: entry.version || parsed.version,
-        compactHint: entry.compactHint || parsed.compactHint,
-        triggers: entry.triggers || parsed.triggers,
-        content: entry.content || '',
+        name: parsed.name || entry.name,
+        description: parsed.description || entry.description,
+        version: parsed.version || entry.version,
+        compactHint: parsed.compactHint || entry.compactHint,
+        triggers: parsed.triggers || entry.triggers,
+        content: effectiveContent,
         body: parsed.body,
         source: {
           type: 'remote',
@@ -190,7 +210,7 @@ export async function loadCachedRemoteSkills(): Promise<SkillDescriptor[]> {
           baseUrl,
         },
         enabled: enabledMap[id] !== false,
-        updatedAt: envelope.gistUpdatedAt || envelope.syncedAt,
+        updatedAt: entry.updatedAt || envelope.gistUpdatedAt || envelope.syncedAt,
       })
     }
   }
@@ -248,14 +268,46 @@ export async function syncRemoteSkillsForEnabledServices(): Promise<{
           gistUpdatedAt?: number
         }
       }
-      const files = Array.isArray(body.data?.files) ? body.data.files : []
+      const files = (Array.isArray(body.data?.files) ? body.data.files : []).filter((f): f is CachedRemoteSkillEntry => Boolean(f && isManagedSkillFilename(f.filename)))
+      const cacheStorageKey = skillsCacheKey(scriptKey)
+      const prevData = await chrome.storage.local.get(cacheStorageKey)
+      const prevEnvelope = prevData?.[cacheStorageKey] as SkillsCacheEnvelope | undefined
+      const prevByFile = new Map<string, CachedRemoteSkillEntry>()
+      for (const prevItem of prevEnvelope?.skills ?? []) {
+        if (prevItem && isManagedSkillFilename(prevItem.filename)) {
+          prevByFile.set(prevItem.filename, prevItem)
+        }
+      }
+      const autoUpgradeMap = await readAutoUpgradeMapForScriptKey(
+        scriptKey,
+        files.map((f) => f.filename)
+      )
+
+      const mergedSkills: CachedRemoteSkillEntry[] = files.map((incoming) => {
+        const normalizedOta = incoming.ota ? resolveScriptOtaPolicy(incoming.ota) : undefined
+        const deviceAutoUpgrade = autoUpgradeMap.get(incoming.filename) !== false
+        const serverAllowsAutoUpgrade = normalizedOta ? normalizedOta.autoUpgrade !== false && !normalizedOta.lockedVersion : true
+        const prev = prevByFile.get(incoming.filename)
+        if (prev && (!deviceAutoUpgrade || !serverAllowsAutoUpgrade)) {
+          // Freeze cached Skill content/version when device Auto-upgrade is OFF or fleet version is locked
+          return {
+            ...prev,
+            ...(normalizedOta ? { ota: normalizedOta } : {}),
+          }
+        }
+        return {
+          ...incoming,
+          ...(normalizedOta ? { ota: normalizedOta } : {}),
+        }
+      })
+
       const envelope: SkillsCacheEnvelope = {
         scope: `${baseUrl}|${scriptKey}`,
         gistUpdatedAt: Number(body.data?.gistUpdatedAt) || Date.now(),
         syncedAt: Date.now(),
-        skills: files.filter((f) => f && isManagedSkillFilename(f.filename)),
+        skills: mergedSkills,
       }
-      await chrome.storage.local.set({ [skillsCacheKey(scriptKey)]: envelope })
+      await chrome.storage.local.set({ [cacheStorageKey]: envelope })
       syncedCount += envelope.skills.length
     } catch (error) {
       errors.push(`${service.label || scriptKey}: ${error instanceof Error ? error.message : String(error)}`)

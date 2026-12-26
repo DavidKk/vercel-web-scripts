@@ -1,0 +1,391 @@
+        <div class="mm-servers-main">
+          <!-- Stage 1: Unconfigured / Needs Pairing — Full-width centered NODATA prompt (no left-right split) -->
+          <div class="flex min-h-0 flex-1 flex-col items-center justify-center bg-mm-canvas p-6" data-ref="unconfigured-stage">
+            <div class="mm-nodata">
+              <span class="mm-nodata-icon" data-icon="vault" aria-hidden="true"></span>
+              <p class="mm-nodata-title" data-i18n="vault.notConfiguredTitle">Vault Master Passphrase Not Configured</p>
+              <p class="mm-nodata-hint max-w-[420px]" data-i18n="vault.notConfiguredDesc">
+                Configure your Master Passphrase (or pair an existing cloud Vault) in Vault Settings first before storing site credentials.
+              </p>
+              <div class="mt-3">
+                <mm-button variant="primary">
+                  <button type="button" data-action="goto-vault-settings">
+                    <span data-icon="settings" class="mm-icon-slot" aria-hidden="true"></span>
+                    <span data-i18n="vault.goToSettingsAction">Configure Master Passphrase</span>
+                  </button>
+                </mm-button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Stage 2: Session Locked — Full-width centered unlock card (WebAuthn / 2FA TOTP / Master Passphrase) -->
+          <div class="hidden min-h-0 flex-1 flex-col items-center justify-center bg-mm-canvas p-6" data-ref="locked-stage">
+            <div class="w-full max-w-[400px] rounded-xl border border-solid border-mm-border-light bg-mm-surface p-5 shadow-mm-sm">
+              <div class="flex items-start gap-2.5">
+                <span class="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-mm-accent/10 text-mm-accent">
+                  <span data-icon="lock" class="mm-icon-slot h-4 w-4" aria-hidden="true"></span>
+                </span>
+                <div class="min-w-0">
+                  <h2 class="m-0 text-sm font-semibold leading-tight text-mm-ink" data-i18n="vault.lockedTitle">Vault is Locked</h2>
+                  <p class="mt-0.5 mb-0 text-[11px] leading-relaxed text-mm-text-muted" data-i18n="vault.lockedDesc">
+                    Enter your Master Passphrase to unlock this session.
+                  </p>
+                </div>
+              </div>
+              <div class="mt-3 hidden rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-400" data-ref="locked-cooldown"></div>
+
+              <!-- Optional 1-click WebAuthn Device Key unlock -->
+              <div class="mt-3.5 hidden flex-col gap-3" data-ref="locked-webauthn-wrap">
+                <mm-button variant="primary" class="w-full">
+                  <button type="button" class="w-full justify-center" data-action="locked-webauthn-unlock">
+                    <span data-icon="fingerprint" class="mm-icon-slot" aria-hidden="true"></span>
+                    <span data-i18n="vault.passkeyUnlockBtn">Unlock with WebAuthn</span>
+                  </button>
+                </mm-button>
+                <div class="h-px w-full bg-mm-border-light/75"></div>
+              </div>
+
+              <!-- Optional 2FA Quick-Unlock vs Passphrase tab switcher -->
+              <div class="mt-3.5 hidden grid-cols-2 gap-1 rounded-lg border border-solid border-mm-border-light bg-mm-canvas p-0.5" data-ref="locked-mode-tabs">
+                <button
+                  type="button"
+                  data-locked-tab="totp"
+                  class="cursor-pointer rounded-md border-0 px-2.5 py-1 font-sans text-xs font-medium transition-colors"
+                  data-i18n="vault.totpUnlockTab"
+                >2FA Code</button>
+                <button
+                  type="button"
+                  data-locked-tab="passphrase"
+                  class="cursor-pointer rounded-md border-0 px-2.5 py-1 font-sans text-xs font-medium transition-colors"
+                  data-i18n="vault.passphraseUnlockTab"
+                >Passphrase</button>
+              </div>
+
+              <form data-ref="unlock-form" class="mt-3.5 flex flex-col gap-2.5">
+                <div data-ref="locked-totp-field" class="hidden">
+                  <mm-input class="mm-input-combobox w-full">
+                    <input
+                      type="text"
+                      class="mm-input-script-key"
+                      data-ref="unlock-totp-code"
+                      inputmode="numeric"
+                      placeholder="6-digit code (or recovery code)"
+                      data-i18n-placeholder="vault.totpCodePlaceholder"
+                      autocomplete="one-time-code"
+                      spellcheck="false"
+                    />
+                    <div class="mm-input-trailing-group">
+                      <span class="mm-input-inline-divider" aria-hidden="true"></span>
+                      <button type="submit" class="mm-input-inline-btn mm-input-inline-btn--accent" data-ref="unlock-totp-submit">
+                        <span data-icon="unlock" class="mm-icon-slot" aria-hidden="true"></span>
+                        <span data-i18n="vault.unlockAction">Unlock</span>
+                      </button>
+                    </div>
+                  </mm-input>
+                </div>
+                <div data-ref="locked-passphrase-field">
+                  <mm-secret-input
+                    class="mm-input-combobox w-full"
+                    input-id="vaultLockedPassphraseInput"
+                    data-ref="unlock-passphrase"
+                    placeholder="Enter Master Passphrase"
+                    data-i18n-placeholder="vault.passphrasePlaceholder"
+                  >
+                    <div class="mm-input-trailing-group">
+                      <span class="mm-input-inline-divider" aria-hidden="true"></span>
+                      <button type="submit" class="mm-input-inline-btn mm-input-inline-btn--accent" data-ref="unlock-pass-submit">
+                        <span data-icon="unlock" class="mm-icon-slot" aria-hidden="true"></span>
+                        <span data-i18n="vault.unlockAction">Unlock</span>
+                      </button>
+                    </div>
+                  </mm-secret-input>
+                </div>
+                <p data-ref="unlock-error" class="mm-field-error hidden" role="alert"></p>
+                <div class="mt-0.5 flex items-center justify-end">
+                  <button
+                    type="button"
+                    data-action="goto-vault-settings-from-lock"
+                    class="cursor-pointer border-0 bg-transparent p-0 font-sans text-xs text-mm-text-muted underline hover:text-mm-ink"
+                    data-i18n="vault.settingsNav"
+                  >Vault Settings</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <!-- Stage 3: Unlocked — Pure Left List + Right Credential Editor split -->
+          <div class="mm-servers-body hidden" data-ref="split-stage">
+            <aside class="mm-servers-list-pane" aria-label="Credential Vault">
+              <div class="mm-servers-pane-head">
+                <div class="mm-servers-pane-head-copy">
+                  <h2 class="mm-servers-pane-title" data-i18n="vault.title">Credential Vault</h2>
+                  <p class="mm-servers-pane-desc" data-i18n="vault.desc">End-to-end encrypted (2SKD + AES-256-GCM) passwords and tokens for userscripts. Plaintext never leaves your unlocked browser session.</p>
+                </div>
+                <div class="mm-servers-pane-head-actions">
+                  <button
+                    type="button"
+                    data-action="sync-vault"
+                    class="mm-icon-btn"
+                    data-mm-tooltip="Sync E2EE"
+                    data-mm-tooltip-placement="bottom"
+                    data-i18n-tooltip="vault.syncNow"
+                    data-i18n-title="vault.syncNow"
+                    aria-label="Sync E2EE"
+                  >
+                    <span data-ref="sync-icon" data-icon="sync" class="mm-icon-slot"></span>
+                  </button>
+                  <button
+                    type="button"
+                    data-action="lock-vault"
+                    class="mm-icon-btn"
+                    data-mm-tooltip="Lock Now"
+                    data-mm-tooltip-placement="bottom"
+                    data-i18n-tooltip="vault.lockNow"
+                    data-i18n-title="vault.lockNow"
+                    aria-label="Lock Now"
+                  >
+                    <span data-icon="lock" class="mm-icon-slot"></span>
+                  </button>
+                  <button
+                    type="button"
+                    data-action="add-credential"
+                    class="mm-icon-btn"
+                    data-mm-tooltip="Add Credential"
+                    data-mm-tooltip-placement="bottom"
+                    data-i18n-tooltip="vault.addCredential"
+                    data-i18n-title="vault.addCredential"
+                    aria-label="Add Credential"
+                  >
+                    <span data-icon="plus" class="mm-icon-slot"></span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="hidden px-3 pt-2 pb-1" data-ref="search-wrap">
+                <mm-input>
+                  <span class="mm-input-icon" aria-hidden="true">
+                    <svg viewBox="0 0 20 20" fill="none">
+                      <path d="m14.1 14.1 3.4 3.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+                      <circle cx="8.7" cy="8.7" r="5.7" stroke="currentColor" stroke-width="1.7" />
+                    </svg>
+                  </span>
+                  <input
+                    type="text"
+                    inputmode="search"
+                    enterkeyhint="search"
+                    role="searchbox"
+                    data-ref="search"
+                    placeholder="Search credentials by key or domain..."
+                    data-i18n-placeholder="vault.searchPlaceholder"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                </mm-input>
+              </div>
+
+              <div class="mm-scroll-indicator-shell flex min-h-0 flex-1 flex-col">
+                <div class="mm-servers-list-scroll mm-scroll-indicator-scroller is-empty" data-ref="list-scroll">
+                  <ul class="mm-options-service-items hidden" data-ref="vault-list" role="listbox" aria-label="Credential list"></ul>
+                  <p class="mm-nodata-line" data-ref="vault-list-empty" data-i18n="vault.emptyDesc">
+                    Use + above to add passwords or API tokens bound to strict allowedHosts.
+                  </p>
+                </div>
+                <div class="mm-scroll-indicator-track" aria-hidden="true">
+                  <span class="mm-scroll-indicator-thumb"></span>
+                </div>
+              </div>
+            </aside>
+
+            <div class="mm-servers-detail-pane" data-ref="vault-detail">
+              <div class="mm-servers-pane-head">
+                <div class="mm-servers-pane-head-copy">
+                  <h2 id="vault-detail-title" class="mm-servers-pane-title" data-ref="detail-pane-title" data-i18n="vault.editCredential">Edit Credential</h2>
+                  <p class="mm-servers-pane-desc" data-ref="detail-pane-desc" data-i18n="vault.desc">End-to-end encrypted (2SKD + AES-256-GCM) passwords and tokens for userscripts.</p>
+                </div>
+              </div>
+
+              <div class="mm-servers-detail-body is-empty" data-ref="detail-body">
+<%- include('../partials/nodata-empty', {
+  dataRef: 'detail-empty',
+  title: 'No credential selected',
+  hint: 'Select a credential from the list on the left, or click + to add one.',
+  i18nTitleKey: 'vault.noCredentialSelected',
+  i18nHintKey: 'vault.noCredentialHint',
+}) %>
+
+                <div class="mm-servers-detail-form hidden" data-ref="detail-form">
+                  <div class="mm-scroll-indicator-shell mm-servers-detail-scroll-shell flex min-h-0 flex-1 flex-col">
+                    <div class="mm-servers-detail-scroll mm-scroll-indicator-scroller !pb-[40vh]" data-ref="form-scroll">
+                      <section class="mm-options-section" aria-labelledby="vault-identity-title">
+                        <div class="mm-options-section-head">
+                          <h2 id="vault-identity-title" class="mm-options-section-title" data-i18n="vault.sectionIdentity">Credential &amp; Secret</h2>
+                          <span class="mm-options-section-meta" data-i18n="servers.metaRequired">Required</span>
+                        </div>
+
+                        <div class="mm-options-field-grid mm-options-field-grid-single">
+                          <mm-field class="mm-options-field mm-options-field-lr">
+                            <div class="mm-options-row-copy">
+                              <label for="vaultKeyInput" class="mm-label" data-i18n="vault.fieldKey">Credential Key</label>
+                              <p class="mm-field-desc" data-i18n="vault.fieldKeyInvalidError">Use 1-64 characters: letters, numbers, dot (.), underscore (_), or hyphen (-).</p>
+                            </div>
+                            <div class="mm-options-row-control">
+                              <mm-input>
+                                <input id="vaultKeyInput" type="text" data-ref="field-key" placeholder="e.g. github.pat or erp.login" data-i18n-placeholder="vault.fieldKeyPlaceholder" autocomplete="off" spellcheck="false" />
+                              </mm-input>
+                            </div>
+                          </mm-field>
+
+                          <mm-field class="mm-options-field mm-options-field-lr">
+                            <div class="mm-options-row-copy">
+                              <label for="vaultTypeSelect" class="mm-label" data-i18n="vault.fieldType">Credential Type</label>
+                              <p class="mm-field-desc" data-i18n="vault.fieldTypeDesc">Choose Login for username + password, or Secret for standalone API keys and tokens.</p>
+                            </div>
+                            <div class="mm-options-row-control">
+                              <mm-select id="vaultTypeSelect">
+                                <input type="hidden" data-ref="field-type" value="login" aria-label="Credential Type" />
+                                <button type="button" class="mm-select-trigger" data-ref="select-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Credential Type">
+                                  <span class="mm-select-leading mm-icon-slot" data-ref="select-leading" data-icon="userAvatar" aria-hidden="true"></span>
+                                  <span class="mm-select-value" data-ref="select-value" data-i18n="vault.typeLogin">Login (User + Password)</span>
+                                  <%- include('../partials/mm-select-chevron') %>
+                                </button>
+                                <div class="mm-select-menu" role="listbox">
+                                  <button type="button" class="mm-select-option" data-value="login" aria-selected="true">
+                                    <span class="mm-select-option-icon mm-icon-slot" data-icon="userAvatar" aria-hidden="true"></span>
+                                    <span class="mm-select-option-label" data-i18n="vault.typeLogin">Login (User + Password)</span>
+                                  </button>
+                                  <button type="button" class="mm-select-option" data-value="secret" aria-selected="false">
+                                    <span class="mm-select-option-icon mm-icon-slot" data-icon="vault" aria-hidden="true"></span>
+                                    <span class="mm-select-option-label" data-i18n="vault.typeSecret">Token / Secret</span>
+                                  </button>
+                                </div>
+                              </mm-select>
+                            </div>
+                          </mm-field>
+
+                          <mm-field class="mm-options-field mm-options-field-lr" data-ref="username-row">
+                            <div class="mm-options-row-copy">
+                              <label for="vaultUsernameInput" class="mm-label" data-i18n="vault.fieldUsername">Username / Account</label>
+                              <p class="mm-field-desc" data-i18n="vault.fieldUsernameDesc">Optional login account or email address returned alongside the password.</p>
+                            </div>
+                            <div class="mm-options-row-control">
+                              <mm-input>
+                                <input id="vaultUsernameInput" type="text" data-ref="field-username" placeholder="Optional account or email" data-i18n-placeholder="vault.fieldUsernamePlaceholder" autocomplete="off" />
+                              </mm-input>
+                            </div>
+                          </mm-field>
+
+                          <mm-field class="mm-options-field mm-options-field-lr">
+                            <div class="mm-options-row-copy">
+                              <label for="vaultValueInput" class="mm-label" data-i18n="vault.fieldValue">Password / Secret Value</label>
+                              <p class="mm-field-desc" data-i18n="vault.fieldValueDesc">Encrypted locally with AES-256-GCM before storage or cloud sync.</p>
+                            </div>
+                            <div class="mm-options-row-control">
+                              <mm-secret-input
+                                input-id="vaultValueInput"
+                                data-ref="field-value"
+                                placeholder="Enter secret value"
+                                data-i18n-placeholder="vault.fieldValuePlaceholder"
+                              ></mm-secret-input>
+                            </div>
+                          </mm-field>
+
+                          <mm-field class="mm-options-field mm-options-field-lr">
+                            <div class="mm-options-row-copy">
+                              <label for="vaultNoteInput" class="mm-label" data-i18n="vault.fieldNote">Note (encrypted)</label>
+                              <p class="mm-field-desc" data-i18n="vault.fieldNoteDesc">Optional memo sealed inside the encrypted payload alongside the secret.</p>
+                            </div>
+                            <div class="mm-options-row-control">
+                              <mm-input>
+                                <input id="vaultNoteInput" type="text" data-ref="field-note" placeholder="Optional memo encrypted inside payload" data-i18n-placeholder="vault.fieldNotePlaceholder" autocomplete="off" />
+                              </mm-input>
+                            </div>
+                          </mm-field>
+                        </div>
+                      </section>
+
+                      <section class="mm-options-section" aria-labelledby="vault-policy-title">
+                        <div class="mm-options-section-head">
+                          <h2 id="vault-policy-title" class="mm-options-section-title" data-i18n="vault.sectionPolicy">Domain Scope &amp; Security Policy</h2>
+                        </div>
+
+                        <div class="mm-options-field-grid mm-options-field-grid-single">
+                          <mm-field class="mm-options-field">
+                            <label for="vaultHostsTagInput" class="mm-label" data-i18n="vault.fieldHosts">Allowed Hosts</label>
+                            <p class="mm-field-desc" data-i18n="vault.fieldHostsHint">Exact host or *.domain.tld only. Press Enter or comma to add. Broad wildcards (*, *.com) are rejected.</p>
+                            <div class="mm-tag-input mt-1.5" data-tag-input="field-hosts">
+                              <div class="mm-tag-input-list" data-ref="tag-list"></div>
+                              <input
+                                id="vaultHostsTagInput"
+                                type="text"
+                                class="mm-tag-input-field"
+                                data-ref="tag-entry"
+                                placeholder="github.com, *.internal.corp.com"
+                                data-i18n-placeholder="vault.fieldHostsPlaceholder"
+                                autocomplete="off"
+                                spellcheck="false"
+                              />
+                              <input type="hidden" data-ref="field-hosts" />
+                            </div>
+                          </mm-field>
+                        </div>
+
+                        <div class="mm-options-toggle-card">
+                          <div class="mm-options-toggle-copy">
+                            <span class="mm-options-toggle-title" data-i18n="vault.fieldSyncEnabled">Multi-device E2EE cloud sync</span>
+                            <span class="mm-options-toggle-text" data-i18n="vault.fieldSyncEnabledDesc">Sync zero-knowledge AES-256-GCM ciphertext to your Magky server. Turn off to keep strictly on this device.</span>
+                          </div>
+                          <mm-switch>
+                            <label class="mm-switch-control">
+                              <input type="checkbox" class="mm-switch-input" data-ref="field-sync-enabled" checked />
+                              <span class="mm-switch-track" aria-hidden="true"></span>
+                              <span class="mm-switch-thumb" aria-hidden="true"></span>
+                            </label>
+                          </mm-switch>
+                        </div>
+
+                        <div class="mm-options-toggle-card">
+                          <div class="mm-options-toggle-copy">
+                            <span class="mm-options-toggle-title" data-i18n="vault.fieldRequireConfirm">Prompt confirmation on every script access</span>
+                            <span class="mm-options-toggle-text" data-i18n="vault.fieldRequireConfirmDesc">Disables persistent "Always allow" for this credential so every script access asks for approval.</span>
+                          </div>
+                          <mm-switch>
+                            <label class="mm-switch-control">
+                              <input type="checkbox" class="mm-switch-input" data-ref="field-require-confirm" />
+                              <span class="mm-switch-track" aria-hidden="true"></span>
+                              <span class="mm-switch-thumb" aria-hidden="true"></span>
+                            </label>
+                          </mm-switch>
+                        </div>
+
+                        <p class="mm-field-error hidden" data-ref="form-error" role="alert"></p>
+                      </section>
+                    </div>
+                    <div class="mm-scroll-indicator-track" aria-hidden="true">
+                      <span class="mm-scroll-indicator-thumb"></span>
+                    </div>
+                  </div>
+
+                  <div class="mm-servers-form-actions">
+                    <div class="mm-servers-form-actions-btns">
+                      <mm-button variant="secondary" data-ref="copy-snippet-wrap">
+                        <button type="button" data-action="copy-snippet">
+                          <span data-icon="copy" class="mm-icon-slot"></span>
+                          <span data-i18n="vault.copyUsageSnippet">Copy GME_getSecret snippet</span>
+                        </button>
+                      </mm-button>
+                      <mm-button variant="danger" data-ref="delete-item-wrap">
+                        <button type="button" data-action="delete-item" data-i18n="common.delete">Delete</button>
+                      </mm-button>
+                      <mm-button variant="secondary" class="hidden" data-ref="cancel-create-wrap">
+                        <button type="button" data-action="cancel-create" data-i18n="common.cancel">Cancel</button>
+                      </mm-button>
+                      <mm-button variant="primary">
+                        <button type="button" data-action="save-item" data-i18n="common.save">Save</button>
+                      </mm-button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
