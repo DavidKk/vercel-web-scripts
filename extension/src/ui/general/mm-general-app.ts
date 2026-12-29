@@ -11,6 +11,7 @@ import {
   RETENTION_MAX_TOTAL_BYTES_OPTIONS,
   SERVICE_RETENTION_MAX_AGE_OPTIONS,
 } from '@shared/logging/types'
+import type { ShellLogOutputMode } from '@shared/shell-log-output'
 
 import { subscribeAdminViewActivated } from '../admin/mm-admin-view-lifecycle'
 import type { MmSearchSelect } from '../mm-form-components/mm-search-select'
@@ -18,11 +19,12 @@ import { hydrateMmIcons } from '../mm-icons'
 import { MmToast } from '../shared/mm-toast'
 
 /**
- * Logs settings subview (`#logs/settings`) configuring age, total capacity, and per-entry size cap
- * for both Extension Operation Logs and Extension Agent Logs.
+ * Log settings sub-page (`#settings/logs`) configuring output mode, age, total capacity,
+ * and per-entry size cap for both Extension Operation Logs and Extension Agent Logs.
  */
 export class MmGeneralApp extends HTMLElement {
   private bound = false
+  private logOutputMode: ShellLogOutputMode = 'console'
   private logRetention: LogRetentionConfig = { ...DEFAULT_EXTENSION_LOG_RETENTION }
   private agentRetention: LogRetentionConfig = { ...DEFAULT_AGENT_TRACE_RETENTION }
   private unsubscribeAutoLocalize: (() => void) | undefined
@@ -39,6 +41,9 @@ export class MmGeneralApp extends HTMLElement {
     this.unsubscribeLocale = subscribeLocale(() => {
       this.syncOptions()
     })
+    this.querySelector('[data-ref="general-log-output-mode"]')?.addEventListener('change', () => {
+      void this.saveLogOutputMode()
+    })
     this.querySelector('[data-action="reset-all-retention"]')?.addEventListener('click', () => {
       void this.resetAllRetention()
     })
@@ -46,8 +51,8 @@ export class MmGeneralApp extends HTMLElement {
       void this.saveAllRetention()
     })
     void this.loadRetention()
-    this.unsubscribeAdminView = subscribeAdminViewActivated('logs', (route) => {
-      if (route.subview === 'settings') {
+    this.unsubscribeAdminView = subscribeAdminViewActivated('settings', (route) => {
+      if (route.subview === 'logs') {
         void this.loadRetention()
       }
     })
@@ -64,7 +69,14 @@ export class MmGeneralApp extends HTMLElement {
 
   private async loadRetention(): Promise<void> {
     try {
-      const [logRes, agentRes] = await Promise.all([sendShellMessage({ type: 'GET_DEBUG_LOG_RETENTION' }), sendShellMessage({ type: 'GET_AGENT_TRACE_RETENTION' })])
+      const [statusRes, logRes, agentRes] = await Promise.all([
+        sendShellMessage({ type: 'GET_STATUS', network: false }),
+        sendShellMessage({ type: 'GET_DEBUG_LOG_RETENTION' }),
+        sendShellMessage({ type: 'GET_AGENT_TRACE_RETENTION' }),
+      ])
+      if (statusRes.ok && 'status' in statusRes && statusRes.status?.logOutputMode) {
+        this.logOutputMode = statusRes.status.logOutputMode
+      }
       if (logRes.ok && 'debugLogRetention' in logRes && logRes.debugLogRetention) {
         this.logRetention = logRes.debugLogRetention
       }
@@ -77,6 +89,23 @@ export class MmGeneralApp extends HTMLElement {
     }
   }
 
+  private async saveLogOutputMode(): Promise<void> {
+    const el = this.querySelector('[data-ref="general-log-output-mode"]') as MmSearchSelect | null
+    const raw = el?.getValue()
+    if (raw !== 'console' && raw !== 'logviewer' && raw !== 'none') return
+    if (raw === this.logOutputMode) return
+    const prev = this.logOutputMode
+    this.logOutputMode = raw
+    const res = await sendShellMessage({ type: 'SET_LOG_OUTPUT_MODE', mode: raw })
+    if (!res.ok) {
+      this.logOutputMode = prev
+      this.syncOptions()
+      this.toast.show(res.error || t('popup.failedToast'), 'warn')
+      return
+    }
+    this.toast.show(t('logs.outputSaved'), 'success')
+  }
+
   private setSelect(ref: string, options: Array<{ value: string; label: string }>, value: number): void {
     const el = this.querySelector(`[data-ref="${ref}"]`) as MmSearchSelect | null
     if (!el) return
@@ -85,6 +114,17 @@ export class MmGeneralApp extends HTMLElement {
   }
 
   private syncOptions(): void {
+    const outputModeOpts: Array<{ value: string; label: string }> = [
+      { value: 'console', label: t('popup.loggerConsole') },
+      { value: 'logviewer', label: t('popup.loggerViewer') },
+      { value: 'none', label: t('popup.loggerOff') },
+    ]
+    const outputModeEl = this.querySelector('[data-ref="general-log-output-mode"]') as MmSearchSelect | null
+    if (outputModeEl) {
+      outputModeEl.setOptions(outputModeOpts)
+      outputModeEl.setValue(this.logOutputMode)
+    }
+
     const ageOpts = SERVICE_RETENTION_MAX_AGE_OPTIONS.map((opt) => ({ value: String(opt.value), label: t(opt.labelKey) }))
     const totalOpts = RETENTION_MAX_TOTAL_BYTES_OPTIONS.map((val) => ({ value: String(val), label: formatLogBytes(val) }))
     const entryOpts = RETENTION_MAX_ENTRY_BYTES_OPTIONS.map((val) => ({ value: String(val), label: formatLogBytes(val) }))

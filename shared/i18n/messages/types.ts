@@ -41,7 +41,9 @@ export interface PopupMessages {
   subtitleNotConfigured: string
   extensionEnabled: string
   thisTabOnly: string
+  thisDomain: string
   allTabs: string
+  manageDisabledDomains: string
   reloadExtension: string
   servers: string
   updateRuntime: string
@@ -86,6 +88,8 @@ export interface NavMessages {
   rules: string
   logs: string
   general: string
+  settings: string
+  settingsDesc: string
   models: string
   agents: string
   kicker: string
@@ -469,6 +473,26 @@ export interface LogsMessages {
   agentEmpty: string
   resetDefault: string
   resetDone: string
+  outputCardTitle: string
+  outputCardDesc: string
+  outputModeLabel: string
+  outputModeDesc: string
+  outputSaved: string
+  excludedDomainsTitle: string
+  excludedDomainsDesc: string
+  excludedDomainsClear: string
+  excludedDomainsSaved: string
+  viewerPersist: string
+  viewerPersistHint: string
+  viewerIncludePrevious: string
+  viewerIncludePreviousActive: string
+  viewerIncludePreviousDisabled: string
+  viewerNoLogsSession: string
+  viewerNoLogsYet: string
+  viewerNoMatching: string
+  viewerCopied: string
+  viewerCopyFailed: string
+  viewerStoreUnavailable: string
 }
 
 export interface ModelsMessages {

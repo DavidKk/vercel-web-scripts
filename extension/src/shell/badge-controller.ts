@@ -109,7 +109,7 @@ export function clearBadgeTimersForTab(tabId: number): void {
 /**
  * @param isShellEnabledForTab Async shell gate for the tab
  */
-export function createBadgeRefreshHandler(isShellEnabledForTab: (tabId: number) => Promise<boolean>): (tabId: number, url?: string) => Promise<void> {
+export function createBadgeRefreshHandler(isShellEnabledForTab: (tabId: number, url?: string) => Promise<boolean>): (tabId: number, url?: string) => Promise<void> {
   return async function updateBadgeForTab(tabId: number, url?: string): Promise<void> {
     const target: BadgeTarget = { tabId }
     await ensureTabTriggerHydrated()
@@ -120,7 +120,7 @@ export function createBadgeRefreshHandler(isShellEnabledForTab: (tabId: number) 
       await applyBadgeColors(target, BADGE_BACKGROUND)
       return
     }
-    const shellEnabled = await isShellEnabledForTab(tabId)
+    const shellEnabled = await isShellEnabledForTab(tabId, url)
     const resolved = resolveBadgeDisplay({
       isHttpTab: true,
       shellEnabled,

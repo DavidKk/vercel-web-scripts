@@ -14,7 +14,7 @@ const ADMIN_VIEW_ROUTES: Record<string, string> = {
   inpage: 'admin.html#agents/inpage',
   logs: 'admin.html#logs',
   agent_logs: 'admin.html#logs/agent',
-  settings: 'admin.html#logs/settings',
+  settings: 'admin.html#settings',
 }
 
 function isSafeHttpUrl(raw: string): boolean {

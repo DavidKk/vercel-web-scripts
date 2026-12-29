@@ -253,15 +253,21 @@ export function subscribeCommandPaletteCommands(listener: () => void): () => voi
 
 /**
  * Open the unified Kiki Pill directly in command mode (`>` prefix).
+ * @returns Nothing
  */
 export function GME_openCommandPalette(): void {
   if (typeof document === 'undefined' || typeof window === 'undefined') return
   window.dispatchEvent(new CustomEvent('vws:agent_open', { detail: { mode: 'command' } }))
 }
 
-// Replay early script registrations.
-// Dev-only DEBUG commands are registered from `preset/src/entry-ui.ts` so the pure registry
-// module can also be imported safely by Magky Server (`InPageAgentPillHost`).
-ensureCrossWorldCommandBridge()
-drainGlobalPreCommands()
-broadcastLocalCommandsToOtherWorlds()
+/**
+ * Initialize the cross-world command palette bridge and replay early pre-registered commands.
+ * Invoked explicitly by `preset-ui.js` (`entry-ui.ts`) so importing this module in
+ * `content-bridge.js` never attaches window listeners or dispatches events on disabled tabs.
+ * @returns Nothing
+ */
+export function initCommandPaletteBridge(): void {
+  ensureCrossWorldCommandBridge()
+  drainGlobalPreCommands()
+  broadcastLocalCommandsToOtherWorlds()
+}

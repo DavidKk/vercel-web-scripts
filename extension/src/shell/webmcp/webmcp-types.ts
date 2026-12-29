@@ -11,6 +11,7 @@ export type WebMcpProxyReason =
   | 'no_document'
   | 'invalid_tab'
   | 'non_http_tab'
+  | 'shell_disabled'
   | 'user_scripts_unavailable'
   | 'injection_failed'
   | 'csp_blocked'

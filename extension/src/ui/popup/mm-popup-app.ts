@@ -1,6 +1,13 @@
 import { getExtensionVersion } from '@ext/bridge/extension-context'
 import { formatDebugLogMessage } from '@ext/shared/debug-log-utils'
-import { buildQuickRuleScriptSelectOptions, loadExtensionConfig, loadGmScopeForScriptKey, readPresetProjectVersion, readRuntimeOtaStage } from '@ext/shared/extension-storage'
+import {
+  buildQuickRuleScriptSelectOptions,
+  isShellEnabledForTab,
+  loadExtensionConfig,
+  loadGmScopeForScriptKey,
+  readPresetProjectVersion,
+  readRuntimeOtaStage,
+} from '@ext/shared/extension-storage'
 import { fetchExtensionUpdateInfo } from '@ext/shared/extension-update-check'
 import { sendShellMessage } from '@ext/shared/messages'
 import { reportDebugLog } from '@ext/shared/report-debug-log'
@@ -19,12 +26,10 @@ import {
   subscribeLocale,
   t,
 } from '@shared/i18n'
-import type { ShellLogOutputMode } from '@shared/shell-log-output'
 import { currentThemePreference, setTheme, subscribeTheme, THEME_ICONS_SVG, themeIconSvg, type ThemePreference } from '@shared/theme'
 import { createTraceId } from '@shared/trace-id'
 import { showCustomConfirm } from '@shared/ui/confirm-dialog'
 
-import { bindAdminNavIndicator, syncAdminNavIndicator } from '../admin/mm-admin-nav'
 import { bindScrollIndicator, refreshScrollIndicator } from '../mm-form-components/scroll-indicator'
 import { hydrateIconSlot, hydrateMmIcons, setIconSlotLoading } from '../mm-icons'
 import { bindComboClickTrigger } from '../shared/combo-click-trigger'
@@ -55,6 +60,7 @@ export class MmPopupApp extends HTMLElement {
   private shellDisableMenuOpen = false
   private shellDisableMenuOutsideListener: ((event: MouseEvent) => void) | null = null
   private shellEnabledOnActiveTab = true
+  private activeTabHost = ''
   private versionFooterComboCleanup: (() => void) | null = null
   private versionFooterDownloadPending = false
   private static readonly QUICK_RULE_RECENT_SCRIPT_KEY = 'vws_popup_quick_rule_recent_script'
@@ -96,10 +102,6 @@ export class MmPopupApp extends HTMLElement {
       this.onDocClickBound = true
     }
 
-    const logNav = this.querySelector('[data-ref="log-output-tabs"]')
-    if (logNav instanceof HTMLElement) {
-      bindAdminNavIndicator(logNav)
-    }
     this.bindEvents()
     this.ensureVersionFooterInitial()
     void this.hydrateCachedPresetVersion()
@@ -343,10 +345,23 @@ export class MmPopupApp extends HTMLElement {
       this.closeShellDisableMenu()
       void this.run(() => sendShellMessage({ type: 'SET_SHELL_ENABLED', enabled: false, scope: 'tab' }), 'shell-master')
     })
+    this.querySelector('[data-action="shell-disable-domain"]')?.addEventListener('click', (event) => {
+      event.stopPropagation()
+      if (!this.activeTabHost) {
+        return
+      }
+      this.closeShellDisableMenu()
+      void this.run(() => sendShellMessage({ type: 'SET_SHELL_ENABLED', enabled: false, scope: 'domain' }), 'shell-master')
+    })
     this.querySelector('[data-action="shell-disable-all"]')?.addEventListener('click', (event) => {
       event.stopPropagation()
       this.closeShellDisableMenu()
       void this.run(() => sendShellMessage({ type: 'SET_SHELL_ENABLED', enabled: false, scope: 'global' }), 'shell-master')
+    })
+    this.querySelector('[data-action="shell-disable-manage"]')?.addEventListener('click', (event) => {
+      event.stopPropagation()
+      this.closeShellDisableMenu()
+      void sendShellMessage({ type: 'OPEN_ADMIN_PAGE', page: 'admin.html#settings' })
     })
     this.querySelector('[data-action="shell-reload"]')?.addEventListener('click', (event) => {
       event.stopPropagation()
@@ -402,8 +417,11 @@ export class MmPopupApp extends HTMLElement {
       void this.setInPageAgentEnabled(checked)
     })
     this.querySelector('[data-action="open-inpage-agent"]')?.addEventListener('click', () => {
-      void chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
-        if (tab?.id) {
+      if (!this.shellEnabledOnActiveTab) {
+        return
+      }
+      void chrome.tabs.query({ active: true, currentWindow: true }).then(async ([tab]) => {
+        if (tab?.id && (await isShellEnabledForTab(tab.id, tab.url))) {
           chrome.tabs.sendMessage(tab.id, { type: 'MAGICKMONKEY_OPEN_AGENT_PILL' }).catch(() => undefined)
         }
         window.close()
@@ -412,15 +430,17 @@ export class MmPopupApp extends HTMLElement {
     this.querySelector('[data-action="open-agent"]')?.addEventListener('click', () => {
       void (async () => {
         let useInjected = false
-        try {
-          const data = await chrome.storage.local.get(AGENT_INJECTED_DRAWER_STORAGE_KEY)
-          useInjected = data[AGENT_INJECTED_DRAWER_STORAGE_KEY] === true
-        } catch {
-          useInjected = false
+        if (this.shellEnabledOnActiveTab) {
+          try {
+            const data = await chrome.storage.local.get(AGENT_INJECTED_DRAWER_STORAGE_KEY)
+            useInjected = data[AGENT_INJECTED_DRAWER_STORAGE_KEY] === true
+          } catch {
+            useInjected = false
+          }
         }
         if (useInjected) {
           const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
-          if (tab?.id) {
+          if (tab?.id && (await isShellEnabledForTab(tab.id, tab.url))) {
             chrome.tabs.sendMessage(tab.id, { type: 'MAGICKMONKEY_OPEN_AGENT_DRAWER' }).catch(() => undefined)
           }
           window.close()
@@ -446,14 +466,6 @@ export class MmPopupApp extends HTMLElement {
     this.querySelector('[data-ref="network"]')?.addEventListener('change', (e) => {
       const checked = (e.target as HTMLInputElement).checked
       void this.run(() => sendShellMessage({ type: 'SET_NETWORK', enabled: checked }), 'network')
-    })
-    this.querySelectorAll('[data-log-mode]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const mode = (btn as HTMLElement).dataset.logMode
-        if (mode === 'console' || mode === 'logviewer' || mode === 'none') {
-          void this.setLogOutputMode(mode)
-        }
-      })
     })
     this.querySelector('[data-action="quick-add-rule"]')?.addEventListener('click', () => {
       void this.submitQuickRule()
@@ -613,21 +625,11 @@ export class MmPopupApp extends HTMLElement {
       if (btn) {
         btn.disabled = loading
       }
-      this.querySelectorAll('[data-action="shell-disable-tab"], [data-action="shell-disable-all"], [data-action="shell-reload"]').forEach((el) => {
+      this.querySelectorAll(
+        '[data-action="shell-disable-tab"], [data-action="shell-disable-domain"], [data-action="shell-disable-all"], [data-action="shell-disable-manage"], [data-action="shell-reload"]'
+      ).forEach((el) => {
         ;(el as HTMLButtonElement).disabled = loading
       })
-      return
-    }
-
-    if (action === 'log-output') {
-      this.querySelectorAll<HTMLButtonElement>('[data-log-mode]').forEach((btn) => {
-        btn.disabled = loading
-      })
-      const logNav = this.querySelector('[data-ref="log-output-tabs"]')
-      if (logNav instanceof HTMLElement) {
-        logNav.style.pointerEvents = loading ? 'none' : ''
-        logNav.style.opacity = loading ? '0.6' : ''
-      }
       return
     }
 
@@ -725,7 +727,6 @@ export class MmPopupApp extends HTMLElement {
     }
     void this.syncInPageAgentToggle()
     void this.syncVaultLockButton()
-    this.syncLogOutputTabs(s.logOutputMode)
     this.renderVersionFooter({ presetVersion: s.presetVersion, runtimeStage: s.runtimeStage, presetLoading: false })
     this.renderExtensionUpdateHint(s)
     this.syncShellMasterSwitch(s)
@@ -772,7 +773,7 @@ export class MmPopupApp extends HTMLElement {
       if (typeof chrome !== 'undefined' && chrome?.tabs?.query) {
         const tabs = await chrome.tabs.query({})
         for (const tab of tabs) {
-          if (tab.id) {
+          if (tab.id != null && (await isShellEnabledForTab(tab.id, tab.url))) {
             chrome.tabs
               .sendMessage(tab.id, {
                 type: 'MAGICKMONKEY_PILL_CONFIG_CHANGED',
@@ -791,9 +792,10 @@ export class MmPopupApp extends HTMLElement {
     }
   }
 
-  private syncShellMasterSwitch(status: { shellEnabledOnActiveTab: boolean; shellGloballyEnabled: boolean }): void {
+  private syncShellMasterSwitch(status: { shellEnabledOnActiveTab: boolean; shellGloballyEnabled: boolean; shellDisabledByDomain: boolean; activeTabHost: string }): void {
     const enabled = status.shellEnabledOnActiveTab
     this.shellEnabledOnActiveTab = enabled
+    this.activeTabHost = status.activeTabHost || ''
     const icon = this.querySelector('[data-ref="shell-master-icon"]') as HTMLElement | null
     const btn = this.querySelector('[data-action="shell-master"]') as HTMLButtonElement | null
     if (icon) {
@@ -802,8 +804,21 @@ export class MmPopupApp extends HTMLElement {
       icon.classList.toggle('mm-icon-slot-danger', !enabled)
     }
     if (btn) {
-      btn.title = enabled ? 'Disable extension' : 'Extension disabled — click to enable'
+      btn.title = enabled
+        ? 'Disable extension'
+        : status.shellDisabledByDomain && this.activeTabHost
+          ? `Extension disabled on ${this.activeTabHost} — click to enable`
+          : 'Extension disabled — click to enable'
       btn.setAttribute('aria-expanded', this.shellDisableMenuOpen ? 'true' : 'false')
+    }
+    const domainBtn = this.querySelector('[data-action="shell-disable-domain"]') as HTMLButtonElement | null
+    if (domainBtn) {
+      domainBtn.disabled = !this.activeTabHost
+      domainBtn.title = this.activeTabHost || ''
+    }
+    const summonInPageAgentBtn = this.querySelector('[data-action="open-inpage-agent"]') as HTMLButtonElement | null
+    if (summonInPageAgentBtn) {
+      summonInPageAgentBtn.disabled = !enabled
     }
     if (!enabled) {
       this.closeShellDisableMenu()
@@ -1062,35 +1077,6 @@ export class MmPopupApp extends HTMLElement {
       return { ok: false, error: res.error }
     }
     return { ok: true, message: 'message' in res ? (res.message ?? 'Local rule added.') : 'Local rule added.' }
-  }
-
-  private syncLogOutputTabs(mode: ShellLogOutputMode): void {
-    const tabs = this.querySelectorAll<HTMLButtonElement>('[data-log-mode]')
-    tabs.forEach((btn) => {
-      if (btn.dataset.logMode === mode) {
-        btn.setAttribute('aria-current', 'page')
-      } else {
-        btn.removeAttribute('aria-current')
-      }
-    })
-    syncAdminNavIndicator(this)
-  }
-
-  private async setLogOutputMode(mode: ShellLogOutputMode): Promise<void> {
-    const traceId = createTraceId()
-    this.syncLogOutputTabs(mode)
-    this.setActionLoading('log-output', true)
-    try {
-      const res = await sendShellMessage({ type: 'SET_LOG_OUTPUT_MODE', mode })
-      if (!res.ok) {
-        this.showToast(res.error ?? t('popup.failedToast'), true)
-        await this.refresh({ network: false })
-        return
-      }
-      this.logPopupAction('log-output', 'info', traceId, 'OK')
-    } finally {
-      this.setActionLoading('log-output', false)
-    }
   }
 
   private async submitQuickRule(): Promise<void> {

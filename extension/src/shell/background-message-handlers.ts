@@ -1,16 +1,20 @@
 import { setBadgeRuntimeHint } from '@ext/shared/badge-runtime-hint'
 import {
   addScriptKeyRule,
+  addShellDisabledDomain,
   clearAllRuntimeCachesForEnabledScriptKeys,
   disableShellForTab,
   disableShellGlobally,
   enableShellMaster,
   ensureExtensionServicesState,
+  extractHttpHostname,
   getEnabledScriptKeys,
   getIncognitoLogCollectionEnabled,
+  getShellDisabledDomains,
   getShellGloballyEnabled,
   getShellNetworkEnabled,
   isShellEnabledForTab,
+  isUrlDisabledByDomainList,
   listScriptPermissionRegistryRows,
   loadLocalRulesForEnabledScriptKeys,
   loadQuickAddRuleContext,
@@ -18,9 +22,11 @@ import {
   refreshScriptListsForEnabledScriptKeys,
   removePersistentPermissionEntryByKey,
   removeScriptKeyRule,
+  removeShellDisabledDomain,
   resetRuntimeStateForEnabledScriptKeys,
   resolveEditorServiceConfig,
   setIncognitoLogCollectionEnabled,
+  setShellDisabledDomains,
   setShellLogOutputMode,
   setShellNetworkEnabled,
   syncRulesForEnabledScriptKeys,
@@ -80,9 +86,7 @@ import { handleDebugClearTabSessionPermissions, handleDebugPermissionPrompt, han
 import { buildStatus, refreshAllBadges, updateBadgeForTab } from './background-status'
 import { getActiveTab, isReloadableTabUrl, reloadAllReloadableTabs, reloadTab } from './background-tab-utils'
 import { applyBootstrapRuntimeHint, scheduleInitializingIdleFallback } from './badge-controller'
-import { disableCspStripForPageUrl } from './csp-dnr-rules'
-import { reloadTabOnceForCsp } from './csp-tab-reload'
-import { CSP_RELOAD_SCHEDULED_MESSAGE, executeInMainWorldScriptForTab } from './csp-user-script-executor'
+import { executeInMainWorldScriptForTab } from './csp-user-script-executor'
 import {
   appendDebugLog,
   clearDebugLogs,
@@ -413,6 +417,9 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
       if (tabId == null) {
         return { ok: false, error: 'No tab for runtime load.' }
       }
+      if (!(await isShellEnabledForTab(tabId))) {
+        return { ok: false, error: 'Extension is disabled on this tab.' }
+      }
       try {
         const runtimeLoadResults = await ensureRuntimeLoad({
           tabId,
@@ -550,10 +557,35 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
     case 'GET_SHELL_ENABLED_FOR_SENDER': {
       const tabId = sender?.tab?.id
       const incognito = sender?.tab?.incognito === true
+      const senderUrl = message.url || sender?.tab?.url
       if (tabId == null) {
-        return { ok: true, shellEnabled: await getShellGloballyEnabled(), incognito }
+        const [globalEnabled, disabledDomains] = await Promise.all([getShellGloballyEnabled(), getShellDisabledDomains()])
+        return { ok: true, shellEnabled: globalEnabled && !isUrlDisabledByDomainList(senderUrl, disabledDomains), incognito }
       }
-      return { ok: true, shellEnabled: await isShellEnabledForTab(tabId), incognito }
+      return { ok: true, shellEnabled: await isShellEnabledForTab(tabId, senderUrl), incognito }
+    }
+    case 'GET_SHELL_DISABLED_DOMAINS': {
+      return { ok: true, disabledDomains: await getShellDisabledDomains() }
+    }
+    case 'SET_SHELL_DISABLED_DOMAINS': {
+      const previous = await getShellDisabledDomains()
+      const disabledDomains = await setShellDisabledDomains(message.domains)
+      const allTabs = await chrome.tabs.query({}).catch(() => [])
+      for (const openTab of allTabs) {
+        if (openTab.id == null || !openTab.url) continue
+        const wasDisabled = isUrlDisabledByDomainList(openTab.url, previous)
+        const nowDisabled = isUrlDisabledByDomainList(openTab.url, disabledDomains)
+        if (!wasDisabled && nowDisabled) {
+          chrome.tabs
+            .sendMessage(openTab.id, {
+              type: 'MAGICKMONKEY_SHELL_ENABLED_CHANGED',
+              payload: { enabled: false },
+            })
+            .catch(() => undefined)
+        }
+      }
+      await refreshAllBadges()
+      return { ok: true, disabledDomains }
     }
     case 'SYNC_CLOUDFLARE_CHALLENGE_SHELL_DISABLE': {
       const tabId = sender?.tab?.id
@@ -579,6 +611,13 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
         await enableShellMaster(tab?.id, {
           clearAllTabDisables: wasGlobalOff || tab?.id == null,
         })
+        const activeHost = extractHttpHostname(tab?.url)
+        if (activeHost) {
+          const disabledDomains = await getShellDisabledDomains()
+          if (isUrlDisabledByDomainList(tab?.url, disabledDomains)) {
+            await removeShellDisabledDomain(activeHost)
+          }
+        }
         if (wasGlobalOff) {
           await reloadAllReloadableTabs()
         } else {
@@ -587,8 +626,41 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
         await refreshAllBadges()
         return { ok: true, message: 'Extension enabled.' }
       }
+      if (message.scope === 'domain') {
+        const host = extractHttpHostname(tab?.url)
+        if (!host) {
+          return { ok: false, error: 'Current tab has no HTTP(S) domain.' }
+        }
+        const disabledDomains = await addShellDisabledDomain(host)
+        const allTabs = await chrome.tabs.query({}).catch(() => [])
+        const matchingTabs = allTabs.filter((openTab) => openTab.id != null && isUrlDisabledByDomainList(openTab.url, disabledDomains))
+        for (const openTab of matchingTabs) {
+          if (openTab.id != null) {
+            chrome.tabs
+              .sendMessage(openTab.id, {
+                type: 'MAGICKMONKEY_SHELL_ENABLED_CHANGED',
+                payload: { enabled: false },
+              })
+              .catch(() => undefined)
+          }
+        }
+        await Promise.all(matchingTabs.map((openTab) => reloadTab(openTab)))
+        await refreshAllBadges()
+        return { ok: true, message: `Extension disabled on ${host}.` }
+      }
       if (message.scope === 'global') {
         await disableShellGlobally()
+        const allTabs = await chrome.tabs.query({}).catch(() => [])
+        for (const openTab of allTabs) {
+          if (openTab.id != null) {
+            chrome.tabs
+              .sendMessage(openTab.id, {
+                type: 'MAGICKMONKEY_SHELL_ENABLED_CHANGED',
+                payload: { enabled: false },
+              })
+              .catch(() => undefined)
+          }
+        }
         await reloadAllReloadableTabs()
         await refreshAllBadges()
         return { ok: true, message: 'Extension disabled on all tabs.' }
@@ -598,6 +670,12 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
           return { ok: false, error: 'No active tab.' }
         }
         await disableShellForTab(tab.id)
+        chrome.tabs
+          .sendMessage(tab.id, {
+            type: 'MAGICKMONKEY_SHELL_ENABLED_CHANGED',
+            payload: { enabled: false },
+          })
+          .catch(() => undefined)
         await reloadTab(tab)
         await refreshAllBadges()
         return { ok: true, message: 'Extension disabled on this tab.' }
@@ -923,39 +1001,28 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
       return { ok: true }
     }
     case 'ENSURE_CSP_STRIP_RELOAD_FOR_INJECTION': {
-      const tabId = sender?.tab?.id
-      const tabUrl = message.details.pageUrl || sender?.tab?.url || ''
-      if (tabId == null || !tabUrl) {
-        return { ok: false, error: 'No sender tab for CSP strip reload.' }
-      }
-      const reload = await reloadTabOnceForCsp(tabId, tabUrl)
-      return { ok: true, cspReloadScheduled: reload === 'reloaded' }
+      return { ok: true, cspReloadScheduled: false }
     }
     case 'EXECUTE_USER_SCRIPT': {
       const tabId = sender?.tab?.id
-      const tabUrl = sender?.tab?.url ?? ''
       if (tabId == null) {
         return { ok: false, error: 'No sender tab for main-world execute.' }
+      }
+      if (!(await isShellEnabledForTab(tabId))) {
+        return { ok: false, error: 'Extension is disabled on this tab.' }
       }
       const { mode } = message.details
       const source = mode === 'preset' ? { decls: message.details.decls, presetCode: message.details.presetCode } : { withBody: message.details.withBody }
       const result = await executeInMainWorldScriptForTab(tabId, mode, source)
       if (result.ok) {
-        await disableCspStripForPageUrl(tabUrl)
         return { ok: true, message: 'Main-world execute complete.' }
       }
       if (result.cspBlocked) {
-        const reload = await reloadTabOnceForCsp(tabId, tabUrl)
-        if (reload === 'reloaded') {
-          return { ok: true, message: CSP_RELOAD_SCHEDULED_MESSAGE }
-        }
-        await disableCspStripForPageUrl(tabUrl)
         return {
           ok: false,
-          error: 'CSP blocked after tab reload; preset still cannot execute on this page.',
+          error: 'CSP blocked main-world script execution on this page.',
         }
       }
-      await disableCspStripForPageUrl(tabUrl)
       return { ok: false, error: result.message }
     }
     default:

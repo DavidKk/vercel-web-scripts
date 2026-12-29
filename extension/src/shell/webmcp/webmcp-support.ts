@@ -30,6 +30,8 @@ export function buildWebMcpSupportHints(reason: WebMcpProxyReason): string[] {
       ]
     case 'non_http_tab':
       return ['仅支持 http(s) 页面 Tab；chrome:// 与 extension:// 页面不可用。']
+    case 'shell_disabled':
+      return ['扩展已在此标签页停用。']
     case 'user_scripts_unavailable':
       return ['请在 chrome://extensions 中为本扩展启用 “Allow User Scripts”。']
     case 'csp_blocked':

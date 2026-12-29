@@ -11,12 +11,14 @@ import { LOCALE_STORAGE_KEY } from '@shared/i18n'
 
 import { executeInPageSandbox } from '../../../preset/src/ui/agent-pill/live-code-runner'
 import { isCloudflareChallengeRtTkUrl } from '../shared/extension-storage/shell-master-switch-pure'
+import type { ShellResponse } from '../shared/messages'
 import { stripSecretsFromModelProfilesJson } from '../shared/model-profiles-vault'
-import { installBridgeListeners } from './bridge-listeners'
+import { installBridgeListeners, uninstallBridgeListeners } from './bridge-listeners'
 import { LAUNCHER_SCRIPT_PREFIX } from './constants'
 import { getRuntimeId, isExtensionContextInvalidated, requestOpenAdminPage } from './extension-context'
-import { installUniversalInPageAgentHost } from './inpage-agent-host'
+import { installUniversalInPageAgentHost, teardownUniversalInPageAgentHost } from './inpage-agent-host'
 import { bootstrapPageBridge, notifyTabPageLoad } from './page-bootstrap'
+import { executeIsolatedPageTool, listIsolatedPageTools } from './page-tools-isolated'
 import { installPermissionAllowSyncListener } from './permission-allow-sync'
 import { installPermissionModalListener } from './permission-modal'
 import { installVaultUnlockModalListener } from './vault-unlock-modal'
@@ -47,13 +49,38 @@ if (isCloudflareChallengeRtTkUrl(pageUrl)) {
       isExtensionContextInvalidated(error)
     }
   }
-} else if (getRuntimeId()) {
+}
+
+async function isShellEnabledBeforeBridgeInit(url: string): Promise<boolean> {
+  if (!getRuntimeId()) return false
+  if (url.startsWith('http://') || url.startsWith('https://')) {
+    try {
+      await chrome.runtime.sendMessage({
+        type: 'SYNC_CLOUDFLARE_CHALLENGE_SHELL_DISABLE',
+        details: { url },
+      })
+    } catch (error) {
+      isExtensionContextInvalidated(error)
+    }
+  }
+  try {
+    const res = (await chrome.runtime.sendMessage({ type: 'GET_SHELL_ENABLED_FOR_SENDER', url })) as ShellResponse
+    return Boolean(res?.ok && 'shellEnabled' in res && res.shellEnabled === true)
+  } catch (error) {
+    isExtensionContextInvalidated(error)
+    return false
+  }
+}
+
+function initializeEnabledContentBridge(): void {
+  if (!getRuntimeId()) return
+  let bridgeShellActive = true
   installBridgeListeners()
   installPermissionModalListener()
   installPermissionAllowSyncListener()
   installVaultUnlockModalListener()
   const handleOpenAdmin = (event: Event): void => {
-    if (!getRuntimeId()) {
+    if (!bridgeShellActive || !getRuntimeId()) {
       window.removeEventListener('vws:open_admin_page', handleOpenAdmin as EventListener)
       document.removeEventListener('vws:open_admin_page', handleOpenAdmin as EventListener)
       return
@@ -66,6 +93,20 @@ if (isCloudflareChallengeRtTkUrl(pageUrl)) {
   document.addEventListener('vws:open_admin_page', handleOpenAdmin as EventListener)
   try {
     chrome.runtime.onMessage.addListener((message: { type?: string; payload?: unknown }, _sender, sendResponse) => {
+      if (message?.type === 'MAGICKMONKEY_SHELL_ENABLED_CHANGED') {
+        const enabled = (message.payload as { enabled?: unknown } | undefined)?.enabled
+        if (enabled === false) {
+          bridgeShellActive = false
+          teardownUniversalInPageAgentHost()
+          uninstallBridgeListeners()
+          window.removeEventListener('vws:open_admin_page', handleOpenAdmin as EventListener)
+          document.removeEventListener('vws:open_admin_page', handleOpenAdmin as EventListener)
+        }
+        return false
+      }
+      if (!bridgeShellActive) {
+        return false
+      }
       if (message?.type === 'MAGICKMONKEY_BRIDGE_PING') {
         sendResponse({ ok: true })
         return false
@@ -89,6 +130,15 @@ if (isCloudflareChallengeRtTkUrl(pageUrl)) {
         ]
         const runner = payload.provider === 'browser-local' && payload.model ? generateBrowserLocalTurn({ modelId: payload.model, messages }) : generateBrowserAiTurn({ messages })
         void runner.then((res) => sendResponse({ ok: true, text: res.text })).catch((err) => sendResponse({ ok: false, error: err instanceof Error ? err.message : String(err) }))
+        return true
+      }
+      if (message?.type === 'MAGICKMONKEY_LIST_ISOLATED_PAGE_TOOLS') {
+        sendResponse({ ok: true, tools: listIsolatedPageTools() })
+        return false
+      }
+      if (message?.type === 'MAGICKMONKEY_EXEC_ISOLATED_PAGE_TOOL') {
+        const payload = (message.payload ?? {}) as { name?: string; args?: Record<string, unknown> }
+        void executeIsolatedPageTool(String(payload.name ?? ''), payload.args && typeof payload.args === 'object' ? payload.args : {}).then((res) => sendResponse(res))
         return true
       }
       if (message?.type === 'MAGICKMONKEY_RUN_PAGE_SANDBOX') {
@@ -218,7 +268,7 @@ if (isCloudflareChallengeRtTkUrl(pageUrl)) {
       })
       .catch(() => undefined)
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== 'local') return
+      if (!bridgeShellActive || area !== 'local') return
       const isServerOwned = document.documentElement?.dataset?.magkyServerAgent === '1' || Boolean(document.querySelector('meta[name="magky-server-agent"]'))
       if (changes[MODEL_PROFILES_STORAGE_KEY]) {
         const sanitized = stripSecretsFromModelProfilesJson(changes[MODEL_PROFILES_STORAGE_KEY].newValue as string | undefined)
@@ -259,7 +309,7 @@ if (isCloudflareChallengeRtTkUrl(pageUrl)) {
   }
 
   const runtimeId = getRuntimeId()
-  void installUniversalInPageAgentHost()
+  void installUniversalInPageAgentHost({ preverifiedShellEnabled: true })
     .then(async () => {
       const isServerOwned = document.documentElement?.dataset?.magkyServerAgent === '1' || Boolean(document.querySelector('meta[name="magky-server-agent"]'))
       if (isServerOwned) return
@@ -285,4 +335,13 @@ if (isCloudflareChallengeRtTkUrl(pageUrl)) {
     notifyTabPageLoad()
     void bootstrapPageBridge().catch(() => undefined)
   }
+}
+
+if (!isCloudflareChallengeRtTkUrl(pageUrl) && getRuntimeId()) {
+  void isShellEnabledBeforeBridgeInit(pageUrl).then((enabled) => {
+    if (!enabled) {
+      return
+    }
+    initializeEnabledContentBridge()
+  })
 }

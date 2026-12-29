@@ -20,6 +20,7 @@ import { MmRulesApp } from '@ext/ui/rules/mm-rules-app'
 import { MmScriptsApp } from '@ext/ui/scripts/mm-scripts-app'
 import { mountScriptsDebugPanel } from '@ext/ui/scripts/mm-scripts-debug-panel'
 import { MmOptionsApp } from '@ext/ui/servers/mm-options-app'
+import { defineMmSettingsGeneralApp } from '@ext/ui/settings/mm-settings-general-app'
 import { defineMmTooltip, initMmTooltipDelegation } from '@ext/ui/shared/mm-tooltip'
 import { defineMmVaultApp } from '@ext/ui/vault/mm-vault-app'
 import { defineMmVaultSettingsApp } from '@ext/ui/vault/mm-vault-settings-app'
@@ -41,6 +42,7 @@ for (const sidebar of document.querySelectorAll<HTMLElement>('.mm-admin-subnav-s
 defineMmModelsApp()
 defineMmEmbeddingApp()
 defineMmInpageAgentConfig()
+defineMmSettingsGeneralApp()
 defineMmGeneralApp()
 defineMmAgentLogsApp()
 defineMmVaultApp()

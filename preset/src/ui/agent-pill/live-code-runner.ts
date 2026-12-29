@@ -4,6 +4,9 @@
 
 import { sanitizePageObservation, sanitizeString } from '@shared/agent/sensitive-filter'
 
+declare const __EXTENSION_IS_STORE_BUILD__: boolean | undefined
+const IS_STORE_BUILD = typeof __EXTENSION_IS_STORE_BUILD__ === 'boolean' && __EXTENSION_IS_STORE_BUILD__ === true
+
 export const MAGKY_AGENT_ELEMENT_ATTR = 'data-magky-agent-element'
 export const VWS_AGENT_ELEMENT_ATTR = MAGKY_AGENT_ELEMENT_ATTR
 const LEGACY_AGENT_ELEMENT_ATTR = 'data-vws-agent-element'
@@ -24,6 +27,13 @@ export interface SandboxExecutionResult {
  * @returns Execution result with sanitized output, logs, and modified element count
  */
 export async function executeInPageSandbox(code: string, doc: Document = document): Promise<SandboxExecutionResult> {
+  if (IS_STORE_BUILD) {
+    return {
+      ok: false,
+      logs: [],
+      error: 'Direct ad-hoc JavaScript execution is disabled in the store build. Save the snippet as a userscript to run it via Chrome User Scripts.',
+    }
+  }
   const logs: string[] = []
   let modifiedCount = 0
 

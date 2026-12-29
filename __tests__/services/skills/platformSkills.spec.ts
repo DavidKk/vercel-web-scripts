@@ -38,7 +38,7 @@ describe('platform skills presets and custom CRUD', () => {
     const admin = await bootstrapInitialAdmin({ setupToken: 'test-bootstrap-token-platform-skills', username: 'owner', password: 'strong-password-123' }, db)
 
     const initial = await listPlatformSkills(db)
-    expect(initial.length).toBeGreaterThanOrEqual(5)
+    expect(initial.length).toBeGreaterThanOrEqual(4)
     expect(initial.every((s) => s.builtIn)).toBe(true)
     expect(isPresetPlatformSkillId('preset-skill-authoring')).toBe(true)
 

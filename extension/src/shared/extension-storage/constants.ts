@@ -8,6 +8,8 @@ export const SCRIPT_LIST_CACHE_KEY = 'vws_extension_script_list_cache'
 
 /** Extension master switch — when false, preset/scripts are not injected on any tab. */
 export const SHELL_MASTER_ENABLED_STORAGE_KEY = 'vws_extension_shell_master_enabled'
+/** Persistent list of excluded domains (exact host or `*.example.com`) where the extension never injects. */
+export const SHELL_DISABLED_DOMAINS_STORAGE_KEY = 'vws_extension_shell_disabled_domains'
 /** Session-scoped tab ids where the master switch is off (global may still be on). */
 export const SHELL_DISABLED_TAB_IDS_STORAGE_KEY = 'vws_extension_shell_disabled_tab_ids'
 /**

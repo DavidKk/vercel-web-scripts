@@ -15,6 +15,8 @@ import { ensureDevBuildStamp, registerExtensionWatchFiles, touchDevBuildStamp, w
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const distDir = path.resolve(__dirname, 'dist')
 const extensionLog = createScriptLogger('extension')
+const isStoreBuild = process.env.VITE_EXT_ENV === 'prod'
+const debugPanelNoopPath = path.resolve(__dirname, 'src/ui/shared/debug-panel-noop.ts')
 
 const EXTENSION_ENTRIES = [
   { name: 'background', input: 'src/shell/background.ts' },
@@ -33,10 +35,38 @@ const EXTENSION_WORKER_ENTRIES = [
 ] as const
 
 const sharedResolve: UserConfig['resolve'] = {
-  alias: {
-    '@ext': path.resolve(__dirname, 'src'),
-    '@shared': path.resolve(__dirname, '../shared'),
-  },
+  alias: [
+    ...(isStoreBuild
+      ? [
+          {
+            find: /^.*\/mm-(?:scripts|logs|permissions|models|sidepanel)-debug-panel(?:\.ts)?$/,
+            replacement: debugPanelNoopPath,
+          },
+        ]
+      : []),
+    { find: '@ext', replacement: path.resolve(__dirname, 'src') },
+    { find: '@shared', replacement: path.resolve(__dirname, '../shared') },
+  ],
+}
+
+/** Strip unused `eval()` inside `@page-agent/page-controller`'s `executeJavascript` method for Chrome Web Store compliance. */
+function stripPageControllerEvalPlugin(): Plugin {
+  return {
+    name: 'strip-page-controller-eval',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!isStoreBuild || !id.includes('@page-agent/page-controller')) {
+        return null
+      }
+      if (!code.includes('eval(')) {
+        return null
+      }
+      return {
+        code: code.replace(/eval\(\s*`\(async \(signal\) => \{ \$\{script\} \}\)`\s*\)/g, '(() => { throw new Error("Dynamic eval disabled in store build") })'),
+        map: null,
+      }
+    },
+  }
 }
 
 const sharedCss: UserConfig['css'] = {
@@ -50,10 +80,24 @@ function copyExtensionAssets(watchMode = false): void {
     mkdirSync(distDir, { recursive: true })
   }
   const manifestSrc = path.join(__dirname, 'manifest.json')
-  let manifest = readFileSync(manifestSrc, 'utf-8')
+  const rawManifest = readFileSync(manifestSrc, 'utf-8')
   const version = (pkg as { version?: string }).version ?? '0.1.0'
-  manifest = manifest.replace('__VERSION__', version)
-  writeFileSync(path.join(distDir, 'manifest.json'), manifest, 'utf-8')
+  const versioned = rawManifest.replace('__VERSION__', version)
+  if (isStoreBuild) {
+    const parsed = JSON.parse(versioned) as {
+      permissions?: string[]
+      content_security_policy?: { extension_pages?: string }
+    }
+    if (Array.isArray(parsed.permissions)) {
+      parsed.permissions = parsed.permissions.filter((p) => p !== 'declarativeNetRequest' && p !== 'declarativeNetRequestWithHostAccess')
+    }
+    if (parsed.content_security_policy?.extension_pages) {
+      parsed.content_security_policy.extension_pages = parsed.content_security_policy.extension_pages.replace(/\s*'wasm-unsafe-eval'/g, '')
+    }
+    writeFileSync(path.join(distDir, 'manifest.json'), JSON.stringify(parsed, null, 2) + '\n', 'utf-8')
+  } else {
+    writeFileSync(path.join(distDir, 'manifest.json'), versioned, 'utf-8')
+  }
 
   compileExtensionHtml(__dirname, distDir)
 
@@ -105,6 +149,7 @@ function extensionDefine(devReloadSseUrl: string): UserConfig['define'] {
   return {
     __EXTENSION_DEV_RELOAD_SSE__: JSON.stringify(devReloadSseUrl),
     __EXTENSION_IS_DEV_BUILD__: JSON.stringify(Boolean(devReloadSseUrl)),
+    __EXTENSION_IS_STORE_BUILD__: JSON.stringify(isStoreBuild),
   }
 }
 
@@ -141,12 +186,12 @@ function createEntryConfig(entry: (typeof EXTENSION_ENTRIES)[number], emptyOutDi
         },
       },
       target: 'esnext',
-      minify: false,
-      sourcemap: true,
+      minify: isStoreBuild ? 'esbuild' : false,
+      sourcemap: !isStoreBuild,
     },
     resolve: sharedResolve,
     css: sharedCss,
-    plugins: [extensionIconsPlugin],
+    plugins: [stripPageControllerEvalPlugin(), extensionIconsPlugin],
   }
 }
 
@@ -218,18 +263,24 @@ async function buildSecondaryExtensionEntries(devReloadSseUrl: string, watchMode
     }
     await build(createEntryConfig(EXTENSION_ENTRIES[i], false, devReloadSseUrl))
   }
-  if (!watchMode) {
-    for (const workerEntry of EXTENSION_WORKER_ENTRIES) {
-      if (superseded()) return
-      await build(createWorkerConfig(workerEntry))
-    }
-  } else {
-    for (const workerEntry of EXTENSION_WORKER_ENTRIES) {
-      const workerFile = path.join(distDir, `${workerEntry.name}.js`)
-      if (!existsSync(workerFile) && !superseded()) {
+  if (!isStoreBuild) {
+    if (!watchMode) {
+      for (const workerEntry of EXTENSION_WORKER_ENTRIES) {
+        if (superseded()) return
         await build(createWorkerConfig(workerEntry))
       }
+    } else {
+      for (const workerEntry of EXTENSION_WORKER_ENTRIES) {
+        const workerFile = path.join(distDir, `${workerEntry.name}.js`)
+        if (!existsSync(workerFile) && !superseded()) {
+          await build(createWorkerConfig(workerEntry))
+        }
+      }
     }
+  } else {
+    rmSync(path.join(distDir, 'assets'), { recursive: true, force: true })
+    rmSync(path.join(distDir, 'local-llm.worker.js'), { force: true })
+    rmSync(path.join(distDir, 'capability-embedding.worker.js'), { force: true })
   }
   if (superseded()) {
     return
@@ -369,7 +420,7 @@ export default defineConfig((): UserConfig => {
   return {
     root: __dirname,
     define: extensionDefine(devReloadSseUrl),
-    plugins: [extensionCleanPlugin(), extensionHtmlWatchPlugin(), extensionMultiEntryPlugin(devReload), extensionIconsPlugin],
+    plugins: [stripPageControllerEvalPlugin(), extensionCleanPlugin(), extensionHtmlWatchPlugin(), extensionMultiEntryPlugin(devReload), extensionIconsPlugin],
     build: {
       outDir: 'dist',
       /** Watch: never empty dist mid-pipeline (closeBundle still writing popup/scripts/…). */
@@ -387,8 +438,8 @@ export default defineConfig((): UserConfig => {
         output: primaryIifeOutput,
       },
       target: 'esnext',
-      minify: false,
-      sourcemap: true,
+      minify: isStoreBuild ? 'esbuild' : false,
+      sourcemap: !isStoreBuild,
     },
     resolve: sharedResolve,
     css: sharedCss,

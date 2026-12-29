@@ -44,7 +44,6 @@ describe('injected Shadow DOM Tailwind & <magky-*> branding invariants', () => {
       'shared/agent/sidebar-view/sidebar.css',
       'preset/src/ui/notification/index.css',
       'preset/src/ui/log-viewer/index.css',
-      'preset/src/ui/corner-widget/index.css',
       'preset/src/ui/node-selector/index.css',
       'preset/src/ui/node-toolbar/index.css',
     ]

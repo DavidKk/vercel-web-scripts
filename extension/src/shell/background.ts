@@ -1,4 +1,11 @@
-import { gmStorageKey, removeShellDisabledTabId, SHELL_DISABLED_TAB_IDS_STORAGE_KEY, SHELL_MASTER_ENABLED_STORAGE_KEY } from '@ext/shared/extension-storage'
+import {
+  gmStorageKey,
+  isShellEnabledForTab,
+  removeShellDisabledTabId,
+  SHELL_DISABLED_DOMAINS_STORAGE_KEY,
+  SHELL_DISABLED_TAB_IDS_STORAGE_KEY,
+  SHELL_MASTER_ENABLED_STORAGE_KEY,
+} from '@ext/shared/extension-storage'
 import type { ShellMessage, ShellResponse } from '@ext/shared/messages'
 import { invalidateTabMatchCache, shouldInvalidateTabMatchCache } from '@ext/shared/tab-match-cache'
 import { clearTabTriggerState, ensureTabTriggerHydrated } from '@ext/shared/tab-trigger-badge'
@@ -85,7 +92,7 @@ async function ensureContentBridgeInOpenTabs(): Promise<void> {
     const tabs = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] })
     await Promise.all(
       tabs.map(async (tab) => {
-        if (tab.id == null || tab.discarded) {
+        if (tab.id == null || tab.discarded || !(await isShellEnabledForTab(tab.id, tab.url))) {
           return
         }
         try {
@@ -133,7 +140,11 @@ chrome.runtime.onStartup.addListener(() => {
 if (chrome.contextMenus?.onClicked) {
   chrome.contextMenus.onClicked.addListener((info, tab) => {
     if (info.menuItemId === 'vws-open-agent-pill' && tab?.id) {
-      chrome.tabs.sendMessage(tab.id, { type: 'MAGICKMONKEY_OPEN_AGENT_PILL' }).catch(() => undefined)
+      const tabId = tab.id
+      void isShellEnabledForTab(tabId).then((enabled) => {
+        if (!enabled) return
+        chrome.tabs.sendMessage(tabId, { type: 'MAGICKMONKEY_OPEN_AGENT_PILL' }).catch(() => undefined)
+      })
     }
   })
 }
@@ -184,7 +195,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
         }
       })
     }
-    if (changes[SHELL_MASTER_ENABLED_STORAGE_KEY]) {
+    if (changes[SHELL_MASTER_ENABLED_STORAGE_KEY] || changes[SHELL_DISABLED_DOMAINS_STORAGE_KEY]) {
       void refreshAllBadges()
     }
     if (changes[gmStorageKey(SHELL_LOG_OUTPUT_MODE_KEY)]) {

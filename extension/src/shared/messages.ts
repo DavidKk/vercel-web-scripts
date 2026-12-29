@@ -71,8 +71,10 @@ export interface QuickAddRuleContextItem {
 export type ShellMessage =
   | { type: 'GET_STATUS'; network?: boolean }
   | { type: 'SET_NETWORK'; enabled: boolean }
-  | { type: 'SET_SHELL_ENABLED'; enabled: boolean; scope?: 'tab' | 'global' }
-  | { type: 'GET_SHELL_ENABLED_FOR_SENDER' }
+  | { type: 'SET_SHELL_ENABLED'; enabled: boolean; scope?: 'tab' | 'domain' | 'global' }
+  | { type: 'GET_SHELL_ENABLED_FOR_SENDER'; url?: string }
+  | { type: 'GET_SHELL_DISABLED_DOMAINS' }
+  | { type: 'SET_SHELL_DISABLED_DOMAINS'; domains: string[] }
   | { type: 'SYNC_CLOUDFLARE_CHALLENGE_SHELL_DISABLE'; details: { url: string } }
   | { type: 'SET_LOG_OUTPUT_MODE'; mode: ShellLogOutputMode }
   | { type: 'UPDATE_RUNTIME'; traceId?: string }
@@ -347,10 +349,14 @@ export interface ShellStatus {
   presetVersion: string | null
   /** Runtime OTA stage (stable | alpha) from launcher or manifest; null when unknown. */
   runtimeStage: 'stable' | 'alpha' | null
-  /** False when master switch is off globally or for the active tab. */
+  /** False when master switch is off globally, for the active tab, or by excluded domain. */
   shellEnabledOnActiveTab: boolean
   /** False when master switch is off for all tabs. */
   shellGloballyEnabled: boolean
+  /** True when the active tab's hostname matches the persistent excluded-domains list. */
+  shellDisabledByDomain: boolean
+  /** Normalized hostname of the active tab when on an HTTP(S) page; empty string otherwise. */
+  activeTabHost: string
 }
 
 export type ShellResponse =
@@ -373,6 +379,7 @@ export type ShellResponse =
   | { ok: true; dataUrl: string }
   | { ok: true; quickAddRuleContext?: { activeTabUrl: string; items: QuickAddRuleContextItem[] } }
   | { ok: true; shellEnabled?: boolean; incognito?: boolean }
+  | { ok: true; disabledDomains?: string[] }
   | { ok: true; debugLogs?: DebugLogEntry[] }
   | { ok: true; debugLogRetention?: LogRetentionConfig; debugLogPruneResult?: LogPruneResult }
   | { ok: true; agentTraces?: AgentRunTrace[]; agentTraceRetention?: LogRetentionConfig; agentTracePruneResult?: LogPruneResult }

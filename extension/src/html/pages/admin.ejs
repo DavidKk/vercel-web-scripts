@@ -231,18 +231,6 @@
                 >
                   <span class="mm-icon-slot" data-icon="agentAvatar"></span>
                 </button>
-                <button
-                  type="button"
-                  class="mm-admin-subnav-item"
-                  data-subnav-target="settings"
-                  data-mm-tooltip="Settings"
-                  data-i18n-tooltip="logs.tabSettings"
-                  data-mm-tooltip-placement="right"
-                  data-i18n-title="logs.tabSettings"
-                  aria-label="Settings"
-                >
-                  <span class="mm-icon-slot" data-icon="settings"></span>
-                </button>
               </nav>
             </aside>
             <div class="mm-admin-subnav-content">
@@ -254,7 +242,47 @@
 <%- include('../partials/views/agent-logs-panel') %>
                 </mm-agent-logs-app>
               </div>
-              <div class="mm-admin-subnav-pane" data-subview="settings" hidden>
+            </div>
+          </div>
+        </div>
+        <div class="mm-admin-view" data-admin-view="settings" hidden>
+          <div class="mm-admin-subnav-shell" data-ref="settings-subnav-shell">
+            <aside class="mm-admin-subnav-sidebar" aria-label="Settings navigation">
+              <nav class="mm-admin-subnav-nav">
+                <button
+                  type="button"
+                  class="mm-admin-subnav-item"
+                  data-subnav-target="general"
+                  aria-current="page"
+                  data-mm-tooltip="General"
+                  data-i18n-tooltip="nav.general"
+                  data-mm-tooltip-placement="right"
+                  data-i18n-title="nav.general"
+                  aria-label="General"
+                >
+                  <span class="mm-icon-slot" data-icon="settings"></span>
+                </button>
+                <button
+                  type="button"
+                  class="mm-admin-subnav-item"
+                  data-subnav-target="logs"
+                  data-mm-tooltip="Logs"
+                  data-i18n-tooltip="nav.logs"
+                  data-mm-tooltip-placement="right"
+                  data-i18n-title="nav.logs"
+                  aria-label="Logs"
+                >
+                  <span class="mm-icon-slot" data-icon="logs"></span>
+                </button>
+              </nav>
+            </aside>
+            <div class="mm-admin-subnav-content">
+              <div class="mm-admin-subnav-pane" data-subview="general">
+                <mm-settings-general-app class="mm-admin-view-host">
+<%- include('../partials/views/settings-general-panel') %>
+                </mm-settings-general-app>
+              </div>
+              <div class="mm-admin-subnav-pane" data-subview="logs" hidden>
                 <mm-general-app class="mm-admin-view-host">
 <%- include('../partials/views/general-panel') %>
                 </mm-general-app>
@@ -264,10 +292,6 @@
         </div>
       </div>
     </div>
-    <mm-scripts-debug-panel class="hidden"></mm-scripts-debug-panel>
-    <mm-logs-debug-panel class="hidden"></mm-logs-debug-panel>
-    <mm-permissions-debug-panel class="hidden"></mm-permissions-debug-panel>
-    <mm-models-debug-panel class="hidden"></mm-models-debug-panel>
     <script defer src="./admin.js"></script>
   </body>
 </html>

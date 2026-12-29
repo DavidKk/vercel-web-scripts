@@ -35,7 +35,6 @@ import {
   setupEditorPostMessageListener,
   tryExecuteLocalScript,
 } from '@/services/dev-mode'
-import { ensureEditorLib } from '@/services/editor-lib'
 import { ensureExplorerLib } from '@/services/explorer-lib'
 import { logStore } from '@/services/log-store'
 import { registerBasicMenus } from '@/services/menu'
@@ -45,7 +44,6 @@ import { executeEditorScript, executeLocalScript, executeRemoteScript, watchHMRU
 import { getScriptUpdate } from '@/services/script-update'
 import { pushScriptUpdateToOpenTabs } from '@/services/script-update-push'
 import { getTabCommunication } from '@/services/tab-communication'
-import { GME_registerMenuCommand, GME_updateMenuCommand } from '@/ui/corner-widget/index'
 import { GME_notification as GME_notificationUI, GME_notification_close, GME_notification_update } from '@/ui/notification/index'
 
 /**
@@ -129,8 +127,9 @@ export function registerGlobals(): void {
     GME_requestAgent: typeof (globalThis as Record<string, unknown>).GME_requestAgent === 'function' ? (globalThis as Record<string, unknown>).GME_requestAgent : GME_requestAgent,
     GME_reportProbeStatus:
       typeof (globalThis as Record<string, unknown>).GME_reportProbeStatus === 'function' ? (globalThis as Record<string, unknown>).GME_reportProbeStatus : GME_reportProbeStatus,
-    GME_registerMenuCommand,
-    GME_updateMenuCommand,
+    // Corner widget was removed in favor of the Agent Pill; keep silent no-op stubs for legacy GIST callers.
+    GME_registerMenuCommand: () => undefined,
+    GME_updateMenuCommand: () => false,
     GME_registerNodeToolbar: createUiUnavailable('node toolbar'),
     GME_registerNodeToolbarQuery: createUiUnavailable('node toolbar query'),
     GME_unregisterNodeToolbar: createUiUnavailable('node toolbar'),
@@ -192,8 +191,6 @@ export function registerGlobals(): void {
     VWS_emitRuntimeEvent: runtimeCore.emit,
     VWS_handshake: runtimeCore.handshake,
     VWS_ensureOptionalUi: ensureOptionalUi,
-    VWS_ensureEditorLib: ensureEditorLib,
-    GME_ensureEditorLib: ensureEditorLib,
     GME_ensureExplorerLib: ensureExplorerLib,
   })
 }

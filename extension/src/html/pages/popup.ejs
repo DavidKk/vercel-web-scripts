@@ -18,8 +18,10 @@
                 </button>
                 <div data-ref="shell-disable-menu" class="mm-shell-disable-menu hidden" role="menu" aria-label="Extension">
                   <button type="button" data-action="shell-disable-tab" role="menuitem" class="mm-shell-disable-menu-item" data-i18n="popup.thisTabOnly">This tab only</button>
+                  <button type="button" data-action="shell-disable-domain" role="menuitem" class="mm-shell-disable-menu-item" data-i18n="popup.thisDomain">Disable on this domain</button>
                   <button type="button" data-action="shell-disable-all" role="menuitem" class="mm-shell-disable-menu-item" data-i18n="popup.allTabs">All tabs</button>
                   <div class="mm-shell-disable-menu-divider" role="separator" aria-hidden="true"></div>
+                  <button type="button" data-action="shell-disable-manage" role="menuitem" class="mm-shell-disable-menu-item" data-i18n="popup.manageDisabledDomains">Excluded domains…</button>
                   <button type="button" data-action="shell-reload" role="menuitem" class="mm-shell-disable-menu-item" data-i18n="popup.reloadExtension">Reload extension</button>
                 </div>
               </div>
@@ -80,26 +82,18 @@
                 </label>
               </div>
               <div class="h-px bg-mm-canvas" aria-hidden="true"></div>
-              <div class="mm-popup-settings-row">
-                <button
-                  type="button"
-                  data-action="logs-page"
-                  class="mm-popup-inline-link"
-                  title="Open logs"
-                  data-i18n-title="popup.openLogsPage"
-                  aria-label="Open logs"
-                  data-i18n-aria="popup.openLogsPage"
-                >
-                  <span data-icon="logs" aria-hidden="true"></span>
-                  <span class="truncate" data-i18n="popup.logger">Logger</span>
-                  <span data-icon="externalLink" class="mm-popup-inline-link-arrow" aria-hidden="true"></span>
-                </button>
-                <nav class="mm-admin-nav mm-popup-log-nav is-indicator-ready" data-ref="log-output-tabs" role="tablist" aria-label="Logger output">
-                  <button type="button" role="tab" class="mm-admin-nav-link" data-log-mode="console" aria-current="page" data-i18n="popup.loggerConsole">Console</button>
-                  <button type="button" role="tab" class="mm-admin-nav-link" data-log-mode="logviewer" data-i18n="popup.loggerViewer">Viewer</button>
-                  <button type="button" role="tab" class="mm-admin-nav-link" data-log-mode="none" data-i18n="popup.loggerOff">Off</button>
-                </nav>
-              </div>
+              <button
+                type="button"
+                data-action="logs-page"
+                class="mm-row-btn"
+                title="Open logs"
+                data-i18n-title="popup.openLogsPage"
+                aria-label="Open logs"
+                data-i18n-aria="popup.openLogsPage"
+              >
+                <span data-icon="logs" aria-hidden="true"></span>
+                <span class="truncate" data-i18n="popup.logger">Logger</span>
+              </button>
             </div>
 
             <div class="mm-card divide-y divide-mm-border-light">
@@ -122,7 +116,7 @@
                   aria-label="Lock Vault"
                   data-i18n-aria="popup.lockVault"
                 >
-                  <span data-icon="lock" class="mm-icon-slot"></span>
+                  <span data-icon="unlock" class="mm-icon-slot"></span>
                 </button>
               </div>
               <button type="button" data-action="rules-page" class="mm-row-btn">

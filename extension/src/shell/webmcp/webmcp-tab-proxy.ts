@@ -1,8 +1,12 @@
+import { isShellEnabledForTab } from '@ext/shared/extension-storage/shell-master-switch'
 import { classifyWebMcpToolProvider } from '@shared/webmcp/provider'
 import type { VwsWebMcpToolRecord } from '@shared/webmcp/types'
 
 import { executeRawMainWorldCodeForTab, isUserScriptsApiAvailable } from '../csp-user-script-executor'
 import { ensurePageToolsForTab, isVwsPageToolName } from './page-tools-ensure'
+
+declare const __EXTENSION_IS_STORE_BUILD__: boolean | undefined
+const IS_STORE_BUILD = typeof __EXTENSION_IS_STORE_BUILD__ === 'boolean' && __EXTENSION_IS_STORE_BUILD__ === true
 import { buildExecuteToolCode, buildListToolsProbeCode } from './webmcp-inject-scripts'
 import { buildRegistryMapFromProbeEntries, buildWebMcpSupportPayloadFromProbe, getTabById, isOperableHttpTabUrl, listWebMcpCandidateTabs } from './webmcp-support'
 import type {
@@ -107,6 +111,9 @@ async function validateOperableTab(tabId: number): Promise<WebMcpProxyResult<{ t
   if (!isOperableHttpTabUrl(tab.url)) {
     return failure('non_http_tab', 'WebMCP is only available on http(s) pages.')
   }
+  if (!(await isShellEnabledForTab(tabId, tab.url))) {
+    return failure('shell_disabled', 'Extension is disabled on this tab.')
+  }
   return { ok: true, reason: 'supported', data: { tab } }
 }
 
@@ -140,6 +147,25 @@ export async function webMcpListTools(tabId: number): Promise<WebMcpProxyResult<
   const tabCheck = await validateOperableTab(tabId)
   if (!tabCheck.ok) {
     return failure(tabCheck.reason ?? 'invalid_tab', tabCheck.message ?? `Tab ${tabId} was not found.`)
+  }
+
+  // Store build: serve builtin `vws.page.*` tools strictly from content-script ISOLATED world (zero MAIN-world injection).
+  if (IS_STORE_BUILD) {
+    try {
+      const res = (await chrome.tabs.sendMessage(tabId, { type: 'MAGICKMONKEY_LIST_ISOLATED_PAGE_TOOLS' })) as { ok?: boolean; tools?: WebMcpListToolsPayload['tools'] } | undefined
+      const tools = Array.isArray(res?.tools) ? res.tools : []
+      return {
+        ok: true,
+        reason: 'supported',
+        data: {
+          tools,
+          filteredCount: tools.length,
+          totalCount: tools.length,
+        },
+      }
+    } catch (err) {
+      return failure('injection_failed', err instanceof Error ? err.message : String(err))
+    }
   }
 
   const pageToolsEnsure = await ensurePageToolsForTab(tabId, tabCheck.data?.tab.url)
@@ -188,6 +214,25 @@ export async function webMcpExecuteTool(tabId: number, name: string, args: Recor
 
   if (!name.trim()) {
     return failure('tool_not_found', 'Tool name is required.')
+  }
+
+  if (IS_STORE_BUILD && isVwsPageToolName(name)) {
+    try {
+      const res = (await chrome.tabs.sendMessage(tabId, {
+        type: 'MAGICKMONKEY_EXEC_ISOLATED_PAGE_TOOL',
+        payload: { name, args },
+      })) as { ok?: boolean; result?: unknown; error?: string } | undefined
+      if (!res?.ok) {
+        return failure('tool_execute_failed', res?.error ?? `Failed to execute isolated tool "${name}".`)
+      }
+      return {
+        ok: true,
+        reason: 'supported',
+        data: { name, result: res.result },
+      }
+    } catch (err) {
+      return failure('injection_failed', err instanceof Error ? err.message : String(err))
+    }
   }
 
   if (!isUserScriptsApiAvailable()) {

@@ -35,14 +35,15 @@ describe('MmAdminTabs', () => {
     const githubLink = tabs.querySelector('.mm-admin-nav-github')
     expect(githubLink).toBeNull()
 
-    // Five tab links must exist
+    // Six tab links must exist
     const links = tabs.querySelectorAll<HTMLAnchorElement>('.mm-admin-nav-link')
-    expect(links.length).toBe(5)
+    expect(links.length).toBe(6)
     expect(links[0].textContent).toBe('Servers')
     expect(links[1].textContent).toBe('Capabilities')
     expect(links[2].textContent).toBe('Vault')
     expect(links[3].textContent).toBe('Agents')
     expect(links[4].textContent).toBe('Logs')
+    expect(links[5].textContent).toBe('Settings')
   })
 
   it('renders language switcher and toggles menu', () => {
@@ -93,6 +94,7 @@ describe('MmAdminTabs', () => {
     expect(links[2].textContent).toBe('凭据')
     expect(links[3].textContent).toBe('智能体')
     expect(links[4].textContent).toBe('日志')
+    expect(links[5].textContent).toBe('设置')
 
     // Icon-only switcher title should reflect Chinese
     expect(btn?.getAttribute('title')).toContain('简体中文')

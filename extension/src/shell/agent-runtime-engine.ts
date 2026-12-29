@@ -7,7 +7,7 @@
  * closing any UI view (including Chrome's native Side Panel) NEVER aborts an in-flight run.
  */
 
-import { loadScriptKeyScriptsGroupsFromCache } from '@ext/shared/extension-storage'
+import { isShellEnabledForTab, loadScriptKeyScriptsGroupsFromCache } from '@ext/shared/extension-storage'
 import { loadMergedSkills } from '@ext/shared/extension-storage/skills-cache'
 import { focusOrOpenExtensionPage } from '@ext/shared/focus-or-open-tab'
 import { hasStoredExtensionModelProfiles, loadExtensionModelProfilesStore } from '@ext/shared/model-profiles-vault'
@@ -229,6 +229,9 @@ async function executeWebMcpToolDirect(tabId: number, canonical: string, args: R
 async function executeInPageSandboxOnTab(tabId: number | null, code: string): Promise<{ ok: boolean; result?: unknown; error?: string }> {
   if (tabId === null || typeof chrome === 'undefined' || !chrome.tabs?.sendMessage) {
     return { ok: false, error: 'No active HTTP(S) tab available for page_execute_script.' }
+  }
+  if (!(await isShellEnabledForTab(tabId))) {
+    return { ok: false, error: 'Extension is disabled on this tab.' }
   }
   try {
     const response = (await chrome.tabs.sendMessage(tabId, {
@@ -453,6 +456,9 @@ async function generateBackgroundModelTurn(
   if (profileConfig && (profileConfig.provider === 'browser-ai' || profileConfig.provider === 'browser-local')) {
     if (targetTabId === null || typeof chrome === 'undefined' || !chrome.tabs?.sendMessage) {
       throw new Error('On-device browser AI requires an active HTTP(S) web tab.')
+    }
+    if (!(await isShellEnabledForTab(targetTabId))) {
+      throw new Error('Extension is disabled on this tab.')
     }
     const delegated = (await chrome.tabs.sendMessage(targetTabId, {
       type: 'MAGICKMONKEY_ON_DEVICE_AGENT_TURN',

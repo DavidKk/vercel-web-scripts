@@ -1,0 +1,32 @@
+        <div class="mm-servers-main">
+          <div class="mm-logs-page-head">
+            <div class="mm-logs-head-copy">
+              <h2 class="mm-servers-pane-title" data-i18n="nav.general">General</h2>
+              <p class="mm-servers-pane-desc" data-i18n="nav.settingsDesc">Configure excluded domains, log output mode, and storage retention policies for this extension.</p>
+            </div>
+          </div>
+
+          <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-mm-canvas p-4">
+            <section class="max-w-5xl rounded-lg border border-solid border-mm-border-light bg-mm-surface p-5">
+              <div class="border-0 border-b border-solid border-mm-border-light/75 pb-3">
+                <h3 class="m-0 text-xs font-bold text-mm-ink" data-i18n="logs.excludedDomainsTitle">Excluded Domains</h3>
+                <p class="mt-0.5 mb-0 text-[11px] text-mm-text-muted" data-i18n="logs.excludedDomainsDesc">Disable all injection, scripts, and in-page Agent (including ⌘J) on matching domains. Supports exact hosts (e.g. mail.google.com) or wildcards (e.g. *.bank.com).</p>
+              </div>
+              <div class="flex flex-col gap-3 pt-4">
+                <div class="mm-tag-input" data-tag-input="shell-disabled-domains">
+                  <div class="mm-tag-input-list" data-ref="tag-list"></div>
+                  <input id="shellDisabledDomainsInput" type="text" class="mm-tag-input-field" data-ref="tag-entry" placeholder="bank.com, *.example.com" autocomplete="off" spellcheck="false" />
+                  <input type="hidden" data-ref="shell-disabled-domains" />
+                </div>
+                <div class="flex items-center justify-end gap-2.5">
+                  <mm-button variant="secondary">
+                    <button type="button" data-action="clear-disabled-domains" data-i18n="logs.excludedDomainsClear">Clear</button>
+                  </mm-button>
+                  <mm-button variant="primary">
+                    <button type="button" data-action="save-disabled-domains" data-i18n="common.save">Save</button>
+                  </mm-button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>

@@ -2,16 +2,7 @@ import { NextResponse } from 'next/server'
 
 import { CONTENT_ADDRESSED_CACHE_CONTROL, isContentAddressedMatch, isSha1ContentHash, PENDING_SEGMENT, REVALIDATE_CACHE_CONTROL } from '@/services/runtime/contentAddressedAssets'
 import { getTampermonkeyScriptKey } from '@/services/runtime/scriptKey'
-import {
-  getEditorLibBundle,
-  getEditorLibManifest,
-  getExplorerLibBundle,
-  getExplorerLibManifest,
-  getPresetBundle,
-  getPresetManifest,
-  getPresetUiBundle,
-  getPresetUiManifest,
-} from '@/services/tampermonkey/gmCore'
+import { getExplorerLibBundle, getExplorerLibManifest, getPresetBundle, getPresetManifest, getPresetUiBundle, getPresetUiManifest } from '@/services/tampermonkey/gmCore'
 
 /**
  * Normalize ETag from If-None-Match (strip W/ and quotes).
@@ -24,7 +15,7 @@ function normalizeEtag(etag: string | null): string | null {
   return s || null
 }
 
-export type PresetOrUiKind = 'preset-core' | 'preset-ui' | 'editor-lib' | 'explorer-lib'
+export type PresetOrUiKind = 'preset-core' | 'preset-ui' | 'explorer-lib'
 
 const MODULE_KIND_CONFIG: Record<
   PresetOrUiKind,
@@ -48,13 +39,6 @@ const MODULE_KIND_CONFIG: Record<
     getBundle: getPresetUiBundle,
     warnTag: '[preset-ui.js]',
     logTag: '[preset-ui.js@segment]',
-    normalizeBody: true,
-  },
-  'editor-lib': {
-    getManifest: getEditorLibManifest,
-    getBundle: getEditorLibBundle,
-    warnTag: '[editor-lib.js]',
-    logTag: '[editor-lib.js@segment]',
     normalizeBody: true,
   },
   'explorer-lib': {
@@ -162,7 +146,7 @@ export async function servePresetOrUiBySegment(req: Request, params: { key: stri
     const isMissing = (e as NodeJS.ErrnoException)?.code === 'ENOENT'
     // eslint-disable-next-line no-console -- route errors must be visible in terminal
     console.error(`${logTag} GET failed:`, e)
-    const buildHint = kind === 'editor-lib' ? 'pnpm run build:editor-lib' : kind === 'explorer-lib' ? 'pnpm run build:explorer-lib' : 'pnpm run build:preset'
+    const buildHint = kind === 'explorer-lib' ? 'pnpm run build:explorer-lib' : 'pnpm run build:preset'
     const body = isMissing ? `console.warn("${warnTag} File not built yet. Run: ${buildHint}");` : `console.error("${warnTag} ${message}");`
     return new NextResponse(body, {
       status: isMissing ? 503 : 500,

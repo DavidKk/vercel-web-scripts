@@ -9,6 +9,9 @@
 
 import { createExtensionLogger } from '../../shared/logger'
 
+declare const __EXTENSION_IS_STORE_BUILD__: boolean | undefined
+const IS_STORE_BUILD = typeof __EXTENSION_IS_STORE_BUILD__ === 'boolean' && __EXTENSION_IS_STORE_BUILD__ === true
+
 const log = createExtensionLogger('OllamaDNR')
 
 const OLLAMA_STRIP_ORIGIN_LOOPBACK_RULE_ID = 91_434
@@ -191,6 +194,9 @@ async function installOllamaOriginBypassRulesOnce(): Promise<void> {
  * @param baseUrl Optional Ollama API root (drives LAN custom rule)
  */
 export async function ensureOllamaOriginBypassRules(baseUrl?: string): Promise<void> {
+  if (IS_STORE_BUILD) {
+    return
+  }
   if (!chrome.declarativeNetRequest?.updateDynamicRules || !chrome.runtime?.id) {
     lastInstallError = 'declarativeNetRequest unavailable'
     log.warn('Ollama Origin bypass skipped:', lastInstallError)

@@ -1,4 +1,3 @@
-import { pageNeedsCspReliefForInjection } from '@shared/csp-page-style'
 import { createTraceId } from '@shared/trace-id'
 
 import type { RuntimeLoadResult } from '../runtime/loader-types'
@@ -19,17 +18,18 @@ function isHttpPageUrl(url: string): boolean {
 
 async function getSenderShellContext(): Promise<{ shellEnabled: boolean; incognito: boolean }> {
   try {
-    const res = (await chrome.runtime.sendMessage({ type: 'GET_SHELL_ENABLED_FOR_SENDER' })) as ShellResponse
-    if (!res.ok || !('shellEnabled' in res)) {
-      return { shellEnabled: true, incognito: false }
+    const url = typeof location !== 'undefined' ? location.href : undefined
+    const res = (await chrome.runtime.sendMessage({ type: 'GET_SHELL_ENABLED_FOR_SENDER', url })) as ShellResponse
+    if (!res?.ok || !('shellEnabled' in res)) {
+      return { shellEnabled: false, incognito: false }
     }
     return {
-      shellEnabled: res.shellEnabled !== false,
+      shellEnabled: res.shellEnabled === true,
       incognito: 'incognito' in res && res.incognito === true,
     }
   } catch (error) {
     isExtensionContextInvalidated(error)
-    return { shellEnabled: true, incognito: false }
+    return { shellEnabled: false, incognito: false }
   }
 }
 
@@ -116,10 +116,8 @@ export async function bootstrapPageBridge(): Promise<void> {
   }
 
   let shellContext: { shellEnabled: boolean; incognito: boolean }
-  let permissionAllowKeys: string[]
-  let storageSnapshot: Record<string, unknown>
   try {
-    ;[shellContext, permissionAllowKeys, storageSnapshot] = await Promise.all([getSenderShellContext(), getPagePermissionAllowKeys(), chrome.storage.local.get(null)])
+    shellContext = await getSenderShellContext()
   } catch (error) {
     if (isExtensionContextInvalidated(error)) {
       return
@@ -129,6 +127,17 @@ export async function bootstrapPageBridge(): Promise<void> {
 
   if (!shellContext.shellEnabled) {
     return
+  }
+
+  let permissionAllowKeys: string[]
+  let storageSnapshot: Record<string, unknown>
+  try {
+    ;[permissionAllowKeys, storageSnapshot] = await Promise.all([getPagePermissionAllowKeys(), chrome.storage.local.get(null)])
+  } catch (error) {
+    if (isExtensionContextInvalidated(error)) {
+      return
+    }
+    throw error
   }
 
   const incognito = shellContext.incognito
@@ -162,13 +171,6 @@ export async function bootstrapPageBridge(): Promise<void> {
     throw error
   }
 
-  if (pageNeedsCspReliefForInjection()) {
-    const reloaded = await requestCspStripReloadForInjection(url)
-    if (reloaded) {
-      return
-    }
-  }
-
   const bootstrapTraceId = createTraceId()
   setPageTraceIdFromBridge(bootstrapTraceId)
 
@@ -192,19 +194,6 @@ export async function bootstrapPageBridge(): Promise<void> {
   installRuntimeMessageRelay()
   await injectPageLauncherWhenReady(pageConfig, gmStore, permissionAllowKeys, runtimeLoadResults, bootstrapTraceId)
   notifyBootstrapReady(url)
-}
-
-async function requestCspStripReloadForInjection(pageUrl: string): Promise<boolean> {
-  try {
-    const res = (await chrome.runtime.sendMessage({
-      type: 'ENSURE_CSP_STRIP_RELOAD_FOR_INJECTION',
-      details: { pageUrl },
-    })) as ShellResponse
-    return res.ok === true && 'cspReloadScheduled' in res && res.cspReloadScheduled === true
-  } catch (error) {
-    isExtensionContextInvalidated(error)
-    return false
-  }
 }
 
 async function requestRuntimeEnsureLoad(entries: ScriptKeyBootstrapEntry[], pageUrl: string, traceId?: string): Promise<RuntimeLoadResult[]> {

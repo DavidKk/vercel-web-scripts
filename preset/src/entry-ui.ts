@@ -10,13 +10,13 @@ import '@/ui/node-selector/MarkerHighlightBox'
 import '@/ui/node-selector/NodeSelector'
 import '@/ui/node-selector/index'
 import '@/ui/log-viewer/index'
-import '@/ui/agent-pill/index'
 
 import { registerPresetUiModule } from '@/services/preset-ui-register'
-import { registerCommandPaletteOtaDebug } from '@/ui/command-palette/debug-ota'
+import { autoInitPresetUiAgentPill } from '@/ui/agent-pill/index'
 import { registerCommandPalettePermissionDebug } from '@/ui/command-palette/debug-permissions'
-import { GME_registerCommandPaletteCommand } from '@/ui/command-palette/index'
+import { GME_registerCommandPaletteCommand, initCommandPaletteBridge } from '@/ui/command-palette/index'
 
+initCommandPaletteBridge()
+autoInitPresetUiAgentPill()
 registerCommandPalettePermissionDebug(GME_registerCommandPaletteCommand)
-registerCommandPaletteOtaDebug(GME_registerCommandPaletteCommand)
 registerPresetUiModule()

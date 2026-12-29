@@ -1,11 +1,14 @@
 import {
   countEnabledScriptsForEnabledScriptKeys,
   ensureExtensionServicesState,
+  extractHttpHostname,
   getEnabledScriptKeys,
+  getShellDisabledDomains,
   getShellGloballyEnabled,
   getShellLogOutputMode,
   getShellNetworkEnabled,
   isShellEnabledForTab,
+  isUrlDisabledByDomainList,
   loadExtensionConfig,
   loadGmScopeForScriptKey,
   resolvePresetAndRuntimeStage,
@@ -49,8 +52,10 @@ export async function buildStatus(options?: BuildStatusOptions): Promise<ShellSt
     await ensureTabTriggerHydrated()
   }
   const triggeredCountOnActiveTab = tab?.id != null ? getTabTriggerCount(tab.id) : 0
-  const shellGloballyEnabled = await getShellGloballyEnabled()
-  const shellEnabledOnActiveTab = tab?.id != null ? await isShellEnabledForTab(tab.id) : shellGloballyEnabled
+  const [shellGloballyEnabled, disabledDomains] = await Promise.all([getShellGloballyEnabled(), getShellDisabledDomains()])
+  const activeTabHost = extractHttpHostname(url) ?? ''
+  const shellDisabledByDomain = isUrlDisabledByDomainList(url, disabledDomains)
+  const shellEnabledOnActiveTab = tab?.id != null ? await isShellEnabledForTab(tab.id, url) : shellGloballyEnabled && !shellDisabledByDomain
   const manifest = chrome.runtime.getManifest()
   const extensionVersion = manifest.version ?? '0.0.0'
   let extensionUpdateAvailable = false
@@ -81,6 +86,8 @@ export async function buildStatus(options?: BuildStatusOptions): Promise<ShellSt
     runtimeStage,
     shellEnabledOnActiveTab,
     shellGloballyEnabled,
+    shellDisabledByDomain,
+    activeTabHost,
   }
 }
 

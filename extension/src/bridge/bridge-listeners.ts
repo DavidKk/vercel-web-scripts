@@ -139,7 +139,11 @@ const handleCustomScriptFailed = ((event: CustomEvent<unknown>) => {
   handleScriptLifecycleMessage(SCRIPT_FAILED_MESSAGE_TYPE, event.detail)
 }) as EventListener
 
-function uninstallBridgeListeners(): void {
+/**
+ * Remove all GM custom event and window message listeners installed by the content bridge.
+ * @returns Nothing
+ */
+export function uninstallBridgeListeners(): void {
   if (!bridgeListenersInstalled) {
     return
   }

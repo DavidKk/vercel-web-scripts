@@ -6,12 +6,13 @@ import { buildScriptsHash, parseScriptsHashSegment, type ScriptsHashRoute } from
 
 export { ADMIN_PAGE }
 
-export type AdminTab = 'servers' | 'scripts' | 'vault' | 'agents' | 'logs' | 'permissions' | 'rules' | 'models'
+export type AdminTab = 'servers' | 'scripts' | 'vault' | 'agents' | 'logs' | 'settings' | 'permissions' | 'rules' | 'models'
 export type ScriptsSubview = 'scripts' | 'permissions' | 'rules'
 export type VaultSubview = 'vault' | 'settings'
 export type VaultSettingsPage = 'passphrase' | 'pair' | 'webauthn' | 'totp' | 'reset' | 'backup'
 export type AgentsSubview = 'models' | 'embedding' | 'inpage'
-export type LogsSubview = 'logs' | 'agent' | 'settings'
+export type LogsSubview = 'logs' | 'agent'
+export type SettingsSubview = 'general' | 'logs'
 
 const VAULT_SETTINGS_PAGES = new Set<VaultSettingsPage>(['passphrase', 'pair', 'webauthn', 'totp', 'reset', 'backup'])
 
@@ -45,8 +46,11 @@ export function parseAdminHash(hash: string): AdminRoute {
   if (raw === 'logs/agent') {
     return { tab: 'logs', subview: 'agent', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
   }
-  if (raw === 'logs/settings' || raw === 'general') {
-    return { tab: 'logs', subview: 'settings', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
+  if (raw === 'general' || raw === 'settings' || raw === 'settings/general') {
+    return { tab: 'settings', subview: 'general', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
+  }
+  if (raw === 'logs/settings' || raw === 'settings/logs') {
+    return { tab: 'settings', subview: 'logs', rules: EMPTY_RULES_ROUTE, scripts: EMPTY_SCRIPTS_ROUTE }
   }
   if (raw === 'vault/settings' || raw.startsWith('vault/settings/')) {
     const seg = raw === 'vault/settings' ? '' : decodeURIComponent(raw.slice('vault/settings/'.length)).split('/')[0].trim()
@@ -141,9 +145,12 @@ export function buildAdminHash(route: {
     }
     return '#vault'
   }
+  if (route.tab === 'settings') {
+    return route.subview === 'logs' ? '#settings/logs' : '#settings'
+  }
   if (route.tab === 'logs') {
     if (route.subview === 'agent') return '#logs/agent'
-    if (route.subview === 'settings') return '#logs/settings'
+    if (route.subview === 'settings') return '#settings/logs'
     return '#logs'
   }
   if (route.tab === 'agents' || route.tab === 'models') {
@@ -187,6 +194,8 @@ export function adminTabTitle(tab: AdminTab): string {
       return t('nav.agents')
     case 'logs':
       return t('nav.logs')
+    case 'settings':
+      return t('nav.settings')
     case 'permissions':
       return t('nav.permissions')
     case 'rules':

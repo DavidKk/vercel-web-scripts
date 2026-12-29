@@ -1,7 +1,10 @@
 /**
- * Log Viewer UI - Modal to view persisted logs with filter and search
+ * Log Viewer UI - Shadow DOM modal aligned with Magky extension light/dark theme,
+ * live i18n locale sync, and custom chip / search / switch controls.
  * DEBUG is off by default.
  */
+
+import { applySyncedLocale, subscribeLocale, t } from '@shared/i18n'
 
 import { appendToDocumentElement } from '@/helpers/dom'
 import { adoptTemplateContent, GME_clearElement, GME_setInnerHTML, mountUiTemplateShell } from '@/helpers/safe-inner-html'
@@ -27,6 +30,16 @@ import logViewerCss from './index.css?raw'
 import logViewerHtml from './index.html?raw'
 
 const TAG = 'magky-log-viewer'
+const PILL_THEME_STORAGE_KEY = 'vws.agent.pill.theme'
+const EXT_THEME_STORAGE_KEY = 'magickmonkey.themePref'
+
+const LEVEL_ICONS: Record<LogLevel, string> = {
+  info: iconInfo,
+  ok: iconOk,
+  warn: iconWarn,
+  fail: iconFail,
+  debug: iconDebug,
+}
 
 interface LogEntry {
   level: LogLevel
@@ -39,6 +52,38 @@ function escapeHtml(s: string): string {
   const div = document.createElement('div')
   div.textContent = s
   return div.innerHTML
+}
+
+function resolveEffectiveLogViewerTheme(): 'light' | 'dark' {
+  if (typeof document !== 'undefined') {
+    const docTheme = document.documentElement?.getAttribute('data-theme')
+    if (docTheme === 'light' || docTheme === 'dark') {
+      return docTheme
+    }
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      const extPref = window.localStorage.getItem(EXT_THEME_STORAGE_KEY)
+      if (extPref === 'light' || extPref === 'dark') {
+        return extPref
+      }
+      const stored = window.localStorage.getItem(PILL_THEME_STORAGE_KEY)
+      if (stored === 'light' || stored === 'dark') {
+        return stored
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    try {
+      if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
+        return 'dark'
+      }
+      return 'light'
+    } catch {
+      // Ignore matchMedia errors
+    }
+  }
+  return 'light'
 }
 
 /**
@@ -75,6 +120,12 @@ export class LogViewerUI extends HTMLElement {
   static TAG_NAME = TAG
   #shadowRoot: ShadowRoot | null = null
   #unsubscribe: (() => void) | null = null
+  #unsubscribeLocale: (() => void) | null = null
+  #themeObserver: MutationObserver | null = null
+  #mediaQuery: MediaQueryList | null = null
+  #mediaListener: (() => void) | null = null
+  #localeMessageListener: ((event: MessageEvent) => void) | null = null
+  #storageListener: ((event: StorageEvent) => void) | null = null
   #store: LogStore | null = null
   /** When false, only logs from current page session are shown; when true, include persisted history */
   #includePrevious = false
@@ -89,39 +140,119 @@ export class LogViewerUI extends HTMLElement {
     }
 
     this.#store = getSharedLogStore()
+    this.#syncTheme()
 
+    const titleIcon = this.#shadowRoot.querySelector('.log-viewer__title-icon')
     const backdrop = this.#shadowRoot.querySelector('.log-viewer__backdrop')
     const closeBtn = this.#shadowRoot.querySelector('.log-viewer__icon-btn--close')
     const copyBtn = this.#shadowRoot.querySelector('[data-action="copy"]')
     const includePreviousBtn = this.#shadowRoot.querySelector('[data-action="include-previous"]')
     const clearBtn = this.#shadowRoot.querySelector('[data-action="clear"]')
-    const persistInput = this.#shadowRoot.querySelector('[data-action="persist"]') as HTMLInputElement | null
-    const searchInput = this.#shadowRoot.querySelector('.log-viewer__search')
-    const filterInputs = this.#shadowRoot.querySelectorAll('.log-viewer__filter input')
+    const persistBtn = this.#shadowRoot.querySelector('[data-action="persist"]') as HTMLButtonElement | null
+    const searchInput = this.#shadowRoot.querySelector('.log-viewer__search') as HTMLInputElement | null
+    const clearSearchBtn = this.#shadowRoot.querySelector('[data-action="clear-search"]') as HTMLButtonElement | null
+    const chipButtons = this.#shadowRoot.querySelectorAll<HTMLButtonElement>('.log-viewer__chip')
 
+    if (titleIcon) GME_setInnerHTML(titleIcon, iconLogViewer)
     if (closeBtn) GME_setInnerHTML(closeBtn, iconClose)
     if (copyBtn) GME_setInnerHTML(copyBtn, iconCopy)
     if (includePreviousBtn) GME_setInnerHTML(includePreviousBtn, iconHistory)
     if (clearBtn) GME_setInnerHTML(clearBtn, iconTrash)
+    chipButtons.forEach((btn) => {
+      const thumb = btn.querySelector('.log-viewer__chip-thumb')
+      const level = btn.dataset.level as LogLevel | undefined
+      if (thumb && level && LEVEL_ICONS[level]) {
+        GME_setInnerHTML(thumb, LEVEL_ICONS[level])
+      }
+      btn.addEventListener('click', () => {
+        const next = btn.getAttribute('aria-pressed') !== 'true'
+        btn.setAttribute('aria-pressed', String(next))
+        this.#render()
+      })
+    })
 
     backdrop?.addEventListener('click', () => this.close())
     closeBtn?.addEventListener('click', () => this.close())
     copyBtn?.addEventListener('click', () => void this.#onCopy())
     clearBtn?.addEventListener('click', () => this.#onClear())
     includePreviousBtn?.addEventListener('click', () => this.#onToggleIncludePrevious())
-    persistInput?.addEventListener('change', () => this.#onPersistChange())
-    searchInput?.addEventListener('input', () => this.#render())
-    filterInputs.forEach((input) => input.addEventListener('change', () => this.#render()))
+    persistBtn?.addEventListener('click', () => this.#onPersistToggle())
+    searchInput?.addEventListener('input', () => {
+      if (clearSearchBtn) {
+        clearSearchBtn.classList.toggle('hidden', !searchInput.value)
+      }
+      this.#render()
+    })
+    clearSearchBtn?.addEventListener('click', () => {
+      if (!searchInput) return
+      searchInput.value = ''
+      clearSearchBtn.classList.add('hidden')
+      searchInput.focus()
+      this.#render()
+    })
 
     const listScroller = this.#shadowRoot.querySelector('.log-viewer__list') as HTMLElement | null
     if (listScroller) {
       bindScrollIndicator(listScroller)
+    }
+
+    this.#applyTranslations()
+    this.#unsubscribeLocale = subscribeLocale(() => {
+      this.#applyTranslations()
+      this.#render()
+    })
+
+    if (typeof window !== 'undefined') {
+      this.#localeMessageListener = (event: MessageEvent) => {
+        const data = event.data as { source?: string; type?: string; payload?: { locale?: string } } | undefined
+        if (data?.source === 'MAGICKMONKEY_EXTENSION' && data.type === 'MAGICKMONKEY_LOCALE_CHANGED' && data.payload?.locale) {
+          applySyncedLocale(data.payload.locale)
+        }
+      }
+      window.addEventListener('message', this.#localeMessageListener)
+      this.#storageListener = (event: StorageEvent) => {
+        if (event.key === PILL_THEME_STORAGE_KEY || event.key === EXT_THEME_STORAGE_KEY) {
+          this.#syncTheme()
+        }
+      }
+      window.addEventListener('storage', this.#storageListener)
+      try {
+        this.#mediaQuery = window.matchMedia?.('(prefers-color-scheme: dark)') ?? null
+        if (this.#mediaQuery) {
+          this.#mediaListener = () => this.#syncTheme()
+          this.#mediaQuery.addEventListener?.('change', this.#mediaListener)
+        }
+      } catch {
+        // Ignore matchMedia errors
+      }
+    }
+
+    if (typeof document !== 'undefined' && document.documentElement && typeof MutationObserver !== 'undefined') {
+      this.#themeObserver = new MutationObserver(() => this.#syncTheme())
+      this.#themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     }
   }
 
   disconnectedCallback() {
     this.#unsubscribe?.()
     this.#unsubscribe = null
+    this.#unsubscribeLocale?.()
+    this.#unsubscribeLocale = null
+    this.#themeObserver?.disconnect()
+    this.#themeObserver = null
+    if (this.#mediaQuery && this.#mediaListener) {
+      this.#mediaQuery.removeEventListener?.('change', this.#mediaListener)
+    }
+    this.#mediaQuery = null
+    this.#mediaListener = null
+    if (this.#localeMessageListener && typeof window !== 'undefined') {
+      window.removeEventListener('message', this.#localeMessageListener)
+    }
+    this.#localeMessageListener = null
+    if (this.#storageListener && typeof window !== 'undefined') {
+      window.removeEventListener('storage', this.#storageListener)
+    }
+    this.#storageListener = null
     if (this.#copyFlashTimer != null) {
       clearTimeout(this.#copyFlashTimer)
       this.#copyFlashTimer = null
@@ -129,6 +260,8 @@ export class LogViewerUI extends HTMLElement {
   }
 
   open() {
+    this.#syncTheme()
+    this.#applyTranslations()
     this.classList.add('log-viewer--open')
     this.#store = getSharedLogStore()
     this.#includePrevious = false
@@ -148,6 +281,73 @@ export class LogViewerUI extends HTMLElement {
     this.#unsubscribe = null
   }
 
+  #syncTheme() {
+    this.setAttribute('data-theme', resolveEffectiveLogViewerTheme())
+  }
+
+  #applyTranslations() {
+    if (!this.#shadowRoot) return
+    const textMap: Record<string, string> = {
+      title: t('logs.title'),
+      levelInfo: t('logs.chipInfo'),
+      levelOk: t('logs.chipOk'),
+      levelWarn: t('logs.chipWarn'),
+      levelFail: t('logs.chipError'),
+      levelDebug: t('logs.chipDebug'),
+      persist: t('logs.viewerPersist'),
+      persistHint: t('logs.viewerPersistHint'),
+    }
+    this.#shadowRoot.querySelectorAll<HTMLElement>('[data-lv-text]').forEach((el) => {
+      const key = el.dataset.lvText
+      if (key && textMap[key]) {
+        el.textContent = textMap[key]
+      }
+    })
+
+    const closeBtn = this.#shadowRoot.querySelector<HTMLButtonElement>('.log-viewer__icon-btn--close')
+    if (closeBtn) {
+      closeBtn.title = t('common.close')
+      closeBtn.setAttribute('aria-label', t('common.close'))
+    }
+    const copyBtn = this.#shadowRoot.querySelector<HTMLButtonElement>('[data-action="copy"]')
+    if (copyBtn) {
+      copyBtn.title = t('logs.copyAll')
+      copyBtn.setAttribute('aria-label', t('logs.copyAll'))
+    }
+    const clearBtn = this.#shadowRoot.querySelector<HTMLButtonElement>('[data-action="clear"]')
+    if (clearBtn) {
+      clearBtn.title = t('logs.clearAll')
+      clearBtn.setAttribute('aria-label', t('logs.clearAll'))
+    }
+    const searchInput = this.#shadowRoot.querySelector<HTMLInputElement>('.log-viewer__search')
+    if (searchInput) {
+      searchInput.placeholder = t('logs.searchLogs')
+      searchInput.title = t('logs.searchLogsTip')
+    }
+    const clearSearchBtn = this.#shadowRoot.querySelector<HTMLButtonElement>('[data-action="clear-search"]')
+    if (clearSearchBtn) {
+      clearSearchBtn.setAttribute('aria-label', t('logs.clearFilters'))
+    }
+    const persistBtn = this.#shadowRoot.querySelector<HTMLButtonElement>('[data-action="persist"]')
+    if (persistBtn) {
+      persistBtn.setAttribute('aria-label', t('logs.viewerPersist'))
+    }
+    const chipTips: Record<string, string> = {
+      info: t('logs.toggleInfoTip'),
+      ok: t('logs.toggleOkTip'),
+      warn: t('logs.toggleWarnTip'),
+      fail: t('logs.toggleErrorTip'),
+      debug: t('logs.toggleDebugTip'),
+    }
+    this.#shadowRoot.querySelectorAll<HTMLButtonElement>('.log-viewer__chip').forEach((btn) => {
+      const level = btn.dataset.level
+      if (level && chipTips[level]) {
+        btn.title = chipTips[level]
+      }
+    })
+    this.#updateIncludePreviousButton()
+  }
+
   #onClear() {
     this.#store?.clearLogs()
     this.#render()
@@ -162,12 +362,13 @@ export class LogViewerUI extends HTMLElement {
     this.#render()
   }
 
-  #onPersistChange() {
-    const input = this.#shadowRoot?.querySelector('[data-action="persist"]') as HTMLInputElement | null
-    if (!input) {
+  #onPersistToggle() {
+    const btn = this.#shadowRoot?.querySelector('[data-action="persist"]') as HTMLButtonElement | null
+    if (!btn) {
       return
     }
-    const enabled = input.checked
+    const enabled = btn.getAttribute('aria-checked') !== 'true'
+    btn.setAttribute('aria-checked', String(enabled))
     applyLogPersistSetting(enabled)
     if (!enabled) {
       this.#includePrevious = false
@@ -178,11 +379,11 @@ export class LogViewerUI extends HTMLElement {
   }
 
   #syncPersistToggle() {
-    const input = this.#shadowRoot?.querySelector('[data-action="persist"]') as HTMLInputElement | null
-    if (!input) {
+    const btn = this.#shadowRoot?.querySelector('[data-action="persist"]') as HTMLButtonElement | null
+    if (!btn) {
       return
     }
-    input.checked = isLogPersistEnabled()
+    btn.setAttribute('aria-checked', String(isLogPersistEnabled()))
   }
 
   #syncIncludePreviousAvailability() {
@@ -214,10 +415,10 @@ export class LogViewerUI extends HTMLElement {
       clearTimeout(this.#copyFlashTimer)
     }
     btn.classList.toggle('log-viewer__icon-btn--copied', ok)
-    btn.title = ok ? 'Copied' : 'Copy failed — check permissions'
+    btn.title = ok ? t('logs.viewerCopied') : t('logs.viewerCopyFailed')
     this.#copyFlashTimer = setTimeout(() => {
       btn.classList.remove('log-viewer__icon-btn--copied')
-      btn.title = 'Copy visible logs (respects filters & search)'
+      btn.title = t('logs.copyAll')
       this.#copyFlashTimer = null
     }, 1600)
   }
@@ -226,12 +427,15 @@ export class LogViewerUI extends HTMLElement {
     const btn = this.#shadowRoot?.querySelector('[data-action="include-previous"]') as HTMLButtonElement | null
     if (btn) {
       if (!isLogPersistEnabled()) {
-        btn.title = 'Turn on “Persist logs” below to include previous sessions'
+        btn.title = t('logs.viewerIncludePreviousDisabled')
+        btn.setAttribute('aria-label', t('logs.viewerIncludePreviousDisabled'))
         btn.setAttribute('aria-pressed', 'false')
         btn.classList.remove('log-viewer__icon-btn--active')
         return
       }
-      btn.title = this.#includePrevious ? 'Showing all sessions — click for this session only' : 'Include logs from previous sessions'
+      const label = this.#includePrevious ? t('logs.viewerIncludePreviousActive') : t('logs.viewerIncludePrevious')
+      btn.title = label
+      btn.setAttribute('aria-label', label)
       btn.setAttribute('aria-pressed', this.#includePrevious ? 'true' : 'false')
       btn.classList.toggle('log-viewer__icon-btn--active', this.#includePrevious)
     }
@@ -239,16 +443,16 @@ export class LogViewerUI extends HTMLElement {
 
   #getSelectedLevels(): Set<LogLevel> {
     const set = new Set<LogLevel>()
-    const inputs = this.#shadowRoot?.querySelectorAll('.log-viewer__filter input:checked')
-    inputs?.forEach((input) => {
-      const level = (input as HTMLInputElement).getAttribute('data-level') as LogLevel
+    const chips = this.#shadowRoot?.querySelectorAll<HTMLButtonElement>('.log-viewer__chip[aria-pressed="true"]')
+    chips?.forEach((chip) => {
+      const level = chip.getAttribute('data-level') as LogLevel
       if (level) set.add(level)
     })
     return set
   }
 
   #getSearchKeyword(): string {
-    const input = this.#shadowRoot?.querySelector('.log-viewer__search') as HTMLInputElement
+    const input = this.#shadowRoot?.querySelector('.log-viewer__search') as HTMLInputElement | null
     return (input?.value ?? '').trim().toLowerCase()
   }
 
@@ -297,8 +501,8 @@ export class LogViewerUI extends HTMLElement {
     if (!this.#store) {
       GME_clearElement(listEl)
       const empty = document.createElement('div')
-      empty.className = 'log-viewer__empty flex min-h-[100px] flex-1 items-start justify-start px-3 py-4 text-left text-mm-ui'
-      empty.textContent = 'Log store not available (preset core may not be loaded yet)'
+      empty.className = 'log-viewer__empty flex min-h-[120px] flex-1 items-center justify-center px-3 py-6 text-center text-[12px]'
+      empty.textContent = t('logs.viewerStoreUnavailable')
       listEl.appendChild(empty)
       if (copyBtn) copyBtn.disabled = true
       refreshScrollIndicator(listEl)
@@ -316,11 +520,11 @@ export class LogViewerUI extends HTMLElement {
 
     if (filtered.length === 0) {
       const empty = document.createElement('div')
-      empty.className = 'log-viewer__empty flex min-h-[100px] flex-1 items-start justify-start px-3 py-4 text-left text-mm-ui'
+      empty.className = 'log-viewer__empty flex min-h-[120px] flex-1 items-center justify-center px-3 py-6 text-center text-[12px]'
       if (entries.length === 0) {
-        empty.textContent = this.#includePrevious ? 'No logs yet' : 'No logs this session'
+        empty.textContent = this.#includePrevious ? t('logs.viewerNoLogsYet') : t('logs.viewerNoLogsSession')
       } else {
-        empty.textContent = 'No matching logs'
+        empty.textContent = t('logs.viewerNoMatching')
       }
       listEl.appendChild(empty)
       refreshScrollIndicator(listEl)
@@ -337,16 +541,16 @@ export class LogViewerUI extends HTMLElement {
 
     filtered.forEach((e) => {
       const row = document.createElement('div')
-      row.className = `log-viewer__entry log-viewer__entry--${e.level} mb-[1px] flex items-start gap-1.5 rounded-[3px] px-1.5 py-1 text-mm-caption leading-[1.35] break-words`
+      row.className = `log-viewer__entry log-viewer__entry--${e.level} mb-[1px] flex items-start gap-2 rounded px-2 py-1 text-[11px] leading-[1.45] break-words`
       const shortTrace = e.traceId ? e.traceId.replace(/-/g, '').slice(0, 8) : ''
       const traceHtml = shortTrace
-        ? `<span class="log-viewer__entry-trace shrink-0 font-mono text-mm-micro tabular-nums opacity-85" title="${escapeHtml(e.traceId ?? '')}">${escapeHtml(shortTrace)}</span>`
+        ? `<span class="log-viewer__entry-trace shrink-0 font-mono text-[10px] tabular-nums opacity-85" title="${escapeHtml(e.traceId ?? '')}">${escapeHtml(shortTrace)}</span>`
         : ''
       GME_setInnerHTML(
         row,
         `
-        <span class="log-viewer__entry-time shrink-0 text-mm-micro tabular-nums">${this.#formatTime(e.timestamp)}</span>
-        <span class="log-viewer__entry-icon mt-[1px] inline-flex shrink-0 items-center justify-center">${icons[e.level] ?? ''}</span>
+        <span class="log-viewer__entry-time shrink-0 font-mono text-[10px] tabular-nums mt-[1px]">${this.#formatTime(e.timestamp)}</span>
+        <span class="log-viewer__entry-icon mt-[2px] inline-flex shrink-0 items-center justify-center">${icons[e.level] ?? ''}</span>
         ${traceHtml}
         <span class="log-viewer__entry-msg min-w-0 flex-1">${escapeHtml(e.message)}</span>
       `

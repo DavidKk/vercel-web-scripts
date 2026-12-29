@@ -7,21 +7,21 @@ Use when authoring **in-page overlay UIs** in Gist userscripts (modals, panels, 
 **MCP**: `resources/read` → `skill://magickmonkey/scripts-ui-skill.md`  
 **Static**: `/docs/scripts-ui-skill.md`
 
-Related: `scripts-ai-skill.md`, `gme-webmcp-skill.md`, `editor-lib-skill.md`, `preset/src/ui/shared/wrap-ui-styles.ts`.
+Related: `scripts-ai-skill.md`, `gme-webmcp-skill.md`, `preset/src/ui/shared/wrap-ui-styles.ts`.
 
 ---
 
 ## When to use
 
 - Fixed overlay (`position: fixed`) dialog/panel injected by a userscript.
-- File trees, toolbars, status bars, context menus beside `editor-lib`.
+- File trees, toolbars, status bars, context menus.
 - Any Gist UI that should feel native next to **Cmd/Ctrl+Shift+P** command palette or corner widget.
 
 ## When not to use
 
 - WEB React (`components/ScriptEditor`) — Tailwind + `homePalette`.
 - Extension admin — light `mmPalette` (intentional split).
-- `editor-lib` CM6 chrome — `editor-lib-skill.md`.
+- `explorer-lib` shell helpers.
 
 ---
 
@@ -226,11 +226,11 @@ Disabled: `opacity: 0.5`, `cursor: not-allowed`.
 
 **Do not hand-write SVG paths.** Use the same stack as preset UI:
 
-| Layer                       | Pattern                                                                                                                                                          |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Build (preset / editor-lib) | `unplugin-icons` + `@iconify-json/mdi`, `import iconX from '~icons/mdi/foo?raw'`                                                                                 |
-| Runtime inject              | `element.innerHTML = iconRaw.replace('<svg', '<svg class="…" aria-hidden="true"')` — see `preset/src/ui/notification/index.ts`, `editor-lib/src/search-icons.ts` |
-| Extension hydrate           | `mm-icons/hydrate.ts` → `mmIcon(raw, className)`                                                                                                                 |
+| Layer             | Pattern                                                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Build (preset)    | `unplugin-icons` + `@iconify-json/mdi`, `import iconX from '~icons/mdi/foo?raw'`                                               |
+| Runtime inject    | `element.innerHTML = iconRaw.replace('<svg', '<svg class="…" aria-hidden="true"')` — see `preset/src/ui/notification/index.ts` |
+| Extension hydrate | `mm-icons/hydrate.ts` → `mmIcon(raw, className)`                                                                               |
 
 Gist scripts without a bundler: embed **MDI path `d` values** from `@iconify-json/mdi` (see `shopline-local-render-idb-editor.ts` `LR_MDI` + `lrMdiSvg()`), or use **Iconify CDN** (`https://api.iconify.design/mdi/close.svg`) — never invent codicon paths inline.
 
@@ -287,7 +287,7 @@ Add class rules from `vws-scroll.css` or equivalent:
 
 ## Loading states
 
-- Do **not** freeze the whole panel while `editor-lib` OTA loads.
+- Do **not** freeze the whole panel while optional OTA modules load.
 - Spinner + label in editor area only; explorer stays interactive.
 - List refresh: `opacity: 0.65; pointer-events: none` on list only.
 

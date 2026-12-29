@@ -46,7 +46,7 @@ export interface EnsurePageToolsForTabResult {
  * Registers `vws.page.*` via WebMCP + `@page-agent/page-controller`.
  */
 export async function ensurePageToolsForTab(tabId: number, tabUrl: string | undefined): Promise<EnsurePageToolsForTabResult> {
-  const shellEnabled = await isShellEnabledForTab(tabId)
+  const shellEnabled = await isShellEnabledForTab(tabId, tabUrl)
   const isHttpUrl = isOperableHttpTabUrl(tabUrl)
   const userScriptsAvailable = isUserScriptsApiAvailable()
 

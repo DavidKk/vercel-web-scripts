@@ -26,6 +26,7 @@ let hostInstalled = false
 let shellEnabledForTab = true
 let reconcileScheduled = false
 let trackedExtensionPill: HTMLElement | null = null
+let hostObserver: MutationObserver | null = null
 
 function isEligibleTopHttpDocument(): boolean {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
@@ -55,7 +56,7 @@ function removeExtensionOwnedAgentElements(): void {
     unmountMagkyAgentPill(el)
     el.remove()
   })
-  if (isMagkyServerAgentPage()) {
+  if (!shellEnabledForTab || isMagkyServerAgentPage()) {
     document.querySelectorAll<HTMLElement>('magky-agent-drawer').forEach((el) => {
       unmountMagkyAgentDrawer(el)
       el.remove()
@@ -124,21 +125,24 @@ function scheduleReconcile(): void {
 async function queryShellEnabledForSender(): Promise<boolean> {
   if (!getRuntimeId()) return false
   try {
-    const res = (await chrome.runtime.sendMessage({ type: 'GET_SHELL_ENABLED_FOR_SENDER' })) as ShellResponse
+    const url = typeof location !== 'undefined' ? location.href : undefined
+    const res = (await chrome.runtime.sendMessage({ type: 'GET_SHELL_ENABLED_FOR_SENDER', url })) as ShellResponse
     if (!res?.ok || !('shellEnabled' in res)) {
-      return true
+      return false
     }
-    return res.shellEnabled !== false
+    return res.shellEnabled === true
   } catch (error) {
     isExtensionContextInvalidated(error)
-    return true
+    return false
   }
 }
 
 /**
  * Bootstrap the universal Content-Script (`ISOLATED` world) Kiki Pill host.
+ * @param options Optional pre-verification flag when caller already checked `GET_SHELL_ENABLED_FOR_SENDER`
+ * @returns Promise resolving once the host has either mounted or bailed out
  */
-export async function installUniversalInPageAgentHost(): Promise<void> {
+export async function installUniversalInPageAgentHost(options?: { preverifiedShellEnabled?: boolean }): Promise<void> {
   if (hostInstalled || !getRuntimeId()) {
     return
   }
@@ -146,20 +150,27 @@ export async function installUniversalInPageAgentHost(): Promise<void> {
   if (!isEligibleTopHttpDocument()) {
     return
   }
-  hostInstalled = true
 
-  // Claim extension host ownership early so `preset-ui.js` in MAIN world skips duplicate mounting.
+  shellEnabledForTab = options?.preverifiedShellEnabled ? true : await queryShellEnabledForSender()
+  if (!shellEnabledForTab) {
+    delete root.dataset[EXT_AGENT_HOST_DATASET_KEY]
+    removeExtensionOwnedAgentElements()
+    return
+  }
+
+  hostInstalled = true
+  // Claim extension host ownership only after confirming this tab is enabled so `preset-ui.js` in MAIN world skips duplicate mounting.
   if (!isMagkyServerAgentPage()) {
     root.dataset[EXT_AGENT_HOST_DATASET_KEY] = '1'
   }
 
-  shellEnabledForTab = await queryShellEnabledForSender()
   reconcileExtensionAgentMount()
 
-  const observer = new MutationObserver(() => {
+  hostObserver?.disconnect()
+  hostObserver = new MutationObserver(() => {
     scheduleReconcile()
   })
-  observer.observe(root, {
+  hostObserver.observe(root, {
     childList: true,
     attributes: true,
     attributeFilter: ['data-magky-server-agent'],
@@ -168,4 +179,23 @@ export async function installUniversalInPageAgentHost(): Promise<void> {
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => scheduleReconcile(), { once: true })
   }
+}
+
+/**
+ * Immediately unmount all extension-owned in-page Agent UI (`<magky-agent-pill>` and `<magky-agent-drawer>`)
+ * and stop DOM reconciliation when the extension is disabled on the current tab.
+ * @returns Nothing
+ */
+export function teardownUniversalInPageAgentHost(): void {
+  shellEnabledForTab = false
+  hostInstalled = false
+  reconcileScheduled = false
+  if (hostObserver) {
+    hostObserver.disconnect()
+    hostObserver = null
+  }
+  if (typeof document !== 'undefined' && document.documentElement) {
+    delete document.documentElement.dataset[EXT_AGENT_HOST_DATASET_KEY]
+  }
+  removeExtensionOwnedAgentElements()
 }

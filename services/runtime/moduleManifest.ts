@@ -2,7 +2,7 @@ import { createHash } from 'crypto'
 
 import { listHotScriptModulesForManifest, resolveWorkspaceOwnerUserId } from '@/services/artifacts/gitTursoStore'
 import { buildVersionedScriptModuleUrl, buildVersionedStaticModuleUrl } from '@/services/runtime/contentAddressedAssets'
-import { getEditorLibManifest, getExplorerLibManifest, getPresetManifest, getPresetUiManifest } from '@/services/tampermonkey/gmCore'
+import { getExplorerLibManifest, getPresetManifest, getPresetUiManifest } from '@/services/tampermonkey/gmCore'
 import { buildRemoteScriptBundlesFromGist } from '@/services/tampermonkey/remoteScriptBundle.server'
 import { getTursoClient } from '@/services/turso/client'
 import {
@@ -26,7 +26,7 @@ export type RuntimeModuleHashAlgorithm = 'sha1' | 'none'
 /**
  * Runtime module kind in the modular architecture.
  */
-export type RuntimeModuleKind = 'launcher' | 'preset-core' | 'preset-ui' | 'editor-lib' | 'explorer-lib' | 'script-bundle' | 'script-bundle-alpha'
+export type RuntimeModuleKind = 'launcher' | 'preset-core' | 'preset-ui' | 'explorer-lib' | 'script-bundle' | 'script-bundle-alpha'
 
 /**
  * Hash payload attached to each runtime module.
@@ -94,14 +94,12 @@ export interface RuntimeModuleManifest {
 export async function buildRuntimeModuleManifest(baseUrl: string, key: string): Promise<RuntimeModuleManifest> {
   const presetManifest = await getPresetManifest()
   const presetUiManifest = await getPresetUiManifest()
-  const editorLibManifest = await getEditorLibManifest()
   const explorerLibManifest = await getExplorerLibManifest()
   const bundles = await buildRemoteScriptBundlesFromGist()
   const scriptBundleHash = bundles.stable?.hash ?? null
   const scriptBundleAlphaHash = bundles.alpha?.hash ?? null
   const presetCoreHash = presetManifest?.hash ?? null
   const presetUiHash = presetUiManifest?.hash ?? null
-  const editorLibHash = editorLibManifest?.hash ?? null
   const explorerLibHash = explorerLibManifest?.hash ?? null
 
   let scriptPolicies: RuntimeScriptPolicies = {}
@@ -173,18 +171,6 @@ export async function buildRuntimeModuleManifest(baseUrl: string, key: string): 
       hash: {
         algorithm: presetUiManifest ? 'sha1' : 'none',
         value: presetUiHash,
-      },
-      dependsOn: [{ id: 'preset-core', minApiVersion: 1 }],
-    },
-    {
-      id: 'editor-lib',
-      optional: true,
-      lazy: true,
-      apiVersion: 1,
-      url: buildVersionedStaticModuleUrl(baseUrl, key, 'editor-lib.js', editorLibHash),
-      hash: {
-        algorithm: editorLibManifest ? 'sha1' : 'none',
-        value: editorLibHash,
       },
       dependsOn: [{ id: 'preset-core', minApiVersion: 1 }],
     },

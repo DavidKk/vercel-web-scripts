@@ -119,8 +119,17 @@ export function initAgentPill(options?: InitAgentPillOptions): void {
   }
 }
 
-if (typeof document !== 'undefined') {
-  const safeAutoInit = () => {
+/**
+ * Auto-initialize the in-page Agent Pill for standalone `preset-ui.js` bundles (e.g. Tampermonkey).
+ * Must NOT run as a top-level side effect when imported by the extension `content-bridge.js`,
+ * otherwise disabled tabs would still mount `<magky-agent-pill>` on `DOMContentLoaded`.
+ * @returns Nothing
+ */
+export function autoInitPresetUiAgentPill(): void {
+  if (typeof document === 'undefined') {
+    return
+  }
+  const safeAutoInit = (): void => {
     try {
       initAgentPill()
     } catch {

@@ -67,7 +67,8 @@ Let me know if you need modifications.`
     controller.updateStream(sampleStream)
 
     const streamEl = cardEl.querySelector('.quick-card-stream-text')
-    expect(streamEl?.textContent).toBe(sampleStream)
+    expect(streamEl?.textContent).toContain('Here is a script to remove ads:')
+    expect(streamEl?.querySelector('pre code')?.textContent).toContain("document.querySelectorAll('.ad-banner')")
 
     const codeBox = cardEl.querySelector('.live-code-box')
     expect(codeBox?.classList.contains('hidden')).toBe(false)

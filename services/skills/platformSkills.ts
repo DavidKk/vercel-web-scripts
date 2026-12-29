@@ -113,14 +113,6 @@ const PRESET_DEFS: readonly PresetDef[] = [
     sourceLabel: 'public/docs/gme-webmcp-skill.md',
     docPath: 'public/docs/gme-webmcp-skill.md',
   },
-  {
-    id: 'preset-editor-lib',
-    name: 'Shared Code Editor OTA (editor-lib)',
-    description: 'How to consume the shared CodeMirror 6 editor module via GME_ensureEditorLib().',
-    category: 'extension',
-    sourceLabel: 'public/docs/editor-lib-skill.md',
-    docPath: 'public/docs/editor-lib-skill.md',
-  },
 ]
 
 const PRESET_IDS = new Set(PRESET_DEFS.map((p) => p.id))

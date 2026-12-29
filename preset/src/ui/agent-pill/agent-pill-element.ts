@@ -56,6 +56,7 @@ import type { SkillDescriptor } from '@shared/skills/types'
 import { applyShadowStyles, GME_setInnerHTML } from '../../helpers/safe-inner-html'
 import { type CommandPaletteCommand, filterCommandPaletteCommands, subscribeCommandPaletteCommands } from '../command-palette/index'
 import { isCommandPaletteBackquoteKey, isKeyboardEventInEditableTarget } from '../command-palette/shortcut-keys'
+import { ensureScrollIndicator, refreshScrollIndicator } from '../shared/scroll-indicator'
 import { wrapUiStyles } from '../shared/wrap-ui-styles'
 import {
   ackPermissionPrompt,
@@ -302,6 +303,7 @@ class VwsAgentPillController {
   private injectedDrawerEnabled = false
   private unsubscribeInjectedDrawer: (() => void) | null = null
   private windowMessageListener: ((e: MessageEvent) => void) | undefined
+  private chromeMessageListener: ((message: { type?: string; payload?: unknown }) => void) | undefined
   private pointerDownListener: ((e: PointerEvent) => void) | undefined
   private resizeListener: (() => void) | undefined
   private disposeFullscreenObserver: (() => void) | undefined
@@ -531,6 +533,15 @@ class VwsAgentPillController {
     this.unsubscribeInjectedDrawer = null
     if (this.windowMessageListener) {
       window.removeEventListener('message', this.windowMessageListener)
+      this.windowMessageListener = undefined
+    }
+    if (this.chromeMessageListener) {
+      try {
+        chrome.runtime?.onMessage?.removeListener(this.chromeMessageListener)
+      } catch {
+        // Ignore invalidated extension context during teardown
+      }
+      this.chromeMessageListener = undefined
     }
     if (this.pointerDownListener) {
       document.removeEventListener('pointerdown', this.pointerDownListener)
@@ -690,27 +701,29 @@ class VwsAgentPillController {
           <button type="button" class="quick-card-ctrl-btn flex h-6 w-6 items-center justify-center rounded-md border-0 bg-transparent p-0 cursor-pointer transition-colors" data-action="close-card" title="${t('agent.quickCardClose')}">${SVG_CLOSE}</button>
         </div>
       </div>
-      <div class="quick-card-body flex-1 overflow-y-auto p-3.5 text-mm-body leading-[1.6] select-text">
-        <div class="quick-card-approval hidden mb-2.5 flex flex-col gap-1.5 rounded-2xl px-3.5 py-3"></div>
-        <div class="quick-card-tools hidden mb-2.5 flex flex-wrap gap-1.5"></div>
-        <div class="quick-card-stream-text whitespace-pre-wrap break-words"></div>
-        <div class="quick-card-status hidden flex items-center gap-2 py-0.5 text-mm-ui font-normal" role="status" aria-live="polite">
-          <span class="quick-card-spinner inline-flex shrink-0 items-center justify-center">${SVG_SPINNER}</span>
-          <span class="quick-card-status-text min-w-0 truncate"></span>
-        </div>
-        <button type="button" class="quick-card-open-sidebar hidden mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-transparent px-2.5 py-1 text-mm-caption font-medium cursor-pointer transition-colors" data-action="open-full-sidebar">
-          ${SVG_SIDEBAR}
-          <span>${currentLocale() === 'zh' ? '在侧栏查看全部' : 'Open full reply in sidebar'}</span>
-        </button>
-        <div class="live-code-box hidden mt-3 overflow-hidden rounded-lg">
-          <div class="live-code-head flex items-center justify-between px-2.5 py-1.5 text-mm-caption">
-            <span>${t('agent.liveCodeTitle')}</span>
+      <div class="quick-card-body-shell vws-scroll-indicator-shell flex min-h-0 flex-auto flex-col overflow-hidden">
+        <div class="quick-card-body vws-scroll-indicator-scroller min-h-0 flex-auto overflow-y-auto p-3.5 text-mm-body leading-[1.6] select-text">
+          <div class="quick-card-approval hidden mb-2.5 flex flex-col gap-1.5 rounded-2xl px-3.5 py-3"></div>
+          <div class="quick-card-tools hidden mb-2.5 flex flex-wrap gap-1.5"></div>
+          <div class="quick-card-stream-text quick-card-markdown min-w-0 break-words"></div>
+          <div class="quick-card-status hidden flex items-center gap-2 py-0.5 text-mm-ui font-normal" role="status" aria-live="polite">
+            <span class="quick-card-spinner inline-flex shrink-0 items-center justify-center">${SVG_SPINNER}</span>
+            <span class="quick-card-status-text min-w-0 truncate"></span>
           </div>
-          <pre class="live-code-content m-0 max-h-[180px] overflow-y-auto p-2.5 font-mono text-mm-ui leading-[1.5] whitespace-pre"></pre>
-          <div class="live-code-actions flex gap-1.5 px-2.5 py-2">
-            <button type="button" class="btn-code-action btn-code-run rounded-[5px] px-2.5 py-1 text-mm-caption cursor-pointer transition-colors" data-action="run-code">${t('agent.runOnPage')}</button>
-            <button type="button" class="btn-code-action btn-code-undo rounded-[5px] px-2.5 py-1 text-mm-caption cursor-pointer transition-colors" data-action="undo-code">${t('agent.undoModifications')}</button>
-            <button type="button" class="btn-code-action btn-code-save rounded-[5px] px-2.5 py-1 text-mm-caption cursor-pointer transition-colors" data-action="save-code">${t('agent.saveAsScript')}</button>
+          <button type="button" class="quick-card-open-sidebar hidden mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-transparent px-2.5 py-1 text-mm-caption font-medium cursor-pointer transition-colors" data-action="open-full-sidebar">
+            ${SVG_SIDEBAR}
+            <span>${currentLocale() === 'zh' ? '在侧栏查看全部' : 'Open full reply in sidebar'}</span>
+          </button>
+          <div class="live-code-box hidden mt-3 overflow-hidden rounded-lg">
+            <div class="live-code-head flex items-center justify-between px-2.5 py-1.5 text-mm-caption">
+              <span>${t('agent.liveCodeTitle')}</span>
+            </div>
+            <pre class="live-code-content m-0 max-h-[180px] overflow-y-auto p-2.5 font-mono text-mm-ui leading-[1.5] whitespace-pre"></pre>
+            <div class="live-code-actions flex gap-1.5 px-2.5 py-2">
+              <button type="button" class="btn-code-action btn-code-run rounded-[5px] px-2.5 py-1 text-mm-caption cursor-pointer transition-colors" data-action="run-code">${t('agent.runOnPage')}</button>
+              <button type="button" class="btn-code-action btn-code-undo rounded-[5px] px-2.5 py-1 text-mm-caption cursor-pointer transition-colors" data-action="undo-code">${t('agent.undoModifications')}</button>
+              <button type="button" class="btn-code-action btn-code-save rounded-[5px] px-2.5 py-1 text-mm-caption cursor-pointer transition-colors" data-action="save-code">${t('agent.saveAsScript')}</button>
+            </div>
           </div>
         </div>
       </div>
@@ -789,19 +802,24 @@ class VwsAgentPillController {
     // 5. Unified Command / Skill Menu (floats directly above the expanded pill bar on `>` or `/`)
     const commandMenu = document.createElement('div')
     commandMenu.className =
-      'agent-command-menu hidden fixed left-1/2 bottom-[70px] z-[2147483645] flex max-h-[min(360px,calc(100vh-110px))] w-[min(540px,calc(100vw-24px))] -translate-x-1/2 flex-col overflow-hidden rounded-2xl pointer-events-auto'
+      'agent-command-menu hidden fixed left-1/2 bottom-[70px] z-[2147483645] flex max-h-[min(280px,calc(100vh-110px))] w-[min(90vw,528px)] -translate-x-1/2 flex-col overflow-hidden rounded-xl pointer-events-auto'
     commandMenu.setAttribute('role', 'listbox')
     GME_setInnerHTML(
       commandMenu,
       `
-      <ul class="agent-command-list m-0 flex-1 list-none overflow-y-auto p-1.5"></ul>
-      <div class="agent-command-footer shrink-0 px-3 py-1.5 text-mm-caption"></div>
+      <div class="agent-command-list-shell vws-scroll-indicator-shell flex min-h-0 flex-1 flex-col overflow-hidden">
+        <ul class="agent-command-list vws-scroll-indicator-scroller m-0 flex min-h-0 flex-1 flex-col gap-[2px] list-none overflow-y-auto px-0 py-1"></ul>
+      </div>
+      <div class="agent-command-footer shrink-0 px-3 py-1 text-[11px]"></div>
     `
     )
     shadow.appendChild(commandMenu)
     this.commandMenuEl = commandMenu
     this.commandListEl = commandMenu.querySelector('.agent-command-list')
     this.commandHintEl = commandMenu.querySelector('.agent-command-footer')
+    if (this.commandListEl) {
+      ensureScrollIndicator(this.commandListEl, { classPrefix: 'vws' })
+    }
     this.commandListEl?.addEventListener('click', (event) => {
       const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('.agent-command-item')
       if (!target) return
@@ -1475,13 +1493,15 @@ class VwsAgentPillController {
 
     try {
       if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
-        chrome.runtime.onMessage.addListener((message) => {
-          if (message?.type === 'MAGICKMONKEY_LOCALE_CHANGED' && message.payload?.locale) {
-            applySyncedLocale(message.payload.locale)
+        this.chromeMessageListener = (message: { type?: string; payload?: unknown }) => {
+          const payload = message?.payload as { locale?: unknown } | undefined
+          if (message?.type === 'MAGICKMONKEY_LOCALE_CHANGED' && payload?.locale) {
+            applySyncedLocale(payload.locale)
           } else if (message?.type === 'MAGICKMONKEY_PILL_CONFIG_CHANGED' && message.payload) {
             this.handleConfigChanged(message.payload)
           }
-        })
+        }
+        chrome.runtime.onMessage.addListener(this.chromeMessageListener)
       }
     } catch {
       // Ignore
@@ -1915,6 +1935,7 @@ class VwsAgentPillController {
         this.commandListEl,
         `<li class="agent-command-empty px-3 py-[18px] text-center text-mm-ui">${escapeCommandHtml(isZh ? '无匹配技能或命令' : 'No matching skills or commands')}</li>`
       )
+      refreshScrollIndicator(this.commandListEl)
       return
     }
 
@@ -1922,39 +1943,30 @@ class VwsAgentPillController {
       .map((entry, idx) => {
         const selectedClass = idx === this.commandSelectedIndex ? ' is-selected' : ''
         if (entry.kind === 'skill') {
-          const hintHtml = entry.skill.description ? `<div class="agent-command-hint mt-[1px] truncate text-mm-caption">${escapeCommandHtml(entry.skill.description)}</div>` : ''
-          const badge =
-            this.activeMenuMode === 'slash' ? '<span class="agent-menu-badge is-skill shrink-0 rounded-sm px-[5px] py-0.5 text-[9px] font-bold tracking-[0.04em]">SKILL</span>' : ''
+          const titleAttr = entry.skill.description ? ` title="${escapeCommandHtml(entry.skill.description)}"` : ''
           return `
-            <li class="agent-command-item${selectedClass} flex items-center gap-2.5 rounded-lg border-l-2 border-transparent px-2.5 py-2 cursor-pointer transition-colors" role="option" aria-selected="${idx === this.commandSelectedIndex}" data-index="${idx}">
-              <span class="agent-command-icon is-skill inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-mm-body">✦</span>
-              <div class="agent-command-content min-w-0 flex-1">
-                <div class="agent-command-title truncate text-mm-body font-medium">${escapeCommandHtml(entry.skill.name)}</div>
-                ${hintHtml}
-              </div>
-              ${badge}
+            <li class="agent-command-item${selectedClass} flex items-center gap-2 border-l-2 border-transparent px-3 py-1.5 cursor-pointer transition-colors" role="option" aria-selected="${idx === this.commandSelectedIndex}" data-index="${idx}"${titleAttr}>
+              <span class="agent-command-icon is-skill inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-[11px]">✦</span>
+              <span class="agent-command-title min-w-0 flex-1 truncate text-[12px] font-medium leading-tight">${escapeCommandHtml(entry.skill.name)}</span>
+              <span class="agent-menu-badge is-skill shrink-0 rounded-sm px-[5px] py-[1px] text-[9px] font-bold tracking-[0.04em]">SKILL</span>
             </li>
           `
         }
         const cmd = entry.cmd
         const titleText = cmd.title ?? cmd.text ?? cmd.id
         const iconHtml = cmd.iconHtml ? cmd.iconHtml : escapeCommandHtml(cmd.icon ?? '⌘')
-        const hintHtml = cmd.hint ? `<div class="agent-command-hint mt-[1px] truncate text-mm-caption">${escapeCommandHtml(cmd.hint)}</div>` : ''
-        const badge =
-          this.activeMenuMode === 'slash' ? '<span class="agent-menu-badge is-cmd shrink-0 rounded-sm px-[5px] py-0.5 text-[9px] font-bold tracking-[0.04em]">CMD</span>' : ''
+        const titleAttr = cmd.hint ? ` title="${escapeCommandHtml(cmd.hint)}"` : ''
         return `
-          <li class="agent-command-item${selectedClass} flex items-center gap-2.5 rounded-lg border-l-2 border-transparent px-2.5 py-2 cursor-pointer transition-colors" role="option" aria-selected="${idx === this.commandSelectedIndex}" data-index="${idx}">
-            <span class="agent-command-icon inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-mm-body">${iconHtml}</span>
-            <div class="agent-command-content min-w-0 flex-1">
-              <div class="agent-command-title truncate text-mm-body font-medium">${escapeCommandHtml(titleText)}</div>
-              ${hintHtml}
-            </div>
-            ${badge}
+          <li class="agent-command-item${selectedClass} flex items-center gap-2 border-l-2 border-transparent px-3 py-1.5 cursor-pointer transition-colors" role="option" aria-selected="${idx === this.commandSelectedIndex}" data-index="${idx}"${titleAttr}>
+            <span class="agent-command-icon inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-[11px]">${iconHtml}</span>
+            <span class="agent-command-title min-w-0 flex-1 truncate text-[12px] font-medium leading-tight">${escapeCommandHtml(titleText)}</span>
+            <span class="agent-menu-badge is-cmd shrink-0 rounded-sm px-[5px] py-[1px] text-[9px] font-bold tracking-[0.04em]">CMD</span>
           </li>
         `
       })
       .join('')
     GME_setInnerHTML(this.commandListEl, html)
+    refreshScrollIndicator(this.commandListEl)
 
     const selected = this.commandListEl.querySelector<HTMLElement>(`.agent-command-item[data-index="${this.commandSelectedIndex}"]`)
     if (selected && typeof selected.scrollIntoView === 'function') {

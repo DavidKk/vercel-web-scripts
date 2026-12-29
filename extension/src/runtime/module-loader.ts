@@ -16,7 +16,6 @@ import {
   RUNTIME_SCRIPT_POLICIES_KEY,
   SCRIPT_BUNDLE_URL_KEY,
 } from '@shared/launcher-constants'
-import { decideOtaModuleApply } from '@shared/ota-apply-policy'
 import type { ScriptOtaPolicy } from '@shared/script-ota-policy'
 import { createTraceId, normalizeTraceId } from '@shared/trace-id'
 
@@ -186,32 +185,6 @@ async function persistPresetCache(scopedKeys: LoadContext['scopedKeys'], presetT
   return contentChanged
 }
 
-function shouldApplyPresetCoreUpgrade(
-  remoteHash: string,
-  localHash: string,
-  hasLocalCache: boolean,
-  manifest: LoaderModuleManifest | null,
-  acceptAlpha: boolean,
-  manualUpdate: boolean
-): boolean {
-  const decision = decideOtaModuleApply({
-    moduleId: 'preset-core',
-    remoteHash,
-    localHash,
-    hasLocalCache,
-    runtimePolicy: manifest?.runtime
-      ? {
-          stage: manifest.runtime.stage === 'alpha' ? 'alpha' : 'stable',
-          autoUpgrade: manifest.runtime.autoUpgrade !== false,
-          lockedVersion: manifest.runtime.lockedVersion ?? null,
-          projectVersion: manifest.projectVersion,
-        }
-      : undefined,
-    clientPrefs: { acceptAlpha, manualUpdate },
-  })
-  return decision.apply
-}
-
 async function fetchModuleManifestWithConditional(
   moduleManifestUrl: string,
   ifNoneMatch: string,
@@ -236,66 +209,54 @@ async function fetchModuleManifestWithConditional(
   throw new Error(`manifest HTTP ${res.status}`)
 }
 
+let cachedBundledPresetText: string | null = null
+
+async function loadBundledPresetText(logPrefix: string, log: ExtensionLogger): Promise<string | null> {
+  if (cachedBundledPresetText) {
+    return cachedBundledPresetText
+  }
+  if (typeof chrome === 'undefined' || !chrome.runtime?.getURL) {
+    return null
+  }
+  try {
+    const bundledUrl = chrome.runtime.getURL('preset.js')
+    const bundledRes = await fetch(bundledUrl)
+    if (!bundledRes.ok) {
+      log.warn(`${logPrefix} preset-core:bundled:http-${bundledRes.status}`)
+      return null
+    }
+    const text = await bundledRes.text()
+    if (text) {
+      cachedBundledPresetText = text
+    }
+    return text || null
+  } catch (err) {
+    log.warn(`${logPrefix} preset-core:bundled:failed`, err)
+    return null
+  }
+}
+
 async function requestPresetFetch(
-  fetchUrl: string,
-  expectedHash: string,
-  forceFullFetch: boolean,
-  localPresetHash: string,
-  skipConditionalRequest: boolean,
+  _fetchUrl: string,
+  _expectedHash: string,
+  _forceFullFetch: boolean,
+  _localPresetHash: string,
+  _skipConditionalRequest: boolean,
   ctx: LoadContext,
-  manifest: LoaderModuleManifest | null,
+  _manifest: LoaderModuleManifest | null,
   pendingManifestEtag: string
 ): Promise<{ ok: true; presetText: string; hash: string; contentChanged: boolean } | { ok: false }> {
-  const hdrs: Record<string, string> = {}
-  if (!forceFullFetch && !skipConditionalRequest && localPresetHash) {
-    hdrs['If-None-Match'] = localPresetHash
-  }
-  const res = await backgroundFetch(fetchUrl, hdrs)
-  if (res.status === 304) {
-    const cached = (await readScopedGmValue(ctx.scopedKeys.scopedPresetCacheKey, PRESET_CACHE_KEY, '')) as string
-    return { ok: true, presetText: cached, hash: localPresetHash, contentChanged: false }
-  }
-  if (res.status === 404) {
-    ctx.log.warn(`${ctx.logPrefix} preset-core:fetch:404 url=${fetchUrl.slice(0, 120)}`)
-    if (typeof chrome !== 'undefined' && chrome.runtime?.getURL) {
-      try {
-        const bundledUrl = chrome.runtime.getURL('preset.js')
-        const bundledRes = await fetch(bundledUrl)
-        if (bundledRes.ok) {
-          const bundledText = await bundledRes.text()
-          if (bundledText) {
-            await persistPresetCache(ctx.scopedKeys, bundledText, 'bundled', pendingManifestEtag)
-            return { ok: true, presetText: bundledText, hash: 'bundled', contentChanged: true }
-          }
-        }
-      } catch {
-        // Bundled preset not available
-      }
-    }
+  // Always load preset-core directly from the local extension bundle (MV3 store compliance; no remote code execution).
+  const bundledText = await loadBundledPresetText(ctx.logPrefix, ctx.log)
+  if (!bundledText) {
     return { ok: false }
   }
-  if (res.status === 200 && res.responseText) {
-    const normalizedEtag = normalizeEtag(getResponseHeader(res.responseHeaders, 'etag'))
-    if (expectedHash && normalizedEtag && expectedHash !== normalizedEtag) {
-      ctx.log.warn(`${ctx.logPrefix} preset-core:hash-mismatch expected=${expectedHash.slice(0, 12)} got=${normalizedEtag.slice(0, 12)}`)
-      return { ok: false }
-    }
-    const remoteHash = normalizedEtag || expectedHash || ''
-    const activeHash = normalizeEtag((await readScopedGmValue(ctx.scopedKeys.scopedPresetActivatedHashKey, PRESET_ACTIVATED_HASH_KEY, '')) as string)
-    const presetCode = (await readScopedGmValue(ctx.scopedKeys.scopedPresetCacheKey, PRESET_CACHE_KEY, '')) as string
-    const hasLocalCache = Boolean(presetCode || activeHash)
-    if (!shouldApplyPresetCoreUpgrade(remoteHash, localPresetHash || activeHash, hasLocalCache, manifest, ctx.acceptAlpha, ctx.otaManualUpdate)) {
-      return { ok: true, presetText: presetCode || res.responseText, hash: localPresetHash || remoteHash, contentChanged: false }
-    }
-    let contentChanged = false
-    try {
-      contentChanged = await persistPresetCache(ctx.scopedKeys, res.responseText, remoteHash, pendingManifestEtag)
-    } catch (cacheError) {
-      ctx.log.warn(`${ctx.logPrefix} preset-core:cache-write-failed`, cacheError)
-    }
-    return { ok: true, presetText: res.responseText, hash: remoteHash, contentChanged }
+  try {
+    await persistPresetCache(ctx.scopedKeys, bundledText, 'bundled', pendingManifestEtag)
+  } catch (cacheError) {
+    ctx.log.warn(`${ctx.logPrefix} preset-core:cache-write-failed`, cacheError)
   }
-  return { ok: false }
+  return { ok: true, presetText: bundledText, hash: 'bundled', contentChanged: false }
 }
 
 async function buildReadyPayload(
@@ -482,8 +443,9 @@ export async function loadRuntimeEntry(entry: RuntimeLoadEntry, networkEnabled: 
   }
 
   let runtimeScriptUrl = (await readScopedGmValue(scopedScriptBundleUrlKey, SCRIPT_BUNDLE_URL_KEY, '', entry.gmScope)) as string
-  const presetCode = (await readScopedGmValue(scopedPresetCacheKey, PRESET_CACHE_KEY, '')) as string
-  const localPresetHash = normalizeEtag((await readScopedGmValue(scopedPresetEtagKey, PRESET_ETAG_KEY, '')) as string)
+  const bundledPreset = await loadBundledPresetText(logPrefix, log)
+  const presetCode = bundledPreset ?? ((await readScopedGmValue(scopedPresetCacheKey, PRESET_CACHE_KEY, '')) as string)
+  const localPresetHash = bundledPreset ? 'bundled' : normalizeEtag((await readScopedGmValue(scopedPresetEtagKey, PRESET_ETAG_KEY, '')) as string)
   const manifestEtagStored = normalizeEtag((await readScopedGmValue(scopedModuleManifestEtagKey, MODULE_MANIFEST_ETAG_KEY, '')) as string)
 
   log.info(`${logPrefix} load:start network=${networkEnabled ? 'on' : 'off'} cachedPresetBytes=${presetCode?.length ?? 0}`)

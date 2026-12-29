@@ -1,3 +1,4 @@
+import { isShellEnabledForTab } from '@ext/shared/extension-storage'
 import {
   AGENT_INJECTED_DRAWER_STORAGE_KEY,
   AGENT_PILL_ENABLED_STORAGE_KEY,
@@ -325,9 +326,9 @@ export class MmInpageAgentConfig extends HTMLElement {
       if (typeof chrome !== 'undefined' && chrome?.tabs?.query) {
         chrome.tabs
           .query({})
-          .then((tabs) => {
+          .then(async (tabs) => {
             for (const tab of tabs) {
-              if (tab.id) {
+              if (tab.id != null && (await isShellEnabledForTab(tab.id, tab.url))) {
                 chrome.tabs
                   .sendMessage(tab.id, {
                     type: 'MAGICKMONKEY_PILL_CONFIG_CHANGED',

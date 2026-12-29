@@ -27,6 +27,7 @@ const TAB_CONFIG: Array<{ key: AdminTabKey; hash: string }> = [
   { key: 'vault', hash: '#vault' },
   { key: 'agents', hash: '#agents' },
   { key: 'logs', hash: '#logs' },
+  { key: 'settings', hash: '#settings' },
 ]
 
 function tabLabelKey(tab: AdminTabKey): MessageKey {
@@ -106,7 +107,7 @@ export class MmAdminTabs extends HTMLElement {
 
   private getCurrentTab(): AdminTabKey {
     const currentAttr = (this.getAttribute('current') || 'servers').toLowerCase()
-    const validTabs: readonly string[] = ['servers', 'scripts', 'vault', 'agents', 'logs']
+    const validTabs: readonly string[] = ['servers', 'scripts', 'vault', 'agents', 'logs', 'settings']
     return validTabs.includes(currentAttr) ? (currentAttr as AdminTabKey) : 'servers'
   }
 

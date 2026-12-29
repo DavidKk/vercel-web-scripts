@@ -1166,40 +1166,6 @@ declare function GME_notification_update(id: string, updates: GME_NotificationUp
  */
 declare function GME_notification_close(id: string): void
 
-/**
- * Editor profile for {@link GME_ensureEditorLib} / editor-lib module.
- */
-type EditorProfile = 'plain' | 'json' | 'javascript' | 'html' | 'css' | 'markdown'
-
-interface EditorLibCreateOptions {
-  parent: HTMLElement
-  profile?: EditorProfile
-  readOnly?: boolean
-  value?: string
-  onChange?: (value: string) => void
-  onContextMenu?: (coords: { clientX: number; clientY: number }) => void
-  isolated?: boolean
-}
-
-interface EditorHandle {
-  getValue(): string
-  setValue(value: string): void
-  focus(): void
-  destroy(): void
-}
-
-interface EditorLibApi {
-  version: 1
-  ready: true
-  create(options: EditorLibCreateOptions): EditorHandle
-  formatDocument(profile: EditorProfile | 'json' | 'css', code: string): { ok: true; text: string } | { ok: false; error: string }
-}
-
-/**
- * Lazily load editor-lib OTA module (CodeMirror 6). Returns null on failure without blocking scripts.
- */
-declare function GME_ensureEditorLib(): Promise<EditorLibApi | null>
-
 interface ExplorerChromeOptions {
   title?: string
   searchPlaceholder?: string

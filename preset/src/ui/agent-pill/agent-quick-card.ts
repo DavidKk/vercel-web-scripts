@@ -3,10 +3,12 @@
  * inline approval banner, and Live Code block controls.
  */
 
+import { renderAgentMarkdownToHtml } from '@shared/agent/sidebar-view/sidebar-markdown'
 import { mountUpgradeCountdownBanner, type UpgradeBannerDecision, type UpgradeBannerHandle } from '@shared/agent/sidebar-view/sidebar-upgrade-banner'
 import type { TaskComplexityLevel } from '@shared/agent/task-complexity'
 import { currentLocale, t } from '@shared/i18n'
 
+import { GME_setInnerHTML } from '../../helpers/safe-inner-html'
 import { ensureScrollIndicator, refreshScrollIndicator } from '../shared/scroll-indicator'
 import { executeInPageSandbox, undoSandboxModifications } from './live-code-runner'
 
@@ -34,6 +36,7 @@ export class AgentQuickCardController {
   private overflowSidebarBtn: HTMLButtonElement | null = null
   private bodyEl: HTMLElement | null = null
   private currentCode = ''
+  private streamMarkdown = ''
   private options: QuickCardOptions
   private isCollapsingState = false
   private collapseTimer: ReturnType<typeof setTimeout> | null = null
@@ -59,7 +62,10 @@ export class AgentQuickCardController {
     this.codePreview = this.element.querySelector('.live-code-content') || document.createElement('pre')
     this.overflowSidebarBtn = this.element.querySelector<HTMLButtonElement>('[data-action="open-full-sidebar"]')
 
-    if (this.bodyEl) {
+    const bodyShell = this.element.querySelector<HTMLElement>('.quick-card-body-shell')
+    if (bodyShell) {
+      ensureScrollIndicator(bodyShell, { classPrefix: 'vws' })
+    } else if (this.bodyEl) {
       ensureScrollIndicator(this.bodyEl, { classPrefix: 'vws' })
     }
     if (this.codePreview) {
@@ -183,7 +189,8 @@ export class AgentQuickCardController {
   reset(): void {
     this.activeUpgradeBanner?.cancel()
     this.activeUpgradeBanner = null
-    this.streamContainer.textContent = ''
+    this.streamMarkdown = ''
+    this.streamContainer.replaceChildren()
     this.setStatus('')
     this.clearTools()
     this.resolvePendingApproval(false)
@@ -355,11 +362,12 @@ export class AgentQuickCardController {
   }
 
   /**
-   * Update streamed text output and detect embedded executable JavaScript blocks.
+   * Update streamed text output, render sanitized Markdown, and detect embedded executable JavaScript blocks.
    * @param fullText Cumulative response text from LLM stream
    */
   updateStream(fullText: string): void {
-    this.streamContainer.textContent = fullText
+    this.streamMarkdown = fullText
+    GME_setInnerHTML(this.streamContainer, renderAgentMarkdownToHtml(fullText))
     if (this.overflowSidebarBtn) {
       const isLong = fullText.length >= 220 || fullText.split('\n').length >= 6
       this.overflowSidebarBtn.classList.toggle('hidden', !isLong)
@@ -394,11 +402,16 @@ export class AgentQuickCardController {
       }, 2500)
     }
 
+    let extra = ''
     if (result.logs.length > 0) {
-      this.streamContainer.textContent += `\n\n[Logs]:\n${result.logs.join('\n')}`
+      extra += `\n\n**[Logs]**\n\`\`\`\n${result.logs.join('\n')}\n\`\`\``
     }
     if (!result.ok && result.error) {
-      this.streamContainer.textContent += `\n\n[Error]: ${result.error}`
+      extra += `\n\n**[Error]**: ${result.error}`
+    }
+    if (extra) {
+      this.streamMarkdown += extra
+      GME_setInnerHTML(this.streamContainer, renderAgentMarkdownToHtml(this.streamMarkdown))
     }
 
     if (this.bodyEl) {

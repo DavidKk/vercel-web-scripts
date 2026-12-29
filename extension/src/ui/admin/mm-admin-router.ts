@@ -17,7 +17,7 @@ function getVaultApp(): MmVaultApp | null {
   return document.querySelector('mm-vault-app') as MmVaultApp | null
 }
 
-function syncSubnavPane(tab: 'servers' | 'scripts' | 'vault' | 'agents' | 'logs', subview: string): void {
+function syncSubnavPane(tab: 'servers' | 'scripts' | 'vault' | 'agents' | 'logs' | 'settings', subview: string): void {
   const shell = document.querySelector(`[data-ref="${tab}-subnav-shell"]`)
   if (!shell) return
 
@@ -59,6 +59,8 @@ function setActiveView(route: AdminRoute): void {
     syncSubnavPane('agents', route.subview || 'models')
   } else if (route.tab === 'logs') {
     syncSubnavPane('logs', route.subview || 'logs')
+  } else if (route.tab === 'settings') {
+    syncSubnavPane('settings', route.subview || 'general')
   }
 
   document.querySelector('mm-admin-tabs')?.setAttribute('current', route.tab)
@@ -145,6 +147,9 @@ function onSubnavClick(event: Event): void {
     location.hash = nextHash.slice(1)
   } else if (shell.dataset.ref === 'logs-subnav-shell') {
     const nextHash = target === 'logs' ? '#logs' : `#logs/${target}`
+    location.hash = nextHash.slice(1)
+  } else if (shell.dataset.ref === 'settings-subnav-shell') {
+    const nextHash = target === 'general' ? '#settings' : `#settings/${target}`
     location.hash = nextHash.slice(1)
   }
 }

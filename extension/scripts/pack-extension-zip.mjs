@@ -34,7 +34,9 @@ if (!hasZip) {
 mkdirSync(outDir, { recursive: true })
 rmSync(outZip, { force: true })
 
-const result = spawnSync('zip', ['-r', '-q', outZip, '.'], { cwd: distDir, encoding: 'utf8' })
+const isStoreBuild = process.env.VITE_EXT_ENV === 'prod'
+const zipArgs = ['-r', '-q', outZip, '.', ...(isStoreBuild ? ['-x', '*.map'] : [])]
+const result = spawnSync('zip', zipArgs, { cwd: distDir, encoding: 'utf8' })
 if (result.status !== 0) {
   log.error(result.stderr || 'zip command failed')
   process.exit(result.status ?? 1)

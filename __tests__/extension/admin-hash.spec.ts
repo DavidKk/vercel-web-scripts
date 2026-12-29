@@ -45,6 +45,12 @@ describe('admin-hash', () => {
       expect(parseAdminHash('#permissions')).toEqual({ tab: 'scripts', subview: 'permissions', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
       expect(parseAdminHash('#rules')).toEqual({ tab: 'scripts', subview: 'rules', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
       expect(parseAdminHash('#logs')).toEqual({ tab: 'logs', subview: 'logs', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#settings')).toEqual({ tab: 'settings', subview: 'general', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#settings/general')).toEqual({ tab: 'settings', subview: 'general', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#general')).toEqual({ tab: 'settings', subview: 'general', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#settings/logs')).toEqual({ tab: 'settings', subview: 'logs', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(parseAdminHash('#logs/settings')).toEqual({ tab: 'settings', subview: 'logs', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
+      expect(buildAdminHash({ tab: 'settings', subview: 'logs' })).toBe('#settings/logs')
       expect(parseAdminHash('#agents')).toEqual({ tab: 'agents', subview: 'models', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
       expect(parseAdminHash('#models')).toEqual({ tab: 'agents', subview: 'models', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
       expect(parseAdminHash('#agents/local')).toEqual({ tab: 'agents', subview: 'models', rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
@@ -97,7 +103,7 @@ describe('admin-hash', () => {
 
   describe('buildAdminHash', () => {
     it('should round-trip top-level tabs', () => {
-      for (const tab of ['servers', 'scripts', 'vault', 'agents', 'logs'] as const) {
+      for (const tab of ['servers', 'scripts', 'vault', 'agents', 'logs', 'settings'] as const) {
         const hash = buildAdminHash({ tab, rules: EMPTY_RULES, scripts: EMPTY_SCRIPTS })
         expect(parseAdminHash(hash).tab).toBe(tab)
       }

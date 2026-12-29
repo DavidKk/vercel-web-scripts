@@ -33,7 +33,7 @@ declare module '*.json?raw' {
   export default content
 }
 
-/** unplugin-icons ?raw: import MDI icon as raw SVG string (extension / editor-lib / preset). */
+/** unplugin-icons ?raw: import MDI icon as raw SVG string (extension / preset). */
 declare module '~icons/*?raw' {
   const content: string
   export default content

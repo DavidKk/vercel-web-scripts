@@ -35,7 +35,7 @@ export function isSha1ContentHash(s: string): boolean {
 export function buildVersionedStaticModuleUrl(
   baseUrl: string,
   scriptKey: string,
-  file: 'preset.js' | 'preset-ui.js' | 'editor-lib.js' | 'explorer-lib.js' | 'tampermonkey-remote.js' | 'tampermonkey-remote.alpha.js',
+  file: 'preset.js' | 'preset-ui.js' | 'explorer-lib.js' | 'tampermonkey-remote.js' | 'tampermonkey-remote.alpha.js',
   hash: string | null | undefined
 ): string {
   if (!hash || !isSha1ContentHash(hash)) {

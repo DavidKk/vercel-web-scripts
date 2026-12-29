@@ -320,7 +320,7 @@ Header `@version` accepts optional leading `v` (stripped during comparison) and 
 
 ## Overlay UI (Gist modals / panels)
 
-When building **in-page overlay UIs** in Gist scripts (modals, file explorers beside `editor-lib`):
+When building **in-page overlay UIs** in Gist scripts (modals, file explorers):
 
 1. Read **`skill://magickmonkey/scripts-ui-skill.md`** via MCP `resources/read` (or static `/docs/scripts-ui-skill.md`).
 2. Use documented `--vws-*` tokens from **`preset/src/ui/shared/vws-ui-tokens.css`** (same shell as command palette / log viewer on injected pages).

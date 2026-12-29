@@ -1,5 +1,6 @@
-/* Compact Shadow DOM stylesheet for <magky-log-viewer>.
-   Static layout, flex, spacing, and typography live on shared Tailwind utilities (injected-tailwind.generated.css). */
+/* Shadow DOM stylesheet for <magky-log-viewer>.
+   Follows Magky extension unified light/dark palette via `--vws-*` tokens.
+   Strictly px units (zero rem) so host page font-size overrides never distort layout. */
 :host {
   all: initial;
   font-family:
@@ -12,7 +13,7 @@
     Arial,
     sans-serif;
   font-size: 13px;
-  line-height: 1.35;
+  line-height: 1.4;
   text-align: start;
   display: none;
   position: fixed;
@@ -26,90 +27,270 @@
 
 .log-viewer__backdrop {
   background: var(--vws-backdrop);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
 }
+
 .log-viewer__panel {
-  background: var(--vws-surface-raised);
+  background: var(--vws-surface);
   border: 1px solid var(--vws-border);
   box-shadow: var(--vws-shadow-lg);
 }
-.log-viewer__header,
-.log-viewer__toolbar {
+
+.log-viewer__header {
+  background: var(--vws-surface-raised);
   border-bottom: 1px solid var(--vws-border);
 }
+
+.log-viewer__title-icon {
+  background: var(--vws-brand-muted);
+  color: var(--vws-brand);
+}
+
+.log-viewer__title-icon svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+  display: block;
+}
+
+.log-viewer__toolbar {
+  background: var(--vws-canvas);
+  border-bottom: 1px solid var(--vws-border);
+}
+
 .log-viewer__title,
 .log-viewer__persist-label {
   color: var(--vws-text-primary);
 }
 
-.log-viewer__filter {
-  color: var(--vws-text-muted);
-}
-.log-viewer__filter-key {
-  min-width: 1em;
+/* Custom sliding icon-thumb switch pills (replaces native checkboxes) */
+.log-viewer__chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 9px 0 27px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--vws-border-strong) 42%, var(--vws-surface-muted));
   color: var(--vws-text-secondary);
-}
-.log-viewer__filter:has(input:checked) .log-viewer__filter-key {
-  color: var(--vws-text-primary);
-}
-.log-viewer__filter input {
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
-  margin: 0;
-  width: 13px;
-  height: 13px;
-  accent-color: var(--vws-brand);
+  user-select: none;
+  transition:
+    background-color 180ms cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 180ms cubic-bezier(0.4, 0, 0.2, 1),
+    color 180ms cubic-bezier(0.4, 0, 0.2, 1),
+    padding 180ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.log-viewer__search {
-  width: 96px;
+:host([data-theme='light']) .log-viewer__chip {
+  background: #e5eaf2;
+  color: #475569;
+}
+
+.log-viewer__chip:hover {
+  filter: brightness(0.97);
+}
+
+.log-viewer__chip-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: #ffffff;
+  color: #64748b;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
+  pointer-events: none;
+  transition:
+    left 180ms cubic-bezier(0.4, 0, 0.2, 1),
+    color 180ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.log-viewer__chip-thumb svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+  display: block;
+}
+
+.log-viewer__chip[aria-pressed='true'] {
+  padding: 0 27px 0 9px;
+  background: color-mix(in srgb, var(--vws-brand) 28%, var(--vws-surface));
+  border-color: color-mix(in srgb, var(--vws-brand) 42%, transparent);
+  color: #e2e8f0;
+}
+
+.log-viewer__chip[aria-pressed='true'] .log-viewer__chip-thumb {
+  left: calc(100% - 22px);
+  color: var(--vws-brand);
+}
+
+.log-viewer__chip[data-level='info'][aria-pressed='true'] {
+  background: color-mix(in srgb, var(--vws-info) 26%, var(--vws-surface));
+  border-color: color-mix(in srgb, var(--vws-info) 40%, transparent);
+}
+.log-viewer__chip[data-level='info'][aria-pressed='true'] .log-viewer__chip-thumb {
+  color: var(--vws-info);
+}
+
+.log-viewer__chip[data-level='ok'][aria-pressed='true'] {
+  background: color-mix(in srgb, var(--vws-success) 26%, var(--vws-surface));
+  border-color: color-mix(in srgb, var(--vws-success) 40%, transparent);
+}
+.log-viewer__chip[data-level='ok'][aria-pressed='true'] .log-viewer__chip-thumb {
+  color: var(--vws-success);
+}
+
+.log-viewer__chip[data-level='warn'][aria-pressed='true'] {
+  background: color-mix(in srgb, var(--vws-warn) 26%, var(--vws-surface));
+  border-color: color-mix(in srgb, var(--vws-warn) 42%, transparent);
+}
+.log-viewer__chip[data-level='warn'][aria-pressed='true'] .log-viewer__chip-thumb {
+  color: var(--vws-warn);
+}
+
+.log-viewer__chip[data-level='fail'][aria-pressed='true'] {
+  background: color-mix(in srgb, var(--vws-danger) 24%, var(--vws-surface));
+  border-color: color-mix(in srgb, var(--vws-danger) 40%, transparent);
+}
+.log-viewer__chip[data-level='fail'][aria-pressed='true'] .log-viewer__chip-thumb {
+  color: var(--vws-danger);
+}
+
+/* Soft pastel light-mode semantic tracks with high-contrast text */
+:host([data-theme='light']) .log-viewer__chip[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--vws-brand) 16%, #ffffff);
+  border-color: color-mix(in srgb, var(--vws-brand) 30%, transparent);
+  color: #1d4ed8;
+}
+
+:host([data-theme='light']) .log-viewer__chip[data-level='info'][aria-pressed='true'] {
+  background: color-mix(in srgb, var(--vws-info) 16%, #ffffff);
+  border-color: color-mix(in srgb, var(--vws-info) 30%, transparent);
+  color: #0e7490;
+}
+
+:host([data-theme='light']) .log-viewer__chip[data-level='ok'][aria-pressed='true'] {
+  background: color-mix(in srgb, var(--vws-success) 16%, #ffffff);
+  border-color: color-mix(in srgb, var(--vws-success) 30%, transparent);
+  color: #15803d;
+}
+
+:host([data-theme='light']) .log-viewer__chip[data-level='warn'][aria-pressed='true'] {
+  background: color-mix(in srgb, var(--vws-warn) 18%, #ffffff);
+  border-color: color-mix(in srgb, var(--vws-warn) 32%, transparent);
+  color: #b45309;
+}
+
+:host([data-theme='light']) .log-viewer__chip[data-level='fail'][aria-pressed='true'] {
+  background: color-mix(in srgb, var(--vws-danger) 14%, #ffffff);
+  border-color: color-mix(in srgb, var(--vws-danger) 28%, transparent);
+  color: #b91c1c;
+}
+
+.log-viewer__chip:focus-visible {
+  outline: 2px solid var(--vws-brand-soft);
+  outline-offset: 2px;
+}
+
+/* Custom search input matching <mm-input> */
+.log-viewer__search-wrap {
+  height: 28px;
   border: 1px solid var(--vws-border);
   background: var(--vws-surface);
-  color: var(--vws-text-primary);
+  transition: border-color 0.14s ease;
 }
-.log-viewer__search::placeholder {
-  color: var(--vws-text-muted);
+
+.log-viewer__search-wrap:hover {
+  border-color: var(--vws-border-strong);
 }
-.log-viewer__search:focus {
+
+.log-viewer__search-wrap:focus-within {
   border-color: var(--vws-brand);
 }
 
+.log-viewer__search-icon,
+.log-viewer__search-clear {
+  color: var(--vws-text-muted);
+}
+
+.log-viewer__search-clear:hover {
+  background: var(--vws-surface-hover);
+  color: var(--vws-text-primary);
+}
+
+.log-viewer__search {
+  font-family: inherit;
+  color: var(--vws-text-primary);
+}
+
+.log-viewer__search::placeholder {
+  color: var(--vws-text-muted);
+}
+
+/* Toolbar icon buttons */
 .log-viewer__icon-btn {
   color: var(--vws-text-secondary);
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
 }
+
 .log-viewer__icon-btn:hover {
   background: var(--vws-surface-hover);
   color: var(--vws-text-primary);
 }
+
 .log-viewer__icon-btn svg {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
   fill: currentColor;
   display: block;
 }
+
 .log-viewer__icon-btn--close svg {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
 }
+
 .log-viewer__icon-btn--active {
   background: var(--vws-brand-muted);
-  color: var(--vws-brand-soft);
+  color: var(--vws-brand);
 }
+
 .log-viewer__icon-btn--active:hover {
-  background: rgba(59, 130, 246, 0.28);
-  color: var(--vws-brand-soft);
+  background: var(--vws-brand-muted);
+  color: var(--vws-brand-hover);
 }
+
 .log-viewer__icon-btn--disabled,
 .log-viewer__icon-btn:disabled {
   opacity: 0.35;
   cursor: not-allowed;
   pointer-events: none;
 }
+
 .log-viewer__icon-btn--copied {
   color: var(--vws-success);
 }
 
+/* Footer & custom switch matching <mm-switch> */
 .log-viewer__footer {
+  background: var(--vws-surface-raised);
   border-top: 1px solid var(--vws-border);
 }
+
 .log-viewer__persist-hint,
 .log-viewer__entry-time,
 .log-viewer__entry-trace,
@@ -117,52 +298,66 @@
   color: var(--vws-text-muted);
 }
 
-.log-viewer__switch-track {
+.log-viewer__switch {
   background: var(--vws-border-strong);
-  transition: background 0.15s ease;
+  transition: background-color 0.15s ease;
 }
-.log-viewer__switch-thumb {
-  background: var(--vws-text-primary);
-  transition: transform 0.15s ease;
-}
-.log-viewer__persist-input:checked + .log-viewer__switch-track {
+
+.log-viewer__switch[aria-checked='true'] {
   background: var(--vws-brand);
 }
-.log-viewer__persist-input:checked + .log-viewer__switch-track + .log-viewer__switch-thumb {
-  transform: translateX(16px);
-}
-.log-viewer__persist-input:focus-visible + .log-viewer__switch-track {
+
+.log-viewer__switch:focus-visible {
   outline: 2px solid var(--vws-brand-soft);
   outline-offset: 2px;
 }
 
+.log-viewer__switch-thumb {
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.24);
+  transform: translateX(2px);
+  transition: transform 0.15s ease;
+}
+
+.log-viewer__switch[aria-checked='true'] .log-viewer__switch-thumb {
+  transform: translateX(18px);
+}
+
+/* Log rows */
 .log-viewer__list-shell {
   background: var(--vws-surface);
 }
+
 .log-viewer__entry:hover {
   background: var(--vws-surface-hover);
 }
+
 .log-viewer__entry-icon svg {
-  width: 11px;
-  height: 11px;
+  width: 12px;
+  height: 12px;
   fill: currentColor;
 }
+
 .log-viewer__entry-msg {
-  color: var(--vws-text-secondary);
+  color: var(--vws-text-primary);
 }
 
 .log-viewer__entry--info .log-viewer__entry-icon {
   color: var(--vws-info);
 }
+
 .log-viewer__entry--ok .log-viewer__entry-icon {
   color: var(--vws-success);
 }
+
 .log-viewer__entry--warn .log-viewer__entry-icon {
   color: var(--vws-warn);
 }
+
 .log-viewer__entry--fail .log-viewer__entry-icon {
   color: var(--vws-danger);
 }
+
 .log-viewer__entry--debug .log-viewer__entry-icon {
   color: var(--vws-text-muted);
 }
