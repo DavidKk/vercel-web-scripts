@@ -123,8 +123,45 @@ describe('github owners and workspace repo creation', () => {
     expect(buildWorkspaceAgentsContent()).toContain(WORKSPACE_MARKER_FILENAME)
   })
 
-  it('should reject invalid organization names', async () => {
+  it('should reject invalid organization names and invalid repository names', async () => {
     await expect(createGitHubWorkspaceRepo('tok', 'magickmonkey-workspace', { org: '../evil' })).rejects.toThrow(/Invalid GitHub organization name/)
+    await expect(createGitHubWorkspaceRepo('tok', '../bad-repo')).rejects.toThrow(/Invalid GitHub repository name/)
+  })
+
+  it('should create a public custom-named repository when isPrivate is false', async () => {
+    let postedBody: Record<string, unknown> | null = null
+    global.fetch = jest.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        postedBody = JSON.parse(String(init.body)) as Record<string, unknown>
+        return {
+          ok: true,
+          status: 201,
+          json: async () => ({
+            name: 'magky-demo-workspace',
+            full_name: 'alice/magky-demo-workspace',
+            default_branch: 'main',
+            private: false,
+            owner: { login: 'alice' },
+          }),
+        }
+      }
+      if (init?.method === 'GET') {
+        return { ok: false, status: 404, json: async () => ({}) }
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ commit: { sha: 'c1' }, content: { sha: 'b1' } }),
+      }
+    }) as unknown as typeof fetch
+
+    const created = await createGitHubWorkspaceRepo('tok', 'magky-demo-workspace', { isPrivate: false })
+    expect(created.fullName).toBe('alice/magky-demo-workspace')
+    expect(created.isPrivate).toBe(false)
+    expect(postedBody).toMatchObject({
+      name: 'magky-demo-workspace',
+      private: false,
+    })
   })
 
   it('should list existing branches and return empty array on 404', async () => {

@@ -2,7 +2,7 @@ import type { NextRequest } from 'next/server'
 
 import { api } from '@/initializer/controller'
 import { jsonSuccess, jsonUnauthorized, standardResponseError } from '@/initializer/response'
-import { authorizeScriptIntegration } from '@/services/auth/integrationAuth'
+import { authorizeWorkspaceReadIntegration, authorizeWorkspaceWriteIntegration } from '@/services/auth/integrationAuth'
 import { deleteManagedSkillFile, getManagedSkillFile, upsertManagedSkillFile } from '@/services/skills/gistSkills'
 import { isManagedSkillFilename } from '@/shared/skills/filenames'
 
@@ -14,7 +14,7 @@ export interface SkillFilenameParams {
  * GET /api/v1/skills/:filename — read one managed SKILL.md file.
  */
 export const GET = api<SkillFilenameParams>(async (req: NextRequest, context) => {
-  if (!(await authorizeScriptIntegration(req))) {
+  if (!(await authorizeWorkspaceReadIntegration(req, 'skills:read'))) {
     return jsonUnauthorized()
   }
 
@@ -36,8 +36,9 @@ export const GET = api<SkillFilenameParams>(async (req: NextRequest, context) =>
  * PUT /api/v1/skills/:filename — body `{ "content": "---\nname: ...\n---..." }`.
  */
 export const PUT = api<SkillFilenameParams>(async (req: NextRequest, context) => {
-  if (!(await authorizeScriptIntegration(req))) {
-    return jsonUnauthorized()
+  const auth = await authorizeWorkspaceWriteIntegration(req, 'skills:write')
+  if (!auth.allowed) {
+    return auth.status === 401 ? jsonUnauthorized() : standardResponseError(auth.message, { code: 403 }).toJsonResponse(403)
   }
 
   const { filename: raw } = await context.params
@@ -59,8 +60,9 @@ export const PUT = api<SkillFilenameParams>(async (req: NextRequest, context) =>
  * DELETE /api/v1/skills/:filename — delete a managed SKILL.md file from Gist.
  */
 export const DELETE = api<SkillFilenameParams>(async (req: NextRequest, context) => {
-  if (!(await authorizeScriptIntegration(req))) {
-    return jsonUnauthorized()
+  const auth = await authorizeWorkspaceWriteIntegration(req, 'skills:write')
+  if (!auth.allowed) {
+    return auth.status === 401 ? jsonUnauthorized() : standardResponseError(auth.message, { code: 403 }).toJsonResponse(403)
   }
 
   const { filename: raw } = await context.params

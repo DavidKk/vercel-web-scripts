@@ -2,7 +2,7 @@ import type { NextRequest } from 'next/server'
 
 import { api } from '@/initializer/controller'
 import { jsonSuccess, jsonUnauthorized, standardResponseError } from '@/initializer/response'
-import { authorizeScriptIntegration } from '@/services/auth/integrationAuth'
+import { authorizeWorkspaceReadIntegration, authorizeWorkspaceWriteIntegration } from '@/services/auth/integrationAuth'
 import { deleteManagedScriptFile, getManagedScriptFile, isManagedScriptFilename, upsertManagedScriptFile } from '@/services/scripts/gistScripts'
 import { checkUserscriptTypeScript } from '@/services/scripts/tsDiagnostics.server'
 
@@ -14,7 +14,7 @@ export interface FilenameParams {
  * GET /api/v1/scripts/:filename — read one script file.
  */
 export const GET = api<FilenameParams>(async (req: NextRequest, context) => {
-  if (!(await authorizeScriptIntegration(req))) {
+  if (!(await authorizeWorkspaceReadIntegration(req, 'scripts:read'))) {
     return jsonUnauthorized()
   }
 
@@ -36,8 +36,9 @@ export const GET = api<FilenameParams>(async (req: NextRequest, context) => {
  * PUT /api/v1/scripts/:filename — body `{ "content": "..." }`.
  */
 export const PUT = api<FilenameParams>(async (req: NextRequest, context) => {
-  if (!(await authorizeScriptIntegration(req))) {
-    return jsonUnauthorized()
+  const auth = await authorizeWorkspaceWriteIntegration(req, 'scripts:write')
+  if (!auth.allowed) {
+    return auth.status === 401 ? jsonUnauthorized() : standardResponseError(auth.message, { code: 403 }).toJsonResponse(403)
   }
 
   const { filename: raw } = await context.params
@@ -66,8 +67,9 @@ export const PUT = api<FilenameParams>(async (req: NextRequest, context) => {
  * DELETE /api/v1/scripts/:filename — remove file from Gist.
  */
 export const DELETE = api<FilenameParams>(async (req: NextRequest, context) => {
-  if (!(await authorizeScriptIntegration(req))) {
-    return jsonUnauthorized()
+  const auth = await authorizeWorkspaceWriteIntegration(req, 'scripts:write')
+  if (!auth.allowed) {
+    return auth.status === 401 ? jsonUnauthorized() : standardResponseError(auth.message, { code: 403 }).toJsonResponse(403)
   }
 
   const { filename: raw } = await context.params

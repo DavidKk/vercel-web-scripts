@@ -277,13 +277,20 @@ export async function listGitHubRepoOwners(token: string): Promise<GitHubRepoOwn
   return owners
 }
 
+const GITHUB_REPO_NAME_PATTERN = /^[a-zA-Z0-9._-]{1,100}$/
+
 /**
- * Create a new private GitHub repository for the current user or an organization and initialize it with `.magickmonkey.json`.
+ * Create a new GitHub workspace repository (private by default, or public when `options.isPrivate === false`)
+ * for the current user or an organization and initialize it with `.magickmonkey.json`.
+ * @param token GitHub OAuth access token with `repo` scope
+ * @param repoName Target repository name (defaults to `magickmonkey-workspace`)
+ * @param options Optional target organization, visibility flag, and description override
+ * @returns Created repository owner, name, fullName, defaultBranch, and visibility flag
  */
 export async function createGitHubWorkspaceRepo(
   token: string,
   repoName: string = DEFAULT_WORKSPACE_REPO_NAME,
-  options?: { org?: string }
+  options?: { org?: string; isPrivate?: boolean; description?: string }
 ): Promise<{
   owner: string
   repo: string
@@ -291,19 +298,24 @@ export async function createGitHubWorkspaceRepo(
   defaultBranch: string
   isPrivate: boolean
 }> {
+  const normalizedRepoName = repoName.trim() || DEFAULT_WORKSPACE_REPO_NAME
+  if (!GITHUB_REPO_NAME_PATTERN.test(normalizedRepoName) || normalizedRepoName === '.' || normalizedRepoName === '..') {
+    throw new Error('Invalid GitHub repository name (use letters, numbers, ., _, or -).')
+  }
   const org = options?.org?.trim()
   if (org && !GITHUB_LOGIN_PATTERN.test(org)) {
     throw new Error('Invalid GitHub organization name.')
   }
+  const isPrivate = options?.isPrivate !== false
   const endpoint = org ? `${GITHUB_API_BASE}/orgs/${encodeURIComponent(org)}/repos` : `${GITHUB_API_BASE}/user/repos`
   const res = await fetch(endpoint, {
     method: 'POST',
     headers: buildHeaders(token),
     body: JSON.stringify({
-      name: repoName,
-      private: true,
+      name: normalizedRepoName,
+      private: isPrivate,
       auto_init: false,
-      description: 'MagickMonkey Agent Workspace (Web Scripts & Skills)',
+      description: options?.description?.trim() || 'MagickMonkey Agent Workspace (Web Scripts & Skills)',
     }),
   })
 

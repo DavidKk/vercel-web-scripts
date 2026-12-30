@@ -1,14 +1,14 @@
 import { api } from '@/initializer/controller'
 import { jsonSuccess, jsonUnauthorized } from '@/initializer/response'
-import { authorizeScriptIntegration } from '@/services/auth/integrationAuth'
+import { authorizeWorkspaceReadIntegration } from '@/services/auth/integrationAuth'
 import { listManagedSkillFiles } from '@/services/skills/gistSkills'
 
 /**
- * GET /api/v1/skills — list managed `*.skill.md` files from the backing Gist.
+ * GET /api/v1/skills — list managed `*.skill.md` files from the backing workspace.
  * Supports `?includeContent=true` so the extension can sync all Skills in one round-trip.
  */
 export const GET = api(async (req) => {
-  if (!(await authorizeScriptIntegration(req))) {
+  if (!(await authorizeWorkspaceReadIntegration(req, 'skills:read'))) {
     return jsonUnauthorized()
   }
 

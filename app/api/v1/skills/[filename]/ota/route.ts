@@ -2,7 +2,7 @@ import type { NextRequest } from 'next/server'
 
 import { api } from '@/initializer/controller'
 import { jsonSuccess, jsonUnauthorized, standardResponseError } from '@/initializer/response'
-import { authorizeScriptIntegration } from '@/services/auth/integrationAuth'
+import { authorizeWorkspaceWriteIntegration } from '@/services/auth/integrationAuth'
 import { lockManagedSkillVersion, publishManagedSkillStable, unlockManagedSkillVersion } from '@/services/skills/gistSkills'
 import { isManagedSkillFilename } from '@/shared/skills/filenames'
 
@@ -19,8 +19,9 @@ type OtaActionBody = {
  * POST /api/v1/skills/:filename/ota — publish-stable, lock, or unlock fleet OTA policy for a managed Skill.
  */
 export const POST = api<FilenameParams>(async (req: NextRequest, context) => {
-  if (!(await authorizeScriptIntegration(req))) {
-    return jsonUnauthorized()
+  const auth = await authorizeWorkspaceWriteIntegration(req, 'skills:write')
+  if (!auth.allowed) {
+    return auth.status === 401 ? jsonUnauthorized() : standardResponseError(auth.message, { code: 403 }).toJsonResponse(403)
   }
 
   const { filename: raw } = await context.params

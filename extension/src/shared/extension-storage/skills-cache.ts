@@ -10,9 +10,11 @@ import { BUILTIN_SKILLS } from '@shared/skills/presets'
 import type { SkillDescriptor, SkillTriggerSpec } from '@shared/skills/types'
 
 import { fetchWithServiceAuth } from '../extension-auth'
+import { probeWorkspaceMeta } from '../sync/extension-sync-client'
 import { readAcceptAlphaMapForScriptKey } from './accept-alpha'
 import { readAutoUpgradeMapForScriptKey } from './auto-upgrade'
 import { loadScriptInstalledMapForScriptKey } from './script-installed'
+import { setServiceWorkspaceMeta } from './services-crud'
 import { ensureExtensionServicesState } from './services-state'
 
 export const SKILLS_CACHE_STORAGE_PREFIX = 'vws_skills_cache:'
@@ -179,6 +181,7 @@ export async function loadCachedRemoteSkills(options?: { includeUninstalled?: bo
     if (!envelope || !Array.isArray(envelope.skills)) continue
 
     const baseUrl = service.baseUrl.trim().replace(/\/+$/, '')
+    const isReadOnlyService = service.workspaceType === 'team' || service.readOnly === true
     const validEntries = envelope.skills.filter((e): e is CachedRemoteSkillEntry => Boolean(e && isManagedSkillFilename(e.filename)))
     const entryFilenames = validEntries.map((e) => e.filename)
     const [acceptAlphaMap, installedMap] = await Promise.all([
@@ -209,6 +212,7 @@ export async function loadCachedRemoteSkills(options?: { includeUninstalled?: bo
           filename: entry.filename,
           baseUrl,
         },
+        ...(isReadOnlyService ? { readOnly: true } : {}),
         enabled: enabledMap[id] !== false,
         updatedAt: entry.updatedAt || envelope.gistUpdatedAt || envelope.syncedAt,
       })
@@ -250,6 +254,12 @@ export async function syncRemoteSkillsForEnabledServices(): Promise<{
     seenScriptKeys.add(scriptKey)
 
     const baseUrl = service.baseUrl.trim().replace(/\/+$/, '')
+    if (!service.workspaceType) {
+      const probed = await probeWorkspaceMeta(baseUrl).catch(() => null)
+      if (probed?.ok && probed.workspaceType) {
+        await setServiceWorkspaceMeta(service.id, probed.workspaceType).catch(() => undefined)
+      }
+    }
     try {
       const res = await fetchWithServiceAuth(service, '/api/v1/skills?includeContent=true', {
         method: 'GET',

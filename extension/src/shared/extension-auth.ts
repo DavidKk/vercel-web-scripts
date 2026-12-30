@@ -306,15 +306,22 @@ export async function getValidExtensionAccessToken(serviceId: string, baseUrl: s
  * Perform an authenticated `fetch` against a Magky service using its stored Extension OAuth PKCE
  * access token (`Authorization: Bearer ...`) when present, with automatic single-flight refresh
  * on HTTP 401 and cookie (`credentials: 'include'`) fallback.
- * @param service Target service descriptor containing `id` and `baseUrl`
+ * When `service.scriptKey` is provided, also attaches `x-script-key` so public read-only Team Demo
+ * workspaces can serve Skills and Scripts without requiring user sign-in.
+ * @param service Target service descriptor containing `id`, `baseUrl`, and optional `scriptKey`
  * @param path Relative API path starting with `/` (e.g. `/api/v1/scripts/foo.ts`)
  * @param init Standard `RequestInit` options
  * @returns Fetch `Response` from the target service
  */
-export async function fetchWithServiceAuth(service: { id: string; baseUrl: string }, path: string, init: RequestInit = {}): Promise<Response> {
+export async function fetchWithServiceAuth(service: { id: string; baseUrl: string; scriptKey?: string }, path: string, init: RequestInit = {}): Promise<Response> {
   const origin = normalizeBaseUrl(service.baseUrl)
   const url = `${origin}${path.startsWith('/') ? path : `/${path}`}`
   const baseHeaders = new Headers(init.headers ?? {})
+  const trimmedScriptKey = service.scriptKey?.trim() ?? ''
+
+  if (trimmedScriptKey && !baseHeaders.has('x-script-key')) {
+    baseHeaders.set('x-script-key', trimmedScriptKey)
+  }
 
   const token = service.id ? await getValidExtensionAccessToken(service.id, origin).catch(() => null) : null
   if (token && !baseHeaders.has('Authorization')) {
@@ -330,6 +337,9 @@ export async function fetchWithServiceAuth(service: { id: string; baseUrl: strin
   if (res.status === 401 && token && service.id) {
     const refreshed = await getValidExtensionAccessToken(service.id, origin, { forceRefresh: true }).catch(() => null)
     const retryHeaders = new Headers(init.headers ?? {})
+    if (trimmedScriptKey && !retryHeaders.has('x-script-key')) {
+      retryHeaders.set('x-script-key', trimmedScriptKey)
+    }
     if (refreshed) {
       retryHeaders.set('Authorization', `Bearer ${refreshed}`)
     }

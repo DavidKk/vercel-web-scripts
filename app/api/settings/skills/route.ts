@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 
-import { resolveIntegrationContext } from '@/services/auth/integrationAuth'
+import { authorizeWorkspaceWriteIntegration, resolveIntegrationContext } from '@/services/auth/integrationAuth'
 import {
   createCustomPlatformSkill,
   deleteCustomPlatformSkill,
@@ -30,10 +30,13 @@ export async function GET(request: NextRequest) {
  * POST /api/settings/skills — create a custom platform skill.
  */
 export async function POST(request: NextRequest) {
-  const ctx = await resolveIntegrationContext(request, 'skills:write')
-  if (!ctx || !ctx.userId || ctx.source === 'legacy_header') {
-    return NextResponse.json({ code: 401, message: 'Authentication required.', data: null }, { status: 401 })
+  const auth = await authorizeWorkspaceWriteIntegration(request, 'skills:write')
+  if (!auth.allowed || !auth.ctx.userId || auth.ctx.source === 'legacy_header') {
+    const status = auth.allowed ? 401 : auth.status
+    const message = auth.allowed ? 'Authentication required.' : auth.message
+    return NextResponse.json({ code: status, message, data: null }, { status })
   }
+  const ctx = auth.ctx
 
   const body = (await request.json().catch(() => null)) as {
     name?: unknown
@@ -72,10 +75,13 @@ export async function POST(request: NextRequest) {
  * PATCH /api/settings/skills — update a platform skill (supports both custom skills and built-in preset overrides).
  */
 export async function PATCH(request: NextRequest) {
-  const ctx = await resolveIntegrationContext(request, 'skills:write')
-  if (!ctx || !ctx.userId || ctx.source === 'legacy_header') {
-    return NextResponse.json({ code: 401, message: 'Authentication required.', data: null }, { status: 401 })
+  const auth = await authorizeWorkspaceWriteIntegration(request, 'skills:write')
+  if (!auth.allowed || !auth.ctx.userId || auth.ctx.source === 'legacy_header') {
+    const status = auth.allowed ? 401 : auth.status
+    const message = auth.allowed ? 'Authentication required.' : auth.message
+    return NextResponse.json({ code: status, message, data: null }, { status })
   }
+  const ctx = auth.ctx
 
   const body = (await request.json().catch(() => null)) as {
     id?: unknown
@@ -116,10 +122,13 @@ export async function PATCH(request: NextRequest) {
  * DELETE /api/settings/skills?id=... — delete a custom platform skill (built-in presets cannot be deleted).
  */
 export async function DELETE(request: NextRequest) {
-  const ctx = await resolveIntegrationContext(request, 'skills:write')
-  if (!ctx || !ctx.userId || ctx.source === 'legacy_header') {
-    return NextResponse.json({ code: 401, message: 'Authentication required.', data: null }, { status: 401 })
+  const auth = await authorizeWorkspaceWriteIntegration(request, 'skills:write')
+  if (!auth.allowed || !auth.ctx.userId || auth.ctx.source === 'legacy_header') {
+    const status = auth.allowed ? 401 : auth.status
+    const message = auth.allowed ? 'Authentication required.' : auth.message
+    return NextResponse.json({ code: status, message, data: null }, { status })
   }
+  const ctx = auth.ctx
 
   const url = new URL(request.url)
   const id = url.searchParams.get('id')?.trim() || ''

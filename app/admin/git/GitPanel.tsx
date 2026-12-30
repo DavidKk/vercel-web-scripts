@@ -9,12 +9,12 @@ import { useT } from '@/components/i18n/LocaleProvider'
 import { useNotification } from '@/components/Notification'
 import { Button, Combobox, Select } from '@/components/ui'
 import { usePageWebMcp } from '@/initializer/webmcp'
-import type { GitHubBranchItem, GitHubRepoOwnerOption, GitHubUserRepoItem } from '@/services/git/githubRepo'
+import type { GitHubBranchItem, GitHubUserRepoItem } from '@/services/git/githubRepo'
 import type { PublicGitConnection } from '@/services/turso/gitConnections'
 import { sortByWorkspaceType, type WorkspaceType } from '@/shared/sync/extension-settings'
 
 import { AdminPageFrame } from '../_components/AdminPageFrame'
-import { CreateRepoDialog } from './CreateRepoDialog'
+import { type CreateRepoConfirmInput, CreateRepoDialog } from './CreateRepoDialog'
 
 interface GitPanelProps {
   initialGitConnection: PublicGitConnection | null
@@ -204,13 +204,17 @@ export function GitPanel({ initialGitConnection, defaultWorkspaceBranch, githubO
     }
   }, [gitConn?.hasAccessToken, isBound, selectedRepoKey])
 
-  async function handleCreateWorkspaceRepo(owner: GitHubRepoOwnerOption) {
+  async function handleCreateWorkspaceRepo(input: CreateRepoConfirmInput) {
     setCreatingRepo(true)
     try {
       const res = await fetch('/api/admin/git/create-repo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(owner.type === 'org' ? { org: owner.login } : {}),
+        body: JSON.stringify({
+          ...(input.owner.type === 'org' ? { org: input.owner.login } : {}),
+          repoName: input.repoName,
+          isPrivate: input.isPrivate,
+        }),
       })
       const json = (await res.json().catch(() => null)) as {
         message?: string
@@ -556,7 +560,7 @@ export function GitPanel({ initialGitConnection, defaultWorkspaceBranch, githubO
         </div>
       </section>
 
-      <CreateRepoDialog open={createDialogOpen} busy={creatingRepo} onClose={() => setCreateDialogOpen(false)} onConfirm={(owner) => void handleCreateWorkspaceRepo(owner)} />
+      <CreateRepoDialog open={createDialogOpen} busy={creatingRepo} onClose={() => setCreateDialogOpen(false)} onConfirm={(input) => void handleCreateWorkspaceRepo(input)} />
 
       {pendingBindConfirm ? (
         <ConfirmDialog

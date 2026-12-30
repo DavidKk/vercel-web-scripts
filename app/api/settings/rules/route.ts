@@ -2,7 +2,7 @@ import type { NextRequest } from 'next/server'
 import { NextResponse } from 'next/server'
 
 import { getRules, updateRules } from '@/app/actions/tampermonkey'
-import { resolveIntegrationContext } from '@/services/auth/integrationAuth'
+import { authorizeWorkspaceReadIntegration, authorizeWorkspaceWriteIntegration } from '@/services/auth/integrationAuth'
 import { inferRuleTargetType, isRuleConfig, isRuleTargetType, type RuleConfig } from '@/services/tampermonkey/types'
 
 export const dynamic = 'force-dynamic'
@@ -17,8 +17,7 @@ function normalizeRuleWildcardInput(raw: string): string {
  * GET /api/settings/rules — fetch URL matching rules stored in Turso `user_settings`.
  */
 export async function GET(request: NextRequest) {
-  const ctx = await resolveIntegrationContext(request, 'settings:read')
-  if (!ctx || !ctx.userId || ctx.source === 'legacy_header') {
+  if (!(await authorizeWorkspaceReadIntegration(request, 'settings:read'))) {
     return NextResponse.json({ code: 401, message: 'Authentication required.', data: null }, { status: 401 })
   }
   const rules = await getRules()
@@ -29,10 +28,13 @@ export async function GET(request: NextRequest) {
  * PUT /api/settings/rules — replace all URL matching rules in Turso `user_settings`.
  */
 export async function PUT(request: NextRequest) {
-  const ctx = await resolveIntegrationContext(request, 'settings:write')
-  if (!ctx || !ctx.userId || ctx.source === 'legacy_header') {
-    return NextResponse.json({ code: 401, message: 'Authentication required.', data: null }, { status: 401 })
+  const auth = await authorizeWorkspaceWriteIntegration(request, 'settings:write')
+  if (!auth.allowed || !auth.ctx.userId || auth.ctx.source === 'legacy_header') {
+    const status = auth.allowed ? 401 : auth.status
+    const message = auth.allowed ? 'Authentication required.' : auth.message
+    return NextResponse.json({ code: status, message, data: null }, { status })
   }
+  const ctx = auth.ctx
 
   const body = (await request.json().catch(() => null)) as { rules?: unknown } | null
   if (!body || !Array.isArray(body.rules)) {
@@ -59,10 +61,13 @@ export async function PUT(request: NextRequest) {
  * POST /api/settings/rules — create a single URL matching rule.
  */
 export async function POST(request: NextRequest) {
-  const ctx = await resolveIntegrationContext(request, 'settings:write')
-  if (!ctx || !ctx.userId || ctx.source === 'legacy_header') {
-    return NextResponse.json({ code: 401, message: 'Authentication required.', data: null }, { status: 401 })
+  const auth = await authorizeWorkspaceWriteIntegration(request, 'settings:write')
+  if (!auth.allowed || !auth.ctx.userId || auth.ctx.source === 'legacy_header') {
+    const status = auth.allowed ? 401 : auth.status
+    const message = auth.allowed ? 'Authentication required.' : auth.message
+    return NextResponse.json({ code: status, message, data: null }, { status })
   }
+  const ctx = auth.ctx
 
   const body = (await request.json().catch(() => null)) as { wildcard?: unknown; script?: unknown; targetType?: unknown } | null
   const wildcard = typeof body?.wildcard === 'string' ? normalizeRuleWildcardInput(body.wildcard) : ''
@@ -88,10 +93,13 @@ export async function POST(request: NextRequest) {
  * PATCH /api/settings/rules — update a single URL matching rule by id.
  */
 export async function PATCH(request: NextRequest) {
-  const ctx = await resolveIntegrationContext(request, 'settings:write')
-  if (!ctx || !ctx.userId || ctx.source === 'legacy_header') {
-    return NextResponse.json({ code: 401, message: 'Authentication required.', data: null }, { status: 401 })
+  const auth = await authorizeWorkspaceWriteIntegration(request, 'settings:write')
+  if (!auth.allowed || !auth.ctx.userId || auth.ctx.source === 'legacy_header') {
+    const status = auth.allowed ? 401 : auth.status
+    const message = auth.allowed ? 'Authentication required.' : auth.message
+    return NextResponse.json({ code: status, message, data: null }, { status })
   }
+  const ctx = auth.ctx
 
   const body = (await request.json().catch(() => null)) as { id?: unknown; wildcard?: unknown; script?: unknown; targetType?: unknown } | null
   const id = typeof body?.id === 'string' ? body.id.trim() : ''
@@ -122,10 +130,13 @@ export async function PATCH(request: NextRequest) {
  * DELETE /api/settings/rules?id=... — remove a single URL matching rule by id.
  */
 export async function DELETE(request: NextRequest) {
-  const ctx = await resolveIntegrationContext(request, 'settings:write')
-  if (!ctx || !ctx.userId || ctx.source === 'legacy_header') {
-    return NextResponse.json({ code: 401, message: 'Authentication required.', data: null }, { status: 401 })
+  const auth = await authorizeWorkspaceWriteIntegration(request, 'settings:write')
+  if (!auth.allowed || !auth.ctx.userId || auth.ctx.source === 'legacy_header') {
+    const status = auth.allowed ? 401 : auth.status
+    const message = auth.allowed ? 'Authentication required.' : auth.message
+    return NextResponse.json({ code: status, message, data: null }, { status })
   }
+  const ctx = auth.ctx
 
   const url = new URL(request.url)
   const id = url.searchParams.get('id')?.trim() || ''

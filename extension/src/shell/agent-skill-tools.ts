@@ -4,8 +4,9 @@
  */
 
 import { fetchWithServiceAuth } from '@ext/shared/extension-auth'
-import { ensureExtensionServicesState, loadAllSkillRules } from '@ext/shared/extension-storage'
+import { loadAllSkillRules } from '@ext/shared/extension-storage'
 import { deleteLocalSkillDraft, loadMergedSkills, saveLocalSkillDraft, setSkillEnabledFlag, syncRemoteSkillsForEnabledServices } from '@ext/shared/extension-storage/skills-cache'
+import { resolveWritableTargetService } from '@ext/shared/resolve-target-service'
 import { formatSecretFindings, hasBlockingSecrets, maskSensitiveTokens, scanContentForSecrets } from '@shared/security/secret-rules'
 import { isStrictSemverVersion } from '@shared/semver-compare'
 import { isManagedSkillFilename, toManagedSkillFilename } from '@shared/skills/filenames'
@@ -14,20 +15,6 @@ import { parseSkillMarkdown } from '@shared/skills/parser'
 import type { SkillPromptInjectionMode } from '@shared/skills/types'
 
 export type AgentSkillToolResult = { ok: true; data?: unknown } | { ok: false; error: string }
-
-async function resolveTargetService(scriptKey?: string): Promise<{ id: string; baseUrl: string; scriptKey: string } | null> {
-  const state = await ensureExtensionServicesState()
-  const enabled = state.services.filter((s) => s.enabled !== false && s.baseUrl.trim() && s.scriptKey.trim())
-  if (enabled.length === 0) return null
-  const normalized = scriptKey?.trim()
-  const found = normalized ? enabled.find((s) => s.scriptKey.trim() === normalized) : enabled[0]
-  if (!found) return null
-  return {
-    id: found.id,
-    baseUrl: found.baseUrl.trim().replace(/\/+$/, ''),
-    scriptKey: found.scriptKey.trim(),
-  }
-}
 
 let lastRemoteSkillSyncAt = 0
 
@@ -187,14 +174,21 @@ export async function handleAgentSkillsUpsert(details: {
     return { ok: true, data: saved }
   }
 
-  // Default: persist to server/edge Gist (`*.skill.md`)
-  const service = await resolveTargetService(details.scriptKey)
-  if (!service) {
-    // Graceful fallback to local draft when no service is connected
-    const id = details.id?.trim() || `local:${Date.now().toString(36)}`
-    const saved = await saveLocalSkillDraft(id, content)
-    return { ok: true, data: { ...saved, note: 'No remote service configured; saved as local draft.' } }
+  // Default: persist to a writable Personal server (`*.skill.md`)
+  const resolvedTarget = await resolveWritableTargetService(details.scriptKey)
+  if (!resolvedTarget.ok) {
+    if (details.target !== 'remote' && (resolvedTarget.reason === 'no_service' || resolvedTarget.reason === 'readonly_only')) {
+      const id = details.id?.trim() || `local:${Date.now().toString(36)}`
+      const saved = await saveLocalSkillDraft(id, content)
+      const note =
+        resolvedTarget.reason === 'readonly_only'
+          ? 'Connected Team server is read-only; saved as local draft in this browser.'
+          : 'No remote service configured; saved as local draft.'
+      return { ok: true, data: { ...saved, note } }
+    }
+    return { ok: false, error: resolvedTarget.error }
   }
+  const { service, reroutedFromTeam, originalScriptKey } = resolvedTarget
 
   const rawFilename = details.filename?.trim() || ''
   const filename = isManagedSkillFilename(rawFilename) ? rawFilename : toManagedSkillFilename(rawFilename || `skill-${Date.now().toString(36)}`)
@@ -225,7 +219,17 @@ export async function handleAgentSkillsUpsert(details: {
     }
 
     await syncRemoteSkillsForEnabledServices().catch(() => undefined)
-    return { ok: true, data: { scriptKey: service.scriptKey, filename, saved: true, publishedStable, target: 'remote' } }
+    return {
+      ok: true,
+      data: {
+        scriptKey: service.scriptKey,
+        filename,
+        saved: true,
+        publishedStable,
+        target: 'remote',
+        ...(reroutedFromTeam ? { reroutedToPersonal: true, originalScriptKey } : {}),
+      },
+    }
   } catch (error) {
     return { ok: false, error: maskSensitiveTokens(error instanceof Error ? error.message : String(error)) }
   }
@@ -241,10 +245,11 @@ export async function handleAgentSkillsDelete(details: { id?: string; scriptKey?
   if (!isManagedSkillFilename(filename)) {
     return { ok: false, error: 'Invalid or missing remote skill filename.' }
   }
-  const service = await resolveTargetService(details.scriptKey)
-  if (!service) {
-    return { ok: false, error: 'No enabled service configured.' }
+  const resolvedTarget = await resolveWritableTargetService(details.scriptKey)
+  if (!resolvedTarget.ok) {
+    return { ok: false, error: resolvedTarget.error }
   }
+  const { service } = resolvedTarget
   try {
     const res = await fetchWithServiceAuth(service, `/api/v1/skills/${encodeURIComponent(filename)}`, {
       method: 'DELETE',

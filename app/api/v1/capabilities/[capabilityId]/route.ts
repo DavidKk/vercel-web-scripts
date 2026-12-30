@@ -3,7 +3,7 @@ import type { NextRequest } from 'next/server'
 import { api } from '@/initializer/controller'
 import { jsonSuccess, jsonUnauthorized, standardResponseError } from '@/initializer/response'
 import { deleteWorkspaceCapabilitySuite, resolveWorkspaceOwnerUserId } from '@/services/artifacts/gitTursoStore'
-import { authorizeScriptIntegration } from '@/services/auth/integrationAuth'
+import { authorizeWorkspaceWriteIntegration } from '@/services/auth/integrationAuth'
 
 /**
  * Route params for `/api/v1/capabilities/:capabilityId`.
@@ -18,8 +18,9 @@ export interface CapabilityRouteParams {
  * (`Skill + Probe Listener + Dynamic Site Adapters`) and prune all bound URL rules.
  */
 export const DELETE = api<CapabilityRouteParams>(async (req: NextRequest, context) => {
-  if (!(await authorizeScriptIntegration(req))) {
-    return jsonUnauthorized()
+  const auth = await authorizeWorkspaceWriteIntegration(req, 'scripts:write')
+  if (!auth.allowed) {
+    return auth.status === 401 ? jsonUnauthorized() : standardResponseError(auth.message, { code: 403 }).toJsonResponse(403)
   }
 
   const { capabilityId: raw } = await context.params

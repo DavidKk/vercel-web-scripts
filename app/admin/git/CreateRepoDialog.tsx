@@ -8,16 +8,29 @@ import { Button, Input, Select } from '@/components/ui'
 import { DEFAULT_WORKSPACE_REPO_NAME, type GitHubRepoOwnerOption } from '@/services/git/githubRepo'
 import type { WorkspaceType } from '@/shared/sync/extension-settings'
 
+export interface CreateRepoConfirmInput {
+  /** Selected GitHub user or organization owner */
+  owner: GitHubRepoOwnerOption
+  /** Target repository name */
+  repoName: string
+  /** True for private repository, false for public repository */
+  isPrivate: boolean
+}
+
 interface CreateRepoDialogProps {
   open: boolean
   busy: boolean
   onClose: () => void
-  onConfirm: (selectedOwner: GitHubRepoOwnerOption) => void
+  onConfirm: (input: CreateRepoConfirmInput) => void
 }
 
+const REPO_NAME_PATTERN = /^[a-zA-Z0-9._-]{1,100}$/
+
 /**
- * Modal dialog allowing the user to create `magickmonkey-workspace` under either
- * their personal GitHub account or an accessible organization.
+ * Modal dialog allowing the user to create a MagickMonkey workspace repository
+ * (with custom repository name and public/private visibility) under their personal GitHub account or an accessible organization.
+ * @param props Modal open/busy state and confirm/close callbacks
+ * @returns Dialog element or null when closed
  */
 export function CreateRepoDialog({ open, busy, onClose, onConfirm }: CreateRepoDialogProps) {
   const t = useT()
@@ -26,6 +39,8 @@ export function CreateRepoDialog({ open, busy, onClose, onConfirm }: CreateRepoD
   const [workspaceType, setWorkspaceType] = useState<WorkspaceType>('personal')
   const [loading, setLoading] = useState(false)
   const [selectedLogin, setSelectedLogin] = useState('')
+  const [repoName, setRepoName] = useState(DEFAULT_WORKSPACE_REPO_NAME)
+  const [isPrivate, setIsPrivate] = useState(true)
 
   useEffect(() => {
     if (!open) return
@@ -89,7 +104,12 @@ export function CreateRepoDialog({ open, busy, onClose, onConfirm }: CreateRepoD
       notifyWarning(t('admin.selectOwnerFirst'))
       return
     }
-    onConfirm(selectedOwner)
+    const trimmedName = repoName.trim()
+    if (!trimmedName || !REPO_NAME_PATTERN.test(trimmedName) || trimmedName === '.' || trimmedName === '..') {
+      notifyWarning('Invalid repository name (use letters, numbers, ., _, or -).')
+      return
+    }
+    onConfirm({ owner: selectedOwner, repoName: trimmedName, isPrivate })
   }
 
   return (
@@ -144,8 +164,57 @@ export function CreateRepoDialog({ open, busy, onClose, onConfirm }: CreateRepoD
 
             <div className="space-y-1.5">
               <label className="block text-xs font-medium text-[var(--mm-ink-strong)]">{t('admin.createRepoNameLabel')}</label>
-              <Input type="text" readOnly value={DEFAULT_WORKSPACE_REPO_NAME} className="font-mono text-[var(--mm-ink-muted)]" aria-label={t('admin.createRepoNameLabel')} />
+              <Input
+                type="text"
+                value={repoName}
+                disabled={busy}
+                placeholder={DEFAULT_WORKSPACE_REPO_NAME}
+                onChange={(e) => setRepoName(e.target.value)}
+                className="font-mono"
+                aria-label={t('admin.createRepoNameLabel')}
+              />
               <p className="text-[11px] text-[var(--mm-ink-muted)]">{t('admin.createRepoNameDesc')}</p>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Visibility">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={isPrivate}
+                  disabled={busy}
+                  onClick={() => setIsPrivate(true)}
+                  className={`rounded-md border px-3 py-2 text-xs font-medium transition-colors ${
+                    isPrivate
+                      ? 'border-[var(--mm-accent)] bg-[var(--mm-accent-soft)] text-[var(--mm-accent-text)]'
+                      : 'border-[var(--mm-border)] bg-[var(--mm-surface-2)] text-[var(--mm-ink-muted)] hover:bg-[var(--mm-hover)]'
+                  }`}
+                >
+                  {t('admin.repoPrivateBadge')}
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={!isPrivate}
+                  disabled={busy}
+                  onClick={() => setIsPrivate(false)}
+                  className={`rounded-md border px-3 py-2 text-xs font-medium transition-colors ${
+                    !isPrivate
+                      ? 'border-[var(--mm-accent)] bg-[var(--mm-accent-soft)] text-[var(--mm-accent-text)]'
+                      : 'border-[var(--mm-border)] bg-[var(--mm-surface-2)] text-[var(--mm-ink-muted)] hover:bg-[var(--mm-hover)]'
+                  }`}
+                >
+                  {t('admin.repoPublicBadge')}
+                </button>
+              </div>
+              {!isPrivate ? (
+                <div
+                  className="rounded-md border px-3 py-2 text-[11px] leading-snug"
+                  style={{ borderColor: 'var(--mm-warning-border)', backgroundColor: 'var(--mm-warning-bg)', color: 'var(--mm-warning-text)' }}
+                >
+                  {t('admin.publicRepoConfirmDesc')}
+                </div>
+              ) : null}
             </div>
           </div>
 

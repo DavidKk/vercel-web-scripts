@@ -6,7 +6,6 @@
 import {
   clearGmRuleCaches,
   clearRuntimeModuleCachesForEnabledScriptKeys,
-  ensureExtensionServicesState,
   loadLocalRulesForEnabledScriptKeys,
   loadScriptEnabledMapForScriptKey,
   loadScriptKeyRules,
@@ -17,6 +16,7 @@ import {
   setShellNetworkEnabled,
   syncRulesForEnabledScriptKeys,
 } from '@ext/shared/extension-storage'
+import { resolveReadableTargetService, resolveWritableTargetService } from '@ext/shared/resolve-target-service'
 import { invalidateTabMatchCache } from '@ext/shared/tab-match-cache'
 import { AGENT_PILL_ENABLED_STORAGE_KEY } from '@shared/agent/web-storage-client'
 import {
@@ -60,24 +60,6 @@ const recentCanonicalScriptRenames = new Map<string, { canonicalFile: string; ts
 
 function isValidShellLogOutputMode(value: string): value is ShellLogOutputMode {
   return value === 'console' || value === 'logviewer' || value === 'none'
-}
-
-async function resolveTargetService(scriptKey?: string): Promise<{ id: string; baseUrl: string; scriptKey: string } | null> {
-  const state = await ensureExtensionServicesState()
-  const enabled = state.services.filter((s) => s.enabled !== false && s.baseUrl.trim() && s.scriptKey.trim())
-  if (enabled.length === 0) {
-    return null
-  }
-  const normalizedKey = scriptKey?.trim()
-  const found = normalizedKey ? enabled.find((s) => s.scriptKey.trim() === normalizedKey) : enabled[0]
-  if (!found) {
-    return null
-  }
-  return {
-    id: found.id,
-    baseUrl: found.baseUrl.trim().replace(/\/+$/, ''),
-    scriptKey: found.scriptKey.trim(),
-  }
 }
 
 /**
@@ -154,7 +136,7 @@ export async function handleAgentScriptsGet(details: { scriptKey?: string; file?
     return { ok: false, error: 'Invalid or missing managed script filename.' }
   }
 
-  const service = await resolveTargetService(details.scriptKey)
+  const service = await resolveReadableTargetService(details.scriptKey)
   if (!service) {
     return { ok: false, error: 'No enabled Magky service configured. Add one in Admin → Servers.' }
   }
@@ -349,10 +331,11 @@ export async function handleAgentScriptsUpsert(
     }
   }
 
-  const service = await resolveTargetService(details.scriptKey)
-  if (!service) {
-    return { ok: false, error: 'No enabled Magky service configured. Add one in Admin → Servers.' }
+  const resolvedTarget = await resolveWritableTargetService(details.scriptKey)
+  if (!resolvedTarget.ok) {
+    return { ok: false, error: resolvedTarget.error }
   }
+  const { service, reroutedFromTeam, originalScriptKey } = resolvedTarget
 
   try {
     const res = await fetchWithServiceAuth(service, `/api/v1/scripts/${encodeURIComponent(file)}`, {
@@ -400,6 +383,7 @@ export async function handleAgentScriptsUpsert(
         publishedStable,
         version: parsedVersion,
         baseUrl: service.baseUrl,
+        ...(reroutedFromTeam ? { reroutedToPersonal: true, originalScriptKey } : {}),
         ...(tsErrors.length > 0
           ? {
               tsErrorCount: tsErrors.length,
@@ -427,7 +411,7 @@ interface ServerRuleItem {
  * @returns Tool execution result containing `rules`, `localRules`, `count`, and `summary`
  */
 export async function handleAgentRulesList(details?: { scriptKey?: string }): Promise<AgentExtensionToolResult> {
-  const service = await resolveTargetService(details?.scriptKey)
+  const service = await resolveReadableTargetService(details?.scriptKey)
   const localRules = await loadLocalRulesForEnabledScriptKeys().catch(() => [])
   if (!service) {
     return {
@@ -522,10 +506,11 @@ export async function handleAgentRulesUpsert(details: {
     }
   }
 
-  const service = await resolveTargetService(details.scriptKey)
-  if (!service) {
-    return { ok: false, error: 'No enabled Magky service configured. Add one in Admin → Servers.' }
+  const resolvedRuleTarget = await resolveWritableTargetService(details.scriptKey)
+  if (!resolvedRuleTarget.ok) {
+    return { ok: false, error: resolvedRuleTarget.error }
   }
+  const { service, reroutedFromTeam, originalScriptKey } = resolvedRuleTarget
 
   try {
     const listRes = await fetchWithServiceAuth(service, '/api/settings/rules', {
@@ -556,6 +541,7 @@ export async function handleAgentRulesUpsert(details: {
             deduplicated: true,
             rule: duplicate,
             totalRules: existingRules.length,
+            ...(reroutedFromTeam ? { reroutedToPersonal: true, originalScriptKey } : {}),
           },
         }
       }
@@ -588,6 +574,7 @@ export async function handleAgentRulesUpsert(details: {
         deduplicated: false,
         rule: body.data?.rule ?? { id, wildcard, script, targetType },
         totalRules: body.data?.rules?.length ?? existingRules.length + (id ? 0 : 1),
+        ...(reroutedFromTeam ? { reroutedToPersonal: true, originalScriptKey } : {}),
       },
     }
   } catch (error) {
@@ -611,10 +598,11 @@ export async function handleAgentRulesDelete(details: { id?: string; wildcard?: 
     return { ok: false, error: 'Provide either rule id or both wildcard and script to delete a URL rule.' }
   }
 
-  const service = await resolveTargetService(details.scriptKey)
-  if (!service) {
-    return { ok: false, error: 'No enabled Magky service configured. Add one in Admin → Servers.' }
+  const resolvedDeleteTarget = await resolveWritableTargetService(details.scriptKey)
+  if (!resolvedDeleteTarget.ok) {
+    return { ok: false, error: resolvedDeleteTarget.error }
   }
+  const service = resolvedDeleteTarget.service
 
   try {
     let targetIds: string[] = id ? [id] : []

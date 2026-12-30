@@ -14,9 +14,26 @@ import {
   saveWorkspaceArtifacts,
   unlockArtifactVersion,
 } from '@/services/artifacts/gitTursoStore'
+import { getCurrentSessionUser } from '@/services/auth/session'
 import { isRuleConfig } from '@/services/tampermonkey/types'
 import { type ArtifactRecord, getArtifactByKey } from '@/services/turso/artifacts'
-import { requireTursoClient } from '@/services/turso/client'
+import { getTursoClient, requireTursoClient } from '@/services/turso/client'
+import { getWorkspaceType } from '@/services/turso/workspace'
+
+async function assertEditorWriteAllowed(): Promise<void> {
+  const db = getTursoClient()
+  if (!db) {
+    return
+  }
+  const workspaceType = await getWorkspaceType(db).catch(() => 'personal' as const)
+  if (workspaceType !== 'team') {
+    return
+  }
+  const session = await getCurrentSessionUser()
+  if (session?.user.role !== 'admin') {
+    throw new Error('Read-only team workspace: only administrators can modify shared scripts, skills, or rules.')
+  }
+}
 
 function mapArtifactToEditorMeta(record: ArtifactRecord) {
   return {
@@ -73,6 +90,7 @@ export const fetchSingleEditorFile = withAuthAction(async (filename: string) => 
  * Persist editor file writes to GitHub + Turso (`artifacts` & `compiled_artifacts`).
  */
 export const saveScriptFiles = withAuthAction(async (files: Array<{ file: string; content: string | null }>, options?: { saveAsDebug?: boolean; traceId?: string }) => {
+  await assertEditorWriteAllowed()
   const artifactWrites: Array<{ file: string; content: string | null }> = []
   for (const item of files) {
     if (item.file === ENTRY_SCRIPT_RULES_FILE && typeof item.content === 'string') {
@@ -100,6 +118,7 @@ export const saveScriptFiles = withAuthAction(async (files: Array<{ file: string
  * Publish the active managed script or skill's alpha build to stable in Turso.
  */
 export const publishScriptStable = withAuthAction(async (filename: string, options?: { traceId?: string }) => {
+  await assertEditorWriteAllowed()
   const userId = await resolveWorkspaceOwnerUserId()
   const classified = classifyArtifactFilename(filename)
   const targetType = classified?.type === 'skill' ? 'skill' : 'script'
@@ -112,6 +131,7 @@ export const publishScriptStable = withAuthAction(async (filename: string, optio
  * Fleet-lock a managed script to a semver (defaults to header `@version`).
  */
 export const lockScriptVersion = withAuthAction(async (filename: string, version?: string, options?: { traceId?: string }) => {
+  await assertEditorWriteAllowed()
   const userId = await resolveWorkspaceOwnerUserId()
   const updated = await lockArtifactVersion(userId, filename, version, { traceId: options?.traceId })
   return mapArtifactToEditorMeta(updated)
@@ -121,6 +141,7 @@ export const lockScriptVersion = withAuthAction(async (filename: string, version
  * Remove fleet lock from a managed script.
  */
 export const unlockScriptVersion = withAuthAction(async (filename: string, options?: { traceId?: string }) => {
+  await assertEditorWriteAllowed()
   const userId = await resolveWorkspaceOwnerUserId()
   const updated = await unlockArtifactVersion(userId, filename, { traceId: options?.traceId })
   return mapArtifactToEditorMeta(updated)
@@ -130,6 +151,7 @@ export const unlockScriptVersion = withAuthAction(async (filename: string, optio
  * Delete an entire Capability Suite (`Skill + Probe + Dynamic Site Adapters`) and clean its bound URL rules.
  */
 export const deleteCapabilitySuite = withAuthAction(async (input: { capabilityId: string; files?: string[]; traceId?: string }) => {
+  await assertEditorWriteAllowed()
   const userId = await resolveWorkspaceOwnerUserId()
   return deleteWorkspaceCapabilitySuite(userId, input.capabilityId, {
     explicitFiles: input.files,

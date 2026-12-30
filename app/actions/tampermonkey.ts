@@ -6,6 +6,7 @@ import { isRuleConfig, type RuleConfig } from '@/services/tampermonkey/types'
 import { listArtifactsForUser } from '@/services/turso/artifacts'
 import { getTursoClient } from '@/services/turso/client'
 import { getGlobalUserSetting, resolvePrimaryAdminUserId, setGlobalUserSetting, URL_RULES_SETTING_KEY } from '@/services/turso/userSettings'
+import { getWorkspaceType } from '@/services/turso/workspace'
 import { type MagkyScriptRole, normalizeCapabilitySlug, resolveScriptProvenance, type ScriptProvenanceMeta } from '@/shared/capabilities/capability-metadata'
 import { resolveScriptOtaPolicy, type ScriptOtaPolicy } from '@/shared/script-ota-policy'
 
@@ -174,6 +175,12 @@ export async function updateRules(rules: RuleConfig[], ownerIdOverride?: string)
     throw new Error('Turso database is not configured; cannot persist URL rules.')
   }
   const session = ownerIdOverride ? null : await getCurrentSessionUser().catch(() => null)
+  if (!ownerIdOverride && session && session.user.role !== 'admin') {
+    const workspaceType = await getWorkspaceType(db).catch(() => 'personal' as const)
+    if (workspaceType === 'team') {
+      throw new Error('Read-only team workspace: only administrators can modify shared URL rules.')
+    }
+  }
   const ownerId = ownerIdOverride || session?.user.id || (await resolvePrimaryAdminUserId(db))
   if (!ownerId) {
     throw new Error('No active user found to store URL rules.')
