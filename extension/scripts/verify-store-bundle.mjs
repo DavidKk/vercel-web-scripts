@@ -132,6 +132,9 @@ for (const file of allDistJs) {
   if (rel === 'preset.js' && /\/preset-ui\.js/.test(code)) {
     errors.push('Remote preset-ui.js fetch path leaked into store preset.js')
   }
+  if (rel === 'background.js' && (/preset-core:fetch:/.test(code) || /preset-core:hash-mismatch/.test(code))) {
+    errors.push('Remote preset-core OTA fetch path leaked into store background.js')
+  }
 }
 
 if (errors.length > 0) {

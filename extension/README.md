@@ -83,19 +83,15 @@ Admin URLs use hash routes on a single page:
 | Rules   | `admin.html#rules` (optional sub-path: `#rules/new`, `#rules/rule/{id}`, `#rules/script/{scriptKey\|file}`) |
 | Logs    | `admin.html#logs`                                                                                           |
 
-## Build
+## Build (3 Modes)
 
-```bash
-pnpm build:extension
-```
+| Mode                                  | Command                                               | Output Dir / ZIP                                                                                                                                 | Debug Panels | Kernel OTA (`preset.js` / `preset-ui.js`) |                          Full Capabilities                          |
+| :------------------------------------ | :---------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------- | :----------: | :---------------------------------------: | :-----------------------------------------------------------------: |
+| **Local Dev**                         | `pnpm dev` / `pnpm run build:extension:dev`           | `extension/dist/` (watch, sourcemaps, SSE reload, `localhost:7272` default)                                                                      |      ✅      |                    ✅                     |                                 ✅                                  |
+| **Full / OTA Release** (self-install) | `pnpm run pack:extension`                             | `extension/dist/` → `public/downloads/magickmonkey-chrome-extension.zip` (minified, no sourcemaps, no debug panels, no `localhost:7272` default) |      ❌      |                    ✅                     |                                 ✅                                  |
+| **Chrome Web Store** (compliant)      | `pnpm run pack:extension:store` (`VITE_EXT_ENV=prod`) | `extension/dist-store/` → `public/downloads/magickmonkey-chrome-extension-store.zip` (audited via `verify-store-bundle.mjs`)                     |      ❌      | ❌ (100% local bundle; CWS updates only)  | ❌ (zero `eval`/`new Function`/`page_execute_script`/DNR/ONNX WASM) |
 
-Pack a ZIP for manual install (served at `/downloads/magickmonkey-chrome-extension.zip`):
-
-```bash
-pnpm pack:extension
-```
-
-Production `pnpm build` runs `pack:extension` automatically so the editor can offer the ZIP download.
+Production `pnpm build` runs `pack:extension` automatically so the editor can offer the self-install Full/OTA ZIP download. GitHub Actions (`extension-release.yml`) packs and attaches **both** `magickmonkey-chrome-extension.zip` (Full/OTA) and `magickmonkey-chrome-extension-store.zip` (Chrome Web Store) to each release.
 
 All UI uses **Tailwind CSS** only (`extension/src/ui/tailwind.css` imports `extension/src/ui/styles/*.css` partials, inlined into Shadow DOM; `shell.css` for page layout). Extension page markup lives in **`src/html/pages/*.ejs`** with reusable partials under **`src/html/partials/`**, compiled at build time via `extension/scripts/compile-extension-html.mjs`. Built via `extension/vite.config.ts`.
 

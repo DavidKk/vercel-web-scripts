@@ -13,7 +13,9 @@ import { ensureDevReloadSseServer } from './vite-plugins/dev-reload-sse'
 import { ensureDevBuildStamp, registerExtensionWatchFiles, touchDevBuildStamp, watchExtensionNewFiles } from './vite-plugins/extension-watch-files'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const isWatch = process.argv.includes('--watch')
 const isStoreBuild = process.env.VITE_EXT_ENV === 'prod'
+const isDevBuild = !isStoreBuild && (isWatch || process.env.VITE_EXT_ENV === 'dev')
 const distDirName = isStoreBuild ? 'dist-store' : 'dist'
 const distDir = path.resolve(__dirname, distDirName)
 const extensionLog = createScriptLogger('extension')
@@ -40,12 +42,16 @@ const EXTENSION_WORKER_ENTRIES = [
 
 const sharedResolve: UserConfig['resolve'] = {
   alias: [
-    ...(isStoreBuild
+    ...(!isDevBuild
       ? [
           {
             find: /^.*\/mm-(?:scripts|logs|permissions|models|sidepanel)-debug-panel(?:\.ts)?$/,
             replacement: debugPanelNoopPath,
           },
+        ]
+      : []),
+    ...(isStoreBuild
+      ? [
           {
             find: /^.*\/live-code-runner(?:\.ts)?$/,
             replacement: liveCodeRunnerNoopPath,
@@ -170,7 +176,7 @@ function assertNoModuleSyntax(): void {
 function extensionDefine(devReloadSseUrl: string): UserConfig['define'] {
   return {
     __EXTENSION_DEV_RELOAD_SSE__: JSON.stringify(devReloadSseUrl),
-    __EXTENSION_IS_DEV_BUILD__: JSON.stringify(Boolean(devReloadSseUrl)),
+    __EXTENSION_IS_DEV_BUILD__: JSON.stringify(isDevBuild),
     __EXTENSION_IS_STORE_BUILD__: JSON.stringify(isStoreBuild),
   }
 }
@@ -208,8 +214,8 @@ function createEntryConfig(entry: (typeof EXTENSION_ENTRIES)[number], emptyOutDi
         },
       },
       target: 'esnext',
-      minify: isStoreBuild ? 'esbuild' : false,
-      sourcemap: !isStoreBuild,
+      minify: isDevBuild ? false : 'esbuild',
+      sourcemap: isDevBuild,
     },
     resolve: sharedResolve,
     css: sharedCss,
@@ -435,7 +441,6 @@ function extensionMultiEntryPlugin(devReload: ReturnType<typeof ensureDevReloadS
 const primaryEntry = EXTENSION_ENTRIES[0]
 
 export default defineConfig((): UserConfig => {
-  const isWatch = process.argv.includes('--watch')
   const devReload = isWatch ? ensureDevReloadSseServer() : undefined
   const devReloadSseUrl = devReload?.sseUrl ?? ''
 
@@ -460,8 +465,8 @@ export default defineConfig((): UserConfig => {
         output: primaryIifeOutput,
       },
       target: 'esnext',
-      minify: isStoreBuild ? 'esbuild' : false,
-      sourcemap: !isStoreBuild,
+      minify: isDevBuild ? false : 'esbuild',
+      sourcemap: isDevBuild,
     },
     resolve: sharedResolve,
     css: sharedCss,

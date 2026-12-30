@@ -5,7 +5,7 @@
 
 /**
  * Always false in store builds where local DNR header rewriting is omitted.
- * @param _hostname Unused hostname
+ * @param hostname Unused hostname
  * @returns False
  */
 export function isOllamaOriginBypassHost(hostname: string): boolean {
@@ -31,7 +31,7 @@ export function formatOllamaOriginBypassFailureHint(): string {
 
 /**
  * No-op in store builds (users configure `OLLAMA_ORIGINS` directly when using local Ollama).
- * @param _baseUrl Unused Ollama base URL
+ * @param baseUrl Unused Ollama base URL
  * @returns Resolved promise
  */
 export async function ensureOllamaOriginBypassRules(baseUrl?: string): Promise<void> {

@@ -16,8 +16,8 @@ export interface SandboxExecutionResult {
 
 /**
  * No-op runner for Chrome Web Store builds where ad-hoc JS execution is stripped.
- * @param _code Unused snippet string
- * @param _doc Unused document reference
+ * @param code Unused snippet string
+ * @param doc Unused document reference
  * @returns Disabled execution result
  */
 export async function executeInPageSandbox(code: string, doc?: Document): Promise<SandboxExecutionResult> {

@@ -145,10 +145,11 @@
 
 ## 6. 待对齐决策清单（确认后再开工）
 
-- **✅ 已确认**：
-  - **动态剥离 CSP & 生产 DNR 权限（2.3）**：移除 `csp-dnr-rules.ts` / `csp-tab-reload.ts` 自动剥离 CSP 与强制刷新逻辑；生产包移除 `declarativeNetRequest` / `declarativeNetRequestWithHostAccess`。
-  - **环境区分打包（2.4）**：通过 `VITE_EXT_ENV=dev|prod` 区分构建——**开发环境完整保持本地运行**（`localhost:7272`、热重载、5 个 Debug 浮球等）；生产构建物理剥离 Debug 浮球、`localhost`/`127.0.0.1` 白名单与默认值以及 `*.js.map`。
-  - **WebMCP 最小化注入（2.6）**：内置 `vws.page.*` DOM 工具主要供插件自身（小药丸与侧栏）使用，迁入 `ISOLATED` world，平时浏览尽量不注入网页 `MAIN` world，不再依赖向网页注册 `navigator.modelContext`；站点原生工具探测仅按需触发（或上架首版默认关闭）。
+- **✅ 已确认（三态构建架构）**：
+  - **1. 本地开发版（`pnpm dev` / `--watch`）**：唯一保留 5 个 Debug 浮球、sourcemap、SSE 自动重载与 `http://localhost:7272` 默认地址；具备完整能力 + 内核 OTA（`preset.js` / `preset-ui.js`）。
+  - **2. 自装完整 / OTA 版（`pnpm run pack:extension` → `public/downloads/magickmonkey-chrome-extension.zip`）**：物理剔除 Debug 浮球、`http://localhost:7272` 默认值与 `*.map`（压缩产物）；完整保留远程内核 OTA（`preset-core` + `preset-ui` 自动同步最新代码）、Popup「更新运行时 / (New version)」、本地 ONNX WASM、Ollama DNR 与 `page_execute_script`。
+  - **3. 商店合规版（`pnpm run pack:extension:store` / `VITE_EXT_ENV=prod` → `extension/dist-store/` → `public/downloads/magickmonkey-chrome-extension-store.zip`）**：仅通过 Chrome Web Store 发版更新，**0 字节远程内核 OTA**（`preset.js` / `preset-ui.js` 100% 本地随包加载），且物理剔除所有高风险代码（`eval(`、`new Function`、`page_execute_script`、`MAGICKMONKEY_RUN_PAGE_SANDBOX`、`declarativeNetRequest*`、ONNX WASM / `wasm-unsafe-eval`、Debug 浮球、`localhost:7272`、`*.map`），由 `extension/scripts/verify-store-bundle.mjs` 强校验兜底。
+  - **双包 CI 发布（`.github/workflows/extension-release.yml`）**：每次 Release 同时构建并上传 `magickmonkey-chrome-extension.zip`（自装完整 OTA 版，兼容编辑器下载与自装自动检查更新）与 `magickmonkey-chrome-extension-store.zip`（直接上传 Chrome Web Store）。
 - **⏳ 待确认**：
   1. **`preset.js` / `preset-ui.js` 远程预加载去留**：
      - **选项 A（推荐）**：开发和生产**彻底统一**只读本地扩展包（完全删除远程拉取 `preset.js` / `preset-ui.js` 代码，最干净、零缓存问题）。

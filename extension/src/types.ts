@@ -8,13 +8,13 @@ export interface ExtensionConfig {
   developMode: boolean
 }
 
-declare const __EXTENSION_IS_STORE_BUILD__: boolean | undefined
-const IS_STORE_BUILD = typeof __EXTENSION_IS_STORE_BUILD__ === 'boolean' && __EXTENSION_IS_STORE_BUILD__ === true
+declare const __EXTENSION_IS_DEV_BUILD__: boolean | undefined
+const IS_DEV_BUILD = typeof __EXTENSION_IS_DEV_BUILD__ === 'boolean' && __EXTENSION_IS_DEV_BUILD__ === true
 
 export const DEFAULT_CONFIG: ExtensionConfig = {
-  baseUrl: IS_STORE_BUILD ? '' : 'http://localhost:7272',
+  baseUrl: IS_DEV_BUILD ? 'http://localhost:7272' : '',
   scriptKey: '',
-  developMode: !IS_STORE_BUILD,
+  developMode: IS_DEV_BUILD,
 }
 
 /** Empty legacy config when no enabled service is available (avoids falling back to localhost). */

@@ -36,7 +36,8 @@ Copy-paste-ready materials for Chrome Web Store Developer Dashboard (**Store Lis
 
 - **Are you using remote code?** → **No.**
 - All extension runtime code (`background.js`, `popup.js`, `admin.js`, `sidepanel.js`, `content-bridge.js`, `page-launcher.js`, `preset.js`, `preset-ui.js`) is 100% bundled locally inside the uploaded ZIP package.
-- Verified automatically by `pnpm run pack:extension:store` (`extension/scripts/verify-store-bundle.mjs`): zero sourcemaps, zero debug panels, zero `declarativeNetRequest*`, zero `wasm-unsafe-eval`, zero ONNX WASM blobs, zero `http://localhost:7272` defaults, zero `eval(`.
+- Verified automatically by `pnpm run pack:extension:store` (`extension/scripts/verify-store-bundle.mjs`, outputs `public/downloads/magickmonkey-chrome-extension-store.zip` from `extension/dist-store/`): zero sourcemaps, zero debug panels, zero remote `preset-core`/`preset-ui` OTA fetch paths, zero `declarativeNetRequest*`, zero `wasm-unsafe-eval`, zero ONNX WASM blobs, zero `http://localhost:7272` defaults, zero `eval(` / `new Function`.
+- Separate self-installed Full/OTA release (`pnpm run pack:extension` → `public/downloads/magickmonkey-chrome-extension.zip` from `extension/dist/`) retains remote kernel OTA and full local capabilities while stripping dev-only debug panels, sourcemaps, and `localhost:7272` defaults.
 - Ad-hoc LLM JavaScript execution (`page_execute_script` / `run-code`) is physically disabled in the store build; generated snippets can only be saved as user-managed scripts and executed via `chrome.userScripts`.
 
 ---

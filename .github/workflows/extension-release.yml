@@ -56,17 +56,21 @@ jobs:
             echo "No pending commits to release; skipping pack/release."
           fi
 
-      - name: Pack extension
+      - name: Pack extension (Full OTA + Store compliant)
         if: steps.bump.outputs.bumped == '1'
-        run: pnpm run pack:extension:store
+        run: |
+          pnpm run pack:extension
+          pnpm run pack:extension:store
 
-      - name: Assert manifest version
+      - name: Assert manifest versions
         if: steps.bump.outputs.bumped == '1'
         run: |
           set -euo pipefail
-          manifest_version=$(node -e "console.log(JSON.parse(require('fs').readFileSync('extension/dist-store/manifest.json','utf8')).version)")
-          echo "manifest=$manifest_version expected=${{ steps.bump.outputs.version }}"
-          test "$manifest_version" = "${{ steps.bump.outputs.version }}"
+          ota_version=$(node -e "console.log(JSON.parse(require('fs').readFileSync('extension/dist/manifest.json','utf8')).version)")
+          store_version=$(node -e "console.log(JSON.parse(require('fs').readFileSync('extension/dist-store/manifest.json','utf8')).version)")
+          echo "ota=$ota_version store=$store_version expected=${{ steps.bump.outputs.version }}"
+          test "$ota_version" = "${{ steps.bump.outputs.version }}"
+          test "$store_version" = "${{ steps.bump.outputs.version }}"
 
       - name: Create GitHub Release
         if: steps.bump.outputs.bumped == '1'
@@ -76,17 +80,19 @@ jobs:
         run: |
           set -euo pipefail
           tag="v${VERSION}"
-          zip="public/downloads/magickmonkey-chrome-extension.zip"
+          ota_zip="public/downloads/magickmonkey-chrome-extension.zip"
+          store_zip="public/downloads/magickmonkey-chrome-extension-store.zip"
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Release $tag already exists"
-            if gh release view "$tag" --json assets --jq '.assets[].name' | grep -qx 'magickmonkey-chrome-extension.zip'; then
-              echo "ZIP asset present; will attempt package.json writeback only."
+            assets=$(gh release view "$tag" --json assets --jq '.assets[].name')
+            if echo "$assets" | grep -qx 'magickmonkey-chrome-extension.zip' && echo "$assets" | grep -qx 'magickmonkey-chrome-extension-store.zip'; then
+              echo "Both ZIP assets present; will attempt package.json writeback only."
             else
-              echo "Release $tag exists without expected ZIP asset" >&2
+              echo "Release $tag exists without both expected ZIP assets" >&2
               exit 1
             fi
           else
-            gh release create "$tag" "$zip" --title "chore(release): ${VERSION}" --generate-notes
+            gh release create "$tag" "$ota_zip" "$store_zip" --title "chore(release): ${VERSION}" --generate-notes
           fi
 
       - name: Write back package.json
