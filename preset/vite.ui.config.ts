@@ -9,6 +9,8 @@ import { defineConfig } from 'vite'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const MANIFEST_FILE = 'manifest-ui.json'
 const IS_WATCH_MODE = process.argv.includes('--watch')
+const IS_STORE_BUILD = process.env.VITE_EXT_ENV === 'prod'
+const liveCodeRunnerNoopPath = path.resolve(__dirname, '../extension/src/ui/shared/live-code-runner-noop.ts')
 
 /**
  * Hash file by streaming.
@@ -51,9 +53,12 @@ function presetUiManifestPlugin() {
 
 export default defineConfig({
   root: __dirname,
+  define: {
+    __EXTENSION_IS_STORE_BUILD__: JSON.stringify(IS_STORE_BUILD),
+  },
   plugins: [Icons({ compiler: 'raw', autoInstall: true }), presetUiManifestPlugin()],
   build: {
-    outDir: 'dist',
+    outDir: IS_STORE_BUILD ? 'dist-store' : 'dist',
     emptyOutDir: false,
     lib: {
       entry: path.resolve(__dirname, 'src/entry-ui.ts'),
@@ -72,9 +77,17 @@ export default defineConfig({
     sourcemap: IS_WATCH_MODE ? true : false,
   },
   resolve: {
-    alias: {
-      '@': path.resolve(__dirname, 'src'),
-      '@shared': path.resolve(__dirname, '../shared'),
-    },
+    alias: [
+      ...(IS_STORE_BUILD
+        ? [
+            {
+              find: /^.*\/live-code-runner(?:\.ts)?$/,
+              replacement: liveCodeRunnerNoopPath,
+            },
+          ]
+        : []),
+      { find: '@', replacement: path.resolve(__dirname, 'src') },
+      { find: '@shared', replacement: path.resolve(__dirname, '../shared') },
+    ],
   },
 })

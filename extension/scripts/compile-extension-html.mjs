@@ -12,28 +12,29 @@ const PAGE_OUTPUT = {
   sidepanel: 'sidepanel.html',
 }
 
-const LEGACY_REDIRECTS = {
-  'servers.html': '#servers',
-  'scripts.html': '#scripts',
-  'rules.html': '#rules',
-}
+const REMOVED_LEGACY_OUTPUTS = ['servers.html', 'scripts.html', 'rules.html']
 
 /**
  * Compile extension page templates (`src/html/pages/*.ejs`) into dist HTML.
  * @param {string} extensionDir Absolute path to `extension/`
  * @param {string} outDir Absolute path to `extension/dist/` (or target output dir)
+ * @param {{ isStoreBuild?: boolean }} [options] Optional compile flags
  */
-export function compileExtensionHtml(extensionDir, outDir) {
+export function compileExtensionHtml(extensionDir, outDir, options = {}) {
   const htmlRoot = path.join(extensionDir, 'src/html')
   const pagesDir = path.join(htmlRoot, 'pages')
   const partialsDir = path.join(htmlRoot, 'partials')
-  const legacyDir = path.join(pagesDir, 'legacy')
+  const isStoreBuild = Boolean(options.isStoreBuild)
 
   if (!existsSync(pagesDir)) {
     throw new Error(`Missing extension HTML pages directory: ${pagesDir}`)
   }
 
   mkdirSync(outDir, { recursive: true })
+
+  for (const legacyFile of REMOVED_LEGACY_OUTPUTS) {
+    rmSync(path.join(outDir, legacyFile), { force: true })
+  }
 
   ejs.clearCache()
 
@@ -49,10 +50,11 @@ export function compileExtensionHtml(extensionDir, outDir) {
     const templateData =
       pageName === 'popup'
         ? {
+            isStoreBuild,
             extensionVersion: pkg.version ?? '0.1.0',
             projectVersion: pkg.version ?? '0.1.0',
           }
-        : {}
+        : { isStoreBuild }
 
     const html = ejs.render(readFileSync(src, 'utf-8'), templateData, {
       filename: src,
@@ -63,25 +65,6 @@ export function compileExtensionHtml(extensionDir, outDir) {
     })
 
     writeFileSync(dest, html, 'utf-8')
-  }
-
-  const redirectTemplate = path.join(legacyDir, 'redirect.ejs')
-  if (existsSync(redirectTemplate)) {
-    for (const [outFile, defaultHash] of Object.entries(LEGACY_REDIRECTS)) {
-      const dest = path.join(outDir, outFile)
-      const html = ejs.render(
-        readFileSync(redirectTemplate, 'utf-8'),
-        { defaultHash, migrateRulesHash: outFile === 'rules.html' },
-        {
-          filename: redirectTemplate,
-          views: [pagesDir, partialsDir, legacyDir],
-          root: htmlRoot,
-          async: false,
-          cache: false,
-        }
-      )
-      writeFileSync(dest, html, 'utf-8')
-    }
   }
 }
 

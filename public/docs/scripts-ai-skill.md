@@ -165,7 +165,6 @@ Default to `GME_*` helpers when they match the task. Use `GM_*` when you need Ta
 | UI / page        | `GM_addElement`, `GM_addStyle`, `GM_registerMenuCommand`, `GM_unregisterMenuCommand`, `GM_notification`, `GM_openInTab`, `GM_download`     |
 | Resources / meta | `GM_getResourceText`, `GM_getResourceURL`, `GM_log`, `GM_setClipboard`, `GM_info`                                                          |
 | Tabs             | `GM_getTab`, `GM_saveTab`, `GM_getTabs`                                                                                                    |
-| Advanced         | `GM_webRequest`, `GM_cookie`                                                                                                               |
 
 **MagickMonkey `GME_*` (preset extensions — prefer these when they match your need)**
 
@@ -195,7 +194,7 @@ Default to `GME_*` helpers when they match the task. Use `GM_*` when you need Ta
 
 **Advanced / use sparingly**
 
-- `unsafeWindow`, `GM_webRequest`, and `GM_cookie` are available in the typings but should be used only when the task explicitly needs page-window access, request interception, or cookie-level behavior.
+- `unsafeWindow` is available in the typings but should be used only when the task explicitly needs page-window access.
 - `scripts_runtime_summary` returns a compact machine-readable summary. For exact function signatures, use `preset/src/editor-typings.d.ts` as the source of truth.
 
 ### Maintenance note (keep docs in sync)

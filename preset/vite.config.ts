@@ -15,6 +15,7 @@ const editorTypingsOutPath = path.join(repoRoot, 'lib/tampermonkey-editor-typing
 
 const PRESET_DEV_SERVER_URL = process.env.PRESET_DEV_SERVER_URL || 'http://localhost:7272'
 const IS_WATCH_MODE = process.argv.includes('--watch')
+const IS_STORE_BUILD = process.env.VITE_EXT_ENV === 'prod'
 
 /** 40-char placeholder for preset build hash (SHA-1 hex length); replaced in writeBundle with actual hash. */
 const PRESET_BUILD_HASH_PLACEHOLDER = `__VWS_PRESET_HASH__${'0'.repeat(21)}`
@@ -148,10 +149,11 @@ const presetConfig = defineConfig({
     __PRESET_BUILD_HASH__: JSON.stringify(PRESET_BUILD_HASH_PLACEHOLDER),
     __PROJECT_VERSION__: JSON.stringify(PROJECT_VERSION_PLACEHOLDER),
     __SCRIPT_UPDATED_AT__: JSON.stringify(PRESET_UPDATED_AT_PLACEHOLDER),
+    __EXTENSION_IS_STORE_BUILD__: JSON.stringify(IS_STORE_BUILD),
   },
-  plugins: [Icons({ compiler: 'raw', autoInstall: true }), editorTypingsPlugin(), presetBuildHashPlugin(), presetBuiltNotifyPlugin()],
+  plugins: [Icons({ compiler: 'raw', autoInstall: true }), editorTypingsPlugin(), presetBuildHashPlugin(), ...(IS_STORE_BUILD ? [] : [presetBuiltNotifyPlugin()])],
   build: {
-    outDir: 'dist',
+    outDir: IS_STORE_BUILD ? 'dist-store' : 'dist',
     /** In `--watch`, do not wipe `dist/` — `build:preset:dev` runs UI build in parallel; clearing would delete `preset-ui.js` after each core rebuild. */
     emptyOutDir: !IS_WATCH_MODE,
     lib: {

@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Magky",
+    "description": "Extension name shown in Chrome Web Store and toolbar"
+  },
+  "extDescription": {
+    "message": "AI web assistant, userscript manager, and end-to-end encrypted credential vault for browser automation.",
+    "description": "Short summary of Magky Chrome extension capabilities"
+  },
+  "cmdOpenSidePanel": {
+    "message": "Open Kiki Agent side panel",
+    "description": "Keyboard shortcut description for opening the side panel"
+  }
+}

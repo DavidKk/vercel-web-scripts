@@ -59,6 +59,9 @@ import type { AgentLlmMessage, AgentLlmToolDefinition } from './webmcp/agent-typ
 import { webMcpExecuteTool, webMcpListTools } from './webmcp/webmcp-tab-proxy'
 import type { WebMcpListedTool } from './webmcp/webmcp-types'
 
+declare const __EXTENSION_IS_STORE_BUILD__: boolean | undefined
+const IS_STORE_BUILD = typeof __EXTENSION_IS_STORE_BUILD__ === 'boolean' && __EXTENSION_IS_STORE_BUILD__ === true
+
 /** Interval in ms for keeping the MV3 Service Worker active while an Agent run is executing. */
 const SW_KEEPALIVE_INTERVAL_MS = 20_000
 
@@ -227,6 +230,9 @@ async function executeWebMcpToolDirect(tabId: number, canonical: string, args: R
 }
 
 async function executeInPageSandboxOnTab(tabId: number | null, code: string): Promise<{ ok: boolean; result?: unknown; error?: string }> {
+  if (IS_STORE_BUILD) {
+    return { ok: false, error: 'Unsupported tool.' }
+  }
   if (tabId === null || typeof chrome === 'undefined' || !chrome.tabs?.sendMessage) {
     return { ok: false, error: 'No active HTTP(S) tab available for page_execute_script.' }
   }
@@ -815,7 +821,7 @@ async function startBackgroundRun(cmd: Extract<AgentRuntimeClientCommand, { type
 
     const allTools: AgentToolDefinition[] = [
       ...AGENT_EXTENSION_TOOLS,
-      ...(isHttpTab && targetTabId !== null ? [IN_PAGE_SANDBOX_TOOL] : []),
+      ...(!IS_STORE_BUILD && isHttpTab && targetTabId !== null ? [IN_PAGE_SANDBOX_TOOL] : []),
       ...webMcpDefs,
       MAGKY_DISCOVER_TOOL_DEFINITION,
     ]
@@ -955,7 +961,7 @@ async function startBackgroundRun(cmd: Extract<AgentRuntimeClientCommand, { type
           return { ok: false, error: discovered.error }
         }
 
-        if (llmName === IN_PAGE_SANDBOX_TOOL.function.name) {
+        if (!IS_STORE_BUILD && llmName === IN_PAGE_SANDBOX_TOOL.function.name) {
           const code = typeof args.code === 'string' ? args.code : ''
           return executeInPageSandboxOnTab(targetTabId ?? null, code)
         }

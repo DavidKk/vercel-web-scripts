@@ -3,9 +3,11 @@
 next-env.d.ts
 coverage
 preset/dist
+preset/dist-store
 editor-lib/dist
 explorer-lib/dist
 extension/dist
+extension/dist-store
 extension/preview-dist
 extension/src/dev-build-stamp.ts
 preset-vendor/dist

@@ -58,13 +58,13 @@ jobs:
 
       - name: Pack extension
         if: steps.bump.outputs.bumped == '1'
-        run: pnpm pack:extension
+        run: pnpm run pack:extension:store
 
       - name: Assert manifest version
         if: steps.bump.outputs.bumped == '1'
         run: |
           set -euo pipefail
-          manifest_version=$(node -e "console.log(JSON.parse(require('fs').readFileSync('extension/dist/manifest.json','utf8')).version)")
+          manifest_version=$(node -e "console.log(JSON.parse(require('fs').readFileSync('extension/dist-store/manifest.json','utf8')).version)")
           echo "manifest=$manifest_version expected=${{ steps.bump.outputs.version }}"
           test "$manifest_version" = "${{ steps.bump.outputs.version }}"
 

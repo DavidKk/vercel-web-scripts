@@ -4,6 +4,9 @@
  * and L1/L2 capability tier filtering (`shared/agent/system-prompt.ts`).
  */
 
+declare const __EXTENSION_IS_STORE_BUILD__: boolean | undefined
+const IS_STORE_BUILD = typeof __EXTENSION_IS_STORE_BUILD__ === 'boolean' && __EXTENSION_IS_STORE_BUILD__ === true
+
 export type ToolCapabilityTier = 'L1' | 'L2'
 export type ToolPriority = 'P0' | 'P1' | 'P2'
 
@@ -123,7 +126,9 @@ export const BUILTIN_TOOL_CATALOG: readonly ToolCatalogEntry[] = [
   },
   { name: 'ext_probe_diagnose', tier: 'L2', priority: 'P1', readOnly: true, aliases: ['诊断嗅探', '为什么没触发', 'probe diagnose'] },
   { name: 'ext_wake_reset', tier: 'L1', priority: 'P1', readOnly: false, aliases: ['重置冷却', 'wake reset', 'reset cooldown'] },
-  { name: 'page_execute_script', tier: 'L2', priority: 'P0', readOnly: false, aliases: ['执行脚本', '运行js', 'execute javascript'] },
+  ...(IS_STORE_BUILD
+    ? []
+    : [{ name: 'page_execute_script', tier: 'L2' as const, priority: 'P0' as const, readOnly: false, aliases: ['执行脚本', '运行js', 'execute javascript'] }]),
 
   // Server global shell WebMCP tools (`components/webmcp/GlobalShellWebMcpHost.tsx`)
   {

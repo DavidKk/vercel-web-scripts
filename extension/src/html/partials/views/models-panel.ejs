@@ -90,10 +90,12 @@
                                 <span class="mm-select-option-icon mm-icon-slot" data-icon="agent" aria-hidden="true"></span>
                                 <span class="mm-select-option-label">Browser AI (Chrome Built-in)</span>
                               </button>
+<% if (!isStoreBuild) { %>
                               <button type="button" class="mm-select-option" data-value="browser-local" data-label="Browser Local (WebGPU / WASM)" aria-selected="false">
                                 <span class="mm-select-option-icon mm-icon-slot" data-icon="refresh" aria-hidden="true"></span>
                                 <span class="mm-select-option-label">Browser Local (WebGPU / WASM)</span>
                               </button>
+<% } %>
 
                               <div class="mm-select-divider" role="separator"></div>
                               <div class="mm-select-group-label" role="presentation" data-i18n="models.groupSelfHosted">Self-hosted / Gateway</div>
@@ -275,6 +277,7 @@
                           </div>
                         </mm-field>
 
+<% if (!isStoreBuild) { %>
                         <mm-field class="mm-options-field mm-options-field-lr hidden" data-role="browser-local-only-field">
                           <div class="mm-options-row-copy">
                             <label for="inlineLocalMirrorInput" class="mm-label mb-0" data-i18n="agents.localLlmMirrorLabel">Hugging Face Mirror (Optional)</label>
@@ -323,6 +326,7 @@
                             </div>
                           </div>
                         </mm-field>
+<% } %>
                       </div>
                     </section>
 

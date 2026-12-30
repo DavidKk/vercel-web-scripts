@@ -5,6 +5,9 @@ public/editor-typescript.js
 /libs
 /coverage
 preset/dist
+preset/dist-store
+extension/dist
+extension/dist-store
 /junit.xml
 /gitlab-pages
 

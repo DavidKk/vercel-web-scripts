@@ -77,17 +77,6 @@ function resolveAcceptAlpha(entry: RuntimeLoadEntry): boolean {
   return Object.entries(entry.enabledScripts).some(([file, enabled]) => enabled !== false && entry.acceptAlphaByFile?.[file] === true)
 }
 
-function extractPresetCoreModule(data: LoaderModuleManifest | null) {
-  return data?.modules?.find((m) => m?.id === 'preset-core') ?? null
-}
-
-function hashFromPresetCoreModule(mod: ReturnType<typeof extractPresetCoreModule>): string {
-  if (!mod?.hash || mod.hash.algorithm !== 'sha1' || typeof mod.hash.value !== 'string') {
-    return ''
-  }
-  return normalizeEtag(mod.hash.value)
-}
-
 function extractScriptBundleModule(data: LoaderModuleManifest | null, acceptAlpha: boolean) {
   if (!data?.modules) {
     return null
@@ -316,10 +305,7 @@ async function loadWithNetwork(ctx: LoadContext, presetCode: string, localPreset
         runtimeScriptUrl = await applyScriptBundleUrlFromManifest(mres.data, false, ctx.acceptAlpha, ctx.scopedScriptBundleUrlKey, runtimeScriptUrl, ctx.entry.gmScope)
         scriptLoadMode = mres.data.runtime?.scriptLoadMode === 'match-fallback' ? 'match-fallback' : 'aggregate'
       }
-      const presetMod = extractPresetCoreModule(lastManifest)
-      const presetFetchUrl = presetMod?.url ?? presetUrl
-      const remoteHash = hashFromPresetCoreModule(presetMod)
-      const presetResult = await requestPresetFetch(presetFetchUrl, remoteHash || localPresetHash, true, localPresetHash, true, ctx, lastManifest, '')
+      const presetResult = await requestPresetFetch(presetUrl, localPresetHash, true, localPresetHash, true, ctx, lastManifest, '')
       if (!presetResult.ok) {
         if (presetCode) {
           return { type: 'ready', ...(await buildReadyPayload(ctx, runtimeScriptUrl, lastManifest, scriptLoadMode, { presetText: presetCode })) }
@@ -360,18 +346,7 @@ async function loadWithNetwork(ctx: LoadContext, presetCode: string, localPreset
       }
     }
 
-    const presetMod = extractPresetCoreModule(lastManifest)
-    const presetFetchUrl = presetMod?.url ?? presetUrl
-    const remoteHash = hashFromPresetCoreModule(presetMod)
-
-    if (!mres.notModified && remoteHash && localPresetHash && remoteHash === localPresetHash && presetCode) {
-      if (pendingManifestEtag) {
-        await persistManifestEtag(ctx.scopedKeys.scopedModuleManifestEtagKey, pendingManifestEtag)
-      }
-      return { type: 'ready', ...(await buildReadyPayload(ctx, runtimeScriptUrl, lastManifest, scriptLoadMode, { presetText: presetCode })) }
-    }
-
-    const presetResult = await requestPresetFetch(presetFetchUrl, remoteHash || localPresetHash, false, localPresetHash, false, ctx, lastManifest, pendingManifestEtag)
+    const presetResult = await requestPresetFetch(presetUrl, localPresetHash, false, localPresetHash, false, ctx, lastManifest, pendingManifestEtag)
 
     if (!presetResult.ok) {
       if (presetCode) {

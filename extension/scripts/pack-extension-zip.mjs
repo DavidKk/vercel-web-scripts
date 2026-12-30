@@ -15,7 +15,8 @@ const log = createScriptLogger('pack-extension-zip')
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(__dirname, '../..')
-const distDir = path.join(repoRoot, 'extension/dist')
+const isStoreBuild = process.env.VITE_EXT_ENV === 'prod'
+const distDir = path.join(repoRoot, isStoreBuild ? 'extension/dist-store' : 'extension/dist')
 const manifestPath = path.join(distDir, 'manifest.json')
 const outDir = path.join(repoRoot, 'public/downloads')
 const outZip = path.join(outDir, 'magickmonkey-chrome-extension.zip')
@@ -34,7 +35,6 @@ if (!hasZip) {
 mkdirSync(outDir, { recursive: true })
 rmSync(outZip, { force: true })
 
-const isStoreBuild = process.env.VITE_EXT_ENV === 'prod'
 const zipArgs = ['-r', '-q', outZip, '.', ...(isStoreBuild ? ['-x', '*.map'] : [])]
 const result = spawnSync('zip', zipArgs, { cwd: distDir, encoding: 'utf8' })
 if (result.status !== 0) {

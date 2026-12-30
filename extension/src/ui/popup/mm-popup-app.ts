@@ -36,6 +36,9 @@ import { bindComboClickTrigger } from '../shared/combo-click-trigger'
 import { formatRuntimeSummary } from './popup-runtime-summary'
 import { formatPopupVersionFooter, POPUP_VERSION_FOOTER_COMBO_CLICKS } from './popup-version-footer'
 
+declare const __EXTENSION_IS_STORE_BUILD__: boolean | undefined
+const IS_STORE_BUILD = typeof __EXTENSION_IS_STORE_BUILD__ === 'boolean' && __EXTENSION_IS_STORE_BUILD__ === true
+
 const GLOBE_SVG =
   '<svg class="mm-admin-nav-locale-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>'
 const CHECK_SVG =
@@ -459,10 +462,12 @@ export class MmPopupApp extends HTMLElement {
     this.querySelector('[data-action="sync-rules"]')?.addEventListener('click', () => {
       void this.run(() => sendShellMessage({ type: 'SYNC_RULES' }), 'sync-rules')
     })
-    this.querySelector('[data-ref="extension-update"]')?.addEventListener('click', () => {
-      void this.downloadExtensionUpdate()
-    })
-    this.bindVersionFooterComboDownload()
+    if (!IS_STORE_BUILD) {
+      this.querySelector('[data-ref="extension-update"]')?.addEventListener('click', () => {
+        void this.downloadExtensionUpdate()
+      })
+      this.bindVersionFooterComboDownload()
+    }
     this.querySelector('[data-ref="network"]')?.addEventListener('change', (e) => {
       const checked = (e.target as HTMLInputElement).checked
       void this.run(() => sendShellMessage({ type: 'SET_NETWORK', enabled: checked }), 'network')

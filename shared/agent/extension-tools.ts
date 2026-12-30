@@ -5,6 +5,9 @@
 
 import type { AgentToolDefinition } from './types'
 
+declare const __EXTENSION_IS_STORE_BUILD__: boolean | undefined
+const IS_STORE_BUILD = typeof __EXTENSION_IS_STORE_BUILD__ === 'boolean' && __EXTENSION_IS_STORE_BUILD__ === true
+
 /**
  * Tools executed by the extension background / bridge to manage scripts and config.
  */
@@ -329,22 +332,32 @@ export const AGENT_EXTENSION_TOOLS: readonly AgentToolDefinition[] = [
 
 /**
  * In-page sandbox execution tool for quick prototyping and immediate DOM changes.
+ * Physically stripped from Chrome Web Store builds via `__EXTENSION_IS_STORE_BUILD__`.
  */
-export const IN_PAGE_SANDBOX_TOOL: AgentToolDefinition = {
-  type: 'function',
-  function: {
-    name: 'page_execute_script',
-    description:
-      'Execute JavaScript directly in the current page sandbox to inspect/modify DOM or prototype behavior before saving as a persistent web script. document.cookie is masked.',
-    parameters: {
-      type: 'object',
-      required: ['code'],
-      properties: {
-        code: { type: 'string', description: 'JavaScript code to run in the current page context.' },
+export const IN_PAGE_SANDBOX_TOOL: AgentToolDefinition = IS_STORE_BUILD
+  ? {
+      type: 'function',
+      function: {
+        name: '',
+        description: '',
+        parameters: { type: 'object', properties: {} },
       },
-    },
-  },
-}
+    }
+  : {
+      type: 'function',
+      function: {
+        name: 'page_execute_script',
+        description:
+          'Execute JavaScript directly in the current page sandbox to inspect/modify DOM or prototype behavior before saving as a persistent web script. document.cookie is masked.',
+        parameters: {
+          type: 'object',
+          required: ['code'],
+          properties: {
+            code: { type: 'string', description: 'JavaScript code to run in the current page context.' },
+          },
+        },
+      },
+    }
 
 const EXTENSION_TOOL_NAMES = new Set(AGENT_EXTENSION_TOOLS.map((tool) => tool.function.name))
 
@@ -363,7 +376,7 @@ export function isExtensionAgentToolName(name: string): boolean {
  * @returns True if built-in (non-WebMCP) agent tool
  */
 export function isBuiltinAgentToolName(name: string): boolean {
-  return EXTENSION_TOOL_NAMES.has(name) || name === IN_PAGE_SANDBOX_TOOL.function.name
+  return EXTENSION_TOOL_NAMES.has(name) || (!IS_STORE_BUILD && name === IN_PAGE_SANDBOX_TOOL.function.name)
 }
 
 /**
@@ -378,6 +391,6 @@ export const AGENT_MAINTENANCE_PRINCIPLE = [
   '- IMPORTANT: In Magky, script // @match headers are metadata only — scripts execute ONLY on URLs matched by active URL rules! Always inspect or bind URL rules via ext_rules_list / ext_rules_upsert when creating or enabling a persistent script.',
   '- ARCHITECTURE RULE (Pattern 3 Four-Stage Funnel vs Pattern 1): When the user asks for an automation across "all/any sites of a category" (e.g. "all video sites", "any article/shopping site") where DOM selectors vary per site, NEVER bind a naive text-guessing action script to *://*/* and NEVER use invalid jQuery selectors like :contains()! Instead, follow Pattern 3: (1) create a companion .skill.md (starting with --- YAML frontmatter including triggers.autoRun: ask) via ext_skills_upsert, (2) create a lightweight global probe script via ext_scripts_upsert using the 4-stage funnel: Stage 1 call `await GME_hasSiteAdapter({ excludeFiles: [PROBE_FILE], capabilityKey })` to exit in 0ms when an enabled site-specific rule/script already covers the URL; Stage 2 verify deterministic media/structural DOM signals (e.g. visible `<video>` with valid dimensions/duration — zero hardcoded button keyword selectors); Stage 3 collect compact (`18..220x18..100`) nearby interactive control candidates (including nested `<div>`/`<span>` controls where `getComputedStyle(el).cursor === "pointer"`, excluding navigation `<a href>` cards and collapsing inner spans into their outermost button-sized interactive parent) and call `await GME_askModel({ prompt, input, schema })` (Small-to-Large priority: uses `isSmallModel` first, returns fixed JSON `{ exists, candidateIndex, kind, hint }`, or `skippedForConfirm: true` when no small model is configured so you pass `precheckSkipped: true` + `confirmPrompt` directly to Stage 4 saving 1 LLM call); Stage 4 when `exists === true` (or `skippedForConfirm === true`), call `GME_requestAgent({ skill: "<skill-name>", reason, confirmPrompt, precheckSkipped, context, mode: "materialize" })`, and (3) bind *://*/* to the probe script via ext_rules_upsert. Once woken or invoked via `/<skill-name>`, YOU (the Large Model) directly inspect the live DOM and write the standalone deterministic site-specific script + domain URL rule without calling any small model.',
   '- script quality guard: For watch-duration thresholds, accumulate real active playback seconds (incrementing ONLY while !video.paused && !video.ended && video.readyState >= 2, resetting when the page URL or video ID changes) — NEVER use video.currentTime as watch duration (seeking would false-trigger!). When checking toggle button active state: if aria-pressed is present ("true" or "false"), trust aria-pressed === "true" directly — NEVER test unanchored substring regexes like /on/i against className (which false-matches words like "button" or "tonal")! Use camelCase keys (no hyphens) on document.documentElement.dataset.',
-  '- Use page_execute_script (when available) to prototype quick DOM/style changes safely before saving them as a script.',
+  ...(IS_STORE_BUILD ? [] : ['- Use page_execute_script (when available) to prototype quick DOM/style changes safely before saving them as a script.']),
   '- Never request Cookie, passwords, or auth tokens.',
 ].join('\n')

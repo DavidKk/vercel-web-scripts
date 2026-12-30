@@ -1,5 +1,8 @@
 import { CSP_EXTENSION_EXECUTE_EVENT, CSP_EXTENSION_EXECUTE_RESPONSE_TYPE, EXTENSION_BRIDGE_MESSAGE_SOURCE } from './launcher-constants'
 
+declare const __EXTENSION_IS_STORE_BUILD__: boolean | undefined
+const IS_STORE_BUILD = typeof __EXTENSION_IS_STORE_BUILD__ === 'boolean' && __EXTENSION_IS_STORE_BUILD__ === true
+
 /** Temporary global for preset-core dynamic execution (CSP-safe fallback). */
 export const CSP_EXEC_PRESET_GLOBAL_KEY = '__VWS_CSP_PRESET_G__'
 /** Temporary global for optional/global module dynamic execution (CSP-safe fallback). */
@@ -95,10 +98,13 @@ export interface CspExtensionExecuteContext {
 }
 
 /** Page → content → background user-script execute request (USER_SCRIPT world, CSP-exempt). */
-export type CspExtensionExecuteBridgePayload = { requestId: number; mode: 'preset'; decls: string; presetCode: string } | { requestId: number; mode: 'global'; withBody: string }
+export type CspExtensionExecuteBridgePayload =
+  | { requestId: number; mode: 'preset'; decls: string; presetCode: string }
+  | { requestId: number; mode: 'global'; withBody: string }
+  | { requestId: number; mode: 'bundled-preset-ui' }
 
 /** Bridge request body without correlation id (added by {@link requestExtensionUserScriptExecute}). */
-export type CspExtensionExecuteBridgeRequest = { mode: 'preset'; decls: string; presetCode: string } | { mode: 'global'; withBody: string }
+export type CspExtensionExecuteBridgeRequest = { mode: 'preset'; decls: string; presetCode: string } | { mode: 'global'; withBody: string } | { mode: 'bundled-preset-ui' }
 
 /**
  * Whether a successful user-script fallback should block later fallback requests on the same page.
@@ -252,7 +258,9 @@ export function requestExtensionUserScriptExecute(payload: CspExtensionExecuteBr
     const bridgePayload: CspExtensionExecuteBridgePayload =
       payload.mode === 'preset'
         ? { requestId: id, mode: 'preset', decls: payload.decls, presetCode: payload.presetCode }
-        : { requestId: id, mode: 'global', withBody: payload.withBody }
+        : payload.mode === 'bundled-preset-ui'
+          ? { requestId: id, mode: 'bundled-preset-ui' }
+          : { requestId: id, mode: 'global', withBody: payload.withBody }
     window.dispatchEvent(new CustomEvent(CSP_EXTENSION_EXECUTE_EVENT, { detail: bridgePayload }))
     setTimeout(() => {
       if (!cspBridgePending.has(id)) {
@@ -262,6 +270,16 @@ export function requestExtensionUserScriptExecute(payload: CspExtensionExecuteBr
       reject(new Error('CSP user-script bridge timeout'))
     }, 120000)
   })
+}
+
+/**
+ * Execute the locally bundled extension `preset-ui.js` inside the staged page sandbox via userScripts API.
+ * @param global Launcher sandbox object
+ * @returns Execution mode applied (`user-script` or `csp-reload`)
+ */
+export async function executeBundledPresetUiViaExtension(global: Record<string, unknown>): Promise<CspScriptExecuteMode> {
+  const result = await requestExtensionUserScriptExecuteOnce({ mode: 'bundled-preset-ui' }, { key: CSP_EXEC_MODULE_GLOBAL_KEY, sandbox: global })
+  return result.cspReload ? 'csp-reload' : 'user-script'
 }
 
 /** Run {@link executeWithGlobal} or defer to extension user-script API when nonce fallback is unavailable. */
@@ -447,6 +465,9 @@ export function runWithGlobalViaNonceScript(global: Record<string, unknown>, wit
  * @param withBody Body inside the with block
  */
 export function executeWithGlobal(global: Record<string, unknown>, withBody: string): CspScriptExecuteMode {
+  if (IS_STORE_BUILD) {
+    throw new CspExtensionFallbackRequired()
+  }
   try {
     new Function('global', `with(global){${withBody}}`)(global)
     return 'function'
@@ -486,6 +507,9 @@ export function buildPresetWithWindowScriptSource(decls: string, presetCode: str
  * @param presetCode OTA preset body
  */
 export function executePresetWithG(g: Record<string, unknown>, decls: string, presetCode: string): CspScriptExecuteMode {
+  if (IS_STORE_BUILD) {
+    throw new CspExtensionFallbackRequired()
+  }
   const body = `with(g) {\n${decls}\n${presetCode}\n}`
   try {
     new Function('g', body)(g)

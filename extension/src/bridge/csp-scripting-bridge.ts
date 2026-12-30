@@ -77,6 +77,19 @@ export async function handleCspExtensionExecuteRequest(payload: unknown): Promis
       return
     }
 
+    if (request.mode === 'bundled-preset-ui') {
+      const response = await sendShellMessage({
+        type: 'EXECUTE_USER_SCRIPT',
+        details: { mode: 'bundled-preset-ui' },
+      })
+      if (!response.ok) {
+        postCspExecuteResponse(request.requestId, false, response.error)
+        return
+      }
+      postCspExecuteResponse(request.requestId, true, undefined, isCspReloadScheduledResponse(response))
+      return
+    }
+
     postCspExecuteResponse(request.requestId, false, 'Invalid CSP execute mode')
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)

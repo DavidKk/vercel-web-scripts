@@ -1,4 +1,4 @@
-import { executeWithGlobal, executeWithGlobalResilient, isCspEvalError, isCspExtensionFallbackRequired } from '@shared/csp-script-executor'
+import { executeBundledPresetUiViaExtension, executeWithGlobal, executeWithGlobalResilient, isCspEvalError, isCspExtensionFallbackRequired } from '@shared/csp-script-executor'
 import { buildPresetUiExecDecls, isLikelyPresetUiBundle } from '@shared/preset-launcher-decls'
 import { isStaticModuleCacheStale } from '@shared/static-module-url'
 
@@ -11,6 +11,9 @@ import { ensureRuntimeCore, type RuntimeCoreApi } from '@/services/runtime-core'
 import { shouldLogToConsole } from '@/services/shell-log-settings'
 import { isShellNetworkEnabled } from '@/services/shell-network-settings'
 import { GME_notification } from '@/ui/notification/index'
+
+declare const __EXTENSION_IS_STORE_BUILD__: boolean | undefined
+const IS_STORE_BUILD = typeof __EXTENSION_IS_STORE_BUILD__ === 'boolean' && __EXTENSION_IS_STORE_BUILD__ === true
 
 /** Must match `PENDING_SEGMENT` in server `contentAddressedAssets` (unversioned preset-ui path segment). */
 const STATIC_PENDING_SEGMENT = 'pending'
@@ -410,6 +413,27 @@ export async function ensureOptionalUi(): Promise<OptionalUiApi | null> {
   return ensureOptionalUiInflight
 }
 
+async function executeBundledExtensionOptionalUi(): Promise<OptionalUiApi | null> {
+  const g = (typeof __GLOBAL__ !== 'undefined' ? __GLOBAL__ : globalThis) as Record<string, unknown>
+  const core = ensureRuntimeCore()
+  mirrorPresetUiRuntimeToPageWorld(g, core)
+  debugPresetUiRuntimeState('execute:before-bundled', g, core)
+  try {
+    const mode = await executeBundledPresetUiViaExtension(g)
+    GME_debug(`${OPTIONAL_UI_LOG_PREFIX} execute:bundled mode=${mode}`)
+    synchronizeRuntimeCoreHosts(g)
+    const loaded = readRegisteredPresetUiFromGlobal(g) || readRegisteredPresetUi(core)
+    if (!loaded) {
+      reportFinishedWithoutRegister()
+    }
+    return loaded
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    reportPresetUiLoadFailure('execute:bundled-failed', message, `Optional UI failed to load: ${message.slice(0, 120)}`)
+    return null
+  }
+}
+
 async function ensureOptionalUiOnce(): Promise<OptionalUiApi | null> {
   GME_debug(`${OPTIONAL_UI_LOG_PREFIX} load:start`)
   const g = (typeof __GLOBAL__ !== 'undefined' ? __GLOBAL__ : globalThis) as any
@@ -420,6 +444,10 @@ async function ensureOptionalUiOnce(): Promise<OptionalUiApi | null> {
       GME_debug(`${OPTIONAL_UI_LOG_PREFIX} load:cache-hit`)
       return existing
     }
+  }
+
+  if (IS_STORE_BUILD) {
+    return executeBundledExtensionOptionalUi()
   }
 
   // Prefer local cache for instant availability; refresh in background when network is on.

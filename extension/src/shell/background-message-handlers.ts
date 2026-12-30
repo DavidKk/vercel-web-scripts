@@ -47,6 +47,7 @@ import {
   resetTabTriggerCountsForPageLoad,
   setTabBadgePhase,
 } from '@ext/shared/tab-trigger-badge'
+import { buildPresetUiExecDecls } from '@shared/preset-launcher-decls'
 
 import { ensureRuntimeLoad } from '../runtime/module-loader'
 import { loadServiceAuth, toPublicAuthSession } from '../shared/extension-auth'
@@ -142,6 +143,33 @@ import {
   upsertVaultSecretItem,
 } from './vault-manager'
 import { handleWebMcpShellMessage, isWebMcpShellMessage } from './webmcp/webmcp-message-handlers'
+
+declare const __EXTENSION_IS_STORE_BUILD__: boolean | undefined
+const IS_STORE_BUILD = typeof __EXTENSION_IS_STORE_BUILD__ === 'boolean' && __EXTENSION_IS_STORE_BUILD__ === true
+
+let cachedBundledPresetUiText: string | null = null
+
+async function loadBundledPresetUiText(): Promise<string | null> {
+  if (cachedBundledPresetUiText) {
+    return cachedBundledPresetUiText
+  }
+  if (typeof chrome === 'undefined' || !chrome.runtime?.getURL) {
+    return null
+  }
+  try {
+    const res = await fetch(chrome.runtime.getURL('preset-ui.js'))
+    if (!res.ok) {
+      return null
+    }
+    const text = await res.text()
+    if (text) {
+      cachedBundledPresetUiText = text
+    }
+    return text || null
+  } catch {
+    return null
+  }
+}
 
 export async function handleShellMessage(message: ShellMessage, sender: chrome.runtime.MessageSender): Promise<ShellResponse | void> {
   if (isWebMcpShellMessage(message)) {
@@ -773,6 +801,11 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
         return { ok: false, error: 'Configure at least one enabled service first.' }
       }
       const results = await syncRulesForEnabledScriptKeys()
+      if (IS_STORE_BUILD) {
+        await clearAllRuntimeCachesForEnabledScriptKeys()
+        await refreshScriptListsForEnabledScriptKeys()
+        await invalidateTabMatchCache()
+      }
       const total = results.reduce((sum, row) => sum + row.count, 0)
       const tab = await getActiveTab()
       if (tab?.url?.startsWith('http')) {
@@ -1012,6 +1045,19 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
         return { ok: false, error: 'Extension is disabled on this tab.' }
       }
       const { mode } = message.details
+      if (mode === 'bundled-preset-ui') {
+        const bundledUiText = await loadBundledPresetUiText()
+        if (!bundledUiText) {
+          return { ok: false, error: 'Failed to load bundled preset-ui.js.' }
+        }
+        const uiResult = await executeInMainWorldScriptForTab(tabId, 'global', {
+          withBody: `${buildPresetUiExecDecls()}\n${bundledUiText}`,
+        })
+        if (uiResult.ok) {
+          return { ok: true, message: 'Bundled preset-ui execute complete.' }
+        }
+        return { ok: false, error: uiResult.cspBlocked ? 'CSP blocked main-world script execution on this page.' : uiResult.message }
+      }
       const source = mode === 'preset' ? { decls: message.details.decls, presetCode: message.details.presetCode } : { withBody: message.details.withBody }
       const result = await executeInMainWorldScriptForTab(tabId, mode, source)
       if (result.ok) {

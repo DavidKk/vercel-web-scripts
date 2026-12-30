@@ -21,9 +21,11 @@ function syncSubnavPane(tab: 'servers' | 'scripts' | 'vault' | 'agents' | 'logs'
   const shell = document.querySelector(`[data-ref="${tab}-subnav-shell"]`)
   if (!shell) return
 
+  const resolvedSubview = shell.querySelector(`[data-subview="${subview}"]`) ? subview : (shell.querySelector<HTMLElement>('[data-subview]')?.dataset.subview ?? subview)
+
   const buttons = shell.querySelectorAll<HTMLButtonElement>('[data-subnav-target]')
   for (const btn of buttons) {
-    const isTarget = btn.dataset.subnavTarget === subview
+    const isTarget = btn.dataset.subnavTarget === resolvedSubview
     if (isTarget) {
       btn.setAttribute('aria-current', 'page')
     } else {
@@ -33,7 +35,7 @@ function syncSubnavPane(tab: 'servers' | 'scripts' | 'vault' | 'agents' | 'logs'
 
   const panes = shell.querySelectorAll<HTMLElement>('[data-subview]')
   for (const pane of panes) {
-    const isTarget = pane.dataset.subview === subview
+    const isTarget = pane.dataset.subview === resolvedSubview
     pane.hidden = !isTarget
   }
 }

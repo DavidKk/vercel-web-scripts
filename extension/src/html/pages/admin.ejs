@@ -157,6 +157,7 @@
                 >
                   <span class="mm-icon-slot" data-icon="chatSparkle"></span>
                 </button>
+<% if (!isStoreBuild) { %>
                 <button
                   type="button"
                   class="mm-admin-subnav-item"
@@ -169,6 +170,7 @@
                 >
                   <span class="mm-icon-slot" data-icon="embedding"></span>
                 </button>
+<% } %>
                 <button
                   type="button"
                   class="mm-admin-subnav-item"
@@ -189,11 +191,13 @@
 <%- include('../partials/views/models-panel') %>
                 </mm-models-app>
               </div>
+<% if (!isStoreBuild) { %>
               <div class="mm-admin-subnav-pane" data-subview="embedding" hidden>
                 <mm-embedding-app class="mm-admin-view-host">
 <%- include('../partials/views/embedding-panel') %>
                 </mm-embedding-app>
               </div>
+<% } %>
               <div class="mm-admin-subnav-pane" data-subview="inpage" hidden>
                 <mm-inpage-agent-config class="mm-admin-view-host">
 <%- include('../partials/views/inpage-agent-panel') %>

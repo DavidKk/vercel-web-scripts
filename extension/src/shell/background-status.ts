@@ -23,6 +23,9 @@ import { applyDefaultBadgeColors, createBadgeRefreshHandler } from './badge-cont
 import { clearDebugLogs } from './debug-log-store'
 import { hydrateScriptPermissionSession } from './permission-manager'
 
+declare const __EXTENSION_IS_STORE_BUILD__: boolean | undefined
+const IS_STORE_BUILD = typeof __EXTENSION_IS_STORE_BUILD__ === 'boolean' && __EXTENSION_IS_STORE_BUILD__ === true
+
 export const updateBadgeForTab = createBadgeRefreshHandler(isShellEnabledForTab)
 
 export interface BuildStatusOptions {
@@ -61,7 +64,7 @@ export async function buildStatus(options?: BuildStatusOptions): Promise<ShellSt
   let extensionUpdateAvailable = false
   let latestExtensionVersion: string | null = null
   let extensionDownloadUrl: string | null = null
-  if (allowNetwork && networkEnabled && config.baseUrl.trim()) {
+  if (!IS_STORE_BUILD && allowNetwork && networkEnabled && config.baseUrl.trim()) {
     const updateInfo = await fetchExtensionUpdateInfo(config.baseUrl, extensionVersion)
     extensionUpdateAvailable = updateInfo.updateAvailable
     latestExtensionVersion = updateInfo.latestVersion

@@ -5,6 +5,9 @@
 
 import type { AgentAuditRecord } from './types'
 
+declare const __EXTENSION_IS_STORE_BUILD__: boolean | undefined
+const IS_STORE_BUILD = typeof __EXTENSION_IS_STORE_BUILD__ === 'boolean' && __EXTENSION_IS_STORE_BUILD__ === true
+
 export const SENSITIVE_AGENT_TOOLS = new Set([
   'ext_scripts_upsert',
   'ext_scripts_toggle',
@@ -19,11 +22,12 @@ export const PERMISSION_TIMEOUT_MS = 60_000
 export const MAX_AUDIT_LOGS_RETENTION = 100
 
 function mapToolToActionType(toolName: string): AgentAuditRecord['actionType'] {
+  if (!IS_STORE_BUILD && toolName === 'page_execute_script') {
+    return 'live_execute'
+  }
   switch (toolName) {
     case 'ext_scripts_upsert':
       return 'rewrite_script'
-    case 'page_execute_script':
-      return 'live_execute'
     case 'ext_config_update':
       return 'manage_config'
     default:

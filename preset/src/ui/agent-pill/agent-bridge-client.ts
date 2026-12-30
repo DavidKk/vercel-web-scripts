@@ -21,6 +21,9 @@ import type { AgentChatMessage, AgentCompletionResponse, AgentToolDefinition } f
 
 import { executeInPageSandbox } from './live-code-runner'
 
+declare const __EXTENSION_IS_STORE_BUILD__: boolean | undefined
+const IS_STORE_BUILD = typeof __EXTENSION_IS_STORE_BUILD__ === 'boolean' && __EXTENSION_IS_STORE_BUILD__ === true
+
 export interface ListedPageWebMcpTool {
   name: string
   description?: string
@@ -290,7 +293,7 @@ export async function callAgentTool(
   }
 
   // Handle in-page live code execution directly in page context
-  if (tool === 'page_execute_script') {
+  if (!IS_STORE_BUILD && tool === 'page_execute_script') {
     const code = typeof params.code === 'string' ? params.code : ''
     if (!code) {
       return { ok: false, error: 'Missing code parameter for page_execute_script.' }

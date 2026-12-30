@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Magky",
+    "description": "Chrome 扩展名称"
+  },
+  "extDescription": {
+    "message": "面向网页的 AI 自动化助手、用户脚本管理器与端到端加密凭据保险箱。",
+    "description": "Chrome 扩展简介"
+  },
+  "cmdOpenSidePanel": {
+    "message": "打开 Kiki 智能体侧边栏",
+    "description": "快捷键打开侧边栏的描述"
+  }
+}

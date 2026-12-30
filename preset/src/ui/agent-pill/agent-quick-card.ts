@@ -12,6 +12,9 @@ import { GME_setInnerHTML } from '../../helpers/safe-inner-html'
 import { ensureScrollIndicator, refreshScrollIndicator } from '../shared/scroll-indicator'
 import { executeInPageSandbox, undoSandboxModifications } from './live-code-runner'
 
+declare const __EXTENSION_IS_STORE_BUILD__: boolean | undefined
+const IS_STORE_BUILD = typeof __EXTENSION_IS_STORE_BUILD__ === 'boolean' && __EXTENSION_IS_STORE_BUILD__ === true
+
 export interface QuickCardOptions {
   onClose?: () => void
   onMinimize?: () => void
@@ -89,13 +92,15 @@ export class AgentQuickCardController {
       this.collapseCard('pill')
     })
 
-    this.element.querySelector('[data-action="run-code"]')?.addEventListener('click', () => {
-      void this.handleRunLiveCode()
-    })
+    if (!IS_STORE_BUILD) {
+      this.element.querySelector('[data-action="run-code"]')?.addEventListener('click', () => {
+        void this.handleRunLiveCode()
+      })
 
-    this.element.querySelector('[data-action="undo-code"]')?.addEventListener('click', () => {
-      this.handleUndoLiveCode()
-    })
+      this.element.querySelector('[data-action="undo-code"]')?.addEventListener('click', () => {
+        this.handleUndoLiveCode()
+      })
+    }
 
     this.element.querySelector('[data-action="save-code"]')?.addEventListener('click', () => {
       if (this.currentCode) {
@@ -388,7 +393,7 @@ export class AgentQuickCardController {
   }
 
   private async handleRunLiveCode(): Promise<void> {
-    if (!this.currentCode) return
+    if (IS_STORE_BUILD || !this.currentCode) return
 
     const runBtn = this.element.querySelector<HTMLButtonElement>('[data-action="run-code"]')
     if (runBtn) runBtn.textContent = t('agent.running')
@@ -420,6 +425,7 @@ export class AgentQuickCardController {
   }
 
   private handleUndoLiveCode(): void {
+    if (IS_STORE_BUILD) return
     const undoneCount = undoSandboxModifications()
     const undoBtn = this.element.querySelector<HTMLButtonElement>('[data-action="undo-code"]')
     if (undoBtn) {

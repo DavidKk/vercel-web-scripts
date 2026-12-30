@@ -54,10 +54,12 @@
 
           <div class="space-y-1.5 p-2">
             <div class="mm-card divide-y divide-mm-border-light">
+<% if (!isStoreBuild) { %>
               <button type="button" data-action="update" class="mm-row-btn">
                 <span data-icon="refresh"></span>
                 <span data-i18n="popup.updateRuntime">Update runtime</span>
               </button>
+<% } %>
               <button type="button" data-action="sync-rules" class="mm-row-btn">
                 <span data-icon="sync"></span>
                 <span data-i18n="popup.syncRules">Sync rules from server</span>
@@ -155,7 +157,7 @@
 
           <footer class="mm-footer mm-popup-footer" data-ref="footer">
             <p class="mm-popup-footer-version">
-              <span data-ref="version" class="mm-popup-footer-version-text">Preset v<%= projectVersion %> · Extension v<%= extensionVersion %></span><button type="button" class="mm-popup-footer-update hidden" data-ref="extension-update" title="Download latest extension" data-i18n-title="popup.downloadLatest" data-i18n="popup.newVersion">(New version)</button>
+              <span data-ref="version" class="mm-popup-footer-version-text">Preset v<%= projectVersion %> · Extension v<%= extensionVersion %></span><% if (!isStoreBuild) { %><button type="button" class="mm-popup-footer-update hidden" data-ref="extension-update" title="Download latest extension" data-i18n-title="popup.downloadLatest" data-i18n="popup.newVersion">(New version)</button><% } %>
             </p>
           </footer>
         </div>

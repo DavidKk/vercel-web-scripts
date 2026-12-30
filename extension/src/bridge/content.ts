@@ -24,6 +24,9 @@ import { installPermissionModalListener } from './permission-modal'
 import { installVaultUnlockModalListener } from './vault-unlock-modal'
 import { extractActiveExtSessionSnapshot, resolveEffectiveBridgeLocale } from './web-install-bridge'
 
+declare const __EXTENSION_IS_STORE_BUILD__: boolean | undefined
+const IS_STORE_BUILD = typeof __EXTENSION_IS_STORE_BUILD__ === 'boolean' && __EXTENSION_IS_STORE_BUILD__ === true
+
 const EXT_CHAT_SESSIONS_KEY = 'vws_agent_chat_sessions'
 const PENDING_WAKE_STORAGE_KEY = 'vws_pending_agent_wake'
 
@@ -141,7 +144,7 @@ function initializeEnabledContentBridge(): void {
         void executeIsolatedPageTool(String(payload.name ?? ''), payload.args && typeof payload.args === 'object' ? payload.args : {}).then((res) => sendResponse(res))
         return true
       }
-      if (message?.type === 'MAGICKMONKEY_RUN_PAGE_SANDBOX') {
+      if (!IS_STORE_BUILD && message?.type === 'MAGICKMONKEY_RUN_PAGE_SANDBOX') {
         const payload = (message.payload ?? {}) as { code?: string }
         void executeInPageSandbox(String(payload.code ?? ''))
           .then((res) => sendResponse(res))

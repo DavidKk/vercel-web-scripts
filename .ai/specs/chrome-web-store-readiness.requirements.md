@@ -1,6 +1,6 @@
 # Chrome Web Store 上架合规与改造需求文档
 
-- **状态**：Phase 1 & Phase 2 核心代码改造已落地（待补 Phase 3 提审材料）
+- **状态**：Phase 1–3 代码与提审文本材料已就绪（见 [`chrome-web-store-submission.md`](./chrome-web-store-submission.md)；仅余商店视觉截图/演示视频与后台提单）
 - **目标**：让 **Magky** Chrome 扩展（MV3）符合 Google Chrome Web Store 审核政策，降低人工审核拒审风险，同时简化本地开发与生产发布的一致性。
 - **范围**：仅覆盖 Chrome 扩展端（`extension/`）、被打包进扩展的 `preset/` 运行时加载链路与打包脚本；不改变 Web 端 `/editor` 功能。
 

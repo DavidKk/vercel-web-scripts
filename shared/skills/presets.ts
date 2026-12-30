@@ -7,11 +7,14 @@
 import { parseSkillMarkdown } from './parser'
 import type { SkillDescriptor } from './types'
 
+declare const __EXTENSION_IS_STORE_BUILD__: boolean | undefined
+const IS_STORE_BUILD = typeof __EXTENSION_IS_STORE_BUILD__ === 'boolean' && __EXTENSION_IS_STORE_BUILD__ === true
+
 const SCRIPT_MAINTENANCE_CONTENT = `---
 name: magickmonkey-web-scripts
 description: Maintain persistent site Web Scripts on the user's behalf instead of telling them to code manually.
 version: 1.0.0
-compactHint: Check ext_scripts_list/get/toggle first; prototype in page_execute_script, then persist via ext_scripts_upsert.
+compactHint: ${IS_STORE_BUILD ? 'Check ext_scripts_list/get/toggle first; persist changes via ext_scripts_upsert.' : 'Check ext_scripts_list/get/toggle first; prototype in page_execute_script, then persist via ext_scripts_upsert.'}
 triggers:
   scope: global
   alwaysInclude: true
@@ -32,7 +35,7 @@ triggers:
 
 1. Inspect existing scripts with \`ext_scripts_list\` (and \`ext_scripts_get\` when editing an existing file).
 2. If a matching script is disabled, offer to enable it via \`ext_scripts_toggle\` before creating a duplicate.
-3. For quick DOM/CSS tweaks, prototype safely using \`page_execute_script\`, then persist verified behavior via \`ext_scripts_upsert\`.
+3. ${IS_STORE_BUILD ? 'Inspect DOM via `vws.page.dom_find` / `vws.page.snapshot` and persist verified behavior via `ext_scripts_upsert`.' : 'For quick DOM/CSS tweaks, prototype safely using `page_execute_script`, then persist verified behavior via `ext_scripts_upsert`.'}
 4. Bind URL matching rules via \`ext_rules_list\` / \`ext_rules_upsert\` — script \`// @match\` headers are metadata only, and scripts execute only on URLs matched by active URL rules.
 5. Whenever a script exposes reusable page capabilities, register them with \`GME_registerWebMcpTool\` so future turns can call them directly.
 `
@@ -111,7 +114,7 @@ Before writing code or creating a Skill, **choose one of the 4 patterns first**:
    - **Stage 4 — Wake Large Model Once via \`GME_requestAgent\`**: when \`judge.data.exists === true\` (or \`skippedForConfirm === true\`), call \`GME_requestAgent({ skill, key, reason, confirmPrompt, precheckSkipped, context, mode: 'materialize' })\`.
 2. **Strict Large-vs-Small Model Role Separation:**
    - \`GME_askModel\` / \`GME_askSmallModel\` is exclusively a **userscript runtime primitive** (isolated from host webpage JS).
-   - Once you (the Large Model) are woken up via \`GME_requestAgent\` or manually invoked via \`/skill-xxx\`, **never call a small model** — directly inspect the live DOM (\`page_execute_script\` / \`vws.page.dom_find\`), verify idempotency/active attributes (e.g. \`aria-pressed === 'true'\` or active class so an already-active toggle is never clicked twice), save the standalone zero-LLM-cost site-specific script via \`ext_scripts_upsert\` (without \`GME_requestAgent\`), and bind the domain URL rule (\`*://*.<target-domain>/*\`) via \`ext_rules_upsert\`.
+   - Once you (the Large Model) are woken up via \`GME_requestAgent\` or manually invoked via \`/skill-xxx\`, **never call a small model** — directly inspect the live DOM (${IS_STORE_BUILD ? '`vws.page.dom_find`' : '`page_execute_script` / `vws.page.dom_find`'}), verify idempotency/active attributes (e.g. \`aria-pressed === 'true'\` or active class so an already-active toggle is never clicked twice), save the standalone zero-LLM-cost site-specific script via \`ext_scripts_upsert\` (without \`GME_requestAgent\`), and bind the domain URL rule (\`*://*.<target-domain>/*\`) via \`ext_rules_upsert\`.
 3. **Manual \`/skill-xxx\` invocation always works:** users can also invoke \`/<skill-name>\` directly in \`<magky-agent-pill>\` or the Agent sidebar on any site (even if the global probe is disabled or no small model is configured) to materialize or update that site's adapter script immediately.
 4. **Diagnosing "why didn't it trigger / adapt this page":** always call \`ext_probe_diagnose\` first to read real skip notes, cooldowns, pending wake, and live \`tabAudible\`. Explain the exact cause, offer to reset cooldown via \`ext_wake_reset\`, or patch the probe/adapter script in place.
 

@@ -53,6 +53,9 @@ import { BUILTIN_SKILLS } from '@shared/skills/presets'
 import { buildManualSlashSkillPrompt, filterSlashSkillCandidates, resolveDirectSlashSkillSubmission } from '@shared/skills/slash-command'
 import type { SkillDescriptor } from '@shared/skills/types'
 
+declare const __EXTENSION_IS_STORE_BUILD__: boolean | undefined
+const IS_STORE_BUILD = typeof __EXTENSION_IS_STORE_BUILD__ === 'boolean' && __EXTENSION_IS_STORE_BUILD__ === true
+
 import { applyShadowStyles, GME_setInnerHTML } from '../../helpers/safe-inner-html'
 import { type CommandPaletteCommand, filterCommandPaletteCommands, subscribeCommandPaletteCommands } from '../command-palette/index'
 import { isCommandPaletteBackquoteKey, isKeyboardEventInEditableTarget } from '../command-palette/shortcut-keys'
@@ -720,8 +723,8 @@ class VwsAgentPillController {
             </div>
             <pre class="live-code-content m-0 max-h-[180px] overflow-y-auto p-2.5 font-mono text-mm-ui leading-[1.5] whitespace-pre"></pre>
             <div class="live-code-actions flex gap-1.5 px-2.5 py-2">
-              <button type="button" class="btn-code-action btn-code-run rounded-[5px] px-2.5 py-1 text-mm-caption cursor-pointer transition-colors" data-action="run-code">${t('agent.runOnPage')}</button>
-              <button type="button" class="btn-code-action btn-code-undo rounded-[5px] px-2.5 py-1 text-mm-caption cursor-pointer transition-colors" data-action="undo-code">${t('agent.undoModifications')}</button>
+              ${IS_STORE_BUILD ? '' : `<button type="button" class="btn-code-action btn-code-run rounded-[5px] px-2.5 py-1 text-mm-caption cursor-pointer transition-colors" data-action="run-code">${t('agent.runOnPage')}</button>`}
+              ${IS_STORE_BUILD ? '' : `<button type="button" class="btn-code-action btn-code-undo rounded-[5px] px-2.5 py-1 text-mm-caption cursor-pointer transition-colors" data-action="undo-code">${t('agent.undoModifications')}</button>`}
               <button type="button" class="btn-code-action btn-code-save rounded-[5px] px-2.5 py-1 text-mm-caption cursor-pointer transition-colors" data-action="save-code">${t('agent.saveAsScript')}</button>
             </div>
           </div>
@@ -2163,11 +2166,13 @@ class VwsAgentPillController {
     const liveCodeHeader = this.quickCardEl?.querySelector('.live-code-header span')
     if (liveCodeHeader) liveCodeHeader.textContent = t('agent.liveCodeTitle')
 
-    const runBtn = this.quickCardEl?.querySelector<HTMLButtonElement>('[data-action="run-code"]')
-    if (runBtn) runBtn.textContent = t('agent.runOnPage')
+    if (!IS_STORE_BUILD) {
+      const runBtn = this.quickCardEl?.querySelector<HTMLButtonElement>('[data-action="run-code"]')
+      if (runBtn) runBtn.textContent = t('agent.runOnPage')
 
-    const undoBtn = this.quickCardEl?.querySelector<HTMLButtonElement>('[data-action="undo-code"]')
-    if (undoBtn) undoBtn.textContent = t('agent.undoModifications')
+      const undoBtn = this.quickCardEl?.querySelector<HTMLButtonElement>('[data-action="undo-code"]')
+      if (undoBtn) undoBtn.textContent = t('agent.undoModifications')
+    }
 
     const saveBtn = this.quickCardEl?.querySelector<HTMLButtonElement>('[data-action="save-script"]')
     if (saveBtn) saveBtn.textContent = t('agent.saveAsScript')
@@ -2489,7 +2494,7 @@ class VwsAgentPillController {
       this.quickCardCtrl?.setStatus(isZh ? '正在查看…' : 'Viewing…')
     }
 
-    const allTools: AgentToolDefinition[] = [...AGENT_EXTENSION_TOOLS, IN_PAGE_SANDBOX_TOOL, ...webMcpDefs]
+    const allTools: AgentToolDefinition[] = [...AGENT_EXTENSION_TOOLS, ...(!IS_STORE_BUILD ? [IN_PAGE_SANDBOX_TOOL] : []), ...webMcpDefs]
     const pageUrl = typeof window !== 'undefined' ? window.location.href : ''
     const pageContext = `Current page: ${pageUrl}`
     const webMcpContext =

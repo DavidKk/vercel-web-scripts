@@ -36,7 +36,7 @@
     "build:preset:dev": "concurrently -n preset-core,preset-ui,explorer-lib \"vite build --config preset/vite.config.ts --watch\" \"vite build --config preset/vite.ui.config.ts --watch\" \"vite build --config explorer-lib/vite.config.ts --watch\"",
     "build:extension:icons": "node extension/scripts/build-icons.mjs",
     "build:extension": "pnpm run build:injected-css && pnpm run build:extension:icons && vite build --config extension/vite.config.ts",
-    "build:extension:store": "pnpm run build:injected-css && pnpm run build:extension:icons && VITE_EXT_ENV=prod vite build --config extension/vite.config.ts && node extension/scripts/verify-store-bundle.mjs",
+    "build:extension:store": "VITE_EXT_ENV=prod pnpm run build:preset && pnpm run build:extension:icons && VITE_EXT_ENV=prod vite build --config extension/vite.config.ts && node extension/scripts/verify-store-bundle.mjs",
     "build:extension:dev": "vite build --config extension/vite.config.ts --watch",
     "pack:extension": "pnpm run build:extension && node extension/scripts/pack-extension-zip.mjs",
     "pack:extension:store": "pnpm run build:extension:store && VITE_EXT_ENV=prod node extension/scripts/pack-extension-zip.mjs",

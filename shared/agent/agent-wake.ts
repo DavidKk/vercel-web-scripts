@@ -8,6 +8,9 @@
 import { buildCapabilitySkillFilename, buildMaterializedAdapterFilename, normalizeCapabilitySiteDomain, normalizeCapabilitySlug } from '../capabilities/capability-metadata'
 import { redactSensitiveValue } from '../security/secret-rules'
 
+declare const __EXTENSION_IS_STORE_BUILD__: boolean | undefined
+const IS_STORE_BUILD = typeof __EXTENSION_IS_STORE_BUILD__ === 'boolean' && __EXTENSION_IS_STORE_BUILD__ === true
+
 export const DEFAULT_WAKE_COOLDOWN_MS = 10 * 60_000
 export const MIN_WAKE_COOLDOWN_MS = 5_000
 export const MAX_WAKE_COOLDOWN_MS = 24 * 60 * 60_000
@@ -349,7 +352,7 @@ export function buildAgentWakeExecutionPrompt(wake: PendingAgentWakeRecord, fall
     `Probe context: ${contextJson}`,
     'Mandatory Materialization Steps:',
     `1. Call ext_scripts_list and ext_rules_list FIRST. Check whether a site-specific adapter script for ${host} already exists, and call ext_scripts_get on the global probe script to check the exact document.documentElement.dataset.<marker> fast-skip property name it checks!`,
-    '2. Inspect the live page DOM via page_execute_script or vws__page__dom_find to find the PRIMARY page/player target control — EXCLUDE secondary controls inside comment threads (#comments, comment-renderer) or sidebars! Verify the exact selector matches a visible primary button right now and inspect its active/pressed attribute (e.g. aria-pressed === "false" vs "true" or active class token).',
+    `2. Inspect the live page DOM via ${IS_STORE_BUILD ? 'vws__page__dom_find' : 'page_execute_script or vws__page__dom_find'} to find the PRIMARY page/player target control — EXCLUDE secondary controls inside comment threads (#comments, comment-renderer) or sidebars! Verify the exact selector matches a visible primary button right now and inspect its active/pressed attribute (e.g. aria-pressed === "false" vs "true" or active class token).`,
     `3. Materialize a COMPLETE, STANDALONE, ZERO-LLM-COST userscript ONLY for ${host} via ext_scripts_upsert using file="${canonicalAdapterFile}":`,
     ...(canonicalSkillFile ? [`   - Include Userscript provenance headers: // @skill ${canonicalSkillFile}, // @magky-role materialized, and // @magky-site ${baseDomain}.`] : []),
     '   - CRITICAL: Do NOT call GME_requestAgent inside the materialized site adapter script! The site adapter replaces LLM calls on this host.',

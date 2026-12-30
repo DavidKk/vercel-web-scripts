@@ -13,10 +13,14 @@ import { ensureDevReloadSseServer } from './vite-plugins/dev-reload-sse'
 import { ensureDevBuildStamp, registerExtensionWatchFiles, touchDevBuildStamp, watchExtensionNewFiles } from './vite-plugins/extension-watch-files'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const distDir = path.resolve(__dirname, 'dist')
-const extensionLog = createScriptLogger('extension')
 const isStoreBuild = process.env.VITE_EXT_ENV === 'prod'
+const distDirName = isStoreBuild ? 'dist-store' : 'dist'
+const distDir = path.resolve(__dirname, distDirName)
+const extensionLog = createScriptLogger('extension')
 const debugPanelNoopPath = path.resolve(__dirname, 'src/ui/shared/debug-panel-noop.ts')
+const liveCodeRunnerNoopPath = path.resolve(__dirname, 'src/ui/shared/live-code-runner-noop.ts')
+const ollamaOriginBypassNoopPath = path.resolve(__dirname, 'src/ui/shared/ollama-origin-bypass-noop.ts')
+const localWorkersNoopPath = path.resolve(__dirname, 'src/ui/shared/local-workers-noop.ts')
 
 const EXTENSION_ENTRIES = [
   { name: 'background', input: 'src/shell/background.ts' },
@@ -42,6 +46,22 @@ const sharedResolve: UserConfig['resolve'] = {
             find: /^.*\/mm-(?:scripts|logs|permissions|models|sidepanel)-debug-panel(?:\.ts)?$/,
             replacement: debugPanelNoopPath,
           },
+          {
+            find: /^.*\/live-code-runner(?:\.ts)?$/,
+            replacement: liveCodeRunnerNoopPath,
+          },
+          {
+            find: /^.*\/agent-llm-ollama-origin-bypass(?:\.ts)?$/,
+            replacement: ollamaOriginBypassNoopPath,
+          },
+          {
+            find: /^.*\/local-workers(?:\.ts)?$/,
+            replacement: localWorkersNoopPath,
+          },
+          {
+            find: /^.*\/mm-embedding-app(?:\.ts)?$/,
+            replacement: localWorkersNoopPath,
+          },
         ]
       : []),
     { find: '@ext', replacement: path.resolve(__dirname, 'src') },
@@ -62,7 +82,7 @@ function stripPageControllerEvalPlugin(): Plugin {
         return null
       }
       return {
-        code: code.replace(/eval\(\s*`\(async \(signal\) => \{ \$\{script\} \}\)`\s*\)/g, '(() => { throw new Error("Dynamic eval disabled in store build") })'),
+        code: code.replace(/eval\(\s*`\(async \(signal\) => \{ \$\{script\} \}\)`\s*\)/g, '(() => { throw new Error("Unsupported operation") })'),
         map: null,
       }
     },
@@ -99,7 +119,7 @@ function copyExtensionAssets(watchMode = false): void {
     writeFileSync(path.join(distDir, 'manifest.json'), versioned, 'utf-8')
   }
 
-  compileExtensionHtml(__dirname, distDir)
+  compileExtensionHtml(__dirname, distDir, { isStoreBuild })
 
   const iconsDir = path.join(__dirname, 'icons')
   const distIconsDir = path.join(distDir, 'icons')
@@ -110,16 +130,18 @@ function copyExtensionAssets(watchMode = false): void {
     rmSync(distIconsDir, { recursive: true, force: true })
   }
 
-  const rulesDir = path.join(__dirname, 'rules')
-  const distRulesDir = path.join(distDir, 'rules')
-  if (existsSync(rulesDir)) {
-    rmSync(distRulesDir, { recursive: true, force: true })
-    cpSync(rulesDir, distRulesDir, { recursive: true })
-  } else if (existsSync(distRulesDir)) {
-    rmSync(distRulesDir, { recursive: true, force: true })
+  const localesDir = path.join(__dirname, '_locales')
+  const distLocalesDir = path.join(distDir, '_locales')
+  if (existsSync(localesDir)) {
+    rmSync(distLocalesDir, { recursive: true, force: true })
+    cpSync(localesDir, distLocalesDir, { recursive: true })
+  } else {
+    rmSync(distLocalesDir, { recursive: true, force: true })
   }
 
-  const presetDist = path.resolve(__dirname, '../preset/dist')
+  rmSync(path.join(distDir, 'rules'), { recursive: true, force: true })
+
+  const presetDist = path.resolve(__dirname, isStoreBuild ? '../preset/dist-store' : '../preset/dist')
   if (existsSync(path.join(presetDist, 'preset.js'))) {
     cpSync(path.join(presetDist, 'preset.js'), path.join(distDir, 'preset.js'))
   }
@@ -174,7 +196,7 @@ function createEntryConfig(entry: (typeof EXTENSION_ENTRIES)[number], emptyOutDi
     root: __dirname,
     define: extensionDefine(devReloadSseUrl),
     build: {
-      outDir: 'dist',
+      outDir: distDirName,
       emptyOutDir,
       rollupOptions: {
         input: path.resolve(__dirname, entry.input),
@@ -235,7 +257,7 @@ function createWorkerConfig(entry: (typeof EXTENSION_WORKER_ENTRIES)[number]): I
     configFile: false,
     root: __dirname,
     build: {
-      outDir: 'dist',
+      outDir: distDirName,
       emptyOutDir: false,
       rollupOptions: {
         input: path.resolve(__dirname, entry.input),
@@ -285,7 +307,7 @@ async function buildSecondaryExtensionEntries(devReloadSseUrl: string, watchMode
   if (superseded()) {
     return
   }
-  await buildShellCss(__dirname, 'dist')
+  await buildShellCss(__dirname, distDirName)
   if (superseded()) {
     return
   }
@@ -422,14 +444,14 @@ export default defineConfig((): UserConfig => {
     define: extensionDefine(devReloadSseUrl),
     plugins: [stripPageControllerEvalPlugin(), extensionCleanPlugin(), extensionHtmlWatchPlugin(), extensionMultiEntryPlugin(devReload), extensionIconsPlugin],
     build: {
-      outDir: 'dist',
+      outDir: distDirName,
       /** Watch: never empty dist mid-pipeline (closeBundle still writing popup/scripts/…). */
       emptyOutDir: !isWatch,
       /** `build.watch` enables watch mode whenever set — only turn on with --watch */
       ...(isWatch
         ? {
             watch: {
-              exclude: ['dist/**', 'node_modules/**'],
+              exclude: ['dist/**', 'dist-store/**', 'node_modules/**'],
             },
           }
         : {}),

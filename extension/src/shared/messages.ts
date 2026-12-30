@@ -175,7 +175,10 @@ export type ShellMessage =
   | { type: 'GET_INCOGNITO_LOG_COLLECTION' }
   | { type: 'SET_INCOGNITO_LOG_COLLECTION'; enabled: boolean }
   | { type: 'CLEAR_DEBUG_LOGS' }
-  | { type: 'EXECUTE_USER_SCRIPT'; details: { mode: 'preset'; decls: string; presetCode: string } | { mode: 'global'; withBody: string } }
+  | {
+      type: 'EXECUTE_USER_SCRIPT'
+      details: { mode: 'preset'; decls: string; presetCode: string } | { mode: 'global'; withBody: string } | { mode: 'bundled-preset-ui' }
+    }
   | { type: 'ENSURE_CSP_STRIP_RELOAD_FOR_INJECTION'; details: { pageUrl: string } }
   | {
       type: 'RUNTIME_ENSURE_LOAD'
