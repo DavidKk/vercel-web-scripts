@@ -15,6 +15,7 @@ import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'crypto'
 import { isWorkspaceType, type WorkspaceType } from '@/shared/sync/extension-settings'
 
 import { requireTursoClient } from './client'
+import { ensureCoreTursoSchema, isMissingTableError } from './schema'
 import { getWorkspaceType, WORKSPACE_TYPE_STATE_KEY } from './workspace'
 
 export type UserRole = 'admin' | 'user'
@@ -128,13 +129,28 @@ function getDb(db?: Client): Client {
 
 /**
  * Check whether the one-time admin bootstrap is already completed (permanent).
+ * Automatically initializes the core Turso schema when invoked against a brand-new empty database.
+ * @param db Optional libSQL client override
+ * @returns True when an admin account has already been bootstrapped
  */
 export async function isAdminBootstrapped(db?: Client): Promise<boolean> {
   const client = getDb(db)
-  const stateRes = await client.execute({
-    sql: 'SELECT 1 FROM system_state WHERE key = ? LIMIT 1',
-    args: [BOOTSTRAP_STATE_KEY],
-  })
+  let stateRes
+  try {
+    stateRes = await client.execute({
+      sql: 'SELECT 1 FROM system_state WHERE key = ? LIMIT 1',
+      args: [BOOTSTRAP_STATE_KEY],
+    })
+  } catch (err) {
+    if (!isMissingTableError(err)) {
+      throw err
+    }
+    await ensureCoreTursoSchema(client)
+    stateRes = await client.execute({
+      sql: 'SELECT 1 FROM system_state WHERE key = ? LIMIT 1',
+      args: [BOOTSTRAP_STATE_KEY],
+    })
+  }
   if (stateRes.rows.length > 0) {
     return true
   }

@@ -112,4 +112,20 @@ describe('turso users & one-time admin bootstrap', () => {
     const logs = await listRecentAuditLogs(10, db)
     expect(logs.map((l) => l.action)).toEqual(['user.update', 'user.create', 'admin.bootstrap'])
   })
+
+  it('should auto-initialize core schema on a brand-new empty database during bootstrap check', async () => {
+    const emptyDb = createClient({ url: ':memory:' })
+    expect(await isAdminBootstrapped(emptyDb)).toBe(false)
+
+    const admin = await bootstrapInitialAdmin(
+      {
+        setupToken: 'once-only-setup-secret-2026',
+        username: 'autoadmin',
+        password: 'strongpassword',
+      },
+      emptyDb
+    )
+    expect(admin.username).toBe('autoadmin')
+    expect(await isAdminBootstrapped(emptyDb)).toBe(true)
+  })
 })
