@@ -75,6 +75,7 @@ nbproject
 *.sublime-workspace
 .idea
 .env
+.local
 
 # Playwright
 test-results

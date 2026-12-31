@@ -1,0 +1,52 @@
+# Dependency & build outputs
+node_modules
+.next
+out
+coverage
+preset/dist
+preset/dist-store
+editor-lib/dist
+explorer-lib/dist
+extension/dist
+extension/dist-store
+extension/preview-dist
+extension/store-listing/assets
+extension/src/dev-build-stamp.ts
+preset-vendor/dist
+
+# Generated editor typings (regenerated inside builder stage)
+lib/tampermonkey-editor-typings.generated.ts
+public/editor-ts-libs.json
+public/editor-typescript.js
+
+# Version control & local secrets/databases
+.git
+.gitignore
+.github
+.husky
+.env
+.env.*
+!.env.example
+.local
+data
+*.db
+*.db-shm
+*.db-wal
+
+# Test, AI & IDE artifacts
+__tests__
+e2e
+playwright*
+.playwright*
+test-results
+blob-report
+junit.xml
+*.tsbuildinfo
+.eslintcache
+.vscode
+.idea
+.agents
+.cursor
+.ai
+*.log
+.DS_Store

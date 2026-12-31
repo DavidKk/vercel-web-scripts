@@ -1,0 +1,33 @@
+services:
+  magky:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: magky-server:local
+    container_name: magky-server
+    restart: unless-stopped
+    ports:
+      - '${PORT:-7272}:7272'
+    environment:
+      NODE_ENV: production
+      PORT: '7272'
+      # Defaults to persistent local SQLite inside the mounted volume (override with libsql://... for remote Turso)
+      TURSO_DATABASE_URL: '${TURSO_DATABASE_URL:-file:/app/data/magickmonkey.db}'
+      TURSO_AUTH_TOKEN: '${TURSO_AUTH_TOKEN:-}'
+      # Required secrets (configure in .env or shell environment)
+      JWT_SECRET: '${JWT_SECRET:-change-me-to-at-least-32-random-characters}'
+      SETTINGS_ENCRYPTION_KEY: '${SETTINGS_ENCRYPTION_KEY:-change-me-encryption-master-key}'
+      ADMIN_BOOTSTRAP_TOKEN: '${ADMIN_BOOTSTRAP_TOKEN:-}'
+      # GitHub OAuth App for binding Personal or Team workspace repository via /admin -> Git & Auth
+      GITHUB_CLIENT_ID: '${GITHUB_CLIENT_ID:-}'
+      GITHUB_CLIENT_SECRET: '${GITHUB_CLIENT_SECRET:-}'
+      # Allow local / LAN private model endpoints (e.g. Ollama on host.docker.internal:11434)
+      ALLOW_PRIVATE_MODEL_ENDPOINTS: '${ALLOW_PRIVATE_MODEL_ENDPOINTS:-true}'
+      SSRF_ALLOWED_HOSTS: '${SSRF_ALLOWED_HOSTS:-}'
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    volumes:
+      - magky_data:/app/data
+
+volumes:
+  magky_data:

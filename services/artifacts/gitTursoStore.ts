@@ -175,9 +175,6 @@ export interface ActiveGitTursoContext {
  */
 export async function resolveActiveGitTursoContext(dbOverride?: Client): Promise<ActiveGitTursoContext | null> {
   try {
-    if (!dbOverride && !process.env.TURSO_DATABASE_URL?.trim()) {
-      return null
-    }
     const { getTursoClient } = await import('@/services/turso/client')
     const db = dbOverride ?? getTursoClient()
     if (!db) {
