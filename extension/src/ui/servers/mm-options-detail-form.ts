@@ -7,6 +7,7 @@ import {
   isValidScriptKeyFormat,
   resolveOtaEndpoint,
 } from '@ext/shared/extension-services'
+import { getDemoWorkspaceCopy, MAGKY_SELF_HOST_DEPLOY_URL, MAGKY_SOURCE_GITHUB_URL } from '@ext/shared/official-demo-workspace'
 import { DEFAULT_CONFIG, type ExtensionSyncMeta, type ScriptKeyMeta, type ServiceProfile } from '@ext/types'
 import { t } from '@shared/i18n'
 import type { ScriptPermissionMode } from '@shared/script-permission'
@@ -55,6 +56,7 @@ export function applyDraftDetail(host: MmOptionsDetailFormHost, root: HTMLElemen
   clearOtaHint(root)
   updateAuthSectionState(root, null, null)
   updateSyncSectionState(root, null, null)
+  updateSelfHostGuideBanner(root, { mode: 'create' })
   captureDetailFormBaseline(host, root)
 }
 
@@ -88,7 +90,59 @@ export function applyServiceDetail(
   updateOtaHint(host, root, service)
   updateAuthSectionState(root, service, null)
   updateSyncSectionState(root, service, null)
+  updateSelfHostGuideBanner(root, { mode: 'service', service })
   captureDetailFormBaseline(host, root)
+}
+
+/**
+ * Sync localized self-hosting deployment hints in both the empty right pane and the Add / Read-only Service form.
+ * @param root Servers options panel root element
+ * @param context Current detail view state (`empty`, `create`, or active `service`)
+ */
+export function updateSelfHostGuideBanner(root: HTMLElement, context: { mode: 'empty' | 'create' | 'service'; service?: ServiceProfile | null }): void {
+  const copy = getDemoWorkspaceCopy()
+
+  // 1. Empty state card (always kept localized so switching back to empty state shows current locale)
+  const emptyTitle = root.querySelector<HTMLElement>('[data-ref="empty-self-host-title"]')
+  const emptyDesc = root.querySelector<HTMLElement>('[data-ref="empty-self-host-desc"]')
+  const emptyDeploy = root.querySelector<HTMLAnchorElement>('[data-ref="empty-self-host-deploy-label"]')
+  const emptyGithub = root.querySelector<HTMLAnchorElement>('[data-ref="empty-self-host-github-label"]')
+  if (emptyTitle) emptyTitle.textContent = copy.selfHostTitle
+  if (emptyDesc) emptyDesc.textContent = copy.selfHostCreateDesc
+  if (emptyDeploy) {
+    emptyDeploy.textContent = copy.selfHostDeployBtn
+    const anchor = emptyDeploy.closest('a')
+    if (anchor) anchor.href = MAGKY_SELF_HOST_DEPLOY_URL
+  }
+  if (emptyGithub) {
+    emptyGithub.textContent = copy.selfHostGithubBtn
+    const anchor = emptyGithub.closest('a')
+    if (anchor) anchor.href = MAGKY_SOURCE_GITHUB_URL
+  }
+
+  // 2. Top-of-form helper banner (shown when adding a new server via `+`, or when viewing a read-only Team/Demo server)
+  const formCard = root.querySelector<HTMLElement>('[data-ref="form-self-host-card"]')
+  if (!formCard) return
+  const isReadOnlyService = context.mode === 'service' && Boolean(context.service && (context.service.workspaceType === 'team' || context.service.readOnly))
+  const showFormBanner = context.mode === 'create' || isReadOnlyService
+  formCard.classList.toggle('hidden', !showFormBanner)
+
+  const formTitle = formCard.querySelector<HTMLElement>('[data-ref="form-self-host-title"]')
+  const formDesc = formCard.querySelector<HTMLElement>('[data-ref="form-self-host-desc"]')
+  const formDeploy = formCard.querySelector<HTMLElement>('[data-ref="form-self-host-deploy-label"]')
+  const formGithub = formCard.querySelector<HTMLElement>('[data-ref="form-self-host-github-label"]')
+  if (formTitle) formTitle.textContent = copy.selfHostTitle
+  if (formDesc) formDesc.textContent = isReadOnlyService ? copy.selfHostReadOnlyDesc : copy.selfHostCreateDesc
+  if (formDeploy) {
+    formDeploy.textContent = copy.selfHostDeployBtn
+    const anchor = formDeploy.closest('a')
+    if (anchor) anchor.href = MAGKY_SELF_HOST_DEPLOY_URL
+  }
+  if (formGithub) {
+    formGithub.textContent = copy.selfHostGithubBtn
+    const anchor = formGithub.closest('a')
+    if (anchor) anchor.href = MAGKY_SOURCE_GITHUB_URL
+  }
 }
 
 /**

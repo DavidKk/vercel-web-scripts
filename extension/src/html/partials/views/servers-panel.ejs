@@ -72,17 +72,68 @@
               </div>
 
               <div class="mm-servers-detail-body is-empty" data-ref="detail-body">
-<%- include('../partials/nodata-empty', {
-  dataRef: 'detail-empty',
-  title: 'No server selected',
-  hint: 'Select a server from the list, or use <strong class="font-medium text-mm-secondary">+</strong> to add a connection.',
-  i18nTitleKey: 'servers.noServerSelected',
-  i18nHintKey: 'servers.noServerHint',
-}) %>
+                <div class="mm-nodata" data-ref="detail-empty">
+                  <span class="mm-nodata-icon" data-icon="nodata" aria-hidden="true"></span>
+                  <p class="mm-nodata-title" data-i18n="servers.noServerSelected">No server selected</p>
+                  <p class="mm-nodata-hint" data-i18n-html="servers.noServerHint">Select a server from the list, or use <strong class="font-medium text-mm-secondary">+</strong> to add a connection.</p>
+                  <div class="mt-4 max-w-md rounded-xl border border-mm-border-light bg-mm-surface/70 p-3.5 text-left" data-ref="empty-self-host-card">
+                    <div class="text-xs font-semibold text-mm-ink" data-ref="empty-self-host-title">Want to deploy your own Personal Server?</div>
+                    <p class="mt-1 text-xs leading-relaxed text-mm-text-muted" data-ref="empty-self-host-desc">
+                      Magky is open-source and self-hosted. Deploy a free Personal Server (Vercel + Turso + GitHub) to author, save, and sync your own private scripts and skills.
+                    </p>
+                    <div class="mt-2.5 flex flex-wrap items-center gap-2">
+                      <a
+                        href="https://magky.vercel.app/#deploy"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex items-center gap-1 rounded-md border border-mm-accent/35 bg-mm-accent/10 px-2.5 py-1 text-xs font-semibold text-mm-accent no-underline hover:bg-mm-accent/15"
+                      >
+                        <span data-ref="empty-self-host-deploy-label">1-Click Deploy Guide</span>
+                        <span data-icon="externalLink" class="mm-icon-slot !h-3 !w-3"></span>
+                      </a>
+                      <a
+                        href="https://github.com/magky-ai/magky"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex items-center gap-1 rounded-md border border-mm-border-light bg-mm-surface px-2.5 py-1 text-xs font-medium text-mm-secondary no-underline hover:border-mm-accent/35 hover:text-mm-ink"
+                      >
+                        <span data-ref="empty-self-host-github-label">GitHub (magky-ai/magky)</span>
+                        <span data-icon="externalLink" class="mm-icon-slot !h-3 !w-3"></span>
+                      </a>
+                    </div>
+                  </div>
+                </div>
 
                 <div class="mm-servers-detail-form hidden" data-ref="detail-form">
                   <div class="mm-scroll-indicator-shell mm-servers-detail-scroll-shell flex-1 min-h-0 flex flex-col">
                     <div class="mm-servers-detail-scroll mm-scroll-indicator-scroller !pb-[40vh]">
+                      <div class="mb-4 hidden rounded-xl border border-mm-accent/25 bg-mm-accent/[0.06] p-3.5" data-ref="form-self-host-card">
+                        <div class="text-xs font-semibold text-mm-ink" data-ref="form-self-host-title">Want to deploy your own Personal Server?</div>
+                        <p class="mt-1 text-xs leading-relaxed text-mm-text-muted" data-ref="form-self-host-desc">
+                          Magky is open-source and self-hosted. Deploy a free Personal Server (Vercel + Turso + GitHub) to author, save, and sync your own private scripts and skills.
+                        </p>
+                        <div class="mt-2.5 flex flex-wrap items-center gap-2">
+                          <a
+                            href="https://magky.vercel.app/#deploy"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="inline-flex items-center gap-1 rounded-md border border-mm-accent/35 bg-mm-accent/10 px-2.5 py-1 text-xs font-semibold text-mm-accent no-underline hover:bg-mm-accent/15"
+                          >
+                            <span data-ref="form-self-host-deploy-label">1-Click Deploy Guide</span>
+                            <span data-icon="externalLink" class="mm-icon-slot !h-3 !w-3"></span>
+                          </a>
+                          <a
+                            href="https://github.com/magky-ai/magky"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="inline-flex items-center gap-1 rounded-md border border-mm-border-light bg-mm-surface px-2.5 py-1 text-xs font-medium text-mm-secondary no-underline hover:border-mm-accent/35 hover:text-mm-ink"
+                          >
+                            <span data-ref="form-self-host-github-label">GitHub (magky-ai/magky)</span>
+                            <span data-icon="externalLink" class="mm-icon-slot !h-3 !w-3"></span>
+                          </a>
+                        </div>
+                      </div>
+
                       <section class="mm-options-section" aria-labelledby="service-title">
                       <div class="mm-options-field-grid mm-options-field-grid-single">
                         <mm-field class="mm-options-field mm-options-field-lr">

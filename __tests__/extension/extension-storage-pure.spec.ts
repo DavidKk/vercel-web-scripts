@@ -2,6 +2,7 @@ import {
   buildScriptKeyBootstrapEntriesFromState,
   buildScriptKeyGroupMetaFromState,
   incognitoScriptEnabledStorageKey,
+  isScriptKeyDefaultInstalled,
   parseScriptEnabledStorageKey,
   parseScriptInstalledStorageKey,
   resolveScriptEnabledFlag,
@@ -38,18 +39,58 @@ describe('extension-storage pure helpers', () => {
   })
 
   describe('resolveScriptInstalledFlag', () => {
-    it('should default to installed when unset', () => {
+    it('should default to installed when unset and defaultInstalled is omitted', () => {
       expect(resolveScriptInstalledFlag(undefined)).toBe(true)
       expect(resolveScriptInstalledFlag(true)).toBe(true)
       expect(resolveScriptInstalledFlag(false)).toBe(false)
     })
+
+    it('should default to uninstalled when unset and defaultInstalled is false', () => {
+      expect(resolveScriptInstalledFlag(undefined, false)).toBe(false)
+      expect(resolveScriptInstalledFlag(true, false)).toBe(true)
+      expect(resolveScriptInstalledFlag(false, false)).toBe(false)
+    })
+  })
+
+  describe('isScriptKeyDefaultInstalled', () => {
+    it('should default to true for personal workspaces and false for team or read-only workspaces', () => {
+      const services: ServiceProfile[] = [
+        makeService({
+          id: 'personal-1',
+          baseUrl: 'https://my-magky.example.com',
+          scriptKey: '1111111111111111111111111111111111111111111111111111111111111111',
+          workspaceType: 'personal',
+          readOnly: false,
+        }),
+        makeService({
+          id: 'team-1',
+          baseUrl: 'https://team-magky.example.com',
+          scriptKey: '2222222222222222222222222222222222222222222222222222222222222222',
+          workspaceType: 'team',
+          readOnly: true,
+        }),
+        makeService({
+          id: 'demo-1',
+          baseUrl: 'https://magky.vercel.app',
+          scriptKey: 'ee29a905e1b9811c5b285a14e35ba38614a27d1e387d2df14d1b1271e24be588',
+        }),
+      ]
+
+      expect(isScriptKeyDefaultInstalled('1111111111111111111111111111111111111111111111111111111111111111', services)).toBe(true)
+      expect(isScriptKeyDefaultInstalled('2222222222222222222222222222222222222222222222222222222222222222', services)).toBe(false)
+      expect(isScriptKeyDefaultInstalled('ee29a905e1b9811c5b285a14e35ba38614a27d1e387d2df14d1b1271e24be588', services)).toBe(false)
+    })
   })
 
   describe('parseScriptInstalledStorageKey', () => {
-    it('should parse scoped script installed keys', () => {
+    it('should parse scoped script and skill installed keys', () => {
       expect(parseScriptInstalledStorageKey('vws_script_installed:key-a:demo.js')).toEqual({
         scriptKey: 'key-a',
         file: 'demo.js',
+      })
+      expect(parseScriptInstalledStorageKey('vws_script_installed:key-a:table-helper.skill.md')).toEqual({
+        scriptKey: 'key-a',
+        file: 'table-helper.skill.md',
       })
     })
 

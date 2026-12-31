@@ -4,6 +4,7 @@ export {
   buildScriptKeyGroupMetaFromState,
   INCOGNITO_SCRIPT_ENABLED_PREFIX,
   incognitoScriptEnabledStorageKey,
+  isScriptKeyDefaultInstalled,
   parseScriptEnabledStorageKey,
   parseScriptInstalledStorageKey,
   resolveScriptEnabledFlag,

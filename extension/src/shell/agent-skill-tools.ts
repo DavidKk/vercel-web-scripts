@@ -65,8 +65,13 @@ export async function handleAgentSkillsList(): Promise<AgentSkillToolResult> {
   }
 }
 
+/**
+ * Read a specific Skill's full Markdown source by ID or filename (including uninstalled cached remote skills for source inspection).
+ * @param details Lookup query (`id` and/or `filename`)
+ * @returns Matching skill descriptor with sensitive tokens masked, or an error object
+ */
 export async function handleAgentSkillsGet(details: { id?: string; filename?: string }): Promise<AgentSkillToolResult> {
-  const skills = await loadMergedSkills()
+  const skills = await loadMergedSkills({ includeUninstalled: true })
   const id = typeof details.id === 'string' ? details.id.trim() : ''
   const filename = typeof details.filename === 'string' ? details.filename.trim() : ''
   const query = id || filename

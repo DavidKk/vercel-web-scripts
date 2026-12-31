@@ -225,9 +225,11 @@ export async function loadCachedRemoteSkills(options?: { includeUninstalled?: bo
 /**
  * Load merged Skills in precedence order: `remote` (edge Gist cache) → `local` drafts → `builtin`.
  * Applies device-local enabled toggles so each browser can independently enable/disable Skills.
+ * @param options Optional flags (`includeUninstalled: true` includes uninstalled remote skills for read-only source preview)
+ * @returns Merged list of remote, local, and built-in skills
  */
-export async function loadMergedSkills(): Promise<SkillDescriptor[]> {
-  const [remote, local, enabledMap] = await Promise.all([loadCachedRemoteSkills(), loadLocalSkillDrafts(), readEnabledMap()])
+export async function loadMergedSkills(options?: { includeUninstalled?: boolean }): Promise<SkillDescriptor[]> {
+  const [remote, local, enabledMap] = await Promise.all([loadCachedRemoteSkills(options), loadLocalSkillDrafts(), readEnabledMap()])
   const builtins: SkillDescriptor[] = BUILTIN_SKILLS.map((skill) => ({
     ...skill,
     enabled: enabledMap[skill.id] !== false,

@@ -1,7 +1,9 @@
 import { isManagedScriptFilename } from '@shared/managed-script-files'
+import { isManagedSkillFilename } from '@shared/skills/filenames'
 
-import type { ExtensionServicesState, ScriptKeyBootstrapEntry } from '../types'
+import type { ExtensionServicesState, ScriptKeyBootstrapEntry, ServiceProfile } from '../types'
 import { defaultLabelFromBaseUrl, getEnabledScriptKeys, getGmScopeForScriptKey, normalizeScriptKey, resolveOtaEndpoint } from './extension-services'
+import { isOfficialDemoEndpoint } from './official-demo-workspace'
 
 export const SCRIPTKEY_RULES_PREFIX = 'vws_scriptkey_rules:'
 export const SCRIPTKEY_LIST_CACHE_PREFIX = 'vws_scriptkey_script_list_cache:'
@@ -91,7 +93,11 @@ export type ParsedScriptInstalledStorageKey = {
   file: string
 }
 
-/** Parse scoped script installed keys. */
+/**
+ * Parse scoped script or skill installed storage keys (`vws_script_installed:{scriptKey}:{file}`).
+ * @param key Raw `chrome.storage.local` key
+ * @returns Parsed `scriptKey` and `file`, or `null` when invalid
+ */
 export function parseScriptInstalledStorageKey(key: string): ParsedScriptInstalledStorageKey | null {
   if (!key.startsWith(SCRIPT_INSTALLED_PREFIX)) {
     return null
@@ -103,17 +109,45 @@ export function parseScriptInstalledStorageKey(key: string): ParsedScriptInstall
   }
   const scriptKey = normalizeScriptKey(rest.slice(0, colon))
   const file = rest.slice(colon + 1)
-  if (!scriptKey || !isManagedScriptFilename(file)) {
+  if (!scriptKey || (!isManagedScriptFilename(file) && !isManagedSkillFilename(file))) {
     return null
   }
   return { scriptKey, file }
 }
 
 /**
- * Resolve installed flag: unset defaults to installed (`true`).
+ * Resolve installed flag for a script or skill storage entry.
+ * @param value Raw `chrome.storage.local` value for `vws_script_installed:{scriptKey}:{file}`
+ * @param defaultInstalled Fallback boolean when unset (`true` for personal workspaces, `false` for team/read-only workspaces)
+ * @returns Resolved installed boolean
  */
-export function resolveScriptInstalledFlag(value: unknown): boolean {
-  return value !== false
+export function resolveScriptInstalledFlag(value: unknown, defaultInstalled = true): boolean {
+  if (typeof value === 'boolean') {
+    return value
+  }
+  return defaultInstalled
+}
+
+/**
+ * Determine whether newly discovered scripts and skills for `scriptKey` default to installed.
+ * Personal workspaces default to `true` so the owner's own capabilities work immediately;
+ * Team, read-only, and Official Demo workspaces default to `false` (explicit opt-in per browser).
+ * @param scriptKey Target workspace `scriptKey`
+ * @param services Configured extension service profiles
+ * @returns `false` when matching services are Team / read-only / Official Demo; otherwise `true`
+ */
+export function isScriptKeyDefaultInstalled(scriptKey: string, services: readonly ServiceProfile[]): boolean {
+  const normalized = normalizeScriptKey(scriptKey)
+  if (!normalized) {
+    return true
+  }
+  const related = services.filter((s) => normalizeScriptKey(s.scriptKey) === normalized)
+  if (related.length === 0) {
+    return !isOfficialDemoEndpoint({ scriptKey: normalized })
+  }
+  const candidates = related.some((s) => s.enabled !== false) ? related.filter((s) => s.enabled !== false) : related
+  const allReadOnlyOrTeam = candidates.every((s) => s.workspaceType === 'team' || s.readOnly === true || isOfficialDemoEndpoint({ baseUrl: s.baseUrl, scriptKey: s.scriptKey }))
+  return !allReadOnlyOrTeam
 }
 
 export type ParsedScriptEnabledStorageKey = {

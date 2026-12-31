@@ -188,7 +188,13 @@ export class MmScriptsApp extends HTMLElement {
           if (!parsed) {
             continue
           }
-          const installed = changes[key].newValue !== false
+          if (typeof changes[key].newValue !== 'boolean') {
+            if (!this.bulkToggleInProgress) {
+              void reloadList(this, this)
+            }
+            return
+          }
+          const installed = changes[key].newValue
           for (const group of this.groups) {
             if (group.scriptKey !== parsed.scriptKey) {
               continue

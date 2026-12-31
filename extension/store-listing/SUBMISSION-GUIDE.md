@@ -104,8 +104,8 @@ Reviewer Test Instructions:
    - Script Key: ee29a905e1b9811c5b285a14e35ba38614a27d1e387d2df14d1b1271e24be588
    - Public GitHub source repo: https://github.com/magky-ai/demo-workspace
 2. Open "Manage capabilities" (Admin -> Capabilities) to inspect the synced everyday sample Userscripts (smart-table-toolkit.ts, reading-toc-progress.ts, video-speed-pip-helper.ts) and WebMCP Skills (custom-site-booster, table-data-exporter, clean-reader-adapter).
-3. Click any filename or the Eye ("View source code") icon on any row to inspect the full source code directly inside the extension.
-4. Note on MV3 User Scripts: Per Chrome MV3 design, executing userscripts via chrome.userScripts on matching documentation pages (e.g. developer.mozilla.org or example.com) requires enabling the "Allow User Scripts" toggle on chrome://extensions/?id=<extension-id>.
+3. By design, shared Demo/Team scripts and skills default to Uninstalled & Disabled (opt-in) for user safety: click any filename or the Eye ("View source code") icon on any row to inspect the full source code directly inside the extension, then click the Install icon on any capability you wish to enable.
+4. Note on MV3 User Scripts: Per Chrome MV3 design, executing installed userscripts via chrome.userScripts on matching documentation pages (e.g. developer.mozilla.org or example.com) requires enabling the "Allow User Scripts" toggle on chrome://extensions/?id=<extension-id>.
 ```
 
 ---

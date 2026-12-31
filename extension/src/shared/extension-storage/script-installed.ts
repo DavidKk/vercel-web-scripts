@@ -1,4 +1,10 @@
-import { parseScriptInstalledStorageKey, resolveScriptInstalledFlag, SCRIPT_INSTALLED_PREFIX, scriptInstalledStorageKey } from '../extension-multi-service-pure'
+import {
+  isScriptKeyDefaultInstalled,
+  parseScriptInstalledStorageKey,
+  resolveScriptInstalledFlag,
+  SCRIPT_INSTALLED_PREFIX,
+  scriptInstalledStorageKey,
+} from '../extension-multi-service-pure'
 import { normalizeScriptKey } from '../extension-services'
 import { setScriptEnabled } from './script-enabled'
 import {
@@ -10,6 +16,7 @@ import {
   SCRIPT_INSTALL_REGISTRY_KEY,
   type ScriptInstallRegistry,
 } from './script-install-registry'
+import { ensureExtensionServicesState } from './services-state'
 import type { ManagedScriptListEntry } from './types'
 
 async function readScriptInstallRegistry(): Promise<ScriptInstallRegistry> {
@@ -29,11 +36,20 @@ async function writeScriptInstallRegistry(registry: ScriptInstallRegistry): Prom
   await chrome.storage.local.set({ [SCRIPT_INSTALL_REGISTRY_KEY]: registry })
 }
 
-/** Batch-read per-script install flags for a scriptKey (registry + storage; default installed when unset). */
+/**
+ * Batch-read per-script/skill install flags for a `scriptKey` (registry + storage).
+ * Personal workspaces default unset items to `true`; Team / read-only / Official Demo workspaces default unset items to `false`.
+ * @param scriptKey Workspace scriptKey
+ * @param scriptNames Managed script or skill filenames to inspect
+ * @param contentHashByFile Optional content hash map for registry revision matching
+ * @param options Optional override for `defaultInstalled`
+ * @returns Map from filename to resolved `installed` boolean
+ */
 export async function loadScriptInstalledMapForScriptKey(
   scriptKey: string,
   scriptNames: string[],
-  contentHashByFile?: Map<string, string | undefined>
+  contentHashByFile?: Map<string, string | undefined>,
+  options?: { defaultInstalled?: boolean }
 ): Promise<Map<string, boolean>> {
   if (scriptNames.length === 0) {
     return new Map()
@@ -41,7 +57,13 @@ export async function loadScriptInstalledMapForScriptKey(
 
   const normalized = normalizeScriptKey(scriptKey)
   const scopedKeys = scriptNames.map((name) => scriptInstalledStorageKey(normalized, name))
-  const [result, registry] = await Promise.all([chrome.storage.local.get(scopedKeys), readScriptInstallRegistry()])
+  const [result, registry, defaultInstalled] = await Promise.all([
+    chrome.storage.local.get(scopedKeys),
+    readScriptInstallRegistry(),
+    options?.defaultInstalled !== undefined
+      ? Promise.resolve(options.defaultInstalled)
+      : ensureExtensionServicesState().then((state) => isScriptKeyDefaultInstalled(normalized, state.services)),
+  ])
 
   const map = new Map<string, boolean>()
   for (const name of scriptNames) {
@@ -51,16 +73,30 @@ export async function loadScriptInstalledMapForScriptKey(
       map.set(name, false)
       continue
     }
-    map.set(name, resolveScriptInstalledFlag(result[scopedKey]))
+    map.set(name, resolveScriptInstalledFlag(result[scopedKey], defaultInstalled))
   }
   return map
 }
 
+/**
+ * Check whether a single managed script or skill is currently installed for `scriptKey`.
+ * @param scriptKey Workspace scriptKey
+ * @param scriptName Managed script or skill filename
+ * @returns `true` when installed on this browser
+ */
 export async function isScriptInstalled(scriptKey: string, scriptName: string): Promise<boolean> {
   const map = await loadScriptInstalledMapForScriptKey(scriptKey, [scriptName])
   return map.get(scriptName) !== false
 }
 
+/**
+ * Persist explicit install/uninstall state for a managed script or skill on this browser.
+ * @param scriptKey Workspace scriptKey
+ * @param scriptName Managed script or skill filename
+ * @param installed Target install boolean
+ * @param contentHash Optional content hash recorded when uninstalling
+ * @returns Promise resolved after storage and uninstall registry update
+ */
 export async function setScriptInstalled(scriptKey: string, scriptName: string, installed: boolean, contentHash?: string): Promise<void> {
   const normalized = normalizeScriptKey(scriptKey)
   const key = scriptInstalledStorageKey(normalized, scriptName)

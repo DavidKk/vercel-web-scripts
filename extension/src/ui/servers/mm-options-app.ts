@@ -47,6 +47,7 @@ import {
   syncScriptKeyFieldOnInput,
   updateAuthSectionState,
   updateScriptKeyHint,
+  updateSelfHostGuideBanner,
   updateSuggestedServiceFields,
   updateSyncSectionState,
   validateFormInput,
@@ -99,6 +100,7 @@ export class MmOptionsApp extends HTMLElement {
     })
     hydrateMmIcons(this)
     initMmTooltipDelegation(this)
+    updateSelfHostGuideBanner(this, { mode: 'empty' })
     this.bindEvents()
     const listScroll = this.querySelector<HTMLElement>('[data-ref="list-scroll"]')
     if (listScroll) bindScrollIndicator(listScroll)
@@ -257,12 +259,13 @@ export class MmOptionsApp extends HTMLElement {
 
   private refreshLocaleSensitiveUi(): void {
     renderServiceList(this, this)
+    const active = this.services.find((s) => s.id === this.activeServiceId) ?? null
+    updateSelfHostGuideBanner(this, { mode: this.createMode ? 'create' : active ? 'service' : 'empty', service: active })
     const modeInput = this.querySelector<HTMLInputElement>('[data-ref="permission-mode"]')
     if (modeInput) {
       setPermissionModeValue(this, modeInput.value === 'trust' ? 'trust' : 'ask')
     }
     updateScriptKeyHint(this, this)
-    const active = this.services.find((s) => s.id === this.activeServiceId) ?? null
     if (!this.createMode) {
       updateAuthSectionState(this, active, this.activeAuthSession)
       void loadExtensionSyncMeta().then((syncMeta) => {
