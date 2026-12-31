@@ -5,6 +5,14 @@ import { isManagedSkillFilename } from '@shared/skills/filenames'
 import type { ExtensionConfig, PageBootstrapConfig } from '../../types'
 import { buildScriptKeyBootstrapEntriesFromState, scriptKeyListCacheStorageKey } from '../extension-multi-service-pure'
 import { getEnabledScriptKeys, getPermissionModeForScriptKey, normalizeScriptKey, resolveOtaEndpoint, serviceEndpointKey } from '../extension-services'
+import {
+  getLocalWorkspaceCopy,
+  isLocalWorkspaceScriptKey,
+  listLocalScriptsAsManagedEntries,
+  LOCAL_WORKSPACE_BASE_URL,
+  LOCAL_WORKSPACE_GM_SCOPE,
+  LOCAL_WORKSPACE_SCRIPT_KEY,
+} from '../local-workspace'
 import { readAcceptAlphaMapForScriptKey } from './accept-alpha'
 import { readAutoUpgradeMapForScriptKey } from './auto-upgrade'
 import { SCRIPT_LIST_CACHE_KEY, SCRIPT_LIST_STORAGE_KEY } from './constants'
@@ -18,6 +26,7 @@ import {
 } from './script-enabled'
 import { loadScriptInstalledMapForScriptKey, reconcileUninstalledScriptsAfterListRefresh } from './script-installed'
 import { ensureExtensionServicesState, loadScriptKeyGroupMeta, serviceProfileToExtensionConfig } from './services-state'
+import { loadLocalSkillDrafts } from './skills-cache'
 import type { ManagedScriptListEntry, ManagedSkillListEntry, ScriptKeyScriptsGroupView, ScriptListCache } from './types'
 
 /** Increment when {@link ManagedScriptListEntry} / scripts API display fields change. */
@@ -362,6 +371,9 @@ export async function fetchManagedScriptList(config: ExtensionConfig): Promise<M
  * @param scriptKey Script key capability id
  */
 export async function loadManagedScriptListFromCacheForScriptKey(scriptKey: string): Promise<ManagedScriptListEntry[]> {
+  if (isLocalWorkspaceScriptKey(scriptKey)) {
+    return listLocalScriptsAsManagedEntries()
+  }
   const cache = await readScriptKeyListCache(scriptKey)
   if (cache?.scripts.length) {
     return dedupeManagedScriptListByFile(cache.scripts)
@@ -389,6 +401,9 @@ export async function syncScriptKeyScriptsListIfNeeded(scriptKey: string): Promi
  * @returns Fresh script list when reachable, otherwise `null` on offline or endpoint error
  */
 export async function forceSyncScriptKeyScriptsList(scriptKey: string): Promise<ManagedScriptListEntry[] | null> {
+  if (isLocalWorkspaceScriptKey(scriptKey)) {
+    return listLocalScriptsAsManagedEntries()
+  }
   const state = await ensureExtensionServicesState()
   const ota = resolveOtaEndpoint(scriptKey, state.services)
   if (!ota?.baseUrl || !ota.scriptKey) {
@@ -433,8 +448,33 @@ export async function refreshScriptListsForEnabledScriptKeys(): Promise<void> {
 
 /** Load cached script and skill metadata lists grouped by scriptKey for the Capabilities page. */
 export async function loadScriptKeyScriptsGroupsFromCache(): Promise<ScriptKeyScriptsGroupView[]> {
-  const meta = await loadScriptKeyGroupMeta()
+  const [meta, localScripts, localSkills] = await Promise.all([
+    loadScriptKeyGroupMeta(),
+    listLocalScriptsAsManagedEntries().catch(() => []),
+    loadLocalSkillDrafts().catch(() => []),
+  ])
   const groups: ScriptKeyScriptsGroupView[] = []
+
+  if (localScripts.length > 0 || localSkills.length > 0 || meta.length === 0) {
+    const localLabel = getLocalWorkspaceCopy().serviceLabel
+    const mappedLocalSkills: ManagedSkillListEntry[] = localSkills.map((sk) => ({
+      file: sk.source.filename || `${sk.id.replace(/^local:/, '')}.skill.md`,
+      name: sk.name,
+      ...(sk.description ? { description: sk.description } : {}),
+      ...(sk.version ? { version: sk.version } : {}),
+      ...(sk.updatedAt ? { updatedAt: sk.updatedAt } : {}),
+    }))
+    groups.push({
+      scriptKey: LOCAL_WORKSPACE_SCRIPT_KEY,
+      active: true,
+      serviceLabels: [localLabel],
+      primaryServiceLabel: localLabel,
+      editorBaseUrl: LOCAL_WORKSPACE_BASE_URL,
+      scripts: localScripts,
+      skills: mappedLocalSkills,
+    })
+  }
+
   for (const row of meta) {
     const cache = await readScriptKeyListCache(row.scriptKey)
     const scripts = cache?.scripts.length ? dedupeManagedScriptListByFile(cache.scripts) : await fallbackScriptListFromEnabledKeysForScriptKey(row.scriptKey)
@@ -448,8 +488,8 @@ export async function loadScriptKeyScriptsGroupsFromCache(): Promise<ScriptKeySc
  * @returns Enabled server count and enabled script file count (deduped per scriptKey, not per server row)
  */
 export async function countEnabledScriptsForEnabledScriptKeys(options?: ScriptEnabledContextOptions): Promise<{ serverCount: number; enabledScriptCount: number }> {
-  const state = await ensureExtensionServicesState()
-  const enabledKeys = getEnabledScriptKeys(state.services)
+  const [state, localScripts] = await Promise.all([ensureExtensionServicesState(), listLocalScriptsAsManagedEntries().catch(() => [])])
+  const enabledKeys = [...getEnabledScriptKeys(state.services), ...(localScripts.length > 0 ? [LOCAL_WORKSPACE_SCRIPT_KEY] : [])]
   const serverCount = state.services.filter((service) => service.enabled).length
   let enabledScriptCount = 0
   for (const scriptKey of enabledKeys) {
@@ -480,9 +520,9 @@ export async function countEnabledScriptsForEnabledScriptKeys(options?: ScriptEn
  * @returns Bootstrap config or null when no enabled scriptKey
  */
 export async function buildPageBootstrapConfig(extensionVersion: string, options?: ScriptEnabledContextOptions & { storageKeys?: string[] }): Promise<PageBootstrapConfig | null> {
-  const state = await ensureExtensionServicesState()
+  const [state, localScripts] = await Promise.all([ensureExtensionServicesState(), listLocalScriptsAsManagedEntries().catch(() => [])])
   const enabledKeys = getEnabledScriptKeys(state.services)
-  if (enabledKeys.length === 0) {
+  if (enabledKeys.length === 0 && localScripts.length === 0) {
     return null
   }
 
@@ -547,6 +587,29 @@ export async function buildPageBootstrapConfig(extensionVersion: string, options
   }
 
   const scriptKeys = buildScriptKeyBootstrapEntriesFromState(state, listsByScriptKey)
+  if (localScripts.length > 0) {
+    const localFiles = localScripts.map((row) => row.file)
+    const localEnabledMap = await loadScriptEnabledMapForScriptKey(LOCAL_WORKSPACE_SCRIPT_KEY, localFiles, options)
+    const localInstalledMap = await loadScriptInstalledMapForScriptKey(LOCAL_WORKSPACE_SCRIPT_KEY, localFiles, new Map(localScripts.map((row) => [row.file, row.contentHash])), {
+      defaultInstalled: true,
+    })
+    const enabledScripts: Record<string, boolean> = {}
+    const contentHashByFile: Record<string, string> = {}
+    for (const row of localScripts) {
+      enabledScripts[row.file] = localInstalledMap.get(row.file) !== false && localEnabledMap.get(row.file) !== false
+      if (row.contentHash) {
+        contentHashByFile[row.file] = row.contentHash
+      }
+    }
+    scriptKeys.push({
+      scriptKey: LOCAL_WORKSPACE_SCRIPT_KEY,
+      baseUrl: LOCAL_WORKSPACE_BASE_URL,
+      gmScope: LOCAL_WORKSPACE_GM_SCOPE,
+      developMode: false,
+      enabledScripts,
+      ...(Object.keys(contentHashByFile).length > 0 ? { contentHashByFile } : {}),
+    })
+  }
   if (scriptKeys.length === 0) {
     return null
   }

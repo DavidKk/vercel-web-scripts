@@ -207,7 +207,8 @@ export type ShellMessage =
   | { type: 'AGENT_SCRIPTS_LIST' }
   | { type: 'AGENT_SCRIPTS_GET'; details: { scriptKey?: string; file?: string } }
   | { type: 'AGENT_SCRIPTS_TOGGLE'; details: { scriptKey?: string; file?: string; enabled?: boolean } }
-  | { type: 'AGENT_SCRIPTS_UPSERT'; details: { scriptKey?: string; file?: string; content?: string; enabled?: boolean } }
+  | { type: 'AGENT_SCRIPTS_UPSERT'; details: { scriptKey?: string; file?: string; content?: string; enabled?: boolean; wildcardRule?: string } }
+  | { type: 'AGENT_SCRIPTS_DELETE'; details: { scriptKey?: string; file?: string } }
   | { type: 'AGENT_RULES_LIST'; details?: { scriptKey?: string } }
   | { type: 'AGENT_RULES_UPSERT'; details: { id?: string; wildcard?: string; script?: string; targetType?: 'script' | 'skill'; scriptKey?: string } }
   | { type: 'AGENT_RULES_DELETE'; details: { id?: string; wildcard?: string; script?: string; scriptKey?: string } }

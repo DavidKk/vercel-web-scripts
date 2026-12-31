@@ -488,6 +488,17 @@ export async function executeRemoteScript(url?: string): Promise<void> {
     GME_fail('[Remote script] Missing __SCRIPT_URL__ — cannot load remote bundle')
     return
   }
+  if (scriptUrl.startsWith('local://')) {
+    const localCached = readRemoteScriptCache()
+    const executable = localCached?.content ? prepareRemoteBundleContent(localCached.content) : ''
+    if (!executable || isRemoteBundleWithoutModules(executable)) {
+      GME_debug('[Local script] No enabled local scripts compiled yet')
+      return
+    }
+    GME_ok('Local workspace scripts ready.')
+    await executeScript(executable)
+    return
+  }
   const cached = readRemoteScriptCache()
   logRemoteScriptCacheInventory(cached, scriptUrl)
   const ota = readRemoteOtaContext()

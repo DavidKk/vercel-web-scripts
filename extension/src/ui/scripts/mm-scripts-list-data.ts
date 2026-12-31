@@ -7,7 +7,7 @@ import {
 } from '@ext/shared/extension-storage'
 import { readAcceptAlphaMapForScriptKey } from '@ext/shared/extension-storage/accept-alpha'
 import { readAutoUpgradeMapForScriptKey } from '@ext/shared/extension-storage/auto-upgrade'
-import { loadCachedRemoteSkills, readSkillEnabledMap, syncRemoteSkillsForEnabledServices } from '@ext/shared/extension-storage/skills-cache'
+import { loadCachedRemoteSkills, loadLocalSkillDrafts, readSkillEnabledMap, syncRemoteSkillsForEnabledServices } from '@ext/shared/extension-storage/skills-cache'
 import { LEGACY_SCRIPT_OTA_DEFAULTS } from '@shared/script-ota-policy'
 import type { SkillDescriptor } from '@shared/skills/types'
 
@@ -218,7 +218,12 @@ export async function reloadList(host: MmScriptsListDataHost, root: HTMLElement,
     return
   }
 
-  let [workingGroups, cachedSkills] = await Promise.all([loadScriptKeyScriptsGroupsFromCache(), loadCachedRemoteSkills({ includeUninstalled: true }).catch(() => [])])
+  let [workingGroups, remoteSkillsOnly, localSkillsOnly] = await Promise.all([
+    loadScriptKeyScriptsGroupsFromCache(),
+    loadCachedRemoteSkills({ includeUninstalled: true }).catch(() => []),
+    loadLocalSkillDrafts().catch(() => []),
+  ])
+  let cachedSkills = [...localSkillsOnly, ...remoteSkillsOnly]
   if (token !== host.reloadToken) {
     return
   }
@@ -241,7 +246,10 @@ export async function reloadList(host: MmScriptsListDataHost, root: HTMLElement,
   }
 
   const skillsSyncPromise = syncRemoteSkillsForEnabledServices()
-    .then(() => loadCachedRemoteSkills({ includeUninstalled: true }))
+    .then(async () => {
+      const [freshRemote, freshLocal] = await Promise.all([loadCachedRemoteSkills({ includeUninstalled: true }), loadLocalSkillDrafts().catch(() => [])])
+      return [...freshLocal, ...freshRemote]
+    })
     .catch(() => null)
 
   for (const group of workingGroups) {
@@ -288,7 +296,7 @@ export async function reloadList(host: MmScriptsListDataHost, root: HTMLElement,
   if (!hasAnyItems) {
     host.setLoading(false)
     host.presentEmpty(
-      'No script files on the server. Add <code class="font-mono text-[11px]">.js</code> / <code class="font-mono text-[11px]">.ts</code> files in the editor (rules JSON is not listed here).'
+      'Click <strong class="font-medium text-mm-secondary">+ Local Script</strong> or <strong class="font-medium text-mm-secondary">+ Local Skill</strong> above to author capabilities right in this browser, or connect a workspace in <strong class="font-medium text-mm-secondary">Servers</strong>.'
     )
   }
 }

@@ -169,7 +169,7 @@ describe('team skill to personal server write rerouting', () => {
     expect(writeUrls.some((u) => u.startsWith('https://magky.vercel.app/'))).toBe(false)
   })
 
-  it('should block script writes and save skills as local drafts when only a read-only Team server is connected', async () => {
+  it('should automatically fall back to Local Browser workspace for scripts, rules, and skills when only a read-only Team server is connected', async () => {
     const now = Date.now()
     store[SERVICES_STORAGE_KEY] = {
       services: [
@@ -190,11 +190,27 @@ describe('team skill to personal server write rerouting', () => {
 
     const scriptRes = await handleAgentScriptsUpsert({
       file: 'demo-test.ts',
-      content: '// ==UserScript==\n// @name Demo\n// @version 0.1.0\n// ==/UserScript==\nconsole.log(1)',
+      content: '// ==UserScript==\n// @name Demo\n// @version 0.1.0\n// @match https://example.com/*\n// ==/UserScript==\nconsole.log(1)',
     })
-    expect(scriptRes.ok).toBe(false)
-    if (!scriptRes.ok) {
-      expect(scriptRes.error).toContain('Team server is read-only')
+    expect(scriptRes.ok).toBe(true)
+    if (scriptRes.ok) {
+      expect(scriptRes.data).toMatchObject({
+        scriptKey: 'local',
+        storage: 'local',
+        file: 'demo-test.ts',
+      })
+    }
+
+    const ruleRes = await handleAgentRulesUpsert({
+      wildcard: 'https://example.org/*',
+      script: 'demo-test.ts',
+    })
+    expect(ruleRes.ok).toBe(true)
+    if (ruleRes.ok) {
+      expect(ruleRes.data).toMatchObject({
+        scriptKey: 'local',
+        storage: 'local',
+      })
     }
 
     const skillRes = await handleAgentSkillsUpsert({

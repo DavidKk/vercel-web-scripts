@@ -1,8 +1,11 @@
 import { setScriptEnabled, setScriptInstalled } from '@ext/shared/extension-storage'
 import { setSkillEnabledFlag } from '@ext/shared/extension-storage/skills-cache'
 import { navigateExtensionPage } from '@ext/shared/focus-or-open-tab'
+import { getLocalWorkspaceCopy, isLocalWorkspaceScriptKey } from '@ext/shared/local-workspace'
+import { sendShellMessage } from '@ext/shared/messages'
 import { buildOfficialDemoGitHubFileUrl, getDemoWorkspaceCopy, isOfficialDemoEndpoint } from '@ext/shared/official-demo-workspace'
 import { t } from '@shared/i18n'
+import { showCustomConfirm } from '@shared/ui/confirm-dialog'
 
 import { hydrateMmIcons } from '../mm-icons'
 import { buildRulesPageScriptUrl } from '../rules/mm-rules-hash'
@@ -343,12 +346,14 @@ function renderFileServiceCell(host: MmScriptsRowRenderHost, item: ScriptRow, op
   inner.className = 'mm-script-file-service-inner'
   const displayFile = options?.suiteChild ? formatCompactSuiteFilename(item.file, item.capabilityId, item.role, item.site) : item.file
   const demoCopy = getDemoWorkspaceCopy()
+  const localCopy = getLocalWorkspaceCopy()
+  const isLocalRow = isLocalWorkspaceScriptKey(item.scriptKey)
 
   const fileBtn = document.createElement('button')
   fileBtn.type = 'button'
   fileBtn.className = 'mm-script-file mm-script-file-link border-0 bg-transparent p-0 text-left cursor-pointer'
   fileBtn.textContent = displayFile
-  fileBtn.setAttribute('data-mm-tooltip', `${item.file} — ${demoCopy.viewSourceTip}`)
+  fileBtn.setAttribute('data-mm-tooltip', `${item.file} — ${isLocalRow ? localCopy.editLocalTip : demoCopy.viewSourceTip}`)
   applyScriptTooltipPlacement(fileBtn)
   fileBtn.addEventListener('click', (event) => {
     event.stopPropagation()
@@ -365,7 +370,13 @@ function renderFileServiceCell(host: MmScriptsRowRenderHost, item: ScriptRow, op
   })
   inner.append(fileBtn)
 
-  if (item.serviceUrl) {
+  if (isLocalRow) {
+    const localPill = document.createElement('span')
+    localPill.className =
+      'inline-flex w-fit items-center rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-emerald-600 dark:text-emerald-400'
+    localPill.textContent = localCopy.serviceLabel
+    inner.append(localPill)
+  } else if (item.serviceUrl) {
     const serviceLink = document.createElement('a')
     serviceLink.className = 'mm-script-service mm-script-service-link'
     serviceLink.href = item.serviceUrl
@@ -427,16 +438,19 @@ function renderRow(host: MmScriptsRowRenderHost, item: ScriptRow, index: number,
   })
 
   const demoCopy = getDemoWorkspaceCopy()
+  const localCopy = getLocalWorkspaceCopy()
+  const isLocalRow = isLocalWorkspaceScriptKey(item.scriptKey)
   const viewBtn = document.createElement('button')
   viewBtn.type = 'button'
   viewBtn.className = 'mm-icon-btn-sm text-mm-text-muted hover:text-mm-accent'
-  viewBtn.setAttribute('aria-label', demoCopy.viewSourceTip)
-  viewBtn.setAttribute('data-mm-tooltip', demoCopy.viewSourceTip)
+  const viewTip = isLocalRow ? localCopy.editLocalTip : demoCopy.viewSourceTip
+  viewBtn.setAttribute('aria-label', viewTip)
+  viewBtn.setAttribute('data-mm-tooltip', viewTip)
   viewBtn.disabled = !item.groupActive
   applyScriptTooltipPlacement(viewBtn)
   const viewIcon = document.createElement('span')
   viewIcon.className = 'mm-icon-slot'
-  viewIcon.setAttribute('data-icon', 'eye')
+  viewIcon.setAttribute('data-icon', isLocalRow ? 'editor' : 'eye')
   viewBtn.append(viewIcon)
   viewBtn.addEventListener('click', (event) => {
     event.stopPropagation()
@@ -454,15 +468,56 @@ function renderRow(host: MmScriptsRowRenderHost, item: ScriptRow, index: number,
 
   const actionsCell = document.createElement('div')
   actionsCell.className = 'mm-script-cell mm-script-cell--actions'
-  actionsCell.append(viewBtn, rulesLink, installBtn)
+  if (isLocalRow) {
+    const deleteBtn = document.createElement('button')
+    deleteBtn.type = 'button'
+    deleteBtn.className = 'mm-icon-btn-sm text-mm-text-muted hover:text-red-500'
+    deleteBtn.setAttribute('aria-label', localCopy.deleteLocalTip)
+    deleteBtn.setAttribute('data-mm-tooltip', localCopy.deleteLocalTip)
+    applyScriptTooltipPlacement(deleteBtn)
+    const delIcon = document.createElement('span')
+    delIcon.className = 'mm-icon-slot'
+    delIcon.setAttribute('data-icon', 'delete')
+    deleteBtn.append(delIcon)
+    deleteBtn.addEventListener('click', (event) => {
+      event.stopPropagation()
+      void (async () => {
+        const confirmed = await showCustomConfirm({
+          title: item.file,
+          message: localCopy.deleteConfirmText,
+          confirmLabel: t('common.delete'),
+          cancelLabel: t('common.cancel'),
+          danger: true,
+        })
+        if (!confirmed) return
+        const res = await sendShellMessage({
+          type: 'AGENT_SCRIPTS_DELETE',
+          details: { scriptKey: item.scriptKey, file: item.file },
+        })
+        if (res.ok) {
+          host.toast.show(localCopy.deletedToast, 'success')
+        } else {
+          host.toast.show(res.error, 'error')
+        }
+      })()
+    })
+    actionsCell.append(viewBtn, rulesLink, deleteBtn)
+  } else {
+    actionsCell.append(viewBtn, rulesLink, installBtn)
+  }
+
+  const emptyOtaCell = document.createElement('div')
+  emptyOtaCell.className = 'mm-script-cell mm-script-cell--ota'
+  const emptyAutoCell = document.createElement('div')
+  emptyAutoCell.className = 'mm-script-cell mm-script-cell--auto'
 
   const rowChildren: HTMLElement[] = [
     wrapScriptTextCell('index', indexInner),
     renderNameCell(item),
     renderFileServiceCell(host, item, options),
     renderReleaseCell(item),
-    renderOtaCell(host, item),
-    renderAutoUpgradeCell(host, item),
+    isLocalRow ? emptyOtaCell : renderOtaCell(host, item),
+    isLocalRow ? emptyAutoCell : renderAutoUpgradeCell(host, item),
     actionsCell,
   ]
 
@@ -566,11 +621,13 @@ export function renderSkillFileRow(host: MmScriptsRowRenderHost, skill: SkillRow
   fileInner.className = 'mm-script-file-service-inner'
   const displaySkillFile = options?.suiteChild ? formatCompactSuiteFilename(skill.file, undefined, 'skill') : skill.file
   const demoCopy = getDemoWorkspaceCopy()
+  const localCopy = getLocalWorkspaceCopy()
+  const isLocalSkill = isLocalWorkspaceScriptKey(skill.scriptKey) || skill.id.startsWith('local:')
   const skillFileBtn = document.createElement('button')
   skillFileBtn.type = 'button'
   skillFileBtn.className = 'mm-script-file mm-script-file-link border-0 bg-transparent p-0 text-left cursor-pointer'
   skillFileBtn.textContent = displaySkillFile
-  skillFileBtn.setAttribute('data-mm-tooltip', `${skill.file} — ${demoCopy.viewSourceTip}`)
+  skillFileBtn.setAttribute('data-mm-tooltip', `${skill.file} — ${isLocalSkill ? localCopy.editLocalTip : demoCopy.viewSourceTip}`)
   applyScriptTooltipPlacement(skillFileBtn)
   skillFileBtn.addEventListener('click', (e) => {
     e.stopPropagation()
@@ -588,7 +645,13 @@ export function renderSkillFileRow(host: MmScriptsRowRenderHost, skill: SkillRow
   })
   fileInner.append(skillFileBtn)
 
-  if (skill.serviceUrl) {
+  if (isLocalSkill) {
+    const localPill = document.createElement('span')
+    localPill.className =
+      'inline-flex w-fit items-center rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-emerald-600 dark:text-emerald-400'
+    localPill.textContent = localCopy.serviceLabel
+    fileInner.append(localPill)
+  } else if (skill.serviceUrl) {
     const isDemoSvc = isOfficialDemoEndpoint({ baseUrl: skill.serviceUrl, scriptKey: skill.scriptKey })
     const svcLink = document.createElement('a')
     svcLink.className = 'mm-script-service mm-script-service-link'
@@ -651,24 +714,29 @@ export function renderSkillFileRow(host: MmScriptsRowRenderHost, skill: SkillRow
   }
   releaseCell.append(releaseInner)
 
-  // Col 5 & Col 6: Unified OTA Track (`STB` / `ALP`) & Auto-upgrade (`ON` / `OFF`) switches
-  const otaCell = renderOtaCell(host, skill)
-  const autoCell = renderAutoUpgradeCell(host, skill)
+  // Col 5 & Col 6: Unified OTA Track (`STB` / `ALP`) & Auto-upgrade (`ON` / `OFF`) switches (empty for browser-local skills)
+  const emptySkillOta = document.createElement('div')
+  emptySkillOta.className = 'mm-script-cell mm-script-cell--ota'
+  const emptySkillAuto = document.createElement('div')
+  emptySkillAuto.className = 'mm-script-cell mm-script-cell--auto'
+  const otaCell = isLocalSkill ? emptySkillOta : renderOtaCell(host, skill)
+  const autoCell = isLocalSkill ? emptySkillAuto : renderAutoUpgradeCell(host, skill)
 
-  // Col 7: View Source button + external Web Editor / Public GitHub link + Install/Uninstall button
+  // Col 7: View/Edit Source button + external Web Editor / Public GitHub link + Install/Uninstall or Delete button
   const actionsCell = document.createElement('div')
   actionsCell.className = 'mm-script-cell mm-script-cell--actions'
 
   const viewSkillBtn = document.createElement('button')
   viewSkillBtn.type = 'button'
   viewSkillBtn.className = 'mm-icon-btn-sm text-mm-text-muted hover:text-mm-accent'
-  viewSkillBtn.setAttribute('aria-label', demoCopy.viewSourceTip)
-  viewSkillBtn.setAttribute('data-mm-tooltip', demoCopy.viewSourceTip)
+  const viewSkillTip = isLocalSkill ? localCopy.editLocalTip : demoCopy.viewSourceTip
+  viewSkillBtn.setAttribute('aria-label', viewSkillTip)
+  viewSkillBtn.setAttribute('data-mm-tooltip', viewSkillTip)
   viewSkillBtn.disabled = !skill.groupActive
   applyScriptTooltipPlacement(viewSkillBtn)
   const viewSkillIcon = document.createElement('span')
   viewSkillIcon.className = 'mm-icon-slot'
-  viewSkillIcon.setAttribute('data-icon', 'eye')
+  viewSkillIcon.setAttribute('data-icon', isLocalSkill ? 'editor' : 'eye')
   viewSkillBtn.append(viewSkillIcon)
   viewSkillBtn.addEventListener('click', (e) => {
     e.stopPropagation()
@@ -686,7 +754,7 @@ export function renderSkillFileRow(host: MmScriptsRowRenderHost, skill: SkillRow
   })
   actionsCell.append(viewSkillBtn)
 
-  if (skill.serviceUrl) {
+  if (!isLocalSkill && skill.serviceUrl) {
     const isDemoSvc = isOfficialDemoEndpoint({ baseUrl: skill.serviceUrl, scriptKey: skill.scriptKey })
     const editLink = document.createElement('a')
     editLink.href = isDemoSvc ? buildOfficialDemoGitHubFileUrl(skill.file) : `${skill.serviceUrl}/editor?file=${encodeURIComponent(skill.file)}`
@@ -705,46 +773,82 @@ export function renderSkillFileRow(host: MmScriptsRowRenderHost, skill: SkillRow
     actionsCell.append(editLink)
   }
 
-  const installBtn = document.createElement('button')
-  installBtn.type = 'button'
-  installBtn.className = `mm-script-install-btn mm-icon-btn-sm ${skill.installed ? 'is-installed' : 'is-uninstalled'}`
-  installBtn.disabled = !skill.groupActive
-  const installIcon = document.createElement('span')
-  installIcon.className = 'mm-icon-slot'
-  installIcon.setAttribute('data-icon', skill.installed ? 'uninstall' : 'install')
-  installBtn.append(installIcon)
-  const initInstallTip = skill.installed ? t('scripts.uninstallScriptTip') : t('scripts.installScriptTip')
-  installBtn.setAttribute('aria-label', initInstallTip)
-  installBtn.setAttribute('data-mm-tooltip', initInstallTip)
-  applyScriptTooltipPlacement(installBtn)
-  installBtn.addEventListener('click', (event) => {
-    event.stopPropagation()
-    if (!skill.groupActive) return
-    void (async () => {
-      const nextInstalled = !skill.installed
-      installBtn.disabled = true
-      host.installToggleInProgress = true
-      try {
-        await setScriptInstalled(skill.scriptKey, skill.file, nextInstalled, nextInstalled ? undefined : skill.contentHash)
-        await setSkillEnabledFlag(skill.id, nextInstalled)
-        skill.installed = nextInstalled
-        skill.enabled = nextInstalled
-        host.applyFilters()
-        host.toast.show(nextInstalled ? `Installed ${skill.file}` : `Uninstalled ${skill.file}`, 'success')
-      } finally {
-        host.installToggleInProgress = false
-        installBtn.disabled = false
-        installBtn.classList.toggle('is-installed', skill.installed)
-        installBtn.classList.toggle('is-uninstalled', !skill.installed)
-        installIcon.setAttribute('data-icon', skill.installed ? 'uninstall' : 'install')
-        hydrateMmIcons(installBtn)
-        const nextTip = skill.installed ? t('scripts.uninstallScriptTip') : t('scripts.installScriptTip')
-        installBtn.setAttribute('aria-label', nextTip)
-        updateMmTooltip(installBtn, nextTip, 'bottom')
-      }
-    })()
-  })
-  actionsCell.append(installBtn)
+  if (isLocalSkill) {
+    const delSkillBtn = document.createElement('button')
+    delSkillBtn.type = 'button'
+    delSkillBtn.className = 'mm-icon-btn-sm text-mm-text-muted hover:text-red-500'
+    delSkillBtn.setAttribute('aria-label', localCopy.deleteLocalTip)
+    delSkillBtn.setAttribute('data-mm-tooltip', localCopy.deleteLocalTip)
+    applyScriptTooltipPlacement(delSkillBtn)
+    const delSkillIcon = document.createElement('span')
+    delSkillIcon.className = 'mm-icon-slot'
+    delSkillIcon.setAttribute('data-icon', 'delete')
+    delSkillBtn.append(delSkillIcon)
+    delSkillBtn.addEventListener('click', (event) => {
+      event.stopPropagation()
+      void (async () => {
+        const confirmed = await showCustomConfirm({
+          title: skill.file,
+          message: localCopy.deleteConfirmText,
+          confirmLabel: t('common.delete'),
+          cancelLabel: t('common.cancel'),
+          danger: true,
+        })
+        if (!confirmed) return
+        const res = await sendShellMessage({
+          type: 'AGENT_SKILLS_DELETE',
+          details: { id: skill.id, filename: skill.file },
+        })
+        if (res.ok) {
+          host.toast.show(localCopy.deletedToast, 'success')
+        } else {
+          host.toast.show(res.error, 'error')
+        }
+      })()
+    })
+    actionsCell.append(delSkillBtn)
+  } else {
+    const installBtn = document.createElement('button')
+    installBtn.type = 'button'
+    installBtn.className = `mm-script-install-btn mm-icon-btn-sm ${skill.installed ? 'is-installed' : 'is-uninstalled'}`
+    installBtn.disabled = !skill.groupActive
+    const installIcon = document.createElement('span')
+    installIcon.className = 'mm-icon-slot'
+    installIcon.setAttribute('data-icon', skill.installed ? 'uninstall' : 'install')
+    installBtn.append(installIcon)
+    const initInstallTip = skill.installed ? t('scripts.uninstallScriptTip') : t('scripts.installScriptTip')
+    installBtn.setAttribute('aria-label', initInstallTip)
+    installBtn.setAttribute('data-mm-tooltip', initInstallTip)
+    applyScriptTooltipPlacement(installBtn)
+    installBtn.addEventListener('click', (event) => {
+      event.stopPropagation()
+      if (!skill.groupActive) return
+      void (async () => {
+        const nextInstalled = !skill.installed
+        installBtn.disabled = true
+        host.installToggleInProgress = true
+        try {
+          await setScriptInstalled(skill.scriptKey, skill.file, nextInstalled, nextInstalled ? undefined : skill.contentHash)
+          await setSkillEnabledFlag(skill.id, nextInstalled)
+          skill.installed = nextInstalled
+          skill.enabled = nextInstalled
+          host.applyFilters()
+          host.toast.show(nextInstalled ? `Installed ${skill.file}` : `Uninstalled ${skill.file}`, 'success')
+        } finally {
+          host.installToggleInProgress = false
+          installBtn.disabled = false
+          installBtn.classList.toggle('is-installed', skill.installed)
+          installBtn.classList.toggle('is-uninstalled', !skill.installed)
+          installIcon.setAttribute('data-icon', skill.installed ? 'uninstall' : 'install')
+          hydrateMmIcons(installBtn)
+          const nextTip = skill.installed ? t('scripts.uninstallScriptTip') : t('scripts.installScriptTip')
+          installBtn.setAttribute('aria-label', nextTip)
+          updateMmTooltip(installBtn, nextTip, 'bottom')
+        }
+      })()
+    })
+    actionsCell.append(installBtn)
+  }
 
   const rowChildren: HTMLElement[] = [wrapScriptTextCell('index', indexInner), nameCell, fileCell, releaseCell, otaCell, autoCell, actionsCell]
 

@@ -1,6 +1,7 @@
 import { RUNTIME_PRESET_READY_MESSAGE_TYPE } from '@ext/bridge/runtime-messages'
 import { buildLauncherUrls } from '@ext/page/config'
 import { getShellNetworkEnabled } from '@ext/shared/extension-storage'
+import { isLocalWorkspaceScriptKey, LOCAL_WORKSPACE_BUNDLE_URL, syncLocalWorkspaceRuntimeCache } from '@ext/shared/local-workspace'
 import { type ExtensionLogger, extensionLogger } from '@ext/shared/logger'
 import {
   MODULE_MANIFEST_ETAG_KEY,
@@ -528,6 +529,18 @@ export async function loadRuntimeEntry(entry: RuntimeLoadEntry, networkEnabled: 
       scopedPresetPreviousHashKey,
       scopedModuleManifestEtagKey,
     },
+  }
+
+  if (isLocalWorkspaceScriptKey(entry.scriptKey) || entry.baseUrl.startsWith('local://')) {
+    await syncLocalWorkspaceRuntimeCache().catch(() => undefined)
+    const localBundledPreset = await loadBundledPresetText(logPrefix, log)
+    if (!localBundledPreset) {
+      return { type: 'failed', scriptKey: entry.scriptKey, gmScope: entry.gmScope, rollbackTried: false }
+    }
+    return {
+      type: 'ready',
+      ...(await buildReadyPayload(ctx, LOCAL_WORKSPACE_BUNDLE_URL, null, 'aggregate', { presetText: localBundledPreset })),
+    }
   }
 
   let runtimeScriptUrl = (await readScopedGmValue(scopedScriptBundleUrlKey, SCRIPT_BUNDLE_URL_KEY, '', entry.gmScope)) as string

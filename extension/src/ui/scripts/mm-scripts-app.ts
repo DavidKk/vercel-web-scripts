@@ -11,7 +11,8 @@ import {
 } from '@ext/shared/extension-storage'
 import { parseAcceptAlphaStorageKey, setAcceptAlphaForScript } from '@ext/shared/extension-storage/accept-alpha'
 import { parseAutoUpgradeStorageKey, setAutoUpgradeForScript } from '@ext/shared/extension-storage/auto-upgrade'
-import { SKILLS_CACHE_STORAGE_PREFIX, SKILLS_ENABLED_STORAGE_KEY } from '@ext/shared/extension-storage/skills-cache'
+import { SKILLS_CACHE_STORAGE_PREFIX, SKILLS_ENABLED_STORAGE_KEY, SKILLS_LOCAL_STORAGE_KEY } from '@ext/shared/extension-storage/skills-cache'
+import { getLocalWorkspaceCopy, LOCAL_SCRIPTS_STORAGE_KEY } from '@ext/shared/local-workspace'
 import { sendShellMessage } from '@ext/shared/messages'
 import { buildOfficialDemoGitHubFileUrl, getDemoWorkspaceCopy, isOfficialDemoEndpoint } from '@ext/shared/official-demo-workspace'
 import { SERVICES_STORAGE_KEY } from '@ext/types'
@@ -31,6 +32,7 @@ import { reloadList } from './mm-scripts-list-data'
 import { renderGroupRows, renderSkillFileRow } from './mm-scripts-row-render'
 import { bindScrollIndicator, updateScrollIndicator } from './mm-scripts-scroll'
 import type { ScriptKeyGroupView, ScriptRow, SkillRow } from './mm-scripts-types'
+import { openCreateLocalCapabilityModal } from './mm-source-viewer-modal'
 import { subscribeScriptsDebug } from './scripts-debug-state'
 
 /**
@@ -70,7 +72,9 @@ export class MmScriptsApp extends HTMLElement {
     }
     this.bound = true
     this.unsubscribeAutoLocalize = autoLocalize(this)
+    this.syncLocalCreateButtonLabels()
     this.unsubscribeLocale = subscribeLocale(() => {
+      this.syncLocalCreateButtonLabels()
       this.syncServiceFilterOptions()
       this.applyFilters()
     })
@@ -221,7 +225,15 @@ export class MmScriptsApp extends HTMLElement {
         return
       }
       if (
-        keys.some((k) => k.startsWith(SCRIPTKEY_LIST_CACHE_PREFIX) || k.startsWith(SKILLS_CACHE_STORAGE_PREFIX) || k === SKILLS_ENABLED_STORAGE_KEY || k === SERVICES_STORAGE_KEY)
+        keys.some(
+          (k) =>
+            k.startsWith(SCRIPTKEY_LIST_CACHE_PREFIX) ||
+            k.startsWith(SKILLS_CACHE_STORAGE_PREFIX) ||
+            k === SKILLS_ENABLED_STORAGE_KEY ||
+            k === SKILLS_LOCAL_STORAGE_KEY ||
+            k === LOCAL_SCRIPTS_STORAGE_KEY ||
+            k === SERVICES_STORAGE_KEY
+        )
       ) {
         if (!this.bulkToggleInProgress) {
           void reloadList(this, this)
@@ -427,6 +439,28 @@ export class MmScriptsApp extends HTMLElement {
     this.querySelector('[data-ref="service-select"]')?.addEventListener('mm-search-select-change', () => {
       this.applyFilters()
     })
+    this.querySelector('[data-action="new-local-script"]')?.addEventListener('click', () => {
+      void openCreateLocalCapabilityModal({
+        kind: 'script',
+        toast: this.toast,
+        onSaved: () => void reloadList(this, this),
+      })
+    })
+    this.querySelector('[data-action="new-local-skill"]')?.addEventListener('click', () => {
+      void openCreateLocalCapabilityModal({
+        kind: 'skill',
+        toast: this.toast,
+        onSaved: () => void reloadList(this, this),
+      })
+    })
+  }
+
+  private syncLocalCreateButtonLabels(): void {
+    const localCopy = getLocalWorkspaceCopy()
+    const newScriptBtn = this.querySelector<HTMLButtonElement>('[data-ref="new-local-script-btn"]')
+    const newSkillBtn = this.querySelector<HTMLButtonElement>('[data-ref="new-local-skill-btn"]')
+    if (newScriptBtn) newScriptBtn.textContent = localCopy.newScriptBtn
+    if (newSkillBtn) newSkillBtn.textContent = localCopy.newSkillBtn
   }
 
   private getServiceSelect(): MmSearchSelect | null {
@@ -956,7 +990,7 @@ export class MmScriptsApp extends HTMLElement {
           // Col 7: Open suite in Web Editor (management lives exclusively on Web Server)
           const actionsCell = document.createElement('div')
           actionsCell.className = 'mm-script-cell mm-script-cell--actions'
-          if (primaryRow.serviceUrl) {
+          if (primaryRow.serviceUrl && !primaryRow.serviceUrl.startsWith('local://')) {
             const isDemoSuite = isOfficialDemoEndpoint({ baseUrl: primaryRow.serviceUrl, scriptKey: primaryRow.scriptKey })
             const openWebLink = document.createElement('a')
             openWebLink.href = isDemoSuite ? buildOfficialDemoGitHubFileUrl(skillFile) : `${primaryRow.serviceUrl}/editor?file=${encodeURIComponent(skillFile)}`

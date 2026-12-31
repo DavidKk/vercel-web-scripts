@@ -56,12 +56,16 @@ export const AGENT_EXTENSION_TOOLS: readonly AgentToolDefinition[] = [
     function: {
       name: 'ext_scripts_upsert',
       description:
-        'Create or update a web script on the connected server on the user’s behalf. Remember to also bind a URL rule via ext_rules_upsert so the script runs on target URLs. Requires user approval unless Allow All is active.',
+        'Create or update a web script on the connected Personal server (or automatically in the built-in Local Browser workspace when no Personal server is connected). Remember to also bind a URL rule via ext_rules_upsert so the script runs on target URLs. Requires user approval unless Allow All is active.',
       parameters: {
         type: 'object',
         required: ['file', 'content'],
         properties: {
-          scriptKey: { type: 'string', description: 'Optional scriptKey of the target service (defaults to primary enabled service).' },
+          scriptKey: {
+            type: 'string',
+            description:
+              'Optional scriptKey of the target service (pass "local" to save in Local Browser storage, or omit to use primary Personal server / automatic local fallback).',
+          },
           file: { type: 'string', description: 'Managed script filename (e.g. "site-helper.user.js" or "site-helper.ts").' },
           content: { type: 'string', description: 'Complete JavaScript/TypeScript userscript source code.' },
           enabled: { type: 'boolean', description: 'Optional enabled flag on this device after saving (defaults to true).' },

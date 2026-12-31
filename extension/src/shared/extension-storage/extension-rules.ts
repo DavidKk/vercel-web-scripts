@@ -1,6 +1,7 @@
 import type { ExtensionConfig } from '../../types'
 import { scriptKeyRulesStorageKey } from '../extension-multi-service-pure'
 import { formatScriptSelectLabel, getEnabledScriptKeys, normalizeBaseUrl, normalizeScriptKey, resolveOtaEndpoint } from '../extension-services'
+import { isLocalWorkspaceScriptKey, listLocalScriptsAsManagedEntries, LOCAL_WORKSPACE_SCRIPT_KEY, syncLocalWorkspaceRuntimeCache } from '../local-workspace'
 import { matchUrl } from '../match-url'
 import { RULES_STORAGE_KEY } from './constants'
 import { clearGmRuleCaches } from './runtime-cache'
@@ -68,6 +69,9 @@ export async function saveScriptKeyRules(scriptKey: string, rules: ExtensionRule
     return
   }
   await chrome.storage.local.set({ [scriptKeyRulesStorageKey(normalized)]: rules })
+  if (isLocalWorkspaceScriptKey(normalized)) {
+    await syncLocalWorkspaceRuntimeCache().catch(() => undefined)
+  }
 }
 
 /**
@@ -194,9 +198,14 @@ export function buildQuickRuleScriptSelectOptions(items: QuickAddRuleContextItem
 export async function loadLocalRulesForEnabledScriptKeys(): Promise<
   Array<{ id: string; scriptKey: string; script: string; scriptName: string; scriptFile: string; wildcard: string; mode: 'include' | 'exclude' }>
 > {
-  const state = await ensureExtensionServicesState()
+  const [state, localScripts, localBucketRules] = await Promise.all([
+    ensureExtensionServicesState(),
+    listLocalScriptsAsManagedEntries().catch(() => []),
+    loadScriptKeyRules(LOCAL_WORKSPACE_SCRIPT_KEY).catch(() => []),
+  ])
   const rows: Array<{ id: string; scriptKey: string; script: string; scriptName: string; scriptFile: string; wildcard: string; mode: 'include' | 'exclude' }> = []
-  for (const scriptKey of getEnabledScriptKeys(state.services)) {
+  const enabledKeys = [...getEnabledScriptKeys(state.services), ...(localScripts.length > 0 || localBucketRules.length > 0 ? [LOCAL_WORKSPACE_SCRIPT_KEY] : [])]
+  for (const scriptKey of enabledKeys) {
     const scripts = await loadManagedScriptListFromCacheForScriptKey(scriptKey)
     const nameByFile = new Map<string, string>(scripts.map((item) => [item.file, item.name || item.file]))
     const rules = await loadScriptKeyRules(scriptKey)
@@ -227,8 +236,8 @@ export async function loadLocalRulesForEnabledScriptKeys(): Promise<
  * @returns Combined rule list in enabled scriptKey list order
  */
 export async function loadMergedRules(): Promise<ExtensionRuleEntry[]> {
-  const state = await ensureExtensionServicesState()
-  const scriptKeys = getEnabledScriptKeys(state.services)
+  const [state, localBucketRules] = await Promise.all([ensureExtensionServicesState(), loadScriptKeyRules(LOCAL_WORKSPACE_SCRIPT_KEY).catch(() => [])])
+  const scriptKeys = [...getEnabledScriptKeys(state.services), ...(localBucketRules.length > 0 ? [LOCAL_WORKSPACE_SCRIPT_KEY] : [])]
   const merged: ExtensionRuleEntry[] = []
   for (const scriptKey of scriptKeys) {
     const rules = await loadScriptKeyRules(scriptKey)

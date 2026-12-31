@@ -178,7 +178,8 @@ export async function fetchAndCacheRules() {
 }
 
 export async function fetchRulesFromCache(refetch = false) {
-  const allowNetwork = isShellNetworkEffectivelyEnabled()
+  const isLocalWorkspace = readLauncherBaseUrl().startsWith('local://') || resolveLauncherScriptUrl().startsWith('local://')
+  const allowNetwork = !isLocalWorkspace && isShellNetworkEffectivelyEnabled()
   const cached = GM_getValue(RULE_CACHE_KEY)
   if (cached) {
     logRulesCacheDebug('hit')
@@ -196,6 +197,10 @@ export async function fetchRulesFromCache(refetch = false) {
       const finalError = error instanceof Error ? error : typeof error === 'string' ? new Error(error) : new Error('Unknown error')
       GME_fail('Parsing cached rules:', finalError.message)
     }
+  }
+
+  if (isLocalWorkspace) {
+    return []
   }
 
   logRulesCacheDebug('miss')

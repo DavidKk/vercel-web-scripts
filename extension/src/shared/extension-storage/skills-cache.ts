@@ -93,6 +93,11 @@ export async function loadLocalSkillDrafts(): Promise<SkillDescriptor[]> {
       .filter((item) => item && typeof item.id === 'string' && typeof item.content === 'string')
       .map((item) => {
         const parsed = parseSkillMarkdown(item.content)
+        const cleanStem =
+          item.id
+            .replace(/^local:/i, '')
+            .replace(/\.skill\.md$/i, '')
+            .trim() || 'local-skill'
         return {
           id: item.id,
           name: parsed.name,
@@ -102,7 +107,12 @@ export async function loadLocalSkillDrafts(): Promise<SkillDescriptor[]> {
           triggers: parsed.triggers,
           content: item.content,
           body: parsed.body,
-          source: { type: 'local' as const, uri: `local://${item.id}` },
+          source: {
+            type: 'local' as const,
+            uri: `local://${item.id}`,
+            scriptKey: 'local',
+            filename: `${cleanStem}.skill.md`,
+          },
           enabled: enabledMap[item.id] !== false,
           updatedAt: item.updatedAt,
         }

@@ -11,11 +11,13 @@ import {
   loadScriptKeyRules,
   loadScriptKeyScriptsGroupsFromCache,
   refreshScriptListsForEnabledScriptKeys,
+  saveScriptKeyRules,
   setScriptEnabled,
   setShellLogOutputMode,
   setShellNetworkEnabled,
   syncRulesForEnabledScriptKeys,
 } from '@ext/shared/extension-storage'
+import { deleteLocalScript, getLocalScript, isLocalWorkspaceScriptKey, LOCAL_WORKSPACE_SCRIPT_KEY, upsertLocalScript } from '@ext/shared/local-workspace'
 import { resolveReadableTargetService, resolveWritableTargetService } from '@ext/shared/resolve-target-service'
 import { invalidateTabMatchCache } from '@ext/shared/tab-match-cache'
 import { AGENT_PILL_ENABLED_STORAGE_KEY } from '@shared/agent/web-storage-client'
@@ -128,7 +130,9 @@ export async function handleAgentScriptsToggle(details: { scriptKey?: string; fi
 }
 
 /**
- * Read a managed script's full source code from the connected server's REST v1 API.
+ * Read a managed script's full source code from the Local Browser workspace or the connected server's REST v1 API.
+ * @param details Target script lookup (`file` and optional `scriptKey`)
+ * @returns Script content and metadata
  */
 export async function handleAgentScriptsGet(details: { scriptKey?: string; file?: string }): Promise<AgentExtensionToolResult> {
   const file = typeof details.file === 'string' ? details.file.trim() : ''
@@ -136,8 +140,38 @@ export async function handleAgentScriptsGet(details: { scriptKey?: string; file?
     return { ok: false, error: 'Invalid or missing managed script filename.' }
   }
 
+  if (isLocalWorkspaceScriptKey(details.scriptKey)) {
+    const localRec = await getLocalScript(file)
+    if (!localRec) {
+      return { ok: false, error: `Local script "${file}" not found in this browser.` }
+    }
+    return {
+      ok: true,
+      data: {
+        scriptKey: LOCAL_WORKSPACE_SCRIPT_KEY,
+        storage: 'local',
+        file,
+        content: maskSensitiveTokens(localRec.content),
+        ...(localRec.version ? { version: localRec.version } : {}),
+      },
+    }
+  }
+
   const service = await resolveReadableTargetService(details.scriptKey)
   if (!service) {
+    const localFallback = await getLocalScript(file)
+    if (localFallback) {
+      return {
+        ok: true,
+        data: {
+          scriptKey: LOCAL_WORKSPACE_SCRIPT_KEY,
+          storage: 'local',
+          file,
+          content: maskSensitiveTokens(localFallback.content),
+          ...(localFallback.version ? { version: localFallback.version } : {}),
+        },
+      }
+    }
     return { ok: false, error: 'No enabled Magky service configured. Add one in Admin → Servers.' }
   }
 
@@ -145,6 +179,21 @@ export async function handleAgentScriptsGet(details: { scriptKey?: string; file?
     const res = await fetchWithServiceAuth(service, `/api/v1/scripts/${encodeURIComponent(file)}`, {
       method: 'GET',
     })
+    if (!res.ok && !details.scriptKey) {
+      const localFallback = await getLocalScript(file)
+      if (localFallback) {
+        return {
+          ok: true,
+          data: {
+            scriptKey: LOCAL_WORKSPACE_SCRIPT_KEY,
+            storage: 'local',
+            file,
+            content: maskSensitiveTokens(localFallback.content),
+            ...(localFallback.version ? { version: localFallback.version } : {}),
+          },
+        }
+      }
+    }
     if (res.status === 401) {
       return { ok: false, error: `Not signed in to ${service.baseUrl}. Sign in to the web workspace first so the Agent can read scripts.` }
     }
@@ -249,7 +298,7 @@ function ensureStrictSemverUserscriptHeader(file: string, rawContent: string): {
  * @returns Tool execution result with save and stable-publish status
  */
 export async function handleAgentScriptsUpsert(
-  details: { scriptKey?: string; file?: string; content?: string; enabled?: boolean },
+  details: { scriptKey?: string; file?: string; content?: string; enabled?: boolean; wildcardRule?: string },
   provenanceCtx?: ScriptUpsertProvenanceContext
 ): Promise<AgentExtensionToolResult> {
   const requestedFile = typeof details.file === 'string' ? details.file.trim() : ''
@@ -331,8 +380,46 @@ export async function handleAgentScriptsUpsert(
     }
   }
 
+  if (isLocalWorkspaceScriptKey(details.scriptKey)) {
+    const enabled = details.enabled !== false
+    const saved = await upsertLocalScript({ file, content, enabled, wildcardRule: details.wildcardRule })
+    await invalidateTabMatchCache().catch(() => undefined)
+    await refreshAllBadges().catch(() => undefined)
+    return {
+      ok: true,
+      data: {
+        scriptKey: LOCAL_WORKSPACE_SCRIPT_KEY,
+        storage: 'local',
+        file: saved.file,
+        version: saved.version ?? parsedVersion,
+        enabled,
+      },
+    }
+  }
+
   const resolvedTarget = await resolveWritableTargetService(details.scriptKey)
   if (!resolvedTarget.ok) {
+    if (resolvedTarget.reason === 'no_service' || resolvedTarget.reason === 'readonly_only') {
+      const enabled = details.enabled !== false
+      const saved = await upsertLocalScript({ file, content, enabled, wildcardRule: details.wildcardRule })
+      await invalidateTabMatchCache().catch(() => undefined)
+      await refreshAllBadges().catch(() => undefined)
+      const note =
+        resolvedTarget.reason === 'readonly_only'
+          ? 'Connected Team server is read-only; saved to Local Browser workspace on this device.'
+          : 'No Personal server connected; saved to Local Browser workspace on this device.'
+      return {
+        ok: true,
+        data: {
+          scriptKey: LOCAL_WORKSPACE_SCRIPT_KEY,
+          storage: 'local',
+          file: saved.file,
+          version: saved.version ?? parsedVersion,
+          enabled,
+          note,
+        },
+      }
+    }
     return { ok: false, error: resolvedTarget.error }
   }
   const { service, reroutedFromTeam, originalScriptKey } = resolvedTarget
@@ -393,6 +480,45 @@ export async function handleAgentScriptsUpsert(
           : {}),
       },
     }
+  } catch (error) {
+    return { ok: false, error: maskSensitiveTokens(error instanceof Error ? error.message : String(error)) }
+  }
+}
+
+/**
+ * Delete a managed script from the Local Browser workspace or from a connected writable Personal server.
+ * @param details Script deletion selector (`file` and optional `scriptKey`)
+ * @returns Deletion status
+ */
+export async function handleAgentScriptsDelete(details: { scriptKey?: string; file?: string }): Promise<AgentExtensionToolResult> {
+  const file = typeof details.file === 'string' ? details.file.trim() : ''
+  if (!file || !isManagedScriptFilename(file)) {
+    return { ok: false, error: 'Invalid or missing managed script filename.' }
+  }
+
+  if (isLocalWorkspaceScriptKey(details.scriptKey) || (!details.scriptKey && (await getLocalScript(file)) !== null)) {
+    const removed = await deleteLocalScript(file)
+    await invalidateTabMatchCache().catch(() => undefined)
+    await refreshAllBadges().catch(() => undefined)
+    return removed ? { ok: true, data: { scriptKey: LOCAL_WORKSPACE_SCRIPT_KEY, file, deleted: true } } : { ok: false, error: `Local script "${file}" not found.` }
+  }
+
+  const resolvedTarget = await resolveWritableTargetService(details.scriptKey)
+  if (!resolvedTarget.ok) {
+    return { ok: false, error: resolvedTarget.error }
+  }
+  try {
+    const res = await fetchWithServiceAuth(resolvedTarget.service, `/api/v1/scripts/${encodeURIComponent(file)}`, {
+      method: 'DELETE',
+    })
+    if (!res.ok) {
+      const text = await res.text().catch(() => res.statusText)
+      return { ok: false, error: `Failed to delete script "${file}" (HTTP ${res.status}): ${maskSensitiveTokens(text).slice(0, 300)}` }
+    }
+    await refreshScriptListsForEnabledScriptKeys().catch(() => undefined)
+    await invalidateTabMatchCache().catch(() => undefined)
+    await refreshAllBadges().catch(() => undefined)
+    return { ok: true, data: { scriptKey: resolvedTarget.service.scriptKey, file, deleted: true } }
   } catch (error) {
     return { ok: false, error: maskSensitiveTokens(error instanceof Error ? error.message : String(error)) }
   }
@@ -506,9 +632,56 @@ export async function handleAgentRulesUpsert(details: {
     }
   }
 
-  const resolvedRuleTarget = await resolveWritableTargetService(details.scriptKey)
-  if (!resolvedRuleTarget.ok) {
-    return { ok: false, error: resolvedRuleTarget.error }
+  const useLocalRuleBucket = isLocalWorkspaceScriptKey(details.scriptKey) || (!details.scriptKey && targetType === 'script' && (await getLocalScript(script)) !== null)
+
+  const resolvedRuleTarget = useLocalRuleBucket ? null : await resolveWritableTargetService(details.scriptKey)
+  if (useLocalRuleBucket || (resolvedRuleTarget && !resolvedRuleTarget.ok && (resolvedRuleTarget.reason === 'no_service' || resolvedRuleTarget.reason === 'readonly_only'))) {
+    const existingLocal = await loadScriptKeyRules(LOCAL_WORKSPACE_SCRIPT_KEY)
+    if (!id) {
+      const duplicate = existingLocal.find((r) => r.wildcard.trim() === wildcard && r.script.trim() === script && (r.targetType ?? 'script') === targetType)
+      if (duplicate) {
+        await invalidateTabMatchCache().catch(() => undefined)
+        await refreshAllBadges().catch(() => undefined)
+        return {
+          ok: true,
+          data: {
+            scriptKey: LOCAL_WORKSPACE_SCRIPT_KEY,
+            storage: 'local',
+            deduplicated: true,
+            rule: duplicate,
+            totalRules: existingLocal.length,
+          },
+        }
+      }
+    }
+    const ruleId = id || (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `local-rule-${Date.now()}`)
+    const nextRule = {
+      id: ruleId,
+      wildcard,
+      script,
+      enabled: true,
+      mode: 'include' as const,
+      targetType,
+    }
+    const nextList = id && existingLocal.some((r) => r.id === id) ? existingLocal.map((r) => (r.id === id ? nextRule : r)) : [...existingLocal, nextRule]
+    await saveScriptKeyRules(LOCAL_WORKSPACE_SCRIPT_KEY, nextList)
+    await clearGmRuleCaches().catch(() => undefined)
+    await invalidateTabMatchCache().catch(() => undefined)
+    await refreshAllBadges().catch(() => undefined)
+    return {
+      ok: true,
+      data: {
+        scriptKey: LOCAL_WORKSPACE_SCRIPT_KEY,
+        storage: 'local',
+        deduplicated: false,
+        rule: nextRule,
+        totalRules: nextList.length,
+      },
+    }
+  }
+
+  if (!resolvedRuleTarget || !resolvedRuleTarget.ok) {
+    return { ok: false, error: resolvedRuleTarget?.error ?? 'No writable target service.' }
   }
   const { service, reroutedFromTeam, originalScriptKey } = resolvedRuleTarget
 
@@ -598,9 +771,28 @@ export async function handleAgentRulesDelete(details: { id?: string; wildcard?: 
     return { ok: false, error: 'Provide either rule id or both wildcard and script to delete a URL rule.' }
   }
 
-  const resolvedDeleteTarget = await resolveWritableTargetService(details.scriptKey)
-  if (!resolvedDeleteTarget.ok) {
-    return { ok: false, error: resolvedDeleteTarget.error }
+  const resolvedDeleteTarget = isLocalWorkspaceScriptKey(details.scriptKey) ? null : await resolveWritableTargetService(details.scriptKey)
+  if (
+    isLocalWorkspaceScriptKey(details.scriptKey) ||
+    (resolvedDeleteTarget && !resolvedDeleteTarget.ok && (resolvedDeleteTarget.reason === 'no_service' || resolvedDeleteTarget.reason === 'readonly_only'))
+  ) {
+    const existingLocal = await loadScriptKeyRules(LOCAL_WORKSPACE_SCRIPT_KEY)
+    const remaining = existingLocal.filter((r) => {
+      if (id) return r.id !== id
+      return !(r.wildcard.trim() === wildcard && r.script.trim() === script)
+    })
+    const deletedCount = existingLocal.length - remaining.length
+    if (deletedCount === 0) {
+      return { ok: false, error: `No matching local URL rule found for ${id || `${wildcard} -> ${script}`}.` }
+    }
+    await saveScriptKeyRules(LOCAL_WORKSPACE_SCRIPT_KEY, remaining)
+    await clearGmRuleCaches().catch(() => undefined)
+    await invalidateTabMatchCache().catch(() => undefined)
+    await refreshAllBadges().catch(() => undefined)
+    return { ok: true, data: { scriptKey: LOCAL_WORKSPACE_SCRIPT_KEY, storage: 'local', deleted: deletedCount } }
+  }
+  if (!resolvedDeleteTarget || !resolvedDeleteTarget.ok) {
+    return { ok: false, error: resolvedDeleteTarget?.error ?? 'No writable target service.' }
   }
   const service = resolvedDeleteTarget.service
 

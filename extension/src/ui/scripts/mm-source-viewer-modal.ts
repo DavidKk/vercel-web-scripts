@@ -1,12 +1,21 @@
+import {
+  buildDefaultLocalScriptTemplate,
+  buildDefaultLocalSkillTemplate,
+  getLocalWorkspaceCopy,
+  isLocalWorkspaceScriptKey,
+  LOCAL_WORKSPACE_SCRIPT_KEY,
+} from '@ext/shared/local-workspace'
 import { sendShellMessage } from '@ext/shared/messages'
 import { buildOfficialDemoGitHubFileUrl, isOfficialDemoEndpoint } from '@ext/shared/official-demo-workspace'
 import { currentLocale, type Locale } from '@shared/i18n'
+import { isManagedScriptFilename } from '@shared/managed-script-files'
+import { isManagedSkillFilename, toManagedSkillFilename } from '@shared/skills/filenames'
 
 import { hydrateMmIcons } from '../mm-icons'
 import type { MmToast } from '../shared/mm-toast'
 
 /**
- * Descriptor passed to {@link openCapabilitySourceViewer} when inspecting a Script or Skill inside the extension.
+ * Descriptor passed to {@link openCapabilitySourceViewer} when inspecting or editing a Script or Skill inside the extension.
  */
 export interface CapabilitySourceViewTarget {
   /** Artifact kind (`script` or `skill`) */
@@ -15,7 +24,7 @@ export interface CapabilitySourceViewTarget {
   file: string
   /** Display title */
   title: string
-  /** Owning service scriptKey */
+  /** Owning service scriptKey (`"local"` for browser-local capabilities) */
   scriptKey: string
   /** Internal skill ID when `kind === 'skill'` */
   skillId?: string
@@ -25,7 +34,11 @@ export interface CapabilitySourceViewTarget {
   serviceLabel?: string
   /** Base URL of the backing Magky server */
   serviceUrl?: string
-  /** Optional toast controller for copy notifications */
+  /** True when creating a brand-new local script or skill */
+  createNew?: boolean
+  /** Optional callback fired after saving a local script or skill */
+  onSaved?: () => void
+  /** Optional toast controller for copy/save notifications */
   toast?: MmToast
 }
 
@@ -160,6 +173,10 @@ function closeExistingViewer(): void {
   document.getElementById(MODAL_ID)?.remove()
 }
 
+function countLines(text: string): number {
+  return text.replace(/\r\n/g, '\n').split('\n').length
+}
+
 function renderCodeLines(container: HTMLElement, sourceText: string): number {
   container.replaceChildren()
   const lines = sourceText.replace(/\r\n/g, '\n').split('\n')
@@ -186,14 +203,52 @@ function renderCodeLines(container: HTMLElement, sourceText: string): number {
   return lines.length
 }
 
+function normalizeEditableFilename(raw: string, kind: 'script' | 'skill'): string {
+  const trimmed = raw.trim().replace(/[\\/]/g, '-')
+  if (!trimmed) {
+    return kind === 'skill' ? 'my-page-workflow.skill.md' : 'my-local-helper.ts'
+  }
+  if (kind === 'skill') {
+    return isManagedSkillFilename(trimmed) ? trimmed : toManagedSkillFilename(trimmed)
+  }
+  if (isManagedScriptFilename(trimmed)) {
+    return trimmed
+  }
+  return `${trimmed.replace(/\.+$/, '')}.ts`
+}
+
 /**
- * Open an in-extension read-only source code preview modal for a managed Userscript or Skill.
- * Works without requiring a Web `/editor` login session (supports public `x-script-key` Team Demo workspaces).
- * @param target Script or Skill metadata to inspect
+ * Open the built-in create modal for a brand-new browser-local Userscript or WebMCP Skill.
+ * @param params Creation options (`kind`, optional `toast` and `onSaved` callback)
+ * @returns Promise resolved once the modal is mounted
+ */
+export async function openCreateLocalCapabilityModal(params: { kind: 'script' | 'skill'; toast?: MmToast; onSaved?: () => void }): Promise<void> {
+  const localCopy = getLocalWorkspaceCopy()
+  const defaultFile = params.kind === 'skill' ? 'my-page-workflow.skill.md' : 'my-local-helper.ts'
+  return openCapabilitySourceViewer({
+    kind: params.kind,
+    file: defaultFile,
+    title: defaultFile,
+    scriptKey: LOCAL_WORKSPACE_SCRIPT_KEY,
+    serviceLabel: localCopy.serviceLabel,
+    createNew: true,
+    toast: params.toast,
+    onSaved: params.onSaved,
+  })
+}
+
+/**
+ * Open an in-extension source code modal:
+ * - Browser-local capabilities (`scriptKey === "local"`): full editable code editor with `Tab` indentation and instant browser persistence.
+ * - Remote capabilities: read-only numbered source code viewer (supports public `x-script-key` Team Demo workspaces without login).
+ * @param target Script or Skill metadata to inspect or edit
+ * @returns Promise resolved when initial content load finishes
  */
 export async function openCapabilitySourceViewer(target: CapabilitySourceViewTarget): Promise<void> {
   closeExistingViewer()
   const labels = VIEWER_LABELS[currentLocale()] ?? VIEWER_LABELS.en
+  const localCopy = getLocalWorkspaceCopy()
+  const isEditableLocal = isLocalWorkspaceScriptKey(target.scriptKey) || target.createNew === true
 
   const overlay = document.createElement('div')
   overlay.id = MODAL_ID
@@ -203,7 +258,7 @@ export async function openCapabilitySourceViewer(target: CapabilitySourceViewTar
   overlay.setAttribute('aria-label', target.file)
 
   const dialog = document.createElement('div')
-  dialog.className = 'flex max-h-[86vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-mm-border-light bg-mm-surface shadow-2xl'
+  dialog.className = 'flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-mm-border-light bg-mm-surface shadow-2xl'
 
   // Header
   const header = document.createElement('div')
@@ -240,22 +295,25 @@ export async function openCapabilitySourceViewer(target: CapabilitySourceViewTar
     topLine.append(verPill)
   }
 
-  const roPill = document.createElement('span')
-  roPill.className = 'rounded border border-mm-border-light bg-mm-surface px-1.5 py-0.5 text-[11px] text-mm-text-muted'
-  roPill.textContent = labels.readOnlyBadge
-  topLine.append(roPill)
+  const modePill = document.createElement('span')
+  modePill.className = isEditableLocal
+    ? 'rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400'
+    : 'rounded border border-mm-border-light bg-mm-surface px-1.5 py-0.5 text-[11px] text-mm-text-muted'
+  modePill.textContent = isEditableLocal ? localCopy.editableBadge : labels.readOnlyBadge
+  topLine.append(modePill)
 
   const subLine = document.createElement('div')
   subLine.className = 'mt-0.5 flex items-center gap-2 truncate text-xs text-mm-text-muted'
   const lineCountSpan = document.createElement('span')
   lineCountSpan.textContent = labels.loading
   subLine.append(lineCountSpan)
-  if (target.serviceLabel) {
+  const svcDisplay = target.serviceLabel || (isEditableLocal ? localCopy.serviceLabel : '')
+  if (svcDisplay) {
     const sep = document.createElement('span')
     sep.textContent = '·'
     const svcSpan = document.createElement('span')
     svcSpan.className = 'truncate'
-    svcSpan.textContent = target.serviceLabel
+    svcSpan.textContent = svcDisplay
     subLine.append(sep, svcSpan)
   }
 
@@ -267,6 +325,10 @@ export async function openCapabilitySourceViewer(target: CapabilitySourceViewTar
   actionsGroup.className = 'flex shrink-0 items-center gap-2'
 
   let loadedContent = ''
+  let editorTextarea: HTMLTextAreaElement | null = null
+  let filenameInput: HTMLInputElement | null = null
+  let urlRuleInput: HTMLInputElement | null = null
+
   const copyBtn = document.createElement('button')
   copyBtn.type = 'button'
   copyBtn.disabled = true
@@ -279,28 +341,44 @@ export async function openCapabilitySourceViewer(target: CapabilitySourceViewTar
   copyText.textContent = labels.copyBtn
   copyBtn.append(copyIcon, copyText)
   copyBtn.addEventListener('click', () => {
-    if (!loadedContent) return
-    void navigator.clipboard.writeText(loadedContent).then(() => {
+    const currentText = editorTextarea ? editorTextarea.value : loadedContent
+    if (!currentText) return
+    void navigator.clipboard.writeText(currentText).then(() => {
       target.toast?.show(labels.copiedToast, 'success')
     })
   })
   actionsGroup.append(copyBtn)
 
-  const isOfficialDemo = isOfficialDemoEndpoint({ baseUrl: target.serviceUrl, scriptKey: target.scriptKey })
-  if (isOfficialDemo || target.serviceUrl) {
-    const extLink = document.createElement('a')
-    extLink.href = isOfficialDemo ? buildOfficialDemoGitHubFileUrl(target.file) : `${target.serviceUrl!.replace(/\/+$/, '')}/editor?file=${encodeURIComponent(target.file)}`
-    extLink.target = '_blank'
-    extLink.rel = 'noopener noreferrer'
-    extLink.className =
-      'inline-flex items-center gap-1 rounded-lg border border-mm-border-light bg-mm-surface px-2.5 py-1.5 text-xs font-medium text-mm-secondary no-underline hover:border-mm-accent/40 hover:text-mm-ink'
-    const extText = document.createElement('span')
-    extText.textContent = isOfficialDemo ? labels.openGitHubBtn : labels.openEditorBtn
-    const extIcon = document.createElement('span')
-    extIcon.className = 'mm-icon-slot !h-3.5 !w-3.5'
-    extIcon.setAttribute('data-icon', 'externalLink')
-    extLink.append(extText, extIcon)
-    actionsGroup.append(extLink)
+  let saveBtn: HTMLButtonElement | null = null
+  if (isEditableLocal) {
+    saveBtn = document.createElement('button')
+    saveBtn.type = 'button'
+    saveBtn.disabled = true
+    saveBtn.className = 'mm-btn-primary !px-3 !py-1.5 !text-xs inline-flex items-center gap-1.5 disabled:opacity-40'
+    const saveIcon = document.createElement('span')
+    saveIcon.className = 'mm-icon-slot !h-3.5 !w-3.5'
+    saveIcon.setAttribute('data-icon', 'check')
+    const saveText = document.createElement('span')
+    saveText.textContent = localCopy.saveBtn
+    saveBtn.append(saveIcon, saveText)
+    actionsGroup.append(saveBtn)
+  } else {
+    const isOfficialDemo = isOfficialDemoEndpoint({ baseUrl: target.serviceUrl, scriptKey: target.scriptKey })
+    if (isOfficialDemo || (target.serviceUrl && !target.serviceUrl.startsWith('local://'))) {
+      const extLink = document.createElement('a')
+      extLink.href = isOfficialDemo ? buildOfficialDemoGitHubFileUrl(target.file) : `${target.serviceUrl!.replace(/\/+$/, '')}/editor?file=${encodeURIComponent(target.file)}`
+      extLink.target = '_blank'
+      extLink.rel = 'noopener noreferrer'
+      extLink.className =
+        'inline-flex items-center gap-1 rounded-lg border border-mm-border-light bg-mm-surface px-2.5 py-1.5 text-xs font-medium text-mm-secondary no-underline hover:border-mm-accent/40 hover:text-mm-ink'
+      const extText = document.createElement('span')
+      extText.textContent = isOfficialDemo ? labels.openGitHubBtn : labels.openEditorBtn
+      const extIcon = document.createElement('span')
+      extIcon.className = 'mm-icon-slot !h-3.5 !w-3.5'
+      extIcon.setAttribute('data-icon', 'externalLink')
+      extLink.append(extText, extIcon)
+      actionsGroup.append(extLink)
+    }
   }
 
   const closeBtn = document.createElement('button')
@@ -314,16 +392,56 @@ export async function openCapabilitySourceViewer(target: CapabilitySourceViewTar
   actionsGroup.append(closeBtn)
 
   header.append(titleGroup, actionsGroup)
+  dialog.append(header)
+
+  // Metadata inputs bar when creating a new local capability
+  if (isEditableLocal && target.createNew) {
+    const metaBar = document.createElement('div')
+    metaBar.className = 'grid grid-cols-1 gap-3 border-b border-mm-border-light bg-mm-surface px-4 py-2.5 sm:grid-cols-2'
+
+    const fileGroup = document.createElement('label')
+    fileGroup.className = 'flex flex-col gap-1'
+    const fileLbl = document.createElement('span')
+    fileLbl.className = 'text-[11px] font-medium text-mm-text-muted'
+    fileLbl.textContent = localCopy.filenameLabel
+    filenameInput = document.createElement('input')
+    filenameInput.type = 'text'
+    filenameInput.value = target.file
+    filenameInput.spellcheck = false
+    filenameInput.className = 'rounded-md border border-mm-border-light bg-mm-canvas px-2.5 py-1.5 font-mono text-xs text-mm-ink outline-none focus:border-mm-accent'
+    filenameInput.addEventListener('input', () => {
+      fileTitle.textContent = filenameInput?.value.trim() || target.file
+    })
+    fileGroup.append(fileLbl, filenameInput)
+    metaBar.append(fileGroup)
+
+    if (target.kind === 'script') {
+      const ruleGroup = document.createElement('label')
+      ruleGroup.className = 'flex flex-col gap-1'
+      const ruleLbl = document.createElement('span')
+      ruleLbl.className = 'text-[11px] font-medium text-mm-text-muted'
+      ruleLbl.textContent = localCopy.urlRuleLabel
+      urlRuleInput = document.createElement('input')
+      urlRuleInput.type = 'text'
+      urlRuleInput.placeholder = '*://*.example.com/*'
+      urlRuleInput.spellcheck = false
+      urlRuleInput.className = 'rounded-md border border-mm-border-light bg-mm-canvas px-2.5 py-1.5 font-mono text-xs text-mm-ink outline-none focus:border-mm-accent'
+      ruleGroup.append(ruleLbl, urlRuleInput)
+      metaBar.append(ruleGroup)
+    }
+
+    dialog.append(metaBar)
+  }
 
   // Code body
   const body = document.createElement('div')
-  body.className = 'min-h-[240px] flex-1 overflow-auto bg-mm-canvas py-3'
+  body.className = 'flex min-h-[320px] flex-1 flex-col overflow-auto bg-mm-canvas'
   const loadingMsg = document.createElement('div')
   loadingMsg.className = 'px-5 py-8 text-center text-xs text-mm-text-muted'
   loadingMsg.textContent = labels.loading
   body.append(loadingMsg)
 
-  dialog.append(header, body)
+  dialog.append(body)
   overlay.append(dialog)
   document.body.append(overlay)
   hydrateMmIcons(overlay)
@@ -332,10 +450,74 @@ export async function openCapabilitySourceViewer(target: CapabilitySourceViewTar
     window.removeEventListener('keydown', onKeyDown)
     overlay.remove()
   }
+
+  const handleSaveLocal = async (): Promise<void> => {
+    if (!isEditableLocal || !editorTextarea || !saveBtn || saveBtn.disabled) {
+      return
+    }
+    const content = editorTextarea.value
+    if (!content.trim()) {
+      return
+    }
+    const finalFile = normalizeEditableFilename(filenameInput ? filenameInput.value : target.file, target.kind)
+    const labelSpan = saveBtn.querySelector('span:last-child')
+    saveBtn.disabled = true
+    if (labelSpan) labelSpan.textContent = localCopy.savingBtn
+
+    try {
+      if (target.kind === 'skill') {
+        const stem = finalFile.replace(/\.skill\.md$/i, '').trim() || 'local-skill'
+        const skillId = target.skillId && target.skillId.startsWith('local:') ? target.skillId : `local:${stem}`
+        const res = await sendShellMessage({
+          type: 'AGENT_SKILLS_UPSERT',
+          details: {
+            id: skillId,
+            target: 'local',
+            filename: finalFile,
+            content,
+          },
+        })
+        if (!res.ok) {
+          throw new Error(res.error)
+        }
+      } else {
+        const res = await sendShellMessage({
+          type: 'AGENT_SCRIPTS_UPSERT',
+          details: {
+            scriptKey: LOCAL_WORKSPACE_SCRIPT_KEY,
+            file: finalFile,
+            content,
+            enabled: true,
+            ...(urlRuleInput?.value.trim() ? { wildcardRule: urlRuleInput.value.trim() } : {}),
+          },
+        })
+        if (!res.ok) {
+          throw new Error(res.error)
+        }
+      }
+      target.toast?.show(localCopy.savedToast, 'success')
+      target.onSaved?.()
+      cleanup()
+    } catch (err) {
+      target.toast?.show(err instanceof Error ? err.message : labels.loadFailed, 'error')
+      saveBtn.disabled = false
+      if (labelSpan) labelSpan.textContent = localCopy.saveBtn
+    }
+  }
+
+  saveBtn?.addEventListener('click', () => {
+    void handleSaveLocal()
+  })
+
   const onKeyDown = (e: KeyboardEvent): void => {
     if (e.key === 'Escape') {
       e.preventDefault()
       cleanup()
+      return
+    }
+    if (isEditableLocal && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault()
+      void handleSaveLocal()
     }
   }
   window.addEventListener('keydown', onKeyDown)
@@ -347,7 +529,9 @@ export async function openCapabilitySourceViewer(target: CapabilitySourceViewTar
   })
 
   try {
-    if (target.kind === 'skill') {
+    if (target.createNew) {
+      loadedContent = target.kind === 'skill' ? buildDefaultLocalSkillTemplate() : buildDefaultLocalScriptTemplate()
+    } else if (target.kind === 'skill') {
       const res = await sendShellMessage({
         type: 'AGENT_SKILLS_GET',
         details: { id: target.skillId, filename: target.file },
@@ -369,12 +553,47 @@ export async function openCapabilitySourceViewer(target: CapabilitySourceViewTar
       loadedContent = typeof payload?.content === 'string' ? payload.content : ''
     }
 
-    if (!loadedContent) {
+    if (!loadedContent && !target.createNew) {
       throw new Error(labels.loadFailed)
     }
-    const count = renderCodeLines(body, loadedContent)
-    lineCountSpan.textContent = `${count} ${labels.linesUnit}`
-    copyBtn.disabled = false
+
+    if (isEditableLocal) {
+      editorTextarea = document.createElement('textarea')
+      editorTextarea.value = loadedContent
+      editorTextarea.spellcheck = false
+      editorTextarea.className = 'min-h-[340px] w-full flex-1 resize-none border-0 bg-mm-canvas p-4 font-mono text-xs leading-5 text-mm-ink outline-none'
+      editorTextarea.addEventListener('keydown', (e) => {
+        if (e.key === 'Tab') {
+          e.preventDefault()
+          const ta = e.currentTarget as HTMLTextAreaElement
+          const start = ta.selectionStart
+          const end = ta.selectionEnd
+          ta.value = `${ta.value.slice(0, start)}  ${ta.value.slice(end)}`
+          ta.selectionStart = start + 2
+          ta.selectionEnd = start + 2
+          lineCountSpan.textContent = `${countLines(ta.value)} ${labels.linesUnit}`
+        }
+      })
+      editorTextarea.addEventListener('input', () => {
+        if (editorTextarea) {
+          lineCountSpan.textContent = `${countLines(editorTextarea.value)} ${labels.linesUnit}`
+        }
+      })
+      body.replaceChildren(editorTextarea)
+      lineCountSpan.textContent = `${countLines(loadedContent)} ${labels.linesUnit}`
+      copyBtn.disabled = false
+      if (saveBtn) saveBtn.disabled = false
+      if (filenameInput) {
+        filenameInput.focus()
+        filenameInput.select()
+      } else {
+        editorTextarea.focus()
+      }
+    } else {
+      const count = renderCodeLines(body, loadedContent)
+      lineCountSpan.textContent = `${count} ${labels.linesUnit}`
+      copyBtn.disabled = false
+    }
   } catch (err) {
     const errDiv = document.createElement('div')
     errDiv.className = 'px-5 py-8 text-center text-xs text-red-500'

@@ -58,6 +58,7 @@ import {
   handleAgentRulesDelete,
   handleAgentRulesList,
   handleAgentRulesUpsert,
+  handleAgentScriptsDelete,
   handleAgentScriptsGet,
   handleAgentScriptsList,
   handleAgentScriptsToggle,
@@ -188,6 +189,9 @@ export async function handleShellMessage(message: ShellMessage, sender: chrome.r
     }
     case 'AGENT_SCRIPTS_UPSERT': {
       return handleAgentScriptsUpsert(message.details)
+    }
+    case 'AGENT_SCRIPTS_DELETE': {
+      return handleAgentScriptsDelete(message.details)
     }
     case 'AGENT_RULES_LIST': {
       return handleAgentRulesList(message.details)
