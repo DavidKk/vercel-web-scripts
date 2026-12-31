@@ -125,7 +125,7 @@ jobs:
 
           attempt_writeback() {
             git fetch origin main
-            git checkout -B main origin/main
+            git checkout -f -B main origin/main
             set +e
             write_version_file
             code=$?
