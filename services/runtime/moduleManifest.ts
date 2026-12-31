@@ -26,7 +26,7 @@ export type RuntimeModuleHashAlgorithm = 'sha1' | 'none'
 /**
  * Runtime module kind in the modular architecture.
  */
-export type RuntimeModuleKind = 'launcher' | 'preset-core' | 'preset-ui' | 'explorer-lib' | 'script-bundle' | 'script-bundle-alpha'
+export type RuntimeModuleKind = 'preset-core' | 'preset-ui' | 'explorer-lib' | 'script-bundle' | 'script-bundle-alpha'
 
 /**
  * Hash payload attached to each runtime module.
@@ -138,18 +138,6 @@ export async function buildRuntimeModuleManifest(baseUrl: string, key: string): 
   }
 
   const modules: RuntimeModuleDefinition[] = [
-    {
-      id: 'launcher',
-      optional: false,
-      lazy: false,
-      apiVersion: 1,
-      url: `${baseUrl}/static/${key}/tampermonkey.user.js`,
-      hash: {
-        algorithm: 'none',
-        value: null,
-      },
-      dependsOn: [],
-    },
     {
       id: 'preset-core',
       optional: false,

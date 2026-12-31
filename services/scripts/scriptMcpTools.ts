@@ -36,10 +36,10 @@ function buildRuntimeSummary() {
       doNotUseWhen: 'Do not use this MCP only to install the browser launcher/runtime for an end user; return the launcher userscript URL instead.',
     },
     runtime: {
-      installationUrlTemplate: 'https://<host>/static/<scriptKey>/tampermonkey.user.js',
-      executionOrder: ['launcher', 'preset', 'remoteBundle'],
+      manifestUrlTemplate: 'https://<host>/static/<scriptKey>/module-manifest.json',
+      executionOrder: ['preset-core', 'script-bundle'],
       gistViaMcpContainsPreset: false,
-      notes: ['MCP/REST read and write Gist source files only.', 'Preset APIs are injected at runtime in browser pages after launcher install.'],
+      notes: ['MCP/REST manage workspace script source files only.', 'Preset APIs are injected at runtime in browser pages by the Magky Chrome extension.'],
     },
     usageBoundaries: {
       useWhen: [

@@ -213,7 +213,7 @@ class ScriptUpdate {
     try {
       GME_debug('[Script Update] Validating script compilation...')
 
-      // Extract key from script URL (e.g., /static/{key}/tampermonkey.user.js)
+      // Extract key from script URL (e.g., /static/{key}/tampermonkey-remote.js)
       const urlObj = new URL(scriptUrl, window.location.origin)
       const pathParts = urlObj.pathname.split('/')
       const keyIndex = pathParts.indexOf('static')
@@ -225,20 +225,20 @@ class ScriptUpdate {
 
       const key = pathParts[keyIndex + 1]
       const baseUrl = `${urlObj.protocol}//${urlObj.host}`
-      const userUrl = `${baseUrl}/static/${key}/tampermonkey.user.js`
+      const bundleUrl = `${baseUrl}/static/${key}/tampermonkey-remote.js`
 
-      // Check if tampermonkey.user.js exists (HEAD request)
+      // Check if remote script bundle exists (HEAD request)
       try {
-        const userResponse = await GME_fetch(userUrl, { method: 'HEAD' })
-        if (userResponse.ok) {
-          GME_ok('[Script Update] Script validation passed (tampermonkey.user.js found)')
-          return { isValid: true, url: userUrl }
+        const bundleResponse = await GME_fetch(bundleUrl, { method: 'HEAD' })
+        if (bundleResponse.ok) {
+          GME_ok('[Script Update] Script validation passed (remote bundle found)')
+          return { isValid: true, url: bundleUrl }
         }
       } catch (error) {
         GME_fail('[Script Update] HEAD request failed:', error instanceof Error ? error.message : String(error))
       }
 
-      GME_fail('[Script Update] Script validation failed: tampermonkey.user.js is not available')
+      GME_fail('[Script Update] Script validation failed: remote script bundle is not available')
       GME_fail('[Script Update] This usually means script compilation failed. Please check for errors.')
       GME_notification('Script compilation failed. Please check for errors in the editor.', 'error', 5000)
       return { isValid: false, url: null }
