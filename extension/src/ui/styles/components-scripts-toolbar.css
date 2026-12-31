@@ -11,7 +11,7 @@
 
   .mm-scripts-body {
     @apply flex min-h-0 flex-1 flex-col overflow-hidden;
-    --mm-script-grid-cols: 1.5rem minmax(12rem, 18rem) minmax(10rem, 13.5rem) minmax(7rem, 1fr) 4.5rem 4.75rem 3.75rem 3.25rem;
+    --mm-script-grid-cols: 1.5rem minmax(12rem, 18rem) minmax(10rem, 13.5rem) minmax(6.5rem, 1fr) 4.5rem 4.5rem 4.5rem 5.75rem;
   }
 
   .mm-scripts-footer {
@@ -37,7 +37,21 @@
   }
 
   .mm-scripts-toolbar > mm-input {
-    @apply block w-36 shrink-0;
+    @apply block w-52 shrink-0;
+  }
+
+  .mm-scripts-toolbar > .mm-icon-btn {
+    @apply h-7 w-7 rounded text-mm-secondary transition hover:bg-mm-accent-soft/60 hover:text-mm-accent;
+    box-shadow: 0 0 0 1px theme('colors.mm.border-light');
+  }
+
+  .mm-scripts-toolbar > .mm-icon-btn:hover {
+    box-shadow: 0 0 0 1px rgb(37 99 235 / 0.4);
+  }
+
+  .mm-scripts-toolbar > .mm-icon-btn .mm-icon-slot,
+  .mm-scripts-toolbar > .mm-icon-btn .mm-icon-slot svg {
+    @apply h-4 w-4;
   }
 
   .mm-scripts-toolbar > mm-select {

@@ -8,6 +8,12 @@
 export const VAULT_DEBUG_PROMPT_EVENT = 'mm-vault-debug-prompt'
 
 /**
+ * No-op mount stub for servers debug panel in non-dev builds.
+ * @returns Nothing
+ */
+export function mountServersDebugPanel(): void {}
+
+/**
  * No-op mount stub for scripts debug panel in non-dev builds.
  * @returns Nothing
  */

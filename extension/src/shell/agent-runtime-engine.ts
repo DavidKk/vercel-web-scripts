@@ -56,6 +56,7 @@ import { getVaultStatus } from './vault-manager'
 import { generateAgentLlmResponse } from './webmcp/agent-llm'
 import { ensureOllamaOriginBypassRules } from './webmcp/agent-llm-ollama-origin-bypass'
 import type { AgentLlmMessage, AgentLlmToolDefinition } from './webmcp/agent-types'
+import { isOperableWebMcpTabUrl } from './webmcp/webmcp-support'
 import { webMcpExecuteTool, webMcpListTools } from './webmcp/webmcp-tab-proxy'
 import type { WebMcpListedTool } from './webmcp/webmcp-types'
 
@@ -615,6 +616,7 @@ async function startBackgroundRun(cmd: Extract<AgentRuntimeClientCommand, { type
   const targetTabId = cmd.tabId ?? senderTab?.tabId ?? fallbackTab.tabId
   const targetTabUrl = cmd.tabUrl || senderTab?.tabUrl || fallbackTab.tabUrl || ''
   const isHttpTab = targetTabUrl.startsWith('http://') || targetTabUrl.startsWith('https://')
+  const isWebMcpTab = isOperableWebMcpTabUrl(targetTabUrl)
 
   const store = await loadAgentSessionStore()
   let targetSession: AgentChatSession | undefined
@@ -670,7 +672,7 @@ async function startBackgroundRun(cmd: Extract<AgentRuntimeClientCommand, { type
       status: 'running',
       startedAt: now,
       userDisplayText: displayText,
-      phaseLabel: isHttpTab ? 'Connecting to page…' : 'Preparing tools…',
+      phaseLabel: isWebMcpTab ? 'Connecting to page…' : 'Preparing tools…',
       thinkingSteps: [],
       streamingAssistantText: '',
       pendingApproval: null,
@@ -727,11 +729,11 @@ async function startBackgroundRun(cmd: Extract<AgentRuntimeClientCommand, { type
     })()
 
     recordStep(
-      isHttpTab ? 'Connecting to page…' : 'Using extension tools',
-      isHttpTab ? 'Checking the active tab and discovering WebMCP tools.' : 'Active tab is not an HTTP(S) page; WebMCP page tools are skipped.'
+      isWebMcpTab ? 'Connecting to page…' : 'Using extension tools',
+      isWebMcpTab ? 'Checking the active tab and discovering WebMCP tools.' : 'Active tab does not host WebMCP page tools; extension tools remain active.'
     )
 
-    const listed = isHttpTab && targetTabId !== null ? await listToolsForTabDirect(targetTabId) : { tools: [] as WebMcpListedTool[] }
+    const listed = isWebMcpTab && targetTabId !== null ? await listToolsForTabDirect(targetTabId) : { tools: [] as WebMcpListedTool[] }
     const webMcpTools = filterToolsForAgent(listed.tools, prefs)
     const toolCount = webMcpTools.length
     recordStep(

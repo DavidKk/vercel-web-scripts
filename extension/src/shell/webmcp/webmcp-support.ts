@@ -4,14 +4,43 @@ import type { VwsWebMcpToolRecord } from '@shared/webmcp/types'
 import type { WebMcpCandidateTab, WebMcpProxyReason, WebMcpSupportPayload } from './webmcp-types'
 
 /**
- * Whether a tab URL can host WebMCP tool discovery / execution.
+ * Whether a tab URL is an HTTP(S) webpage that can host injected WebMCP tools.
  * @param url Tab URL
+ * @returns True when URL starts with `http://` or `https://`
  */
 export function isOperableHttpTabUrl(url: string | undefined): boolean {
   if (!url) {
     return false
   }
   return url.startsWith('http://') || url.startsWith('https://')
+}
+
+/**
+ * Whether a tab URL belongs to this extension's own Admin shell (`chrome-extension://<id>/admin.html`),
+ * which natively hosts WebMCP tools over `chrome.tabs.sendMessage` without requiring `userScripts` injection.
+ * @param url Candidate tab URL
+ * @returns True when URL points to this extension's Admin page
+ */
+export function isOwnExtensionWebMcpTabUrl(url: string | undefined): boolean {
+  if (!url) {
+    return false
+  }
+  if (typeof chrome !== 'undefined' && typeof chrome.runtime?.getURL === 'function') {
+    const adminBase = chrome.runtime.getURL('admin.html')
+    if (adminBase && url.startsWith(adminBase)) {
+      return true
+    }
+  }
+  return url.startsWith('chrome-extension://') && url.includes('/admin.html')
+}
+
+/**
+ * Whether a tab URL supports WebMCP tool discovery and execution (either an HTTP(S) page or this extension's own Admin page).
+ * @param url Candidate tab URL
+ * @returns True when operable
+ */
+export function isOperableWebMcpTabUrl(url: string | undefined): boolean {
+  return isOperableHttpTabUrl(url) || isOwnExtensionWebMcpTabUrl(url)
 }
 
 /**
@@ -138,7 +167,7 @@ export async function listWebMcpCandidateTabs(): Promise<WebMcpCandidateTab[]> {
       title: tab.title ?? tab.url,
       url: tab.url,
       favIconUrl: tab.favIconUrl,
-      operable: isOperableHttpTabUrl(tab.url),
+      operable: isOperableWebMcpTabUrl(tab.url),
     }))
 }
 

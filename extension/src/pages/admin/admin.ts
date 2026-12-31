@@ -1,5 +1,6 @@
 import { installPermissionModalListener } from '@ext/bridge/permission-modal'
 import { openAgentSidePanelFromUserGesture } from '@ext/shell/webmcp/webmcp-side-panel'
+import { installAdminPageWebMcpHost } from '@ext/ui/admin/admin-webmcp-host'
 import { initAdminRouter } from '@ext/ui/admin/mm-admin-router'
 import { defineMmAdminTabs } from '@ext/ui/admin/mm-admin-tabs'
 import { initAdminPageFocusRefresh } from '@ext/ui/admin/mm-admin-view-lifecycle'
@@ -20,6 +21,7 @@ import { MmRulesApp } from '@ext/ui/rules/mm-rules-app'
 import { MmScriptsApp } from '@ext/ui/scripts/mm-scripts-app'
 import { mountScriptsDebugPanel } from '@ext/ui/scripts/mm-scripts-debug-panel'
 import { MmOptionsApp } from '@ext/ui/servers/mm-options-app'
+import { mountServersDebugPanel } from '@ext/ui/servers/mm-servers-debug-panel'
 import { defineMmSettingsGeneralApp } from '@ext/ui/settings/mm-settings-general-app'
 import { defineMmTooltip, initMmTooltipDelegation } from '@ext/ui/shared/mm-tooltip'
 import { defineMmVaultApp } from '@ext/ui/vault/mm-vault-app'
@@ -64,6 +66,7 @@ if (!customElements.get('mm-logs-app')) {
   customElements.define('mm-logs-app', MmLogsApp)
 }
 
+mountServersDebugPanel()
 mountScriptsDebugPanel()
 mountLogsDebugPanel()
 mountPermissionsDebugPanel()
@@ -107,5 +110,6 @@ chrome.storage?.onChanged?.addListener((changes, area) => {
   }
 })
 installPermissionModalListener()
+installAdminPageWebMcpHost()
 initAdminRouter()
 initAdminPageFocusRefresh()

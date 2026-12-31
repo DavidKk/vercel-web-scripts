@@ -18,6 +18,7 @@ export default (): Config.InitialOptions => ({
   moduleNameMapper: {
     '\\.css\\?raw$': '<rootDir>/__tests__/mocks/raw-css.ts',
     '^~icons/(.*)\\?raw$': '<rootDir>/__tests__/mocks/mdi-icon.ts',
+    '.*/ts-worker-spawner$': '<rootDir>/extension/src/ui/shared/ext-ts-worker-spawner.ts',
     '^marked$': '<rootDir>/node_modules/marked/lib/marked.umd.js',
     '^@/ui/(.*)$': '<rootDir>/preset/src/ui/$1',
     '^@/helpers/(.*)$': '<rootDir>/preset/src/helpers/$1',

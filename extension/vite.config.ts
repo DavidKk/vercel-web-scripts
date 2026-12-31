@@ -32,6 +32,7 @@ const EXTENSION_ENTRIES = [
   { name: 'content-bridge', input: 'src/bridge/content.ts' },
   { name: 'page-launcher', input: 'src/page/index.ts' },
   { name: 'page-tools-main', input: 'src/shell/webmcp/page-tools/page-tools-main.ts' },
+  { name: 'ts-editor.worker', input: '../components/ScriptEditor/components/Editor/ts-worker.ts' },
 ] as const
 
 /** Dedicated ES module Web Workers for ONNX inference (never bundled into IIFE runtime entries). */
@@ -45,7 +46,7 @@ const sharedResolve: UserConfig['resolve'] = {
     ...(!isDevBuild
       ? [
           {
-            find: /^.*\/mm-(?:scripts|logs|permissions|models|sidepanel)-debug-panel(?:\.ts)?$/,
+            find: /^.*\/mm-(?:servers|scripts|logs|permissions|models|sidepanel)-debug-panel(?:\.ts)?$/,
             replacement: debugPanelNoopPath,
           },
         ]
@@ -70,8 +71,10 @@ const sharedResolve: UserConfig['resolve'] = {
           },
         ]
       : []),
+    { find: /^.*\/ts-worker-spawner(?:\.ts)?$/, replacement: path.resolve(__dirname, 'src/ui/shared/ext-ts-worker-spawner.ts') },
     { find: '@ext', replacement: path.resolve(__dirname, 'src') },
     { find: '@shared', replacement: path.resolve(__dirname, '../shared') },
+    { find: '@', replacement: path.resolve(__dirname, '..') },
   ],
 }
 
@@ -153,6 +156,14 @@ function copyExtensionAssets(watchMode = false): void {
   }
   if (existsSync(path.join(presetDist, 'preset-ui.js'))) {
     cpSync(path.join(presetDist, 'preset-ui.js'), path.join(distDir, 'preset-ui.js'))
+  }
+
+  const publicRoot = path.resolve(__dirname, '../public')
+  for (const tsAsset of ['editor-typescript.js', 'editor-ts-libs.json']) {
+    const srcAsset = path.join(publicRoot, tsAsset)
+    if (existsSync(srcAsset)) {
+      cpSync(srcAsset, path.join(distDir, tsAsset))
+    }
   }
 
   if (watchMode) {

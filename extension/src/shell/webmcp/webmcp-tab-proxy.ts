@@ -8,7 +8,14 @@ import { ensurePageToolsForTab, isVwsPageToolName } from './page-tools-ensure'
 declare const __EXTENSION_IS_STORE_BUILD__: boolean | undefined
 const IS_STORE_BUILD = typeof __EXTENSION_IS_STORE_BUILD__ === 'boolean' && __EXTENSION_IS_STORE_BUILD__ === true
 import { buildExecuteToolCode, buildListToolsProbeCode } from './webmcp-inject-scripts'
-import { buildRegistryMapFromProbeEntries, buildWebMcpSupportPayloadFromProbe, getTabById, isOperableHttpTabUrl, listWebMcpCandidateTabs } from './webmcp-support'
+import {
+  buildRegistryMapFromProbeEntries,
+  buildWebMcpSupportPayloadFromProbe,
+  getTabById,
+  isOperableHttpTabUrl,
+  isOwnExtensionWebMcpTabUrl,
+  listWebMcpCandidateTabs,
+} from './webmcp-support'
 import type {
   WebMcpExecuteToolPayload,
   WebMcpExecuteToolProbeResult,
@@ -103,18 +110,21 @@ function mergeListedTool(raw: WebMcpRawListedTool, registry: Map<string, VwsWebM
   }
 }
 
-async function validateOperableTab(tabId: number): Promise<WebMcpProxyResult<{ tab: chrome.tabs.Tab }>> {
+async function validateOperableTab(tabId: number): Promise<WebMcpProxyResult<{ tab: chrome.tabs.Tab; isOwnExtensionTab: boolean }>> {
   const tab = await getTabById(tabId)
   if (!tab) {
     return failure('invalid_tab', `Tab ${tabId} was not found.`)
   }
+  if (isOwnExtensionWebMcpTabUrl(tab.url)) {
+    return { ok: true, reason: 'supported', data: { tab, isOwnExtensionTab: true } }
+  }
   if (!isOperableHttpTabUrl(tab.url)) {
-    return failure('non_http_tab', 'WebMCP is only available on http(s) pages.')
+    return failure('non_http_tab', 'WebMCP is only available on http(s) pages or Magky Admin pages.')
   }
   if (!(await isShellEnabledForTab(tabId, tab.url))) {
     return failure('shell_disabled', 'Extension is disabled on this tab.')
   }
-  return { ok: true, reason: 'supported', data: { tab } }
+  return { ok: true, reason: 'supported', data: { tab, isOwnExtensionTab: false } }
 }
 
 /**
@@ -125,6 +135,32 @@ export async function webMcpGetSupport(tabId: number): Promise<WebMcpProxyResult
   const tabCheck = await validateOperableTab(tabId)
   if (!tabCheck.ok) {
     return failure(tabCheck.reason ?? 'invalid_tab', tabCheck.message ?? `Tab ${tabId} was not found.`)
+  }
+
+  if (tabCheck.data?.isOwnExtensionTab) {
+    try {
+      const res = (await chrome.tabs.sendMessage(tabId, { type: 'MAGICKMONKEY_ADMIN_WEBMCP_LIST' })) as { ok?: boolean; tools?: WebMcpListToolsPayload['tools'] } | undefined
+      const count = Array.isArray(res?.tools) ? res.tools.length : 0
+      return {
+        ok: true,
+        reason: 'supported',
+        data: {
+          supported: true,
+          reason: 'supported',
+          hints: [],
+          details: {
+            isSecureContext: true,
+            hasModelContextTesting: true,
+            hasListTools: true,
+            hasExecuteTool: true,
+            origin: tabCheck.data.tab.url ?? null,
+            registrySize: count,
+          },
+        },
+      }
+    } catch (err) {
+      return failure('injection_failed', err instanceof Error ? err.message : String(err))
+    }
   }
 
   const probeResult = await runListToolsProbe(tabId)
@@ -147,6 +183,24 @@ export async function webMcpListTools(tabId: number): Promise<WebMcpProxyResult<
   const tabCheck = await validateOperableTab(tabId)
   if (!tabCheck.ok) {
     return failure(tabCheck.reason ?? 'invalid_tab', tabCheck.message ?? `Tab ${tabId} was not found.`)
+  }
+
+  if (tabCheck.data?.isOwnExtensionTab) {
+    try {
+      const res = (await chrome.tabs.sendMessage(tabId, { type: 'MAGICKMONKEY_ADMIN_WEBMCP_LIST' })) as { ok?: boolean; tools?: WebMcpListToolsPayload['tools'] } | undefined
+      const tools = Array.isArray(res?.tools) ? res.tools : []
+      return {
+        ok: true,
+        reason: 'supported',
+        data: {
+          tools,
+          filteredCount: tools.length,
+          totalCount: tools.length,
+        },
+      }
+    } catch (err) {
+      return failure('injection_failed', err instanceof Error ? err.message : String(err))
+    }
   }
 
   // Store build: serve builtin `vws.page.*` tools strictly from content-script ISOLATED world (zero MAIN-world injection).
@@ -214,6 +268,25 @@ export async function webMcpExecuteTool(tabId: number, name: string, args: Recor
 
   if (!name.trim()) {
     return failure('tool_not_found', 'Tool name is required.')
+  }
+
+  if (tabCheck.data?.isOwnExtensionTab) {
+    try {
+      const res = (await chrome.tabs.sendMessage(tabId, {
+        type: 'MAGICKMONKEY_ADMIN_WEBMCP_EXEC',
+        payload: { name, args },
+      })) as { ok?: boolean; result?: unknown; error?: string } | undefined
+      if (!res?.ok) {
+        return failure('tool_execute_failed', res?.error ?? `Failed to execute Admin WebMCP tool "${name}".`)
+      }
+      return {
+        ok: true,
+        reason: 'supported',
+        data: { name, result: res.result },
+      }
+    } catch (err) {
+      return failure('injection_failed', err instanceof Error ? err.message : String(err))
+    }
   }
 
   if (IS_STORE_BUILD && isVwsPageToolName(name)) {

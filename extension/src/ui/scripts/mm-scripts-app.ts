@@ -32,7 +32,7 @@ import { reloadList } from './mm-scripts-list-data'
 import { renderGroupRows, renderSkillFileRow } from './mm-scripts-row-render'
 import { bindScrollIndicator, updateScrollIndicator } from './mm-scripts-scroll'
 import type { ScriptKeyGroupView, ScriptRow, SkillRow } from './mm-scripts-types'
-import { openCreateLocalCapabilityModal } from './mm-source-viewer-modal'
+import { closeCapabilitySourceViewer, openCreateLocalCapabilityModal } from './mm-source-viewer-modal'
 import { subscribeScriptsDebug } from './scripts-debug-state'
 
 /**
@@ -84,6 +84,7 @@ export class MmScriptsApp extends HTMLElement {
     this.syncServiceFilterOptions()
     bindScrollIndicator(this, this)
     this.unsubscribeAdminView = subscribeAdminViewActivated('scripts', (route) => {
+      closeCapabilitySourceViewer()
       this.captureScriptFocusFromRoute(route)
       void reloadList(this, this, { showShell: true })
     })
@@ -244,6 +245,7 @@ export class MmScriptsApp extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    closeCapabilitySourceViewer()
     if (this.storageListener) {
       chrome.storage.onChanged.removeListener(this.storageListener)
     }
@@ -457,10 +459,18 @@ export class MmScriptsApp extends HTMLElement {
 
   private syncLocalCreateButtonLabels(): void {
     const localCopy = getLocalWorkspaceCopy()
+    const cleanScriptTip = localCopy.newScriptBtn.replace(/^\+\s*/, '')
+    const cleanSkillTip = localCopy.newSkillBtn.replace(/^\+\s*/, '')
     const newScriptBtn = this.querySelector<HTMLButtonElement>('[data-ref="new-local-script-btn"]')
     const newSkillBtn = this.querySelector<HTMLButtonElement>('[data-ref="new-local-skill-btn"]')
-    if (newScriptBtn) newScriptBtn.textContent = localCopy.newScriptBtn
-    if (newSkillBtn) newSkillBtn.textContent = localCopy.newSkillBtn
+    if (newScriptBtn) {
+      newScriptBtn.setAttribute('aria-label', cleanScriptTip)
+      updateMmTooltip(newScriptBtn, cleanScriptTip, 'bottom')
+    }
+    if (newSkillBtn) {
+      newSkillBtn.setAttribute('aria-label', cleanSkillTip)
+      updateMmTooltip(newSkillBtn, cleanSkillTip, 'bottom')
+    }
   }
 
   private getServiceSelect(): MmSearchSelect | null {
@@ -1035,7 +1045,7 @@ export class MmScriptsApp extends HTMLElement {
             })
           }
 
-          header.append(indexCell, nameCell, fileCell, releaseCell, otaCell, autoCell, actionsCell, suiteSwitchRoot)
+          header.append(indexCell, nameCell, fileCell, releaseCell, otaCell, autoCell, suiteSwitchRoot, actionsCell)
           fragment.appendChild(header)
 
           if (isSuiteOpen) {

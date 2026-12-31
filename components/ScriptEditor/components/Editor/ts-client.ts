@@ -3,6 +3,7 @@
 import type { ScriptTsCompletionDetail, ScriptTsCompletionItem, ScriptTsDiagnostic, ScriptTsHoverInfo, ScriptTsSignatureHelp } from '@/shared/scripts/ts-diagnostics'
 
 import type { TsWorkerIncomingMessage, TsWorkerOutgoingMessage } from './ts-worker'
+import { spawnTypeScriptEditorWorker } from './ts-worker-spawner'
 import type { ExtraLib } from './types'
 
 interface PendingRpc {
@@ -26,7 +27,10 @@ function getOrSpawnWorker(): Worker | null {
     return sharedWorker
   }
   try {
-    const worker = new Worker(new URL('./ts-worker.ts', import.meta.url))
+    const worker = spawnTypeScriptEditorWorker()
+    if (!worker) {
+      return null
+    }
     worker.onmessage = (event: MessageEvent<TsWorkerOutgoingMessage>) => {
       const msg = event.data
       if (!msg || typeof msg.id !== 'number') {

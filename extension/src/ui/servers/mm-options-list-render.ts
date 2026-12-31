@@ -1,8 +1,9 @@
 import { formatScriptKeyShort, resolveOtaEndpoint } from '@ext/shared/extension-services'
-import { getDemoWorkspaceCopy, hasOfficialDemoService } from '@ext/shared/official-demo-workspace'
+import { getDemoWorkspaceCopy } from '@ext/shared/official-demo-workspace'
 import type { ServiceProfile } from '@ext/types'
 
 import { hydrateMmIcons } from '../mm-icons'
+import { getServersDebugOverrides } from './servers-debug-state'
 
 export interface MmOptionsListRenderHost {
   services: ServiceProfile[]
@@ -24,18 +25,19 @@ export function renderServiceList(host: MmOptionsListRenderHost, root: HTMLEleme
     return
   }
 
-  const hasServices = host.services.length > 0
+  const visibleServices = getServersDebugOverrides().forceEmpty ? [] : host.services
+  const hasServices = visibleServices.length > 0
   scrollEl?.classList.toggle('is-empty', !hasServices)
   listEl.classList.toggle('hidden', !hasServices)
 
   listEl.replaceChildren()
   const scriptKeyCounts = new Map<string, number>()
-  for (const service of host.services) {
+  for (const service of visibleServices) {
     const key = service.scriptKey.trim()
     scriptKeyCounts.set(key, (scriptKeyCounts.get(key) ?? 0) + 1)
   }
 
-  for (const service of host.services) {
+  for (const service of visibleServices) {
     const item = document.createElement('li')
     item.className = 'mm-options-service-row'
     item.dataset.serviceId = service.id
@@ -222,7 +224,7 @@ export function renderServiceList(host: MmOptionsListRenderHost, root: HTMLEleme
   emptyEl.classList.toggle('hidden', hasServices)
   const demoCard = root.querySelector<HTMLElement>('[data-ref="connect-demo-card"]')
   if (demoCard) {
-    const showDemoCard = !hasOfficialDemoService(host.services)
+    const showDemoCard = !hasServices
     demoCard.classList.toggle('hidden', !showDemoCard)
     const copy = getDemoWorkspaceCopy()
     const hintEl = demoCard.querySelector<HTMLElement>('[data-ref="connect-demo-hint"]')

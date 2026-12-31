@@ -55,6 +55,7 @@ import {
 import { bindListDragReorder } from './mm-options-drag-reorder'
 import { renderServiceList } from './mm-options-list-render'
 import type { DetailFormBaseline, ServiceTestState } from './mm-options-types'
+import { getServersDebugOverrides, setServersDebugOverrides, subscribeServersDebug } from './servers-debug-state'
 
 /**
  * Options page controller — multi-service list + detail panel.
@@ -88,6 +89,7 @@ export class MmOptionsApp extends HTMLElement {
   private unsubscribeAdminView: (() => void) | undefined
   private unsubscribeAutoLocalize: (() => void) | undefined
   private unsubscribeLocale: (() => void) | undefined
+  private unsubscribeServersDebug: (() => void) | undefined
 
   connectedCallback(): void {
     if (this.bound) {
@@ -97,6 +99,9 @@ export class MmOptionsApp extends HTMLElement {
     this.unsubscribeAutoLocalize = autoLocalize(this)
     this.unsubscribeLocale = subscribeLocale(() => {
       this.refreshLocaleSensitiveUi()
+    })
+    this.unsubscribeServersDebug = subscribeServersDebug(() => {
+      void this.reload({ preserveDraft: this.createMode })
     })
     hydrateMmIcons(this)
     initMmTooltipDelegation(this)
@@ -150,6 +155,8 @@ export class MmOptionsApp extends HTMLElement {
       chrome.runtime.onMessage.removeListener(this.runtimeMessageListener)
       this.runtimeMessageListener = undefined
     }
+    this.unsubscribeServersDebug?.()
+    this.unsubscribeServersDebug = undefined
     this.unsubscribeAdminView?.()
     this.unsubscribeAdminView = undefined
     this.unsubscribeLocale?.()
@@ -169,7 +176,7 @@ export class MmOptionsApp extends HTMLElement {
       void runAllServiceTests(this, this)
     })
     this.querySelector('[data-action="connect-official-demo"]')?.addEventListener('click', () => {
-      void this.handleConnectOfficialDemo()
+      void this.connectOfficialDemo()
     })
     this.querySelector('[data-action="add-service"]')?.addEventListener('click', () => {
       void (async () => {
@@ -306,6 +313,11 @@ export class MmOptionsApp extends HTMLElement {
       this.activeServiceId = detail.service?.id ?? null
     }
     this.renderServiceList()
+    if (getServersDebugOverrides().forceEmpty) {
+      clearOtaHint(this)
+      setDetailMode(this, this, 'empty')
+      return
+    }
     if (this.createMode) {
       setDetailMode(this, this, 'create')
       this.syncHashRoute(null)
@@ -642,7 +654,11 @@ export class MmOptionsApp extends HTMLElement {
     await this.deleteServiceById(this.activeServiceId)
   }
 
-  private async handleConnectOfficialDemo(): Promise<void> {
+  /**
+   * Connect (or re-select) the Official Demo Workspace and reload the Servers view.
+   * @returns Promise resolving after connection and reload complete
+   */
+  async connectOfficialDemo(): Promise<void> {
     const btn = this.querySelector<HTMLButtonElement>('[data-action="connect-official-demo"]')
     const labelEl = this.querySelector<HTMLElement>('[data-ref="connect-demo-label"]')
     const copy = getDemoWorkspaceCopy()
@@ -650,6 +666,9 @@ export class MmOptionsApp extends HTMLElement {
     if (labelEl) labelEl.textContent = copy.connectingDemoBtn
     try {
       const { service } = await connectOfficialDemoWorkspace()
+      if (getServersDebugOverrides().forceEmpty) {
+        setServersDebugOverrides({ forceEmpty: false })
+      }
       this.createMode = false
       await setActiveServiceId(service.id)
       await this.reload()

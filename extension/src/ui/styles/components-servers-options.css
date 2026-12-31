@@ -94,7 +94,7 @@
     @apply flex flex-1 items-center justify-center bg-mm-surface px-6 py-12 text-center text-mm-ui leading-relaxed text-mm-danger;
   }
 
-  :is(mm-scripts-debug-panel, mm-logs-debug-panel, mm-permissions-debug-panel, mm-models-debug-panel, mm-sidepanel-debug-panel) {
+  :is(mm-servers-debug-panel, mm-scripts-debug-panel, mm-logs-debug-panel, mm-permissions-debug-panel, mm-models-debug-panel, mm-sidepanel-debug-panel) {
     @apply fixed bottom-24 right-2.5 z-[9999] block;
   }
 
@@ -273,7 +273,7 @@
     align-items: center;
     column-gap: 0.625rem;
     @apply px-3.5;
-    grid-template-columns: var(--mm-script-grid-cols, 1.5rem minmax(12rem, 18rem) minmax(10rem, 13.5rem) minmax(7rem, 1fr) 4.5rem 4.75rem 3.75rem 3.25rem);
+    grid-template-columns: var(--mm-script-grid-cols, 1.5rem minmax(12rem, 18rem) minmax(10rem, 13.5rem) minmax(6.5rem, 1fr) 4.5rem 4.5rem 4.5rem 5.75rem);
   }
 
   .mm-scripts-table-head {
@@ -304,21 +304,21 @@
     grid-column: 6;
     @apply flex items-center justify-center;
   }
-  .mm-script-cell--actions {
-    grid-column: 7;
-    @apply flex items-center justify-end gap-1;
-  }
   .mm-script-cell--switch,
   .mm-script-suite-head > .mm-scripts-switch,
   .mm-script-row > .mm-scripts-switch {
-    grid-column: 8;
+    grid-column: 7;
   }
   .mm-script-cell--switch {
-    @apply flex items-center justify-end;
+    @apply flex items-center justify-center;
   }
   .mm-script-suite-head > .mm-scripts-switch,
   .mm-script-row > .mm-scripts-switch {
-    @apply justify-self-end;
+    @apply justify-self-center;
+  }
+  .mm-script-cell--actions {
+    grid-column: 8;
+    @apply flex items-center justify-end gap-1;
   }
 
   .mm-script-cell {
@@ -601,7 +601,7 @@
     align-items: center;
     column-gap: 0.625rem;
     @apply px-3.5 py-2;
-    grid-template-columns: var(--mm-script-grid-cols, 1.5rem minmax(12rem, 18rem) minmax(10rem, 13.5rem) minmax(7rem, 1fr) 4.5rem 4.75rem 3.75rem 3.25rem);
+    grid-template-columns: var(--mm-script-grid-cols, 1.5rem minmax(12rem, 18rem) minmax(10rem, 13.5rem) minmax(6.5rem, 1fr) 4.5rem 4.5rem 4.5rem 5.75rem);
   }
 
   .mm-skeleton {
@@ -630,7 +630,7 @@
     @apply block h-5 w-12 max-w-full justify-self-center;
   }
   .mm-skeleton-actions {
-    @apply block h-7 w-full max-w-[2.75rem] justify-self-end;
+    @apply block h-7 w-full max-w-[5.25rem] justify-self-end;
   }
   .mm-skeleton-service {
     @apply block h-3.5 w-28 max-w-full;
@@ -639,7 +639,7 @@
     @apply block h-3.5 w-48 max-w-full;
   }
   .mm-skeleton-switch {
-    @apply h-5 w-9 justify-self-end rounded-full;
+    @apply h-5 w-12 justify-self-center rounded-md;
   }
   .mm-skeleton-rules,
   .mm-skeleton-install {

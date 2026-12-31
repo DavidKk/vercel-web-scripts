@@ -3,6 +3,7 @@ import { hasStoredExtensionModelProfiles, loadExtensionModelProfilesStore, saveE
 import { isValidApiBaseUrl, normalizeApiBaseUrl } from '@ext/shell/webmcp/agent-llm-api-root'
 import { agentLlmProviderNeedsApiKey, getAgentLlmProviderMeta } from '@ext/shell/webmcp/agent-llm-providers'
 import { type AgentLlmModelInfo } from '@ext/shell/webmcp/agent-types'
+import { isOperableWebMcpTabUrl } from '@ext/shell/webmcp/webmcp-support'
 import type { WebMcpListedTool } from '@ext/shell/webmcp/webmcp-types'
 import { hydrateIconSlot, hydrateMmIcons, setIconSlotKey, setIconSlotLoading } from '@ext/ui/mm-icons'
 import { showMmNotification } from '@ext/ui/mm-notification'
@@ -615,7 +616,7 @@ export class MmSidepanelApp extends HTMLElement {
     const tabId = this.activeTabId
     const tabUrl = this.activeTabUrl
 
-    if (tabId == null || (!this.activeTabUrl.startsWith('http://') && !this.activeTabUrl.startsWith('https://'))) {
+    if (tabId == null || !isOperableWebMcpTabUrl(tabUrl)) {
       if (generation !== this.webMcpToolsStatusGeneration) {
         return
       }

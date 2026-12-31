@@ -174,6 +174,50 @@ export const BUILTIN_TOOL_CATALOG: readonly ToolCatalogEntry[] = [
     aliases: ['页面工具', '有哪些功能', '可用工具', 'list page tools', 'capabilities'],
   },
 
+  // Extension Admin Capabilities WebMCP tools (`extension/src/ui/admin/admin-webmcp-host.ts`)
+  {
+    name: 'mm_capabilities_list',
+    tier: 'L1',
+    priority: 'P0',
+    readOnly: true,
+    aliases: ['有哪些能力', '能力列表', '脚本列表', '看看能力', '已安装能力', '未安装能力', 'list capabilities', 'capabilities list'],
+  },
+  {
+    name: 'mm_capabilities_get_source',
+    tier: 'L1',
+    priority: 'P0',
+    readOnly: true,
+    aliases: ['查看能力源码', '查看脚本代码', '查看skill内容', '看看代码', 'inspect capability source', 'view script code'],
+  },
+  {
+    name: 'mm_capabilities_open_editor',
+    tier: 'L1',
+    priority: 'P0',
+    readOnly: false,
+    aliases: ['打开能力编辑器', '打开源码预览', '打开脚本', '点开看看', 'open capability editor', 'open source viewer'],
+  },
+  {
+    name: 'mm_capabilities_open_create',
+    tier: 'L1',
+    priority: 'P0',
+    readOnly: false,
+    aliases: ['新建本地脚本', '新建本地skill', '添加本地脚本', '打开新建编辑器', 'new local script', 'new local skill'],
+  },
+  {
+    name: 'mm_capabilities_fork_to_local',
+    tier: 'L2',
+    priority: 'P0',
+    readOnly: false,
+    aliases: ['复制到本机编辑', '克隆到本地', '转存到本机', 'fork到本地', 'fork to local', 'copy demo script to local'],
+  },
+  {
+    name: 'mm_capabilities_set_filter',
+    tier: 'L1',
+    priority: 'P1',
+    readOnly: false,
+    aliases: ['搜索能力', '筛选能力', '只看已安装', '只看未安装', 'filter capabilities', 'search capabilities'],
+  },
+
   // Server rules WebMCP tools (`app/settings/rules/_webmcp/rulesWebMcpTools.ts`)
   {
     name: 'mm_rules_list',

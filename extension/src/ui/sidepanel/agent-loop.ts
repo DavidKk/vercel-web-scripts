@@ -4,6 +4,7 @@ import { ensureExtensionLocalWorkers } from '@ext/shared/local-workers'
 import { sendShellMessage } from '@ext/shared/messages'
 import { hasStoredExtensionModelProfiles, loadExtensionModelProfilesStore } from '@ext/shared/model-profiles-vault'
 import type { AgentLlmMessage, AgentLlmToolDefinition } from '@ext/shell/webmcp/agent-types'
+import { isOperableWebMcpTabUrl } from '@ext/shell/webmcp/webmcp-support'
 import type { WebMcpListedTool } from '@ext/shell/webmcp/webmcp-types'
 import { AGENT_LLM_STREAM_PORT, type AgentLlmPortEvent, type AgentLlmPortRequest } from '@shared/agent/agent-bridge'
 import { runUnifiedAgentLoop } from '@shared/agent/agent-loop'
@@ -410,13 +411,13 @@ export async function runAgentLoop(input: {
     })
   }
 
-  const isHttpTab = input.tabUrl.startsWith('http://') || input.tabUrl.startsWith('https://')
-  if (isHttpTab) {
+  const isWebMcpTab = isOperableWebMcpTabUrl(input.tabUrl)
+  if (isWebMcpTab) {
     emitStatus(input.onEvent, 'Connecting to page…', 'Checking the active tab and discovering WebMCP tools.')
   } else {
-    emitStatus(input.onEvent, 'Using extension tools', 'Active tab is an extension page; WebMCP page tools are skipped.')
+    emitStatus(input.onEvent, 'Using extension tools', 'Active tab does not host WebMCP tools; extension tools remain active.')
   }
-  const listed = isHttpTab ? await listToolsForTab(input.tabId) : { tools: [] as WebMcpListedTool[] }
+  const listed = isWebMcpTab ? await listToolsForTab(input.tabId) : { tools: [] as WebMcpListedTool[] }
   const webMcpTools = filterToolsForAgent(listed.tools, prefs)
   const toolCount = webMcpTools.length
   emitStatus(

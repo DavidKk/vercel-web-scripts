@@ -1,3 +1,11 @@
+import { closeBrackets } from '@codemirror/autocomplete'
+import { history } from '@codemirror/commands'
+import { bracketMatching, foldGutter, indentOnInput } from '@codemirror/language'
+import { forceLinting } from '@codemirror/lint'
+import { highlightSelectionMatches } from '@codemirror/search'
+import { Compartment, EditorState } from '@codemirror/state'
+import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, lineNumbers } from '@codemirror/view'
+import { navigateExtensionPage } from '@ext/shared/focus-or-open-tab'
 import {
   buildDefaultLocalScriptTemplate,
   buildDefaultLocalSkillTemplate,
@@ -7,15 +15,30 @@ import {
 } from '@ext/shared/local-workspace'
 import { sendShellMessage } from '@ext/shared/messages'
 import { buildOfficialDemoGitHubFileUrl, isOfficialDemoEndpoint } from '@ext/shared/official-demo-workspace'
-import { currentLocale, type Locale } from '@shared/i18n'
+import { currentLocale, type Locale, t } from '@shared/i18n'
 import { isManagedScriptFilename } from '@shared/managed-script-files'
+import type { ScriptTsDiagnostic } from '@shared/scripts/ts-diagnostics'
 import { isManagedSkillFilename, toManagedSkillFilename } from '@shared/skills/filenames'
 
+import { buildCodeMirrorLanguage, buildCodeMirrorTheme, buildTypeScriptIntelligenceExtensions } from '@/components/ScriptEditor/components/Editor/config'
+import { buildCodeMirrorKeymap } from '@/components/ScriptEditor/components/Editor/shortcuts'
+import { isTypeScriptIntelligenceFile, requestTsDiagnostics, syncTsWorkerExtraLibs } from '@/components/ScriptEditor/components/Editor/ts-client'
+import { editorTypingsSource } from '@/lib/tampermonkey-editor-typings.generated'
+
 import { hydrateMmIcons } from '../mm-icons'
+import { buildRulesPageScriptUrl } from '../rules/mm-rules-hash'
 import type { MmToast } from '../shared/mm-toast'
 
+const EXTENSION_EXTRA_LIBS = [
+  {
+    filePath: 'file:///node_modules/@types/tampermonkey/index.d.ts',
+    content: editorTypingsSource,
+  },
+]
+
 /**
- * Descriptor passed to {@link openCapabilitySourceViewer} when inspecting or editing a Script or Skill inside the extension.
+ * Descriptor passed to {@link openCapabilitySourceViewer} when inspecting or editing a Script or Skill
+ * inside the Capabilities in-page CodeMirror 6 + TypeScript 5.9 subview.
  */
 export interface CapabilitySourceViewTarget {
   /** Artifact kind (`script` or `skill`) */
@@ -36,195 +59,292 @@ export interface CapabilitySourceViewTarget {
   serviceUrl?: string
   /** True when creating a brand-new local script or skill */
   createNew?: boolean
+  /** Optional initial buffer content override when opening `createNew` or forking to local */
+  initialContent?: string
+  /** Optional initial URL match wildcard rule when opening `createNew` for a script */
+  initialWildcardRule?: string
   /** Optional callback fired after saving a local script or skill */
   onSaved?: () => void
   /** Optional toast controller for copy/save notifications */
   toast?: MmToast
 }
 
+/**
+ * Programmatic WebMCP handle for inspecting and editing the mounted Capabilities CodeMirror 6 subview.
+ */
+export interface ActiveExtensionEditorHandle {
+  /** Return editor session metadata (filename, kind, read-only status, dirty flag, line count, diagnostic counts) */
+  getSessionSnapshot(): {
+    activeTab: string
+    kind: 'script' | 'skill'
+    scriptKey: string
+    serviceLabel: string
+    readOnly: boolean
+    createNew: boolean
+    hasUnsavedChanges: boolean
+    lineCount: number
+    errorCount: number
+    warningCount: number
+  }
+  /** Read the live CodeMirror 6 buffer text and cursor coordinates */
+  getActiveBuffer(): {
+    filename: string
+    kind: 'script' | 'skill'
+    scriptKey: string
+    readOnly: boolean
+    hasUnsavedChanges: boolean
+    lineCount: number
+    cursorLine: number
+    cursorCol: number
+    content: string
+  }
+  /** Compute fresh TypeScript 5.9 diagnostics on the live buffer */
+  getDiagnostics(): Promise<{
+    activeTab: string
+    errorCount: number
+    warningCount: number
+    diagnostics: ScriptTsDiagnostic[]
+  }>
+  /** Replace the full CodeMirror 6 buffer content (preserving undo history) */
+  applyBuffer(content: string, options?: { filename?: string; wildcardRule?: string }): { filename: string; lineCount: number; hasUnsavedChanges: boolean }
+  /** Apply a search/replace patch inside the live CodeMirror 6 buffer (preserving undo history) */
+  applyPatch(search: string, replace: string, replaceAll?: boolean): { filename: string; replacements: number; lineCount: number; hasUnsavedChanges: boolean }
+  /** Revert unsaved buffer modifications back to last saved content */
+  discardChanges(): { filename: string; lineCount: number }
+  /** Move cursor and scroll CodeMirror 6 to a 1-based line number */
+  navigateToLine(line: number): { filename: string; line: number }
+  /** Persist the active editable buffer to Local Browser storage (`chrome.storage.local`) */
+  saveLocal(): Promise<{ filename: string; saved: boolean }>
+  /** Close the editor subview and return to the Capabilities list */
+  close(): void
+}
+
 interface ViewerLabels {
+  backTip: string
+  renameTip: string
   readOnlyBadge: string
   loading: string
   loadFailed: string
-  copyBtn: string
+  copyTip: string
   copiedToast: string
-  openGitHubBtn: string
-  openEditorBtn: string
-  closeAria: string
+  openGitHubTip: string
+  openEditorTip: string
+  saveTip: string
   linesUnit: string
 }
 
 const VIEWER_LABELS: Record<Locale, ViewerLabels> = {
   en: {
+    backTip: 'Back to Capabilities list (Esc)',
+    renameTip: 'Rename file',
     readOnlyBadge: 'Read-only preview',
     loading: 'Loading source code…',
     loadFailed: 'Unable to load source code.',
-    copyBtn: 'Copy code',
+    copyTip: 'Copy source code',
     copiedToast: 'Copied source code to clipboard.',
-    openGitHubBtn: 'Public GitHub',
-    openEditorBtn: 'Web Editor',
-    closeAria: 'Close source viewer',
+    openGitHubTip: 'Open in public GitHub repository',
+    openEditorTip: 'Open in Web Editor',
+    saveTip: 'Save to Local Browser (⌘S / Ctrl+S)',
     linesUnit: 'lines',
   },
   zh: {
+    backTip: '返回能力列表 (Esc)',
+    renameTip: '修改文件名',
     readOnlyBadge: '只读源码预览',
     loading: '正在加载源码…',
     loadFailed: '无法加载源码内容。',
-    copyBtn: '复制源码',
+    copyTip: '复制源码',
     copiedToast: '已复制源码到剪贴板。',
-    openGitHubBtn: '公开 GitHub 仓库',
-    openEditorBtn: '网页编辑器',
-    closeAria: '关闭源码预览',
+    openGitHubTip: '在公开 GitHub 仓库中查看',
+    openEditorTip: '在网页编辑器中打开',
+    saveTip: '保存到本机运行 (⌘S / Ctrl+S)',
     linesUnit: '行',
   },
   cht: {
+    backTip: '返回能力清單 (Esc)',
+    renameTip: '修改檔案名稱',
     readOnlyBadge: '唯讀原始碼預覽',
     loading: '正在載入原始碼…',
     loadFailed: '無法載入原始碼內容。',
-    copyBtn: '複製原始碼',
+    copyTip: '複製原始碼',
     copiedToast: '已複製原始碼到剪貼簿。',
-    openGitHubBtn: '公開 GitHub',
-    openEditorBtn: '網頁編輯器',
-    closeAria: '關閉原始碼預覽',
+    openGitHubTip: '在公開 GitHub 儲存庫檢視',
+    openEditorTip: '在網頁編輯器中開啟',
+    saveTip: '儲存至本機執行 (⌘S / Ctrl+S)',
     linesUnit: '行',
   },
   ja: {
+    backTip: '一覧に戻る (Esc)',
+    renameTip: 'ファイル名を変更',
     readOnlyBadge: '読み取り専用プレビュー',
     loading: 'ソースコードを読み込み中…',
     loadFailed: 'ソースコードを読み込めませんでした。',
-    copyBtn: 'コードをコピー',
+    copyTip: 'ソースコードをコピー',
     copiedToast: 'クリップボードにコピーしました。',
-    openGitHubBtn: '公開 GitHub',
-    openEditorBtn: 'Web エディタ',
-    closeAria: 'プレビューを閉じる',
+    openGitHubTip: '公開 GitHub リポジトリで開く',
+    openEditorTip: 'Web エディタで開く',
+    saveTip: 'ローカルブラウザに保存 (⌘S / Ctrl+S)',
     linesUnit: '行',
   },
   ko: {
+    backTip: '목록으로 돌아가기 (Esc)',
+    renameTip: '파일 이름 변경',
     readOnlyBadge: '읽기 전용 미리보기',
     loading: '소스 코드를 불러오는 중…',
     loadFailed: '소스 코드를 불러올 수 없습니다.',
-    copyBtn: '코드 복사',
+    copyTip: '소스 코드 복사',
     copiedToast: '클립보드에 복사되었습니다.',
-    openGitHubBtn: '공개 GitHub',
-    openEditorBtn: '웹 에디터',
-    closeAria: '미리보기 닫기',
+    openGitHubTip: '공개 GitHub 저장소에서 열기',
+    openEditorTip: '웹 에디터에서 열기',
+    saveTip: '로컬 브라우저에 저장 (⌘S / Ctrl+S)',
     linesUnit: '줄',
   },
   de: {
+    backTip: 'Zurück zur Liste (Esc)',
+    renameTip: 'Dateiname ändern',
     readOnlyBadge: 'Schreibgeschützte Vorschau',
     loading: 'Quellcode wird geladen…',
     loadFailed: 'Quellcode konnte nicht geladen werden.',
-    copyBtn: 'Code kopieren',
+    copyTip: 'Quellcode kopieren',
     copiedToast: 'Quellcode in die Zwischenablage kopiert.',
-    openGitHubBtn: 'GitHub',
-    openEditorBtn: 'Web-Editor',
-    closeAria: 'Vorschau schließen',
+    openGitHubTip: 'Auf GitHub öffnen',
+    openEditorTip: 'Im Web-Editor öffnen',
+    saveTip: 'Im lokalen Browser speichern (⌘S / Ctrl+S)',
     linesUnit: 'Zeilen',
   },
   es: {
+    backTip: 'Volver a la lista (Esc)',
+    renameTip: 'Cambiar nombre de archivo',
     readOnlyBadge: 'Vista previa de solo lectura',
     loading: 'Cargando código fuente…',
     loadFailed: 'No se pudo cargar el código fuente.',
-    copyBtn: 'Copiar código',
+    copyTip: 'Copiar código fuente',
     copiedToast: 'Código copiado al portapapeles.',
-    openGitHubBtn: 'GitHub público',
-    openEditorBtn: 'Editor web',
-    closeAria: 'Cerrar vista previa',
+    openGitHubTip: 'Abrir en GitHub público',
+    openEditorTip: 'Abrir en el editor web',
+    saveTip: 'Guardar en navegador local (⌘S / Ctrl+S)',
     linesUnit: 'líneas',
   },
   fr: {
+    backTip: 'Retour à la liste (Esc)',
+    renameTip: 'Renommer le fichier',
     readOnlyBadge: 'Aperçu en lecture seule',
     loading: 'Chargement du code source…',
     loadFailed: 'Impossible de charger le code source.',
-    copyBtn: 'Copier le code',
+    copyTip: 'Copier le code source',
     copiedToast: 'Code copié dans le presse-papiers.',
-    openGitHubBtn: 'GitHub public',
-    openEditorBtn: 'Éditeur web',
-    closeAria: 'Fermer l’aperçu',
+    openGitHubTip: 'Ouvrir sur GitHub public',
+    openEditorTip: 'Ouvrir dans l’éditeur web',
+    saveTip: 'Enregistrer dans le navigateur local (⌘S / Ctrl+S)',
     linesUnit: 'lignes',
   },
   'pt-BR': {
+    backTip: 'Voltar para a lista (Esc)',
+    renameTip: 'Renomear arquivo',
     readOnlyBadge: 'Visualização somente leitura',
     loading: 'Carregando código-fonte…',
     loadFailed: 'Não foi possível carregar o código-fonte.',
-    copyBtn: 'Copiar código',
+    copyTip: 'Copiar código-fonte',
     copiedToast: 'Código copiado para a área de transferência.',
-    openGitHubBtn: 'GitHub público',
-    openEditorBtn: 'Editor web',
-    closeAria: 'Fechar visualização',
+    openGitHubTip: 'Abrir no GitHub público',
+    openEditorTip: 'Abrir no editor web',
+    saveTip: 'Salvar no navegador local (⌘S / Ctrl+S)',
     linesUnit: 'linhas',
   },
   ru: {
+    backTip: 'Назад к списку (Esc)',
+    renameTip: 'Переименовать файл',
     readOnlyBadge: 'Просмотр (только чтение)',
     loading: 'Загрузка исходного кода…',
     loadFailed: 'Не удалось загрузить исходный код.',
-    copyBtn: 'Копировать код',
+    copyTip: 'Копировать исходный код',
     copiedToast: 'Код скопирован в буфер обмена.',
-    openGitHubBtn: 'Публичный GitHub',
-    openEditorBtn: 'Веб-редактор',
-    closeAria: 'Закрыть просмотр',
+    openGitHubTip: 'Открыть в публичном GitHub',
+    openEditorTip: 'Открыть в веб-редакторе',
+    saveTip: 'Сохранить в локальном браузере (⌘S / Ctrl+S)',
     linesUnit: 'строк',
   },
 }
 
-const MODAL_ID = 'mm-capability-source-viewer-overlay'
-
-function closeExistingViewer(): void {
-  document.getElementById(MODAL_ID)?.remove()
+function resolveThemeMode(): 'light' | 'dark' {
+  const root = document.documentElement
+  const dataTheme = root.getAttribute('data-theme')
+  if (dataTheme === 'dark') return 'dark'
+  if (dataTheme === 'light') return 'light'
+  if (root.classList.contains('dark')) return 'dark'
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
-function countLines(text: string): number {
-  return text.replace(/\r\n/g, '\n').split('\n').length
-}
+let activeTeardown: (() => void) | null = null
+let activeEditorHandle: ActiveExtensionEditorHandle | null = null
 
-function renderCodeLines(container: HTMLElement, sourceText: string): number {
-  container.replaceChildren()
-  const lines = sourceText.replace(/\r\n/g, '\n').split('\n')
-  const table = document.createElement('div')
-  table.className = 'font-mono text-xs leading-5'
-
-  for (let i = 0; i < lines.length; i += 1) {
-    const lineRow = document.createElement('div')
-    lineRow.className = 'flex hover:bg-mm-ink/[0.03]'
-
-    const gutter = document.createElement('span')
-    gutter.className = 'w-12 shrink-0 select-none pr-3 text-right text-[11px] text-mm-text-muted/70'
-    gutter.textContent = String(i + 1)
-
-    const codeSpan = document.createElement('span')
-    codeSpan.className = 'min-w-0 flex-1 whitespace-pre-wrap break-all pr-4 text-mm-ink'
-    codeSpan.textContent = lines[i] || ' '
-
-    lineRow.append(gutter, codeSpan)
-    table.append(lineRow)
-  }
-
-  container.append(table)
-  return lines.length
-}
-
-function normalizeEditableFilename(raw: string, kind: 'script' | 'skill'): string {
-  const trimmed = raw.trim().replace(/[\\/]/g, '-')
-  if (!trimmed) {
-    return kind === 'skill' ? 'my-page-workflow.skill.md' : 'my-local-helper.ts'
-  }
-  if (kind === 'skill') {
-    return isManagedSkillFilename(trimmed) ? trimmed : toManagedSkillFilename(trimmed)
-  }
-  if (isManagedScriptFilename(trimmed)) {
-    return trimmed
-  }
-  return `${trimmed.replace(/\.+$/, '')}.ts`
+/**
+ * Return the currently mounted Capabilities CodeMirror 6 editor WebMCP handle, or `null` when on the list view.
+ * @returns Active editor handle or `null`
+ */
+export function getActiveExtensionEditorHandle(): ActiveExtensionEditorHandle | null {
+  return activeEditorHandle
 }
 
 /**
- * Open the built-in create modal for a brand-new browser-local Userscript or WebMCP Skill.
- * @param params Creation options (`kind`, optional `toast` and `onSaved` callback)
- * @returns Promise resolved once the modal is mounted
+ * Close the active Capabilities in-page CodeMirror editor subview and return to the Capabilities list view.
  */
-export async function openCreateLocalCapabilityModal(params: { kind: 'script' | 'skill'; toast?: MmToast; onSaved?: () => void }): Promise<void> {
+export function closeCapabilitySourceViewer(): void {
+  activeEditorHandle = null
+  if (activeTeardown) {
+    const fn = activeTeardown
+    activeTeardown = null
+    fn()
+  }
+}
+
+function resolveFixedExtension(initialFile: string, kind: 'script' | 'skill'): string {
+  if (kind === 'skill') {
+    return '.skill.md'
+  }
+  return /\.js$/i.test(initialFile.trim()) ? '.js' : '.ts'
+}
+
+function extractFilenameStem(raw: string, kind: 'script' | 'skill', fixedExt: string): string {
+  let stem = raw.trim().replace(/[\\/]/g, '-')
+  if (stem.toLowerCase().endsWith(fixedExt.toLowerCase())) {
+    stem = stem.slice(0, stem.length - fixedExt.length)
+  } else if (kind === 'skill') {
+    stem = stem.replace(/\.(?:skill\.md|md)$/i, '')
+  } else {
+    stem = stem.replace(/\.(?:ts|js)$/i, '')
+  }
+  stem = stem.replace(/\.+$/, '').trim()
+  if (!stem) {
+    return kind === 'skill' ? 'my-page-workflow' : 'my-local-helper'
+  }
+  return stem
+}
+
+function buildFilenameWithFixedExtension(raw: string, kind: 'script' | 'skill', fixedExt: string): string {
+  const stem = extractFilenameStem(raw, kind, fixedExt)
+  const candidate = `${stem}${fixedExt}`
+  if (kind === 'skill') {
+    return isManagedSkillFilename(candidate) ? candidate : toManagedSkillFilename(stem)
+  }
+  return isManagedScriptFilename(candidate) ? candidate : `${stem}.ts`
+}
+
+/**
+ * Open the built-in Capabilities inner editor page to author a brand-new browser-local Userscript or WebMCP Skill.
+ * @param params Creation options (`kind`, optional `toast` and `onSaved` callback)
+ * @returns Promise resolved once the CodeMirror 6 + TypeScript 5.9 editor subview is mounted
+ */
+export async function openCreateLocalCapabilityModal(params: {
+  kind: 'script' | 'skill'
+  file?: string
+  initialContent?: string
+  initialWildcardRule?: string
+  toast?: MmToast
+  onSaved?: () => void
+}): Promise<void> {
   const localCopy = getLocalWorkspaceCopy()
-  const defaultFile = params.kind === 'skill' ? 'my-page-workflow.skill.md' : 'my-local-helper.ts'
+  const defaultFile = params.file?.trim() || (params.kind === 'skill' ? 'my-page-workflow.skill.md' : 'my-local-helper.ts')
   return openCapabilitySourceViewer({
     kind: params.kind,
     file: defaultFile,
@@ -232,135 +352,297 @@ export async function openCreateLocalCapabilityModal(params: { kind: 'script' | 
     scriptKey: LOCAL_WORKSPACE_SCRIPT_KEY,
     serviceLabel: localCopy.serviceLabel,
     createNew: true,
+    ...(params.initialContent !== undefined ? { initialContent: params.initialContent } : {}),
+    ...(params.initialWildcardRule !== undefined ? { initialWildcardRule: params.initialWildcardRule } : {}),
     toast: params.toast,
     onSaved: params.onSaved,
   })
 }
 
 /**
- * Open an in-extension source code modal:
- * - Browser-local capabilities (`scriptKey === "local"`): full editable code editor with `Tab` indentation and instant browser persistence.
- * - Remote capabilities: read-only numbered source code viewer (supports public `x-script-key` Team Demo workspaces without login).
+ * Open the Capabilities in-page CodeMirror 6 + TypeScript 5.9 subview (shares the exact same editor engine,
+ * `GM_*`/`GME_*`/DOM typings, autocomplete, signature help, hover quick-info, and live TS diagnostics as Web `/editor`).
  * @param target Script or Skill metadata to inspect or edit
- * @returns Promise resolved when initial content load finishes
+ * @returns Promise resolved when initial content finishes loading into CodeMirror
  */
 export async function openCapabilitySourceViewer(target: CapabilitySourceViewTarget): Promise<void> {
-  closeExistingViewer()
+  closeCapabilitySourceViewer()
+
+  const hostApp = document.querySelector('mm-scripts-app')
+  const listView = hostApp?.querySelector<HTMLElement>('[data-ref="scripts-list-view"]')
+  const editorViewHost = hostApp?.querySelector<HTMLElement>('[data-ref="scripts-editor-view"]')
+  if (!listView || !editorViewHost) {
+    return
+  }
+
   const labels = VIEWER_LABELS[currentLocale()] ?? VIEWER_LABELS.en
   const localCopy = getLocalWorkspaceCopy()
   const isEditableLocal = isLocalWorkspaceScriptKey(target.scriptKey) || target.createNew === true
+  const fixedExt = resolveFixedExtension(target.file, target.kind)
+  const initialNormalizedFile = isEditableLocal ? buildFilenameWithFixedExtension(target.file, target.kind, fixedExt) : target.file
+  const pathRef = { current: initialNormalizedFile }
+  const svcDisplay = target.serviceLabel || (isEditableLocal ? localCopy.serviceLabel : '')
+  let persistedFile = initialNormalizedFile
+  let persistedSkillId = target.skillId
 
-  const overlay = document.createElement('div')
-  overlay.id = MODAL_ID
-  overlay.className = 'fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]'
-  overlay.setAttribute('role', 'dialog')
-  overlay.setAttribute('aria-modal', 'true')
-  overlay.setAttribute('aria-label', target.file)
+  listView.classList.add('hidden')
+  editorViewHost.classList.remove('hidden')
+  editorViewHost.classList.add('flex')
+  editorViewHost.replaceChildren()
 
-  const dialog = document.createElement('div')
-  dialog.className = 'flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-mm-border-light bg-mm-surface shadow-2xl'
-
-  // Header
+  // 1. Minimal single-row header bar (filename text + pen icon to rename stem with locked suffix)
   const header = document.createElement('div')
-  header.className = 'flex flex-wrap items-center justify-between gap-3 border-b border-mm-border-light bg-mm-canvas/50 px-4 py-3'
+  header.className = 'mm-scripts-head'
 
-  const titleGroup = document.createElement('div')
-  titleGroup.className = 'flex min-w-0 items-center gap-2.5'
+  const leftGroup = document.createElement('div')
+  leftGroup.className = 'flex min-w-0 flex-1 items-center gap-2'
+
+  const backBtn = document.createElement('button')
+  backBtn.type = 'button'
+  backBtn.className = 'mm-icon-btn'
+  backBtn.setAttribute('aria-label', labels.backTip)
+  backBtn.setAttribute('data-mm-tooltip', labels.backTip)
+  backBtn.setAttribute('data-mm-tooltip-placement', 'bottom')
+  const backIcon = document.createElement('span')
+  backIcon.className = 'mm-icon-slot'
+  backIcon.setAttribute('data-icon', 'back')
+  backBtn.append(backIcon)
 
   const iconBadge = document.createElement('span')
   iconBadge.className =
     target.kind === 'skill'
-      ? 'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-purple-500/25 bg-purple-500/10 text-purple-500'
-      : 'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-mm-border-light bg-mm-surface text-mm-accent'
+      ? 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-purple-500/25 bg-purple-500/10 text-purple-500'
+      : 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-mm-accent/25 bg-mm-accent/10 text-mm-accent'
   const iconSlot = document.createElement('span')
-  iconSlot.className = 'mm-icon-slot !h-4 !w-4'
+  iconSlot.className = 'mm-icon-slot !h-3.5 !w-3.5 !text-current'
   iconSlot.setAttribute('data-icon', target.kind === 'skill' ? 'chatSparkle' : 'scripts')
   iconBadge.append(iconSlot)
 
-  const metaWrap = document.createElement('div')
-  metaWrap.className = 'min-w-0'
-
-  const topLine = document.createElement('div')
-  topLine.className = 'flex flex-wrap items-center gap-2'
-
-  const fileTitle = document.createElement('span')
-  fileTitle.className = 'truncate font-mono text-sm font-semibold text-mm-ink'
-  fileTitle.textContent = target.file
-  topLine.append(fileTitle)
-
-  if (target.version) {
-    const verPill = document.createElement('span')
-    verPill.className = 'rounded bg-mm-accent/12 px-1.5 py-0.5 font-mono text-[11px] font-medium text-mm-accent'
-    verPill.textContent = `v${target.version.replace(/^v/i, '')}`
-    topLine.append(verPill)
-  }
-
-  const modePill = document.createElement('span')
-  modePill.className = isEditableLocal
-    ? 'rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400'
-    : 'rounded border border-mm-border-light bg-mm-surface px-1.5 py-0.5 text-[11px] text-mm-text-muted'
-  modePill.textContent = isEditableLocal ? localCopy.editableBadge : labels.readOnlyBadge
-  topLine.append(modePill)
-
-  const subLine = document.createElement('div')
-  subLine.className = 'mt-0.5 flex items-center gap-2 truncate text-xs text-mm-text-muted'
-  const lineCountSpan = document.createElement('span')
-  lineCountSpan.textContent = labels.loading
-  subLine.append(lineCountSpan)
-  const svcDisplay = target.serviceLabel || (isEditableLocal ? localCopy.serviceLabel : '')
-  if (svcDisplay) {
-    const sep = document.createElement('span')
-    sep.textContent = '·'
-    const svcSpan = document.createElement('span')
-    svcSpan.className = 'truncate'
-    svcSpan.textContent = svcDisplay
-    subLine.append(sep, svcSpan)
-  }
-
-  metaWrap.append(topLine, subLine)
-  titleGroup.append(iconBadge, metaWrap)
-
-  // Header right actions
-  const actionsGroup = document.createElement('div')
-  actionsGroup.className = 'flex shrink-0 items-center gap-2'
-
+  let cmView: EditorView | null = null
   let loadedContent = ''
-  let editorTextarea: HTMLTextAreaElement | null = null
-  let filenameInput: HTMLInputElement | null = null
-  let urlRuleInput: HTMLInputElement | null = null
+  let isRenamingFilename = false
+  let stemInput: HTMLInputElement | null = null
+  let stemMirror: HTMLSpanElement | null = null
+  let extSpan: HTMLSpanElement | null = null
+  let renameBtn: HTMLButtonElement | null = null
+  let penIcon: HTMLSpanElement | null = null
 
-  const copyBtn = document.createElement('button')
-  copyBtn.type = 'button'
-  copyBtn.disabled = true
-  copyBtn.className =
-    'inline-flex items-center gap-1.5 rounded-lg border border-mm-border-light bg-mm-surface px-2.5 py-1.5 text-xs font-medium text-mm-secondary hover:border-mm-accent/40 hover:text-mm-ink disabled:opacity-40'
-  const copyIcon = document.createElement('span')
-  copyIcon.className = 'mm-icon-slot !h-3.5 !w-3.5'
-  copyIcon.setAttribute('data-icon', 'copy')
-  const copyText = document.createElement('span')
-  copyText.textContent = labels.copyBtn
-  copyBtn.append(copyIcon, copyText)
-  copyBtn.addEventListener('click', () => {
-    const currentText = editorTextarea ? editorTextarea.value : loadedContent
-    if (!currentText) return
-    void navigator.clipboard.writeText(currentText).then(() => {
-      target.toast?.show(labels.copiedToast, 'success')
+  const nameWrap = document.createElement('div')
+  const NAME_WRAP_REST_CLASS = 'inline-flex max-w-[65%] items-center rounded border border-transparent bg-transparent px-1.5 py-0.5 transition-colors'
+  const NAME_WRAP_EDIT_CLASS = 'inline-flex max-w-[65%] items-center rounded border border-mm-accent bg-mm-canvas/90 px-1.5 py-0.5 transition-colors'
+  nameWrap.className = NAME_WRAP_REST_CLASS
+
+  const readOnlyTitleSpan = document.createElement('span')
+  readOnlyTitleSpan.className = 'truncate font-mono text-xs font-semibold leading-5 text-mm-ink'
+  readOnlyTitleSpan.textContent = pathRef.current
+
+  const syncFilenameDisplay = (fullFilename: string): void => {
+    readOnlyTitleSpan.textContent = fullFilename
+    if (stemInput && stemMirror) {
+      const nextStem = extractFilenameStem(fullFilename, target.kind, fixedExt)
+      stemInput.value = nextStem
+      stemMirror.textContent = nextStem || ' '
+    }
+  }
+
+  const dirtyDot = document.createElement('span')
+  dirtyDot.className = 'hidden h-2 w-2 shrink-0 rounded-full bg-amber-500'
+  dirtyDot.title = 'Unsaved changes'
+
+  const diagPill = document.createElement('span')
+  diagPill.className = 'hidden shrink-0 rounded border border-red-500/30 bg-red-500/10 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-red-500'
+
+  const languageCompartment = new Compartment()
+
+  const syncDirtyDot = (): void => {
+    if (!isEditableLocal) return
+    const docChanged = cmView ? cmView.state.doc.toString() !== loadedContent : false
+    const nameChanged = pathRef.current !== persistedFile
+    dirtyDot.classList.toggle('hidden', !(docChanged || nameChanged))
+  }
+
+  const exitRenameEditMode = (commit: boolean): void => {
+    if (!isEditableLocal || !isRenamingFilename || !stemInput || !stemMirror || !extSpan) {
+      return
+    }
+    isRenamingFilename = false
+    if (commit) {
+      const nextFile = buildFilenameWithFixedExtension(stemInput.value, target.kind, fixedExt)
+      pathRef.current = nextFile
+      syncFilenameDisplay(nextFile)
+      syncDirtyDot()
+      if (cmView) {
+        cmView.dispatch({
+          effects: languageCompartment.reconfigure(buildCodeMirrorLanguage(undefined, nextFile)),
+        })
+        forceLinting(cmView)
+      }
+    } else {
+      syncFilenameDisplay(pathRef.current)
+    }
+    stemInput.readOnly = true
+    stemInput.tabIndex = -1
+    stemInput.classList.add('pointer-events-none')
+    stemInput.setSelectionRange(0, 0)
+    nameWrap.className = NAME_WRAP_REST_CLASS
+    extSpan.classList.remove('text-mm-text-muted')
+    extSpan.classList.add('text-mm-ink')
+    penIcon?.classList.remove('!text-mm-accent')
+  }
+
+  const enterRenameEditMode = (): void => {
+    if (!isEditableLocal || !stemInput || !stemMirror || !extSpan) {
+      return
+    }
+    isRenamingFilename = true
+    syncFilenameDisplay(pathRef.current)
+    nameWrap.className = NAME_WRAP_EDIT_CLASS
+    extSpan.classList.remove('text-mm-ink')
+    extSpan.classList.add('text-mm-text-muted')
+    penIcon?.classList.add('!text-mm-accent')
+    stemInput.readOnly = false
+    stemInput.tabIndex = 0
+    stemInput.classList.remove('pointer-events-none')
+    stemInput.focus()
+    stemInput.select()
+  }
+
+  if (isEditableLocal) {
+    const initialStem = extractFilenameStem(pathRef.current, target.kind, fixedExt)
+    const stemGrid = document.createElement('span')
+    stemGrid.style.display = 'inline-grid'
+    stemGrid.style.alignItems = 'center'
+    stemGrid.className = 'min-w-0'
+
+    stemMirror = document.createElement('span')
+    stemMirror.style.gridArea = '1 / 1'
+    stemMirror.setAttribute('aria-hidden', 'true')
+    stemMirror.className = 'pointer-events-none invisible m-0 whitespace-pre border-0 p-0 pr-[1px] font-mono text-xs font-semibold leading-5'
+    stemMirror.textContent = initialStem || ' '
+
+    stemInput = document.createElement('input')
+    stemInput.type = 'text'
+    stemInput.size = 1
+    stemInput.readOnly = true
+    stemInput.tabIndex = -1
+    stemInput.spellcheck = false
+    stemInput.value = initialStem
+    stemInput.style.gridArea = '1 / 1'
+    stemInput.setAttribute('aria-label', localCopy.filenameLabel)
+    stemInput.className =
+      'pointer-events-none m-0 w-full min-w-[1ch] appearance-none border-0 bg-transparent p-0 pr-[1px] font-mono text-xs font-semibold leading-5 text-mm-ink outline-none'
+
+    stemGrid.append(stemMirror, stemInput)
+
+    extSpan = document.createElement('span')
+    extSpan.className = 'm-0 shrink-0 select-none border-0 p-0 font-mono text-xs font-semibold leading-5 text-mm-ink'
+    extSpan.textContent = fixedExt
+
+    nameWrap.append(stemGrid, extSpan)
+    nameWrap.addEventListener('dblclick', () => {
+      if (!isRenamingFilename) {
+        enterRenameEditMode()
+      }
     })
-  })
-  actionsGroup.append(copyBtn)
+
+    stemInput.addEventListener('input', () => {
+      if (!stemInput || !stemMirror) return
+      stemMirror.textContent = stemInput.value || ' '
+    })
+    stemInput.addEventListener('keydown', (e) => {
+      if (!isRenamingFilename) return
+      if (e.key === 'Enter') {
+        e.preventDefault()
+        e.stopPropagation()
+        exitRenameEditMode(true)
+        cmView?.focus()
+      } else if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        exitRenameEditMode(false)
+        cmView?.focus()
+      }
+    })
+    stemInput.addEventListener('blur', () => {
+      if (isRenamingFilename) {
+        exitRenameEditMode(true)
+      }
+    })
+
+    renameBtn = document.createElement('button')
+    renameBtn.type = 'button'
+    renameBtn.className = 'mm-icon-btn !h-6 !w-6'
+    renameBtn.setAttribute('aria-label', labels.renameTip)
+    renameBtn.setAttribute('data-mm-tooltip', labels.renameTip)
+    renameBtn.setAttribute('data-mm-tooltip-placement', 'bottom')
+    penIcon = document.createElement('span')
+    penIcon.className = 'mm-icon-slot !h-3.5 !w-3.5 text-mm-icon'
+    penIcon.setAttribute('data-icon', 'editor')
+    renameBtn.append(penIcon)
+    renameBtn.addEventListener('mousedown', (e) => {
+      if (isRenamingFilename) {
+        e.preventDefault()
+      }
+    })
+    renameBtn.addEventListener('click', () => {
+      if (isRenamingFilename) {
+        exitRenameEditMode(true)
+        cmView?.focus()
+      } else {
+        enterRenameEditMode()
+      }
+    })
+  } else {
+    nameWrap.append(readOnlyTitleSpan)
+  }
+
+  leftGroup.append(backBtn, iconBadge, nameWrap)
+  if (renameBtn) {
+    leftGroup.append(renameBtn)
+  }
+  leftGroup.append(dirtyDot, diagPill)
+
+  if (!isEditableLocal) {
+    const modePill = document.createElement('span')
+    modePill.className = 'shrink-0 rounded border border-mm-border-light bg-mm-canvas px-1.5 py-0.5 text-[10px] leading-none text-mm-text-muted'
+    modePill.textContent = labels.readOnlyBadge
+    leftGroup.append(modePill)
+  }
+
+  // Right icon-only action toolbar with tooltips
+  const actionsGroup = document.createElement('div')
+  actionsGroup.className = 'flex shrink-0 items-center gap-1.5'
+
+  if (target.kind === 'script' && !target.createNew) {
+    const rulesBtn = document.createElement('button')
+    rulesBtn.type = 'button'
+    rulesBtn.className = 'mm-icon-btn'
+    rulesBtn.setAttribute('aria-label', t('scripts.manageLocalRules'))
+    rulesBtn.setAttribute('data-mm-tooltip', t('scripts.manageLocalRules'))
+    rulesBtn.setAttribute('data-mm-tooltip-placement', 'bottom')
+    const rulesIcon = document.createElement('span')
+    rulesIcon.className = 'mm-icon-slot'
+    rulesIcon.setAttribute('data-icon', 'rulesManage')
+    rulesBtn.append(rulesIcon)
+    rulesBtn.addEventListener('click', () => {
+      navigateExtensionPage(buildRulesPageScriptUrl(target.scriptKey, pathRef.current))
+    })
+    actionsGroup.append(rulesBtn)
+  }
 
   let saveBtn: HTMLButtonElement | null = null
   if (isEditableLocal) {
     saveBtn = document.createElement('button')
     saveBtn.type = 'button'
     saveBtn.disabled = true
-    saveBtn.className = 'mm-btn-primary !px-3 !py-1.5 !text-xs inline-flex items-center gap-1.5 disabled:opacity-40'
+    saveBtn.className = 'mm-icon-btn !bg-mm-accent !text-white hover:!opacity-90 disabled:opacity-40'
+    saveBtn.setAttribute('aria-label', labels.saveTip)
+    saveBtn.setAttribute('data-mm-tooltip', labels.saveTip)
+    saveBtn.setAttribute('data-mm-tooltip-placement', 'bottom')
     const saveIcon = document.createElement('span')
-    saveIcon.className = 'mm-icon-slot !h-3.5 !w-3.5'
-    saveIcon.setAttribute('data-icon', 'check')
-    const saveText = document.createElement('span')
-    saveText.textContent = localCopy.saveBtn
-    saveBtn.append(saveIcon, saveText)
+    saveIcon.className = 'mm-icon-slot !h-4 !w-4 !text-white'
+    saveIcon.setAttribute('data-icon', 'save')
+    saveBtn.append(saveIcon)
     actionsGroup.append(saveBtn)
   } else {
     const isOfficialDemo = isOfficialDemoEndpoint({ baseUrl: target.serviceUrl, scriptKey: target.scriptKey })
@@ -369,109 +651,81 @@ export async function openCapabilitySourceViewer(target: CapabilitySourceViewTar
       extLink.href = isOfficialDemo ? buildOfficialDemoGitHubFileUrl(target.file) : `${target.serviceUrl!.replace(/\/+$/, '')}/editor?file=${encodeURIComponent(target.file)}`
       extLink.target = '_blank'
       extLink.rel = 'noopener noreferrer'
-      extLink.className =
-        'inline-flex items-center gap-1 rounded-lg border border-mm-border-light bg-mm-surface px-2.5 py-1.5 text-xs font-medium text-mm-secondary no-underline hover:border-mm-accent/40 hover:text-mm-ink'
-      const extText = document.createElement('span')
-      extText.textContent = isOfficialDemo ? labels.openGitHubBtn : labels.openEditorBtn
+      extLink.className = 'mm-icon-btn no-underline'
+      const extTip = isOfficialDemo ? labels.openGitHubTip : labels.openEditorTip
+      extLink.setAttribute('aria-label', extTip)
+      extLink.setAttribute('data-mm-tooltip', extTip)
+      extLink.setAttribute('data-mm-tooltip-placement', 'bottom')
       const extIcon = document.createElement('span')
-      extIcon.className = 'mm-icon-slot !h-3.5 !w-3.5'
+      extIcon.className = 'mm-icon-slot'
       extIcon.setAttribute('data-icon', 'externalLink')
-      extLink.append(extText, extIcon)
+      extLink.append(extIcon)
       actionsGroup.append(extLink)
     }
   }
 
-  const closeBtn = document.createElement('button')
-  closeBtn.type = 'button'
-  closeBtn.className = 'mm-icon-btn'
-  closeBtn.setAttribute('aria-label', labels.closeAria)
-  const closeIcon = document.createElement('span')
-  closeIcon.className = 'mm-icon-slot'
-  closeIcon.setAttribute('data-icon', 'close')
-  closeBtn.append(closeIcon)
-  actionsGroup.append(closeBtn)
+  header.append(leftGroup, actionsGroup)
+  editorViewHost.append(header)
 
-  header.append(titleGroup, actionsGroup)
-  dialog.append(header)
-
-  // Metadata inputs bar when creating a new local capability
-  if (isEditableLocal && target.createNew) {
-    const metaBar = document.createElement('div')
-    metaBar.className = 'grid grid-cols-1 gap-3 border-b border-mm-border-light bg-mm-surface px-4 py-2.5 sm:grid-cols-2'
-
-    const fileGroup = document.createElement('label')
-    fileGroup.className = 'flex flex-col gap-1'
-    const fileLbl = document.createElement('span')
-    fileLbl.className = 'text-[11px] font-medium text-mm-text-muted'
-    fileLbl.textContent = localCopy.filenameLabel
-    filenameInput = document.createElement('input')
-    filenameInput.type = 'text'
-    filenameInput.value = target.file
-    filenameInput.spellcheck = false
-    filenameInput.className = 'rounded-md border border-mm-border-light bg-mm-canvas px-2.5 py-1.5 font-mono text-xs text-mm-ink outline-none focus:border-mm-accent'
-    filenameInput.addEventListener('input', () => {
-      fileTitle.textContent = filenameInput?.value.trim() || target.file
-    })
-    fileGroup.append(fileLbl, filenameInput)
-    metaBar.append(fileGroup)
-
-    if (target.kind === 'script') {
-      const ruleGroup = document.createElement('label')
-      ruleGroup.className = 'flex flex-col gap-1'
-      const ruleLbl = document.createElement('span')
-      ruleLbl.className = 'text-[11px] font-medium text-mm-text-muted'
-      ruleLbl.textContent = localCopy.urlRuleLabel
-      urlRuleInput = document.createElement('input')
-      urlRuleInput.type = 'text'
-      urlRuleInput.placeholder = '*://*.example.com/*'
-      urlRuleInput.spellcheck = false
-      urlRuleInput.className = 'rounded-md border border-mm-border-light bg-mm-canvas px-2.5 py-1.5 font-mono text-xs text-mm-ink outline-none focus:border-mm-accent'
-      ruleGroup.append(ruleLbl, urlRuleInput)
-      metaBar.append(ruleGroup)
-    }
-
-    dialog.append(metaBar)
-  }
-
-  // Code body
-  const body = document.createElement('div')
-  body.className = 'flex min-h-[320px] flex-1 flex-col overflow-auto bg-mm-canvas'
+  // 3. Full-height CodeMirror 6 + TypeScript 5.9 container
+  const cmMount = document.createElement('div')
+  cmMount.className = 'h-full min-h-0 flex-1 overflow-hidden bg-mm-surface'
   const loadingMsg = document.createElement('div')
-  loadingMsg.className = 'px-5 py-8 text-center text-xs text-mm-text-muted'
+  loadingMsg.className = 'px-5 py-10 text-center text-xs text-mm-text-muted'
   loadingMsg.textContent = labels.loading
-  body.append(loadingMsg)
+  cmMount.append(loadingMsg)
+  editorViewHost.append(cmMount)
 
-  dialog.append(body)
-  overlay.append(dialog)
-  document.body.append(overlay)
-  hydrateMmIcons(overlay)
+  hydrateMmIcons(editorViewHost)
 
-  const cleanup = (): void => {
-    window.removeEventListener('keydown', onKeyDown)
-    overlay.remove()
+  let themeObserver: MutationObserver | null = null
+  let destroyed = false
+  let latestDiagnostics: ScriptTsDiagnostic[] = []
+  let isCreateNewSession = Boolean(target.createNew)
+
+  const teardown = (): void => {
+    if (destroyed) return
+    destroyed = true
+    activeEditorHandle = null
+    window.removeEventListener('keydown', onWindowKeyDown)
+    themeObserver?.disconnect()
+    themeObserver = null
+    cmView?.destroy()
+    cmView = null
+    editorViewHost.replaceChildren()
+    editorViewHost.classList.add('hidden')
+    editorViewHost.classList.remove('flex')
+    listView.classList.remove('hidden')
   }
+  activeTeardown = teardown
 
-  const handleSaveLocal = async (): Promise<void> => {
-    if (!isEditableLocal || !editorTextarea || !saveBtn || saveBtn.disabled) {
-      return
+  backBtn.addEventListener('click', () => {
+    closeCapabilitySourceViewer()
+  })
+
+  const handleSaveLocal = async (options?: { stayOpen?: boolean }): Promise<string> => {
+    if (!isEditableLocal || !cmView || !saveBtn || saveBtn.disabled) {
+      throw new Error('Editor is not ready or is in read-only mode.')
     }
-    const content = editorTextarea.value
+    const content = cmView.state.doc.toString()
     if (!content.trim()) {
-      return
+      throw new Error('Buffer content cannot be empty.')
     }
-    const finalFile = normalizeEditableFilename(filenameInput ? filenameInput.value : target.file, target.kind)
-    const labelSpan = saveBtn.querySelector('span:last-child')
+    if (isRenamingFilename) {
+      exitRenameEditMode(true)
+    }
+    const finalFile = buildFilenameWithFixedExtension(pathRef.current, target.kind, fixedExt)
+    pathRef.current = finalFile
     saveBtn.disabled = true
-    if (labelSpan) labelSpan.textContent = localCopy.savingBtn
 
     try {
       if (target.kind === 'skill') {
         const stem = finalFile.replace(/\.skill\.md$/i, '').trim() || 'local-skill'
-        const skillId = target.skillId && target.skillId.startsWith('local:') ? target.skillId : `local:${stem}`
+        const nextSkillId = `local:${stem}`
         const res = await sendShellMessage({
           type: 'AGENT_SKILLS_UPSERT',
           details: {
-            id: skillId,
+            id: nextSkillId,
             target: 'local',
             filename: finalFile,
             content,
@@ -480,6 +734,13 @@ export async function openCapabilitySourceViewer(target: CapabilitySourceViewTar
         if (!res.ok) {
           throw new Error(res.error)
         }
+        if (!isCreateNewSession && persistedSkillId && persistedSkillId !== nextSkillId && persistedSkillId.startsWith('local:')) {
+          await sendShellMessage({
+            type: 'AGENT_SKILLS_DELETE',
+            details: { id: persistedSkillId, scriptKey: LOCAL_WORKSPACE_SCRIPT_KEY, filename: persistedFile },
+          }).catch(() => undefined)
+        }
+        persistedSkillId = nextSkillId
       } else {
         const res = await sendShellMessage({
           type: 'AGENT_SCRIPTS_UPSERT',
@@ -488,48 +749,79 @@ export async function openCapabilitySourceViewer(target: CapabilitySourceViewTar
             file: finalFile,
             content,
             enabled: true,
-            ...(urlRuleInput?.value.trim() ? { wildcardRule: urlRuleInput.value.trim() } : {}),
+            ...(target.initialWildcardRule?.trim() ? { wildcardRule: target.initialWildcardRule.trim() } : {}),
           },
         })
         if (!res.ok) {
           throw new Error(res.error)
         }
+        if (!isCreateNewSession && persistedFile && persistedFile !== finalFile) {
+          await sendShellMessage({
+            type: 'AGENT_SCRIPTS_DELETE',
+            details: { scriptKey: LOCAL_WORKSPACE_SCRIPT_KEY, file: persistedFile },
+          }).catch(() => undefined)
+        }
       }
+      loadedContent = content
+      persistedFile = finalFile
+      syncFilenameDisplay(finalFile)
+      dirtyDot.classList.add('hidden')
       target.toast?.show(localCopy.savedToast, 'success')
       target.onSaved?.()
-      cleanup()
+      if (isCreateNewSession && !options?.stayOpen) {
+        closeCapabilitySourceViewer()
+      } else {
+        isCreateNewSession = false
+      }
+      return finalFile
     } catch (err) {
       target.toast?.show(err instanceof Error ? err.message : labels.loadFailed, 'error')
-      saveBtn.disabled = false
-      if (labelSpan) labelSpan.textContent = localCopy.saveBtn
+      throw err
+    } finally {
+      if (!destroyed && saveBtn) {
+        saveBtn.disabled = false
+      }
     }
   }
 
   saveBtn?.addEventListener('click', () => {
-    void handleSaveLocal()
+    void handleSaveLocal().catch(() => undefined)
   })
 
-  const onKeyDown = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape') {
+  const onSaveRef = {
+    current: isEditableLocal
+      ? () => {
+          void handleSaveLocal().catch(() => undefined)
+        }
+      : undefined,
+  }
+
+  const onWindowKeyDown = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape' && !cmMount.querySelector('.cm-panels') && !cmMount.querySelector('.cm-tooltip-autocomplete')) {
       e.preventDefault()
-      cleanup()
+      closeCapabilitySourceViewer()
       return
     }
     if (isEditableLocal && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
       e.preventDefault()
-      void handleSaveLocal()
+      void handleSaveLocal().catch(() => undefined)
     }
   }
-  window.addEventListener('keydown', onKeyDown)
-  closeBtn.addEventListener('click', cleanup)
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) {
-      cleanup()
-    }
-  })
+  window.addEventListener('keydown', onWindowKeyDown)
+
+  // Warm up shared TypeScript 5.9 Web Worker with full `GM_*` / `GME_*` / DOM ambient typings in parallel
+  if (isTypeScriptIntelligenceFile(pathRef.current)) {
+    void syncTsWorkerExtraLibs(EXTENSION_EXTRA_LIBS).then(() => {
+      if (!destroyed && cmView) {
+        forceLinting(cmView)
+      }
+    })
+  }
 
   try {
-    if (target.createNew) {
+    if (target.initialContent !== undefined) {
+      loadedContent = target.initialContent
+    } else if (target.createNew) {
       loadedContent = target.kind === 'skill' ? buildDefaultLocalSkillTemplate() : buildDefaultLocalScriptTemplate()
     } else if (target.kind === 'skill') {
       const res = await sendShellMessage({
@@ -553,52 +845,232 @@ export async function openCapabilitySourceViewer(target: CapabilitySourceViewTar
       loadedContent = typeof payload?.content === 'string' ? payload.content : ''
     }
 
+    if (destroyed) {
+      return
+    }
     if (!loadedContent && !target.createNew) {
       throw new Error(labels.loadFailed)
     }
 
-    if (isEditableLocal) {
-      editorTextarea = document.createElement('textarea')
-      editorTextarea.value = loadedContent
-      editorTextarea.spellcheck = false
-      editorTextarea.className = 'min-h-[340px] w-full flex-1 resize-none border-0 bg-mm-canvas p-4 font-mono text-xs leading-5 text-mm-ink outline-none'
-      editorTextarea.addEventListener('keydown', (e) => {
-        if (e.key === 'Tab') {
-          e.preventDefault()
-          const ta = e.currentTarget as HTMLTextAreaElement
-          const start = ta.selectionStart
-          const end = ta.selectionEnd
-          ta.value = `${ta.value.slice(0, start)}  ${ta.value.slice(end)}`
-          ta.selectionStart = start + 2
-          ta.selectionEnd = start + 2
-          lineCountSpan.textContent = `${countLines(ta.value)} ${labels.linesUnit}`
-        }
-      })
-      editorTextarea.addEventListener('input', () => {
-        if (editorTextarea) {
-          lineCountSpan.textContent = `${countLines(editorTextarea.value)} ${labels.linesUnit}`
-        }
-      })
-      body.replaceChildren(editorTextarea)
-      lineCountSpan.textContent = `${countLines(loadedContent)} ${labels.linesUnit}`
-      copyBtn.disabled = false
-      if (saveBtn) saveBtn.disabled = false
-      if (filenameInput) {
-        filenameInput.focus()
-        filenameInput.select()
-      } else {
-        editorTextarea.focus()
+    cmMount.replaceChildren()
+    const themeCompartment = new Compartment()
+
+    const handleDiagnostics = (diagnostics: ScriptTsDiagnostic[]): void => {
+      latestDiagnostics = diagnostics
+      if (destroyed || !isTypeScriptIntelligenceFile(pathRef.current)) {
+        diagPill.classList.add('hidden')
+        return
       }
-    } else {
-      const count = renderCodeLines(body, loadedContent)
-      lineCountSpan.textContent = `${count} ${labels.linesUnit}`
-      copyBtn.disabled = false
+      const errCount = diagnostics.filter((d) => d.severity === 'error').length
+      if (errCount > 0) {
+        diagPill.classList.remove('hidden')
+        diagPill.textContent = `${errCount} error${errCount > 1 ? 's' : ''}`
+      } else {
+        diagPill.classList.add('hidden')
+      }
+    }
+
+    const startState = EditorState.create({
+      doc: loadedContent,
+      extensions: [
+        lineNumbers(),
+        highlightActiveLineGutter(),
+        highlightSpecialChars(),
+        history(),
+        foldGutter(),
+        drawSelection(),
+        EditorState.allowMultipleSelections.of(true),
+        indentOnInput(),
+        bracketMatching(),
+        closeBrackets(),
+        highlightActiveLine(),
+        highlightSelectionMatches(),
+        buildCodeMirrorKeymap(onSaveRef),
+        themeCompartment.of(buildCodeMirrorTheme(resolveThemeMode())),
+        languageCompartment.of(buildCodeMirrorLanguage(undefined, pathRef.current)),
+        EditorState.readOnly.of(!isEditableLocal),
+        EditorView.editable.of(isEditableLocal),
+        ...buildTypeScriptIntelligenceExtensions(pathRef, handleDiagnostics),
+        EditorView.updateListener.of((update) => {
+          if (isEditableLocal && update.docChanged) {
+            const isDirty = update.state.doc.toString() !== loadedContent || pathRef.current !== persistedFile
+            dirtyDot.classList.toggle('hidden', !isDirty)
+          }
+        }),
+      ],
+    })
+
+    cmView = new EditorView({
+      state: startState,
+      parent: cmMount,
+    })
+
+    activeEditorHandle = {
+      getSessionSnapshot() {
+        const docText = cmView ? cmView.state.doc.toString() : loadedContent
+        const lines = cmView ? cmView.state.doc.lines : docText.split('\n').length
+        return {
+          activeTab: pathRef.current,
+          kind: target.kind,
+          scriptKey: target.scriptKey,
+          serviceLabel: svcDisplay,
+          readOnly: !isEditableLocal,
+          createNew: isCreateNewSession,
+          hasUnsavedChanges: isEditableLocal && docText !== loadedContent,
+          lineCount: lines,
+          errorCount: latestDiagnostics.filter((d) => d.severity === 'error').length,
+          warningCount: latestDiagnostics.filter((d) => d.severity === 'warning').length,
+        }
+      },
+      getActiveBuffer() {
+        if (!cmView) {
+          return {
+            filename: pathRef.current,
+            kind: target.kind,
+            scriptKey: target.scriptKey,
+            readOnly: !isEditableLocal,
+            hasUnsavedChanges: false,
+            lineCount: loadedContent.split('\n').length,
+            cursorLine: 1,
+            cursorCol: 1,
+            content: loadedContent,
+          }
+        }
+        const headPos = cmView.state.selection.main.head
+        const lineObj = cmView.state.doc.lineAt(headPos)
+        const content = cmView.state.doc.toString()
+        return {
+          filename: pathRef.current,
+          kind: target.kind,
+          scriptKey: target.scriptKey,
+          readOnly: !isEditableLocal,
+          hasUnsavedChanges: isEditableLocal && content !== loadedContent,
+          lineCount: cmView.state.doc.lines,
+          cursorLine: lineObj.number,
+          cursorCol: headPos - lineObj.from + 1,
+          content,
+        }
+      },
+      async getDiagnostics() {
+        const docText = cmView ? cmView.state.doc.toString() : loadedContent
+        if (!isTypeScriptIntelligenceFile(pathRef.current)) {
+          return { activeTab: pathRef.current, errorCount: 0, warningCount: 0, diagnostics: [] }
+        }
+        await syncTsWorkerExtraLibs(EXTENSION_EXTRA_LIBS)
+        const fresh = await requestTsDiagnostics(pathRef.current, docText)
+        latestDiagnostics = fresh
+        handleDiagnostics(fresh)
+        return {
+          activeTab: pathRef.current,
+          errorCount: fresh.filter((d) => d.severity === 'error').length,
+          warningCount: fresh.filter((d) => d.severity === 'warning').length,
+          diagnostics: fresh,
+        }
+      },
+      applyBuffer(nextContent, options) {
+        if (!isEditableLocal || !cmView) {
+          throw new Error('Active capability is a read-only remote/Demo file. Call mm_capabilities_fork_to_local first to fork an editable copy into Local Browser workspace.')
+        }
+        if (options?.filename?.trim()) {
+          const normalized = buildFilenameWithFixedExtension(options.filename, target.kind, fixedExt)
+          pathRef.current = normalized
+          syncFilenameDisplay(normalized)
+          syncDirtyDot()
+          cmView.dispatch({
+            effects: languageCompartment.reconfigure(buildCodeMirrorLanguage(undefined, normalized)),
+          })
+        }
+        cmView.dispatch({
+          changes: { from: 0, to: cmView.state.doc.length, insert: nextContent },
+        })
+        forceLinting(cmView)
+        return {
+          filename: pathRef.current,
+          lineCount: cmView.state.doc.lines,
+          hasUnsavedChanges: nextContent !== loadedContent,
+        }
+      },
+      applyPatch(search, replace, replaceAll = false) {
+        if (!isEditableLocal || !cmView) {
+          throw new Error('Active capability is a read-only remote/Demo file. Call mm_capabilities_fork_to_local first to fork an editable copy into Local Browser workspace.')
+        }
+        const currentText = cmView.state.doc.toString()
+        if (!search || !currentText.includes(search)) {
+          throw new Error(`Search pattern not found in active buffer "${pathRef.current}". Call editor_get_active_buffer to inspect exact lines first.`)
+        }
+        const changes: Array<{ from: number; to: number; insert: string }> = []
+        let cursor = 0
+        while (cursor <= currentText.length) {
+          const foundIdx = currentText.indexOf(search, cursor)
+          if (foundIdx === -1) break
+          changes.push({ from: foundIdx, to: foundIdx + search.length, insert: replace })
+          if (!replaceAll) break
+          cursor = foundIdx + search.length
+        }
+        cmView.dispatch({ changes })
+        forceLinting(cmView)
+        const updatedText = cmView.state.doc.toString()
+        return {
+          filename: pathRef.current,
+          replacements: changes.length,
+          lineCount: cmView.state.doc.lines,
+          hasUnsavedChanges: updatedText !== loadedContent,
+        }
+      },
+      discardChanges() {
+        if (!isEditableLocal || !cmView) {
+          throw new Error('Active capability is read-only.')
+        }
+        cmView.dispatch({
+          changes: { from: 0, to: cmView.state.doc.length, insert: loadedContent },
+        })
+        forceLinting(cmView)
+        dirtyDot.classList.add('hidden')
+        return {
+          filename: pathRef.current,
+          lineCount: cmView.state.doc.lines,
+        }
+      },
+      navigateToLine(line) {
+        if (!cmView) {
+          throw new Error('CodeMirror editor is not mounted.')
+        }
+        const clampedLine = Math.max(1, Math.min(Math.floor(line), cmView.state.doc.lines))
+        const lineObj = cmView.state.doc.line(clampedLine)
+        cmView.dispatch({
+          selection: { anchor: lineObj.from },
+          effects: EditorView.scrollIntoView(lineObj.from, { y: 'center' }),
+        })
+        return { filename: pathRef.current, line: clampedLine }
+      },
+      async saveLocal() {
+        const savedFile = await handleSaveLocal({ stayOpen: true })
+        return { filename: savedFile, saved: true }
+      },
+      close() {
+        closeCapabilitySourceViewer()
+      },
+    }
+
+    themeObserver = new MutationObserver(() => {
+      cmView?.dispatch({
+        effects: themeCompartment.reconfigure(buildCodeMirrorTheme(resolveThemeMode())),
+      })
+    })
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'class'],
+    })
+
+    if (saveBtn) saveBtn.disabled = false
+    if (isEditableLocal) {
+      cmView.focus()
     }
   } catch (err) {
+    if (destroyed) return
     const errDiv = document.createElement('div')
-    errDiv.className = 'px-5 py-8 text-center text-xs text-red-500'
+    errDiv.className = 'px-5 py-10 text-center text-xs text-red-500'
     errDiv.textContent = err instanceof Error ? err.message : labels.loadFailed
-    body.replaceChildren(errDiv)
-    lineCountSpan.textContent = labels.loadFailed
+    cmMount.replaceChildren(errDiv)
   }
 }

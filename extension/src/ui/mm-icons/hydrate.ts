@@ -10,6 +10,7 @@ import iconAsterisk from '~icons/mdi/asterisk?raw'
 import iconAutoFix from '~icons/mdi/auto-fix?raw'
 import iconBackspaceOutline from '~icons/mdi/backspace-outline?raw'
 import iconBookOpenOutline from '~icons/mdi/book-open-outline?raw'
+import iconBookPlusOutline from '~icons/mdi/book-plus-outline?raw'
 import iconBugOutline from '~icons/mdi/bug-outline?raw'
 import iconCancel from '~icons/mdi/cancel?raw'
 import iconCheck from '~icons/mdi/check?raw'
@@ -22,11 +23,13 @@ import iconCloudDownloadOutline from '~icons/mdi/cloud-download-outline?raw'
 import iconCodeTags from '~icons/mdi/code-tags?raw'
 import iconCog from '~icons/mdi/cog?raw'
 import iconContentCopy from '~icons/mdi/content-copy?raw'
+import iconContentSaveOutline from '~icons/mdi/content-save-outline?raw'
 import iconCpu64Bit from '~icons/mdi/cpu-64-bit?raw'
 import iconDelete from '~icons/mdi/delete-outline?raw'
 import iconDragVertical from '~icons/mdi/drag-vertical?raw'
 import iconEyeOffOutline from '~icons/mdi/eye-off-outline?raw'
 import iconEyeOutline from '~icons/mdi/eye-outline?raw'
+import iconFilePlusOutline from '~icons/mdi/file-plus-outline?raw'
 import iconFingerprint from '~icons/mdi/fingerprint?raw'
 import iconHammerScrewdriver from '~icons/mdi/hammer-screwdriver?raw'
 import iconHelpCircleOutline from '~icons/mdi/help-circle-outline?raw'
@@ -145,7 +148,9 @@ export const mmPopupIcons = {
   folderOpen: iconFolderOpen,
   probe: iconRadar,
   scripts: iconCodeTags,
+  scriptAdd: iconFilePlusOutline,
   skills: iconBookOpenOutline,
+  skillAdd: iconBookPlusOutline,
   sync: iconCloudDownloadOutline,
   install: iconCloudDownloadOutline,
   uninstall: iconDelete,
@@ -164,6 +169,7 @@ export const mmPopupIcons = {
   drag: iconDragVertical,
   test: iconLanCheck,
   check: iconCheck,
+  save: iconContentSaveOutline,
   copy: iconContentCopy,
   clear: iconDelete,
   backspaceOutline: iconBackspaceOutline,

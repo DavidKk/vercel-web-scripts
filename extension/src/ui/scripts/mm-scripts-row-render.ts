@@ -518,7 +518,6 @@ function renderRow(host: MmScriptsRowRenderHost, item: ScriptRow, index: number,
     renderReleaseCell(item),
     isLocalRow ? emptyOtaCell : renderOtaCell(host, item),
     isLocalRow ? emptyAutoCell : renderAutoUpgradeCell(host, item),
-    actionsCell,
   ]
 
   if (item.installed) {
@@ -542,7 +541,13 @@ function renderRow(host: MmScriptsRowRenderHost, item: ScriptRow, index: number,
 
       input.addEventListener('change', applyToggle)
     }
+  } else {
+    const emptySwitchCell = document.createElement('div')
+    emptySwitchCell.className = 'mm-script-cell mm-script-cell--switch'
+    rowChildren.push(emptySwitchCell)
   }
+
+  rowChildren.push(actionsCell)
 
   row.append(...rowChildren)
 
@@ -850,9 +855,9 @@ export function renderSkillFileRow(host: MmScriptsRowRenderHost, skill: SkillRow
     actionsCell.append(installBtn)
   }
 
-  const rowChildren: HTMLElement[] = [wrapScriptTextCell('index', indexInner), nameCell, fileCell, releaseCell, otaCell, autoCell, actionsCell]
+  const rowChildren: HTMLElement[] = [wrapScriptTextCell('index', indexInner), nameCell, fileCell, releaseCell, otaCell, autoCell]
 
-  // Col 8: Skill enabled switch (shown when installed on this browser, matching script rows)
+  // Col 7: Skill enabled switch (adjacent to OTA & Auto switches; empty cell when uninstalled)
   if (skill.installed) {
     const { root: switchRoot, input } = createMmScriptsSwitch({
       variant: 'on-off',
@@ -876,7 +881,14 @@ export function renderSkillFileRow(host: MmScriptsRowRenderHost, skill: SkillRow
       })
     }
     rowChildren.push(switchRoot)
+  } else {
+    const emptySkillSwitch = document.createElement('div')
+    emptySkillSwitch.className = 'mm-script-cell mm-script-cell--switch'
+    rowChildren.push(emptySkillSwitch)
   }
+
+  // Col 8: Actions (View/Edit, External link, Install/Delete) at the far right
+  rowChildren.push(actionsCell)
 
   row.append(...rowChildren)
   return row
