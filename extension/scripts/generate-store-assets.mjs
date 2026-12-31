@@ -139,11 +139,60 @@ function buildChromePolyfillInitScript(manifest, enMessages) {
     const PERSONAL_KEY = 'a84c19f27b304d119c83e72150ab62d9f412e8037c65190ab241e8903cd71f42'
     const ts = Date.now()
 
+    try {
+      window.localStorage.setItem('magickmonkey.themePref', 'dark')
+    } catch {
+      // ignore
+    }
+
     const localStore = {
-      vws_theme_preference: 'dark',
+      'magickmonkey.themePref': 'dark',
       vws_locale_preference: 'en',
       vws_shell_network_enabled: true,
       vws_agent_pill_enabled: true,
+      vws_agent_chat_sessions: {
+        activeSessionId: 'sess-demo-webmcp',
+        sessions: [
+          {
+            id: 'sess-demo-webmcp',
+            title: 'Export API table & save WebMCP tool',
+            createdAt: ts - 180000,
+            updatedAt: ts - 30000,
+            messages: [
+              {
+                id: 'm1',
+                kind: 'user',
+                text: '/table-data-exporter Extract the SubtleCrypto support table and save a reusable CSV button for MDN.',
+                createdAt: ts - 180000,
+              },
+              {
+                id: 'm2',
+                kind: 'tool',
+                name: 'vws.page.dom_find',
+                args: { selector: 'table.bc-table' },
+                ok: true,
+                summary: 'Found 1 structured table (8 rows × 4 columns)',
+                createdAt: ts - 150000,
+              },
+              {
+                id: 'm3',
+                kind: 'tool',
+                name: 'ext_scripts_upsert',
+                args: { file: 'mdn-table-csv.ts' },
+                ok: true,
+                summary: 'Saved mdn-table-csv.ts (v0.1.0) → Personal Git Workspace',
+                createdAt: ts - 90000,
+              },
+              {
+                id: 'm4',
+                kind: 'assistant',
+                text: 'Extracted all **8 rows** to CSV and saved **`mdn-table-csv.ts`** to your Personal workspace. Future MDN pages now expose a zero-token **Export CSV** WebMCP action automatically.',
+                createdAt: ts - 30000,
+              },
+            ],
+          },
+        ],
+      },
       vws_extension_services_migrated_v1: 1,
       vws_extension_services: {
         activeServiceId: 'svc-personal',
@@ -408,8 +457,27 @@ function buildChromePolyfillInitScript(manifest, enMessages) {
           if (type === 'GET_SCRIPT_PERMISSION_REGISTRY') {
             return { ok: true, scriptPermissionEntries: [] }
           }
-          if (type === 'GET_POPUP_STATUS' || type === 'GET_BACKGROUND_STATUS') {
-            return { ok: true, enabled: true, serverCount: 2, enabledScriptCount: 3 }
+          if (type === 'GET_STATUS' || type === 'GET_POPUP_STATUS' || type === 'GET_BACKGROUND_STATUS') {
+            return {
+              ok: true,
+              enabled: true,
+              serverCount: 2,
+              enabledScriptCount: 3,
+              status: {
+                enabledServiceCount: 2,
+                enabledScriptCount: 3,
+                shellNetworkEnabled: true,
+                shellEnabledOnActiveTab: true,
+                shellGloballyEnabled: true,
+                shellDisabledByDomain: false,
+                activeTabHost: 'developer.mozilla.org',
+                extensionUpdateAvailable: false,
+                latestExtensionVersion: null,
+                extensionDownloadUrl: null,
+                presetProjectVersion: '0.3.0',
+                runtimeStage: 'stable',
+              },
+            }
           }
           if (type === 'WEBMCP_LIST_TOOLS') {
             return {
@@ -626,11 +694,11 @@ async function main() {
       messagesData: enMessages,
     })
 
-    const popupShot = await captureExtensionView(uiCtx, `${baseUrl}/popup.html`, 340, 470, 550)
-    const serversShot = await captureExtensionView(uiCtx, `${baseUrl}/admin.html#servers`, 1020, 620, 700)
-    const scriptsShot = await captureExtensionView(uiCtx, `${baseUrl}/admin.html#scripts`, 1020, 640, 700)
-    const sidepanelShot = await captureExtensionView(uiCtx, `${baseUrl}/sidepanel.html`, 390, 640, 700)
-    const vaultShot = await captureExtensionView(uiCtx, `${baseUrl}/admin.html#vault`, 1020, 620, 700)
+    const popupShot = await captureExtensionView(uiCtx, `${baseUrl}/popup.html`, 340, 452, 650)
+    const serversShot = await captureExtensionView(uiCtx, `${baseUrl}/admin.html#servers`, 1020, 620, 750)
+    const scriptsShot = await captureExtensionView(uiCtx, `${baseUrl}/admin.html#scripts`, 1020, 640, 750)
+    const sidepanelShot = await captureExtensionView(uiCtx, `${baseUrl}/sidepanel.html`, 360, 608, 750)
+    const vaultShot = await captureExtensionView(uiCtx, `${baseUrl}/admin.html#vault`, 1020, 620, 750)
     await uiCtx.close()
 
     const logoUrl = fileToDataUrl(logoPath)
@@ -765,49 +833,96 @@ async function main() {
       path.join(outDir, 'screenshot-2-capabilities-1280x800.png')
     )
 
-    // 5. Screenshot 3 — Kiki AI Side Panel & WebMCP Page Tools (1280 x 800)
+    // 5. Screenshot 3 — Docked Browser + Kiki AI Side Panel & WebMCP Page Tools (1280 x 800)
     await renderHtmlToRgb24Png(
       composerCtx,
       1280,
       800,
       `<!doctype html><html><head><style>${COMMON_STYLE}</style></head><body>
-        <div class="bg-canvas" style="display:flex;align-items:center;justify-content:space-between;padding:48px 56px;">
+        <div class="bg-canvas" style="display:flex;align-items:center;justify-content:space-between;padding:48px 52px;">
           <div class="grid-overlay"></div>
-          <div style="width:450px;position:relative;z-index:2;">
+          <div style="width:410px;position:relative;z-index:2;">
             <span class="pill"><img src="${kikiUrl}" width="20" height="20" style="border-radius:50%;" /> Kiki Side Panel &amp; WebMCP</span>
-            <h1 style="margin-top:18px;font-size:36px;line-height:1.18;font-weight:800;letter-spacing:-0.02em;">
+            <h1 style="margin-top:18px;font-size:35px;line-height:1.18;font-weight:800;letter-spacing:-0.02em;">
               Turn Repetitive Web Tasks into Zero-Token Scripts
             </h1>
-            <p style="margin-top:14px;font-size:16px;line-height:1.55;color:#94a3b8;">
-              Bring your own OpenAI, Anthropic, or Gemini API key. Kiki inspects structured DOM &amp; WebMCP tools and compiles recurring workflows into reusable site scripts.
+            <p style="margin-top:14px;font-size:15.5px;line-height:1.55;color:#94a3b8;">
+              Bring your own OpenAI, Anthropic, or Gemini API key. Kiki inspects structured DOM &amp; WebMCP tools alongside any webpage and saves reusable site scripts.
             </p>
             <div class="feature-list">
-              <div class="feature-item"><span class="check">✓</span><span>Slash-command Skills (<code style="color:#93c5fd;">/page-summary-brief</code>, <code style="color:#93c5fd;">/table-data-exporter</code>)</span></div>
-              <div class="feature-item"><span class="check">✓</span><span>Prioritizes site-native WebMCP tools and user-confirmed write guards</span></div>
-              <div class="feature-item"><span class="check">✓</span><span>Materializes deterministic site adapters with zero recurring LLM cost</span></div>
+              <div class="feature-item"><span class="check">✓</span><span>Slash-command Skills (<code style="color:#93c5fd;">/table-data-exporter</code>, <code style="color:#93c5fd;">/page-summary-brief</code>)</span></div>
+              <div class="feature-item"><span class="check">✓</span><span>Discovers site-native &amp; script-registered WebMCP page actions</span></div>
+              <div class="feature-item"><span class="check">✓</span><span>Compiles recurring tasks into zero-LLM-cost personal site adapters</span></div>
             </div>
           </div>
-          <div style="position:relative;z-index:2;display:flex;gap:22px;align-items:center;">
-            <div class="window-frame" style="width:310px;padding:20px;background:#111827;">
-              <div style="font-size:12px;font-weight:700;color:#93c5fd;text-transform:uppercase;letter-spacing:0.06em;">Active WebMCP Tools</div>
-              <div style="margin-top:14px;display:flex;flex-direction:column;gap:10px;">
-                <div style="padding:11px 12px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);">
-                  <div style="font-size:13px;font-weight:600;color:#f1f5f9;font-family:ui-monospace,monospace;">vws.page.outline</div>
-                  <div style="font-size:12px;color:#94a3b8;margin-top:3px;">Inspect semantic heading &amp; Landmark hierarchy</div>
+
+          <!-- Unified Chrome Browser Window with Web Page (left) + Docked Kiki Side Panel (right, 0px clipping) -->
+          <div class="window-frame" style="position:relative;z-index:2;width:736px;height:648px;display:flex;flex-direction:column;background:#0b101b;">
+            <div class="window-bar" style="height:40px;padding:0 14px;justify-content:space-between;background:#131b2c;">
+              <div style="display:flex;align-items:center;gap:7px;">
+                <span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span>
+                <div style="margin-left:10px;padding:4px 12px;border-radius:7px;background:#0b101b;border:1px solid rgba(255,255,255,0.08);font-size:11.5px;color:#94a3b8;font-family:ui-monospace,monospace;display:flex;align-items:center;gap:6px;">
+                  <span style="color:#34d399;">🔒</span> developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto
                 </div>
-                <div style="padding:11px 12px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);">
-                  <div style="font-size:13px;font-weight:600;color:#f1f5f9;font-family:ui-monospace,monospace;">vws.page.dom_find</div>
-                  <div style="font-size:12px;color:#94a3b8;margin-top:3px;">Query structured tables, controls &amp; attributes</div>
-                </div>
-                <div style="padding:11px 12px;border-radius:10px;background:rgba(59,130,246,0.12);border:1px solid rgba(96,165,250,0.3);">
-                  <div style="font-size:13px;font-weight:600;color:#93c5fd;font-family:ui-monospace,monospace;">vws.personal.toggle_reader</div>
-                  <div style="font-size:12px;color:#cbd5e1;margin-top:3px;">Script-registered zero-token WebMCP tool</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <div style="display:flex;align-items:center;gap:5px;padding:3px 8px;border-radius:6px;background:rgba(59,130,246,0.16);border:1px solid rgba(96,165,250,0.32);">
+                  <img src="${logoUrl}" width="14" height="14" style="border-radius:3px;" />
+                  <span style="font-size:10.5px;font-weight:700;color:#93c5fd;">2 active</span>
                 </div>
               </div>
             </div>
-            <div class="window-frame" style="width:360px;height:660px;">
-              <div class="window-bar"><span class="dot dot-r"></span><span class="dot dot-y"></span><span class="dot dot-g"></span><span class="window-title">Kiki Side Panel</span></div>
-              <img src="${sidepanelShot}" style="width:100%;height:630px;object-fit:cover;object-position:left top;display:block;" />
+
+            <div style="flex:1;display:flex;min-height:0;">
+              <!-- Left: Active Webpage with Script-Registered WebMCP Action -->
+              <div style="width:376px;padding:22px 22px;background:#0d1320;border-right:1px solid rgba(255,255,255,0.09);display:flex;flex-direction:column;justify-content:space-between;">
+                <div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;">
+                    <span style="font-size:10.5px;font-weight:700;letter-spacing:0.06em;color:#60a5fa;text-transform:uppercase;">Web Crypto API · Reference</span>
+                    <span style="font-size:10.5px;padding:3px 8px;border-radius:6px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.35);color:#34d399;font-weight:600;">⚡ Export CSV Ready</span>
+                  </div>
+                  <h2 style="margin-top:10px;font-size:21px;font-weight:800;color:#f8fafc;letter-spacing:-0.01em;">SubtleCrypto Algorithms</h2>
+                  <p style="margin-top:8px;font-size:12.5px;line-height:1.55;color:#94a3b8;">
+                    Cryptographic primitives exposed in secure contexts via <code style="color:#cbd5e1;">crypto.subtle</code> for key derivation and authenticated encryption.
+                  </p>
+
+                  <div style="margin-top:16px;border-radius:10px;overflow:hidden;border:1px solid rgba(59,130,246,0.38);box-shadow:0 0 0 3px rgba(59,130,246,0.12);">
+                    <div style="background:#152036;padding:8px 11px;display:grid;grid-template-columns:1.3fr 1fr 0.8fr;font-size:11px;font-weight:700;color:#93c5fd;border-bottom:1px solid rgba(255,255,255,0.08);">
+                      <span>Algorithm</span><span>Operation</span><span>Chrome</span>
+                    </div>
+                    <div style="background:#101829;font-size:11.5px;color:#e2e8f0;">
+                      <div style="padding:8px 11px;display:grid;grid-template-columns:1.3fr 1fr 0.8fr;border-bottom:1px solid rgba(255,255,255,0.05);">
+                        <span style="font-family:ui-monospace,monospace;">AES-GCM</span><span style="color:#94a3b8;">encrypt / decrypt</span><span style="color:#34d399;">37+</span>
+                      </div>
+                      <div style="padding:8px 11px;display:grid;grid-template-columns:1.3fr 1fr 0.8fr;border-bottom:1px solid rgba(255,255,255,0.05);">
+                        <span style="font-family:ui-monospace,monospace;">PBKDF2</span><span style="color:#94a3b8;">deriveKey</span><span style="color:#34d399;">37+</span>
+                      </div>
+                      <div style="padding:8px 11px;display:grid;grid-template-columns:1.3fr 1fr 0.8fr;border-bottom:1px solid rgba(255,255,255,0.05);">
+                        <span style="font-family:ui-monospace,monospace;">ECDSA</span><span style="color:#94a3b8;">sign / verify</span><span style="color:#34d399;">37+</span>
+                      </div>
+                      <div style="padding:8px 11px;display:grid;grid-template-columns:1.3fr 1fr 0.8fr;border-bottom:1px solid rgba(255,255,255,0.05);">
+                        <span style="font-family:ui-monospace,monospace;">SHA-256</span><span style="color:#94a3b8;">digest</span><span style="color:#34d399;">37+</span>
+                      </div>
+                      <div style="padding:8px 11px;display:grid;grid-template-columns:1.3fr 1fr 0.8fr;">
+                        <span style="font-family:ui-monospace,monospace;">Ed25519</span><span style="color:#94a3b8;">sign / verify</span><span style="color:#34d399;">113+</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div style="padding:10px 12px;border-radius:10px;background:rgba(59,130,246,0.09);border:1px solid rgba(96,165,250,0.24);display:flex;align-items:center;justify-content:space-between;">
+                  <div>
+                    <div style="font-size:11px;font-weight:700;color:#93c5fd;font-family:ui-monospace,monospace;">vws.personal.export_table_csv</div>
+                    <div style="font-size:10.5px;color:#94a3b8;margin-top:2px;">Registered via GME_registerWebMcpTool</div>
+                  </div>
+                  <span style="font-size:10.5px;font-weight:700;padding:4px 8px;border-radius:6px;background:#2563eb;color:#fff;">0 Tokens</span>
+                </div>
+              </div>
+
+              <!-- Right: Real Unclipped Kiki Side Panel (exact 360x608) -->
+              <div style="width:360px;height:608px;flex-shrink:0;overflow:hidden;">
+                <img src="${sidepanelShot}" style="width:360px;height:608px;display:block;" />
+              </div>
             </div>
           </div>
         </div>
