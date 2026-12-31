@@ -1,4 +1,5 @@
 import { formatScriptKeyShort, resolveOtaEndpoint } from '@ext/shared/extension-services'
+import { getDemoWorkspaceCopy, hasOfficialDemoService } from '@ext/shared/official-demo-workspace'
 import type { ServiceProfile } from '@ext/types'
 
 import { hydrateMmIcons } from '../mm-icons'
@@ -219,4 +220,15 @@ export function renderServiceList(host: MmOptionsListRenderHost, root: HTMLEleme
   hydrateMmIcons(listEl)
 
   emptyEl.classList.toggle('hidden', hasServices)
+  const demoCard = root.querySelector<HTMLElement>('[data-ref="connect-demo-card"]')
+  if (demoCard) {
+    const showDemoCard = !hasOfficialDemoService(host.services)
+    demoCard.classList.toggle('hidden', !showDemoCard)
+    const copy = getDemoWorkspaceCopy()
+    const hintEl = demoCard.querySelector<HTMLElement>('[data-ref="connect-demo-hint"]')
+    const labelEl = demoCard.querySelector<HTMLElement>('[data-ref="connect-demo-label"]')
+    if (hintEl) hintEl.textContent = copy.connectDemoHint
+    if (labelEl) labelEl.textContent = copy.connectDemoBtn
+    hydrateMmIcons(demoCard)
+  }
 }

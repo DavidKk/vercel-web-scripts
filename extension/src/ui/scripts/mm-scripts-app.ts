@@ -13,6 +13,7 @@ import { parseAcceptAlphaStorageKey, setAcceptAlphaForScript } from '@ext/shared
 import { parseAutoUpgradeStorageKey, setAutoUpgradeForScript } from '@ext/shared/extension-storage/auto-upgrade'
 import { SKILLS_CACHE_STORAGE_PREFIX, SKILLS_ENABLED_STORAGE_KEY } from '@ext/shared/extension-storage/skills-cache'
 import { sendShellMessage } from '@ext/shared/messages'
+import { buildOfficialDemoGitHubFileUrl, getDemoWorkspaceCopy, isOfficialDemoEndpoint } from '@ext/shared/official-demo-workspace'
 import { SERVICES_STORAGE_KEY } from '@ext/types'
 import { buildCapabilitySuiteGroups } from '@shared/capabilities/capability-grouping'
 import { buildCapabilitySkillFilename } from '@shared/capabilities/capability-metadata'
@@ -950,12 +951,13 @@ export class MmScriptsApp extends HTMLElement {
           const actionsCell = document.createElement('div')
           actionsCell.className = 'mm-script-cell mm-script-cell--actions'
           if (primaryRow.serviceUrl) {
+            const isDemoSuite = isOfficialDemoEndpoint({ baseUrl: primaryRow.serviceUrl, scriptKey: primaryRow.scriptKey })
             const openWebLink = document.createElement('a')
-            openWebLink.href = `${primaryRow.serviceUrl}/editor?file=${encodeURIComponent(skillFile)}`
+            openWebLink.href = isDemoSuite ? buildOfficialDemoGitHubFileUrl(skillFile) : `${primaryRow.serviceUrl}/editor?file=${encodeURIComponent(skillFile)}`
             openWebLink.target = '_blank'
             openWebLink.rel = 'noopener noreferrer'
             openWebLink.className = 'mm-icon-btn-sm text-mm-text-muted hover:text-mm-accent no-underline'
-            const openTip = t('scripts.editInWeb')
+            const openTip = isDemoSuite ? getDemoWorkspaceCopy().viewPublicRepoTip : t('scripts.editInWeb')
             openWebLink.setAttribute('aria-label', openTip)
             updateMmTooltip(openWebLink, openTip, 'bottom')
             const openIcon = document.createElement('span')

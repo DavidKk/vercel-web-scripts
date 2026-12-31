@@ -13,6 +13,7 @@ import {
   setServiceWorkspaceMeta,
 } from '@ext/shared/extension-storage'
 import { sendShellMessage } from '@ext/shared/messages'
+import { connectOfficialDemoWorkspace, getDemoWorkspaceCopy } from '@ext/shared/official-demo-workspace'
 import { loadExtensionSyncMeta, probeWorkspaceMeta, pullAndMergeExtensionSettings } from '@ext/shared/sync/extension-sync-client'
 import { type ScriptKeyMeta, type ServiceProfile, SERVICES_STORAGE_KEY } from '@ext/types'
 import { autoLocalize, subscribeLocale, t } from '@shared/i18n'
@@ -165,6 +166,9 @@ export class MmOptionsApp extends HTMLElement {
     this.querySelector('[data-action="test-all"]')?.addEventListener('click', () => {
       void runAllServiceTests(this, this)
     })
+    this.querySelector('[data-action="connect-official-demo"]')?.addEventListener('click', () => {
+      void this.handleConnectOfficialDemo()
+    })
     this.querySelector('[data-action="add-service"]')?.addEventListener('click', () => {
       void (async () => {
         if (!(await this.confirmDiscardDetailChanges())) {
@@ -252,6 +256,7 @@ export class MmOptionsApp extends HTMLElement {
   }
 
   private refreshLocaleSensitiveUi(): void {
+    renderServiceList(this, this)
     const modeInput = this.querySelector<HTMLInputElement>('[data-ref="permission-mode"]')
     if (modeInput) {
       setPermissionModeValue(this, modeInput.value === 'trust' ? 'trust' : 'ask')
@@ -632,5 +637,25 @@ export class MmOptionsApp extends HTMLElement {
       return
     }
     await this.deleteServiceById(this.activeServiceId)
+  }
+
+  private async handleConnectOfficialDemo(): Promise<void> {
+    const btn = this.querySelector<HTMLButtonElement>('[data-action="connect-official-demo"]')
+    const labelEl = this.querySelector<HTMLElement>('[data-ref="connect-demo-label"]')
+    const copy = getDemoWorkspaceCopy()
+    if (btn) btn.disabled = true
+    if (labelEl) labelEl.textContent = copy.connectingDemoBtn
+    try {
+      const { service } = await connectOfficialDemoWorkspace()
+      this.createMode = false
+      await setActiveServiceId(service.id)
+      await this.reload()
+      showMmNotification(copy.connectedDemoToast, 'success')
+    } catch (err) {
+      showMmNotification(err instanceof Error ? err.message : String(err), 'error')
+    } finally {
+      if (btn) btn.disabled = false
+      if (labelEl) labelEl.textContent = getDemoWorkspaceCopy().connectDemoBtn
+    }
   }
 }

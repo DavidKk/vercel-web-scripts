@@ -99,13 +99,13 @@ Magky is a developer userscript manager and WebMCP browser assistant that runs u
 
 ```text
 Reviewer Test Instructions:
-1. Click the Magky toolbar icon -> Click the Settings (gear) icon to open the Admin Dashboard -> "Servers" tab.
-2. Add the public read-only Demo Workspace to test Skill & Workspace sync immediately (no login required):
+1. Click the Magky toolbar icon -> Click "Try Official Demo Workspace" (or open Settings -> Servers -> "Try Official Demo Workspace") for 1-click read-only access to the official sample library (no login required):
    - Server URL: https://magky.vercel.app
    - Script Key: ee29a905e1b9811c5b285a14e35ba38614a27d1e387d2df14d1b1271e24be588
-3. Switch to the "Capabilities" tab to inspect synced Demo Skills (page-summary-brief, table-data-exporter, clean-reader-adapter).
-4. Open the Side Panel (toolbar side-panel icon or Cmd/Ctrl+Shift+M) on any webpage to inspect built-in WebMCP page tools.
-5. Note on MV3 User Scripts: Per Chrome MV3 design, executing custom userscripts via chrome.userScripts requires enabling the "Allow User Scripts" toggle on chrome://extensions/?id=<extension-id>.
+   - Public GitHub source repo: https://github.com/magky-ai/demo-workspace
+2. Open "Manage capabilities" (Admin -> Capabilities) to inspect the synced everyday sample Userscripts (smart-table-toolkit.ts, reading-toc-progress.ts, video-speed-pip-helper.ts) and WebMCP Skills (custom-site-booster, table-data-exporter, clean-reader-adapter).
+3. Click any filename or the Eye ("View source code") icon on any row to inspect the full source code directly inside the extension.
+4. Note on MV3 User Scripts: Per Chrome MV3 design, executing userscripts via chrome.userScripts on matching documentation pages (e.g. developer.mozilla.org or example.com) requires enabling the "Allow User Scripts" toggle on chrome://extensions/?id=<extension-id>.
 ```
 
 ---

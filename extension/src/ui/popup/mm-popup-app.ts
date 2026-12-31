@@ -10,6 +10,7 @@ import {
 } from '@ext/shared/extension-storage'
 import { fetchExtensionUpdateInfo } from '@ext/shared/extension-update-check'
 import { sendShellMessage } from '@ext/shared/messages'
+import { connectOfficialDemoWorkspace, getDemoWorkspaceCopy } from '@ext/shared/official-demo-workspace'
 import { reportDebugLog } from '@ext/shared/report-debug-log'
 import { captureAdminPageForDevReload } from '@ext/shell/dev-admin-restore'
 import { openAgentSidePanelFromUserGesture } from '@ext/shell/webmcp/webmcp-side-panel'
@@ -88,6 +89,7 @@ export class MmPopupApp extends HTMLElement {
       this.renderLocaleMenuItems()
       this.updateThemeButton()
       this.renderThemeMenuItems()
+      this.syncDemoOnboardingCopy()
     })
     hydrateMmIcons(this)
     this.updateThemeButton()
@@ -336,6 +338,9 @@ export class MmPopupApp extends HTMLElement {
     this.querySelector('[data-action="options"]')?.addEventListener('click', () => {
       this.closeAllHeaderMenus()
       void sendShellMessage({ type: 'OPEN_OPTIONS' })
+    })
+    this.querySelector('[data-action="connect-official-demo"]')?.addEventListener('click', () => {
+      void this.handleConnectOfficialDemo()
     })
     this.querySelector('[data-action="shell-master"]')?.addEventListener('click', (event) => {
       event.stopPropagation()
@@ -714,6 +719,7 @@ export class MmPopupApp extends HTMLElement {
     }
     const s = res.status
     const configured = s.enabledServiceCount > 0
+    this.syncDemoOnboardingCard(!configured)
 
     const subtitle = this.querySelector('[data-ref="subtitle"]')
     if (subtitle) {
@@ -736,6 +742,39 @@ export class MmPopupApp extends HTMLElement {
     this.renderExtensionUpdateHint(s)
     this.syncShellMasterSwitch(s)
     this.quickRuleCurrentUrl = s.activeTabUrl || ''
+  }
+
+  private syncDemoOnboardingCopy(): void {
+    const copy = getDemoWorkspaceCopy()
+    const hint = this.querySelector<HTMLElement>('[data-ref="demo-onboarding-hint"]')
+    const label = this.querySelector<HTMLElement>('[data-ref="demo-onboarding-label"]')
+    if (hint) hint.textContent = copy.connectDemoHint
+    if (label) label.textContent = copy.connectDemoBtn
+  }
+
+  private syncDemoOnboardingCard(show: boolean): void {
+    const card = this.querySelector<HTMLElement>('[data-ref="demo-onboarding-card"]')
+    if (!card) return
+    this.syncDemoOnboardingCopy()
+    card.classList.toggle('hidden', !show)
+  }
+
+  private async handleConnectOfficialDemo(): Promise<void> {
+    const btn = this.querySelector<HTMLButtonElement>('[data-action="connect-official-demo"]')
+    const labelEl = this.querySelector<HTMLElement>('[data-ref="demo-onboarding-label"]')
+    const copy = getDemoWorkspaceCopy()
+    if (btn) btn.disabled = true
+    if (labelEl) labelEl.textContent = copy.connectingDemoBtn
+    try {
+      await connectOfficialDemoWorkspace()
+      this.showToast(copy.connectedDemoToast)
+      await this.refresh({ network: true })
+    } catch (err) {
+      this.showToast(err instanceof Error ? err.message : String(err), true)
+    } finally {
+      if (btn) btn.disabled = false
+      if (labelEl) labelEl.textContent = getDemoWorkspaceCopy().connectDemoBtn
+    }
   }
 
   private async syncInPageAgentToggle(): Promise<void> {

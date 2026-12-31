@@ -1,6 +1,7 @@
 import { setScriptEnabled, setScriptInstalled } from '@ext/shared/extension-storage'
 import { setSkillEnabledFlag } from '@ext/shared/extension-storage/skills-cache'
 import { navigateExtensionPage } from '@ext/shared/focus-or-open-tab'
+import { buildOfficialDemoGitHubFileUrl, getDemoWorkspaceCopy, isOfficialDemoEndpoint } from '@ext/shared/official-demo-workspace'
 import { t } from '@shared/i18n'
 
 import { hydrateMmIcons } from '../mm-icons'
@@ -10,6 +11,7 @@ import { createMmScriptsSwitch } from '../shared/mm-scripts-switch'
 import type { MmToast } from '../shared/mm-toast'
 import { updateMmTooltip } from '../shared/mm-tooltip'
 import { type ScriptRow, type SkillRow, STAGE_BADGE_CLASS } from './mm-scripts-types'
+import { openCapabilitySourceViewer } from './mm-source-viewer-modal'
 
 export interface MmScriptsRowRenderHost {
   scriptTogglesIncognito: boolean
@@ -333,35 +335,35 @@ function renderInstallButton(host: MmScriptsRowRenderHost, item: ScriptRow): HTM
   return btn
 }
 
-function renderFileServiceCell(item: ScriptRow, options?: { suiteChild?: boolean }): HTMLDivElement {
+function renderFileServiceCell(host: MmScriptsRowRenderHost, item: ScriptRow, options?: { suiteChild?: boolean }): HTMLDivElement {
   const cell = document.createElement('div')
   cell.className = 'mm-script-cell mm-script-cell--file'
 
   const inner = document.createElement('div')
   inner.className = 'mm-script-file-service-inner'
   const displayFile = options?.suiteChild ? formatCompactSuiteFilename(item.file, item.capabilityId, item.role, item.site) : item.file
+  const demoCopy = getDemoWorkspaceCopy()
 
-  if (item.serviceUrl) {
-    const fileLink = document.createElement('a')
-    fileLink.className = 'mm-script-file mm-script-file-link'
-    fileLink.href = `${item.serviceUrl}/editor?file=${encodeURIComponent(item.file)}`
-    fileLink.target = '_blank'
-    fileLink.rel = 'noopener noreferrer'
-    fileLink.textContent = displayFile
-    fileLink.setAttribute('data-mm-tooltip', `${item.file} — ${t('scripts.openFileInService')}`)
-    applyScriptTooltipPlacement(fileLink)
-    fileLink.addEventListener('click', (event) => {
-      event.stopPropagation()
+  const fileBtn = document.createElement('button')
+  fileBtn.type = 'button'
+  fileBtn.className = 'mm-script-file mm-script-file-link border-0 bg-transparent p-0 text-left cursor-pointer'
+  fileBtn.textContent = displayFile
+  fileBtn.setAttribute('data-mm-tooltip', `${item.file} — ${demoCopy.viewSourceTip}`)
+  applyScriptTooltipPlacement(fileBtn)
+  fileBtn.addEventListener('click', (event) => {
+    event.stopPropagation()
+    void openCapabilitySourceViewer({
+      kind: 'script',
+      file: item.file,
+      title: item.label || item.file,
+      scriptKey: item.scriptKey,
+      version: item.version,
+      serviceLabel: item.serviceLabel,
+      serviceUrl: item.serviceUrl,
+      toast: host.toast,
     })
-    inner.append(fileLink)
-  } else {
-    const fileInner = document.createElement('span')
-    fileInner.className = 'mm-script-file'
-    fileInner.textContent = displayFile
-    fileInner.setAttribute('data-mm-tooltip', item.file)
-    applyScriptTooltipPlacement(fileInner)
-    inner.append(fileInner)
-  }
+  })
+  inner.append(fileBtn)
 
   if (item.serviceUrl) {
     const serviceLink = document.createElement('a')
@@ -424,14 +426,40 @@ function renderRow(host: MmScriptsRowRenderHost, item: ScriptRow, index: number,
     navigateExtensionPage(buildRulesPageScriptUrl(item.scriptKey, item.file))
   })
 
+  const demoCopy = getDemoWorkspaceCopy()
+  const viewBtn = document.createElement('button')
+  viewBtn.type = 'button'
+  viewBtn.className = 'mm-icon-btn-sm text-mm-text-muted hover:text-mm-accent'
+  viewBtn.setAttribute('aria-label', demoCopy.viewSourceTip)
+  viewBtn.setAttribute('data-mm-tooltip', demoCopy.viewSourceTip)
+  viewBtn.disabled = !item.groupActive
+  applyScriptTooltipPlacement(viewBtn)
+  const viewIcon = document.createElement('span')
+  viewIcon.className = 'mm-icon-slot'
+  viewIcon.setAttribute('data-icon', 'eye')
+  viewBtn.append(viewIcon)
+  viewBtn.addEventListener('click', (event) => {
+    event.stopPropagation()
+    void openCapabilitySourceViewer({
+      kind: 'script',
+      file: item.file,
+      title: item.label || item.file,
+      scriptKey: item.scriptKey,
+      version: item.version,
+      serviceLabel: item.serviceLabel,
+      serviceUrl: item.serviceUrl,
+      toast: host.toast,
+    })
+  })
+
   const actionsCell = document.createElement('div')
   actionsCell.className = 'mm-script-cell mm-script-cell--actions'
-  actionsCell.append(rulesLink, installBtn)
+  actionsCell.append(viewBtn, rulesLink, installBtn)
 
   const rowChildren: HTMLElement[] = [
     wrapScriptTextCell('index', indexInner),
     renderNameCell(item),
-    renderFileServiceCell(item, options),
+    renderFileServiceCell(host, item, options),
     renderReleaseCell(item),
     renderOtaCell(host, item),
     renderAutoUpgradeCell(host, item),
@@ -537,40 +565,47 @@ export function renderSkillFileRow(host: MmScriptsRowRenderHost, skill: SkillRow
   const fileInner = document.createElement('div')
   fileInner.className = 'mm-script-file-service-inner'
   const displaySkillFile = options?.suiteChild ? formatCompactSuiteFilename(skill.file, undefined, 'skill') : skill.file
-  if (skill.serviceUrl) {
-    const fileLink = document.createElement('a')
-    fileLink.className = 'mm-script-file mm-script-file-link'
-    fileLink.href = `${skill.serviceUrl}/editor?file=${encodeURIComponent(skill.file)}`
-    fileLink.target = '_blank'
-    fileLink.rel = 'noopener noreferrer'
-    fileLink.textContent = displaySkillFile
-    fileLink.setAttribute('data-mm-tooltip', `${skill.file} — ${t('scripts.openFileInService')}`)
-    applyScriptTooltipPlacement(fileLink)
-    fileLink.addEventListener('click', (e) => e.stopPropagation())
-    fileInner.append(fileLink)
+  const demoCopy = getDemoWorkspaceCopy()
+  const skillFileBtn = document.createElement('button')
+  skillFileBtn.type = 'button'
+  skillFileBtn.className = 'mm-script-file mm-script-file-link border-0 bg-transparent p-0 text-left cursor-pointer'
+  skillFileBtn.textContent = displaySkillFile
+  skillFileBtn.setAttribute('data-mm-tooltip', `${skill.file} — ${demoCopy.viewSourceTip}`)
+  applyScriptTooltipPlacement(skillFileBtn)
+  skillFileBtn.addEventListener('click', (e) => {
+    e.stopPropagation()
+    void openCapabilitySourceViewer({
+      kind: 'skill',
+      file: skill.file,
+      title: skill.label || skill.file,
+      scriptKey: skill.scriptKey,
+      skillId: skill.id,
+      version: skill.version,
+      serviceLabel: skill.serviceLabel,
+      serviceUrl: skill.serviceUrl,
+      toast: host.toast,
+    })
+  })
+  fileInner.append(skillFileBtn)
 
+  if (skill.serviceUrl) {
+    const isDemoSvc = isOfficialDemoEndpoint({ baseUrl: skill.serviceUrl, scriptKey: skill.scriptKey })
     const svcLink = document.createElement('a')
     svcLink.className = 'mm-script-service mm-script-service-link'
-    svcLink.href = skill.serviceUrl
+    svcLink.href = isDemoSvc ? buildOfficialDemoGitHubFileUrl(skill.file) : skill.serviceUrl
     svcLink.target = '_blank'
     svcLink.rel = 'noopener noreferrer'
     const svcText = skill.serviceLabel || skill.serviceUrl
     svcLink.textContent = svcText
-    svcLink.setAttribute('data-mm-tooltip', `${svcText} — ${t('scripts.openServiceNewTab')}`)
+    svcLink.setAttribute('data-mm-tooltip', `${svcText} — ${isDemoSvc ? demoCopy.viewPublicRepoTip : t('scripts.openServiceNewTab')}`)
     applyScriptTooltipPlacement(svcLink)
     svcLink.addEventListener('click', (e) => e.stopPropagation())
     fileInner.append(svcLink)
-  } else {
-    const fileSpan = document.createElement('span')
-    fileSpan.className = 'mm-script-file'
-    fileSpan.textContent = skill.file
-    fileInner.append(fileSpan)
-    if (skill.serviceLabel) {
-      const svcSpan = document.createElement('span')
-      svcSpan.className = 'mm-script-service'
-      svcSpan.textContent = skill.serviceLabel
-      fileInner.append(svcSpan)
-    }
+  } else if (skill.serviceLabel) {
+    const svcSpan = document.createElement('span')
+    svcSpan.className = 'mm-script-service'
+    svcSpan.textContent = skill.serviceLabel
+    fileInner.append(svcSpan)
   }
   fileCell.append(fileInner)
 
@@ -620,16 +655,45 @@ export function renderSkillFileRow(host: MmScriptsRowRenderHost, skill: SkillRow
   const otaCell = renderOtaCell(host, skill)
   const autoCell = renderAutoUpgradeCell(host, skill)
 
-  // Col 7: Open in Web Editor link + device-local Install/Uninstall button (unified with script rows)
+  // Col 7: View Source button + external Web Editor / Public GitHub link + Install/Uninstall button
   const actionsCell = document.createElement('div')
   actionsCell.className = 'mm-script-cell mm-script-cell--actions'
+
+  const viewSkillBtn = document.createElement('button')
+  viewSkillBtn.type = 'button'
+  viewSkillBtn.className = 'mm-icon-btn-sm text-mm-text-muted hover:text-mm-accent'
+  viewSkillBtn.setAttribute('aria-label', demoCopy.viewSourceTip)
+  viewSkillBtn.setAttribute('data-mm-tooltip', demoCopy.viewSourceTip)
+  viewSkillBtn.disabled = !skill.groupActive
+  applyScriptTooltipPlacement(viewSkillBtn)
+  const viewSkillIcon = document.createElement('span')
+  viewSkillIcon.className = 'mm-icon-slot'
+  viewSkillIcon.setAttribute('data-icon', 'eye')
+  viewSkillBtn.append(viewSkillIcon)
+  viewSkillBtn.addEventListener('click', (e) => {
+    e.stopPropagation()
+    void openCapabilitySourceViewer({
+      kind: 'skill',
+      file: skill.file,
+      title: skill.label || skill.file,
+      scriptKey: skill.scriptKey,
+      skillId: skill.id,
+      version: skill.version,
+      serviceLabel: skill.serviceLabel,
+      serviceUrl: skill.serviceUrl,
+      toast: host.toast,
+    })
+  })
+  actionsCell.append(viewSkillBtn)
+
   if (skill.serviceUrl) {
+    const isDemoSvc = isOfficialDemoEndpoint({ baseUrl: skill.serviceUrl, scriptKey: skill.scriptKey })
     const editLink = document.createElement('a')
-    editLink.href = `${skill.serviceUrl}/editor?file=${encodeURIComponent(skill.file)}`
+    editLink.href = isDemoSvc ? buildOfficialDemoGitHubFileUrl(skill.file) : `${skill.serviceUrl}/editor?file=${encodeURIComponent(skill.file)}`
     editLink.target = '_blank'
     editLink.rel = 'noopener noreferrer'
     editLink.className = 'mm-icon-btn-sm text-mm-text-muted hover:text-mm-accent no-underline'
-    const editTip = t('scripts.editInWeb')
+    const editTip = isDemoSvc ? demoCopy.viewPublicRepoTip : t('scripts.editInWeb')
     editLink.setAttribute('aria-label', editTip)
     editLink.setAttribute('data-mm-tooltip', editTip)
     applyScriptTooltipPlacement(editLink)
