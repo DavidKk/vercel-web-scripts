@@ -93,7 +93,7 @@ function PillarCard(props: PillarCardProps) {
 }
 
 export default function HomeLanding() {
-  const githubUrl = repositoryUrl || 'https://github.com/DavidKk/vercel-web-scripts'
+  const githubUrl = repositoryUrl || 'https://github.com/magky-ai/magky'
 
   return (
     <div className={`home-landing relative min-h-screen overflow-x-hidden font-sans ${homeUi.canvas}`}>

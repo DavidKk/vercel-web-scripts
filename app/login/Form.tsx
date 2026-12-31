@@ -134,7 +134,7 @@ function LoginForm(props: LoginFormProps) {
     window.history.replaceState(null, '', path)
   }, [])
 
-  const githubUrl = repositoryUrl || 'https://github.com/DavidKk/vercel-web-scripts'
+  const githubUrl = repositoryUrl || 'https://github.com/magky-ai/magky'
   const inputClass =
     'mt-1 w-full px-3.5 py-2.5 bg-[var(--mm-input-bg)] border border-[var(--mm-border)] rounded-md text-[var(--mm-ink)] placeholder:text-[var(--mm-ink-subtle)] placeholder:tracking-normal text-sm focus:ring-2 focus:ring-[var(--mm-accent)]/25 focus:border-[var(--mm-accent)] focus:outline-none transition-colors'
   const inputWithLeftIconClass =

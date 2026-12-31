@@ -7,7 +7,7 @@ function normalizeRepositoryUrl(url: string) {
     .trim()
 }
 
-const defaultRepo = 'https://github.com/DavidKk/vercel-web-scripts'
+const defaultRepo = 'https://github.com/magky-ai/magky'
 
 /** Anchor id for the deploy section on the homepage. */
 export const HOME_DEPLOY_SECTION_ID = 'deploy'

@@ -4,7 +4,7 @@
   "private": true,
   "repository": {
     "type": "git",
-    "url": "https://github.com/DavidKk/vercel-web-scripts"
+    "url": "https://github.com/magky-ai/magky"
   },
   "scripts": {
     "commit": "git-cz",

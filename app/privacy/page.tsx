@@ -86,8 +86,8 @@ export default function PrivacyPolicyPage() {
           <h2 className="text-base font-semibold">7. Contact</h2>
           <p className="text-[var(--mm-ink-muted)]">
             For privacy questions or data inquiries, please open an issue on the project repository at{' '}
-            <a href="https://github.com/DavidKk/vercel-web-scripts/issues" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:opacity-80">
-              github.com/DavidKk/vercel-web-scripts
+            <a href="https://github.com/magky-ai/magky/issues" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:opacity-80">
+              github.com/magky-ai/magky
             </a>
             .
           </p>
