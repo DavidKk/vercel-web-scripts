@@ -20,7 +20,7 @@ export interface SessionInfo {
 /**
  * Mint an HttpOnly session JWT cookie bound to a Turso `users` record.
  */
-export async function createSessionCookieForUser(user: DbUser, rememberMe = false): Promise<string> {
+export async function createSessionCookieForUser(user: DbUser, rememberMe = false, secure: boolean = process.env.NODE_ENV === 'production'): Promise<string> {
   const maxAge = getSessionMaxAge(rememberMe)
   const payload: Record<string, unknown> = {
     authenticated: true,
@@ -38,7 +38,7 @@ export async function createSessionCookieForUser(user: DbUser, rememberMe = fals
     name: AUTH_TOKEN_NAME,
     value: authToken,
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
+    secure,
     maxAge,
     path: '/',
   })

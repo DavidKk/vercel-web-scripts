@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto'
 import { NextResponse } from 'next/server'
 
+import { syncWorkspaceArtifactsFromGit } from '@/services/artifacts/gitTursoStore'
 import { getCurrentSessionUser } from '@/services/auth/session'
 import {
   buildWorkspaceAgentsContent,
@@ -154,10 +155,27 @@ export async function PUT(request: Request) {
       .catch(() => undefined)
   }
 
+  let synced: { scripts: number; skills: number; skipped: number; errors: Array<{ file: string; error: string }> } | null = null
+  if (!safety.isEmpty) {
+    try {
+      synced = await syncWorkspaceArtifactsFromGit(session.user.id, {
+        db: db ?? undefined,
+        target: { owner: repoOwner, repo: repoName, branch: targetBranch, token: existing.accessToken },
+        actorKind: 'user',
+      })
+    } catch {
+      synced = null
+    }
+  }
+
+  const syncSummary = synced
+    ? ` Synced ${synced.scripts} script(s), ${synced.skills} skill(s)${synced.skipped ? ` (${synced.skipped} unchanged)` : ''}${synced.errors.length ? `, ${synced.errors.length} failed` : ''}.`
+    : ''
+
   return NextResponse.json({
     code: 0,
-    message: safety.isEmpty ? `Initialized and bound ${check.fullName}.` : `Bound workspace ${check.fullName}.`,
-    data: { connection: saved },
+    message: safety.isEmpty ? `Initialized and bound ${check.fullName}.` : `Bound workspace ${check.fullName}.${syncSummary}`,
+    data: { connection: saved, synced },
   })
 }
 

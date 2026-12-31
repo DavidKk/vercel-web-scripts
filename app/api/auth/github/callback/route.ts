@@ -3,6 +3,7 @@ import { timingSafeEqual } from 'crypto'
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 
+import { resolveRequestOrigin, shouldUseSecureCookie } from '@/services/auth/requestOrigin'
 import { getCurrentSessionUser } from '@/services/auth/session'
 import { getTursoClient } from '@/services/turso/client'
 import { saveGitConnection } from '@/services/turso/gitConnections'
@@ -19,7 +20,7 @@ function safeEqual(a: string, b: string): boolean {
   return timingSafeEqual(ba, bb)
 }
 
-function clearStateCookie(headers: Headers): void {
+function clearStateCookie(headers: Headers, secure: boolean): void {
   headers.append(
     'Set-Cookie',
     stringifySetCookie({
@@ -27,7 +28,7 @@ function clearStateCookie(headers: Headers): void {
       value: '',
       httpOnly: true,
       sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
+      secure,
       maxAge: 0,
       path: '/',
     })
@@ -39,8 +40,9 @@ function clearStateCookie(headers: Headers): void {
  */
 export async function GET(request: Request) {
   const url = new URL(request.url)
+  const origin = resolveRequestOrigin(request)
   const headers = new Headers()
-  clearStateCookie(headers)
+  clearStateCookie(headers, shouldUseSecureCookie(request))
 
   const db = getTursoClient()
   const workspaceType = db ? await getWorkspaceType(db).catch(() => 'personal' as const) : 'personal'
@@ -48,7 +50,7 @@ export async function GET(request: Request) {
 
   const session = await getCurrentSessionUser()
   if (!session) {
-    return NextResponse.redirect(new URL(`/login?redirectUrl=${encodeURIComponent(gitPagePath)}`, url.origin), { headers })
+    return NextResponse.redirect(new URL(`/login?redirectUrl=${encodeURIComponent(gitPagePath)}`, origin), { headers })
   }
 
   const code = url.searchParams.get('code')?.trim() || ''
@@ -56,19 +58,19 @@ export async function GET(request: Request) {
   const oauthError = url.searchParams.get('error')?.trim()
 
   if (oauthError) {
-    return NextResponse.redirect(new URL(`${gitPagePath}?github_error=${encodeURIComponent(oauthError)}`, url.origin), { headers })
+    return NextResponse.redirect(new URL(`${gitPagePath}?github_error=${encodeURIComponent(oauthError)}`, origin), { headers })
   }
 
   const cookieStore = await cookies()
   const expectedState = cookieStore.get(GITHUB_OAUTH_STATE_COOKIE)?.value || ''
   if (!code || !state || !expectedState || !safeEqual(state, expectedState)) {
-    return NextResponse.redirect(new URL(`${gitPagePath}?github_error=invalid_state`, url.origin), { headers })
+    return NextResponse.redirect(new URL(`${gitPagePath}?github_error=invalid_state`, origin), { headers })
   }
 
   const clientId = process.env.GITHUB_CLIENT_ID?.trim()
   const clientSecret = process.env.GITHUB_CLIENT_SECRET?.trim()
   if (!clientId || !clientSecret) {
-    return NextResponse.redirect(new URL(`${gitPagePath}?github_error=oauth_not_configured`, url.origin), { headers })
+    return NextResponse.redirect(new URL(`${gitPagePath}?github_error=oauth_not_configured`, origin), { headers })
   }
 
   const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
@@ -81,12 +83,12 @@ export async function GET(request: Request) {
       client_id: clientId,
       client_secret: clientSecret,
       code,
-      redirect_uri: `${url.origin}/api/auth/github/callback`,
+      redirect_uri: `${origin}/api/auth/github/callback`,
     }),
   })
 
   if (!tokenRes.ok) {
-    return NextResponse.redirect(new URL(`${gitPagePath}?github_error=token_exchange_failed`, url.origin), { headers })
+    return NextResponse.redirect(new URL(`${gitPagePath}?github_error=token_exchange_failed`, origin), { headers })
   }
 
   const tokenData = (await tokenRes.json().catch(() => null)) as {
@@ -98,7 +100,7 @@ export async function GET(request: Request) {
 
   if (!tokenData?.access_token) {
     const errCode = tokenData?.error || 'missing_access_token'
-    return NextResponse.redirect(new URL(`${gitPagePath}?github_error=${encodeURIComponent(errCode)}`, url.origin), { headers })
+    return NextResponse.redirect(new URL(`${gitPagePath}?github_error=${encodeURIComponent(errCode)}`, origin), { headers })
   }
 
   await saveGitConnection({
@@ -109,5 +111,5 @@ export async function GET(request: Request) {
     tokenExpiresAt: typeof tokenData.expires_in === 'number' ? Date.now() + tokenData.expires_in * 1000 : null,
   })
 
-  return NextResponse.redirect(new URL(`${gitPagePath}?github=connected`, url.origin), { headers })
+  return NextResponse.redirect(new URL(`${gitPagePath}?github=connected`, origin), { headers })
 }

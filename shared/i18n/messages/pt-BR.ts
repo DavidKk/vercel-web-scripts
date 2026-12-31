@@ -885,6 +885,7 @@ export const ptBR: MessageTree = {
     selectOwnerFirst: 'Selecione uma conta ou organização primeiro.',
     noOwnersFound: 'Nenhuma conta do GitHub encontrada',
     refreshRepos: 'Atualizar Repositórios',
+    syncFromGit: 'Sincronizar do GitHub',
     loadingRepos: 'Carregando repositórios do GitHub...',
     disconnect: 'Desconectar',
     githubEnvMissing: 'Defina GITHUB_CLIENT_ID e GITHUB_CLIENT_SECRET com a URL de callback /api/auth/github/callback para ativar o OAuth.',

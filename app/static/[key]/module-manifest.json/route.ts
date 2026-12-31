@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 
+import { resolveRequestOrigin } from '@/services/auth/requestOrigin'
 import { buildRuntimeModuleManifest, buildRuntimeModuleManifestEtag } from '@/services/runtime/moduleManifest'
 import { getTampermonkeyScriptKey } from '@/services/runtime/scriptKey'
 
@@ -29,8 +30,7 @@ export async function GET(req: Request, context: { params: Promise<Params> }) {
     return new NextResponse('Not Found', { status: 404 })
   }
 
-  const url = new URL(req.url)
-  const baseUrl = `${url.protocol}//${url.host}`
+  const baseUrl = resolveRequestOrigin(req)
   const manifest = await buildRuntimeModuleManifest(baseUrl, key)
   const etag = buildRuntimeModuleManifestEtag(manifest)
   const ifNoneMatch = normalizeEtag(req.headers.get('If-None-Match'))

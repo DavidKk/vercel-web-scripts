@@ -884,6 +884,7 @@ export const ko: MessageTree = {
     selectOwnerFirst: '먼저 계정 또는 조직을 선택하세요.',
     noOwnersFound: 'GitHub 계정을 찾을 수 없습니다',
     refreshRepos: '저장소 새로고침',
+    syncFromGit: 'GitHub에서 동기화',
     loadingRepos: 'GitHub에서 저장소 불러오는 중...',
     disconnect: '연결 해제',
     githubEnvMissing: 'OAuth를 활성화하려면 콜백 URL /api/auth/github/callback과 함께 GITHUB_CLIENT_ID 및 GITHUB_CLIENT_SECRET을 설정하세요.',

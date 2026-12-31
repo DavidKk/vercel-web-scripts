@@ -886,6 +886,7 @@ export const ja: MessageTree = {
     selectOwnerFirst: '先にアカウントまたは組織を選択してください。',
     noOwnersFound: 'GitHub アカウントが見つかりません',
     refreshRepos: 'リポジトリを更新',
+    syncFromGit: 'GitHub から同期',
     loadingRepos: 'GitHub からリポジトリを読み込み中...',
     disconnect: '接続を解除',
     githubEnvMissing: 'OAuth を有効にするには、コールバック URL を /api/auth/github/callback とし、GITHUB_CLIENT_ID と GITHUB_CLIENT_SECRET を設定してください。',

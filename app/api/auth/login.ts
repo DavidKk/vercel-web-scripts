@@ -24,7 +24,7 @@ async function waitRemainingLoginDelay(startedAt: number, targetDelayMs: number)
   }
 }
 
-export async function login(username: string, password: string, token: string, rememberMe = false) {
+export async function login(username: string, password: string, token: string, rememberMe = false, secure: boolean = process.env.NODE_ENV === 'production') {
   if (!username) {
     throw new Error('Username is required')
   }
@@ -43,7 +43,7 @@ export async function login(username: string, password: string, token: string, r
     const dbUser = await verifyUserPassword(username, password, db)
     if (dbUser) {
       await touchUserLastLogin(dbUser.id)
-      const cookie = await createSessionCookieForUser(dbUser, rememberMe)
+      const cookie = await createSessionCookieForUser(dbUser, rememberMe, secure)
       await waitRemainingLoginDelay(startedAt, targetDelayMs)
       return { cookie }
     }
@@ -70,7 +70,7 @@ export async function login(username: string, password: string, token: string, r
 
   const maxAge = getSessionMaxAge(rememberMe)
   const authToken = await generateToken({ authenticated: true, sub: username }, { expiresIn: maxAge })
-  const cookie = stringifySetCookie({ name: AUTH_TOKEN_NAME, value: authToken, httpOnly: true, secure: process.env.NODE_ENV === 'production', maxAge, path: '/' })
+  const cookie = stringifySetCookie({ name: AUTH_TOKEN_NAME, value: authToken, httpOnly: true, secure, maxAge, path: '/' })
 
   await waitRemainingLoginDelay(startedAt, targetDelayMs)
   return { cookie }

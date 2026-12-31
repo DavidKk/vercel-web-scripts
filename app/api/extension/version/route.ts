@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 
+import { resolveRequestOrigin } from '@/services/auth/requestOrigin'
 import { getExtensionReleaseInfo } from '@/services/extension/getExtensionReleaseInfo'
 
 /**
@@ -7,8 +8,7 @@ import { getExtensionReleaseInfo } from '@/services/extension/getExtensionReleas
  * Returns latest packaged Chrome extension semver and download URL for the current deployment.
  */
 export async function GET(req: Request) {
-  const url = new URL(req.url)
-  const baseUrl = `${url.protocol}//${url.host}`
+  const baseUrl = resolveRequestOrigin(req)
   const info = await getExtensionReleaseInfo(baseUrl)
   return NextResponse.json(info, {
     headers: {

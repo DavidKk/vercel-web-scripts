@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 
+import { shouldUseSecureCookie } from '@/services/auth/requestOrigin'
 import { createSessionCookieForUser } from '@/services/auth/session'
 import { getTursoClient } from '@/services/turso/client'
 import { BootstrapError, bootstrapInitialAdmin, getAdminBootstrapStatus } from '@/services/turso/users'
@@ -60,7 +61,7 @@ export async function POST(request: Request) {
       db
     )
 
-    const authCookie = await createSessionCookieForUser(admin, true)
+    const authCookie = await createSessionCookieForUser(admin, true, shouldUseSecureCookie(request))
     const headers = new Headers()
     headers.append('Set-Cookie', authCookie)
 

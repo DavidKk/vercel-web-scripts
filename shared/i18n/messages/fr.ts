@@ -890,6 +890,7 @@ export const fr: MessageTree = {
     selectOwnerFirst: "Sélectionnez d'abord un compte ou une organisation.",
     noOwnersFound: 'Aucun compte GitHub trouvé',
     refreshRepos: 'Actualiser les dépôts',
+    syncFromGit: 'Synchroniser depuis GitHub',
     loadingRepos: 'Chargement des dépôts depuis GitHub...',
     disconnect: 'Déconnecter',
     githubEnvMissing: "Définissez GITHUB_CLIENT_ID et GITHUB_CLIENT_SECRET avec l'URL de rappel /api/auth/github/callback pour activer OAuth.",

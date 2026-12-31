@@ -896,6 +896,7 @@ export interface AdminMessages {
   selectOwnerFirst: string
   noOwnersFound: string
   refreshRepos: string
+  syncFromGit: string
   loadingRepos: string
   disconnect: string
   githubEnvMissing: string

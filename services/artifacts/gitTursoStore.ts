@@ -9,7 +9,7 @@
 import type { Client } from '@libsql/client'
 import { randomUUID } from 'crypto'
 
-import { deleteGitHubFile, type GitHubRepoTarget, readGitHubFile, upsertGitHubFile } from '@/services/git/githubRepo'
+import { deleteGitHubFile, type GitHubRepoTarget, listGitHubDirectory, readGitHubFile, upsertGitHubFile } from '@/services/git/githubRepo'
 import { compileRemoteScriptModulePayload } from '@/services/tampermonkey/remoteScriptBundle.server'
 import {
   type ArtifactRecord,
@@ -380,6 +380,181 @@ export async function listWorkspaceSourceFiles(
   const updatedAt = latestUpdated || Date.now()
   sourceCache.set(userId, { fingerprint, fetchedAt: Date.now(), files, updatedAt })
   return { files, updatedAt }
+}
+
+/**
+ * Result summary returned by {@link syncWorkspaceArtifactsFromGit}.
+ */
+export interface GitWorkspaceSyncResult {
+  /** Number of managed scripts indexed/updated in Turso */
+  scripts: number
+  /** Number of managed skills indexed/updated in Turso */
+  skills: number
+  /** Number of unchanged files skipped */
+  skipped: number
+  /** Per-file sync or compilation errors (other files still succeed) */
+  errors: Array<{ file: string; error: string }>
+}
+
+const GIT_SYNC_CONCURRENCY = 6
+
+async function syncSingleGitArtifact(
+  userId: string,
+  target: GitHubRepoTarget,
+  type: 'script' | 'skill',
+  gitPath: string,
+  filename: string,
+  remoteSha: string,
+  builtAt: number,
+  db: Client
+): Promise<'synced' | 'skipped'> {
+  const existing = await getArtifactByKey(userId, type, filename, db)
+  if (existing && existing.deletedAt === null && existing.headCommitSha === remoteSha) {
+    const hasAlpha = await getCompiledArtifact(existing.id, 'alpha', db)
+    const hasStable = type === 'script' ? await getCompiledArtifact(existing.id, 'stable', db) : hasAlpha
+    if (hasAlpha && hasStable) {
+      return 'skipped'
+    }
+  }
+
+  const gitFile = await readGitHubFile(target, gitPath)
+  if (!gitFile) {
+    return 'skipped'
+  }
+
+  const contentHash = sha1Hex(gitFile.content)
+  const byteLength = Buffer.byteLength(gitFile.content, 'utf8')
+  let name = filename
+  let description = ''
+  let version: string | null = null
+  let metaJson = '{}'
+
+  if (type === 'skill') {
+    const parsed = parseSkillMarkdown(gitFile.content)
+    name = parsed.name
+    description = parsed.description
+    version = parsed.version ?? null
+    metaJson = JSON.stringify({ compactHint: parsed.compactHint, triggers: parsed.triggers })
+  } else {
+    const extracted = extractScriptMeta(filename, gitFile.content, existing?.metaJson)
+    name = extracted.name
+    description = extracted.description
+    version = extracted.version
+    metaJson = extracted.metaJson
+  }
+
+  const record = await upsertArtifact(
+    {
+      userId,
+      type,
+      filename,
+      gitPath,
+      name,
+      description,
+      version,
+      headCommitSha: gitFile.sha,
+      stableCommitSha: gitFile.sha,
+      contentHash,
+      byteLength,
+      metaJson,
+      otaStage: existing?.otaStage ?? 'stable',
+      autoUpgrade: existing?.autoUpgrade,
+      lockedVersion: existing?.lockedVersion,
+      enabled: existing?.enabled ?? true,
+    },
+    db
+  )
+
+  if (type === 'script') {
+    const [alphaCompiled, stableCompiled] = await Promise.all([
+      compileRemoteScriptModulePayload(filename, gitFile.content, 'alpha', builtAt),
+      compileRemoteScriptModulePayload(filename, gitFile.content, 'stable', builtAt),
+    ])
+    if (!alphaCompiled || !stableCompiled) {
+      throw new Error(`Script ${filename} compiled to empty output.`)
+    }
+    await Promise.all([
+      upsertCompiledArtifact({ artifactId: record.id, userId, track: 'alpha', commitSha: gitFile.sha, compiledContent: alphaCompiled.content }, db),
+      upsertCompiledArtifact({ artifactId: record.id, userId, track: 'stable', commitSha: gitFile.sha, compiledContent: stableCompiled.content }, db),
+    ])
+  } else {
+    await Promise.all([
+      upsertCompiledArtifact({ artifactId: record.id, userId, track: 'alpha', commitSha: gitFile.sha, compiledContent: gitFile.content }, db),
+      upsertCompiledArtifact({ artifactId: record.id, userId, track: 'stable', commitSha: gitFile.sha, compiledContent: gitFile.content }, db),
+    ])
+  }
+
+  return 'synced'
+}
+
+/**
+ * Pull and index existing managed scripts (`scripts/`) and skills (`skills/`) from the bound
+ * GitHub repository into Turso / local SQLite (`artifacts` and `compiled_artifacts`).
+ * Strictly read-only against GitHub — never modifies or deletes any remote repository files.
+ * @param userId Workspace owner user id
+ * @param options Optional database client, explicit GitHub target override, and audit trace id
+ * @returns Summary counts of synced scripts, skills, skipped unchanged files, and per-file errors
+ */
+export async function syncWorkspaceArtifactsFromGit(
+  userId: string,
+  options?: { db?: Client; target?: GitHubRepoTarget; actorKind?: 'user' | 'agent' | 'mcp'; traceId?: string }
+): Promise<GitWorkspaceSyncResult> {
+  const db = options?.db ?? requireTursoClient()
+  const builtAt = Date.now()
+  const result: GitWorkspaceSyncResult = { scripts: 0, skills: 0, skipped: 0, errors: [] }
+
+  await withGitAuthRetry(userId, db, options?.target, async (target) => {
+    const [scriptEntries, skillEntries] = await Promise.all([listGitHubDirectory(target, 'scripts'), listGitHubDirectory(target, 'skills')])
+
+    const candidates: Array<{ type: 'script' | 'skill'; gitPath: string; filename: string; sha: string }> = []
+    for (const entry of scriptEntries) {
+      if (entry.type !== 'file') continue
+      const filename = entry.path.split('/').pop() ?? ''
+      if (isManagedScriptFilename(filename)) {
+        candidates.push({ type: 'script', gitPath: entry.path, filename, sha: entry.sha })
+      }
+    }
+    for (const entry of skillEntries) {
+      if (entry.type !== 'file') continue
+      const filename = entry.path.split('/').pop() ?? ''
+      if (isManagedSkillFilename(filename)) {
+        candidates.push({ type: 'skill', gitPath: entry.path, filename, sha: entry.sha })
+      }
+    }
+
+    for (let i = 0; i < candidates.length; i += GIT_SYNC_CONCURRENCY) {
+      const batch = candidates.slice(i, i + GIT_SYNC_CONCURRENCY)
+      await Promise.all(
+        batch.map(async (item) => {
+          try {
+            const status = await syncSingleGitArtifact(userId, target, item.type, item.gitPath, item.filename, item.sha, builtAt, db)
+            if (status === 'skipped') {
+              result.skipped += 1
+            } else if (item.type === 'script') {
+              result.scripts += 1
+            } else {
+              result.skills += 1
+            }
+          } catch (err) {
+            result.errors.push({ file: item.filename, error: err instanceof Error ? err.message : String(err) })
+          }
+        })
+      )
+    }
+  })
+
+  invalidateWorkspaceSourceCache(userId)
+  await recordAudit(
+    db,
+    userId,
+    options?.actorKind ?? 'user',
+    'git.workspace_synced',
+    'git_connection',
+    userId,
+    { scripts: result.scripts, skills: result.skills, skipped: result.skipped, errorCount: result.errors.length },
+    options?.traceId
+  )
+  return result
 }
 
 /**

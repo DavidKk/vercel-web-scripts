@@ -886,6 +886,7 @@ export const ru: MessageTree = {
     selectOwnerFirst: 'Сначала выберите аккаунт или организацию.',
     noOwnersFound: 'Аккаунты GitHub не найдены',
     refreshRepos: 'Обновить репозитории',
+    syncFromGit: 'Синхронизировать с GitHub',
     loadingRepos: 'Загрузка репозиториев с GitHub...',
     disconnect: 'Отключить',
     githubEnvMissing: 'Укажите GITHUB_CLIENT_ID и GITHUB_CLIENT_SECRET с URL обратного вызова /api/auth/github/callback, чтобы включить OAuth.',

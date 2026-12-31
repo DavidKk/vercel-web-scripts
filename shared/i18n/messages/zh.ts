@@ -883,6 +883,7 @@ export const zh: MessageTree = {
     selectOwnerFirst: '请先选择归属账号或组织。',
     noOwnersFound: '未获取到可用账号或组织',
     refreshRepos: '刷新仓库列表',
+    syncFromGit: '从 GitHub 同步',
     loadingRepos: '正在从 GitHub 拉取仓库…',
     disconnect: '断开连接',
     githubEnvMissing: '请先配置服务端环境变量 GITHUB_CLIENT_ID 与 GITHUB_CLIENT_SECRET（回调 /api/auth/github/callback）。',

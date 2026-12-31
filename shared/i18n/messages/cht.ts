@@ -883,6 +883,7 @@ export const cht: MessageTree = {
     selectOwnerFirst: '請先選擇帳號或組織。',
     noOwnersFound: '找不到 GitHub 帳號',
     refreshRepos: '重新整理儲存庫',
+    syncFromGit: '從 GitHub 同步',
     loadingRepos: '正在從 GitHub 載入儲存庫...',
     disconnect: '中斷連線',
     githubEnvMissing: '請設定 GITHUB_CLIENT_ID 與 GITHUB_CLIENT_SECRET（回呼 URL 為 /api/auth/github/callback）以啟用 OAuth。',

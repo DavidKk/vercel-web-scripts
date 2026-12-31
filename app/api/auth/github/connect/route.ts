@@ -2,6 +2,7 @@ import { stringifySetCookie } from 'cookie'
 import { randomBytes } from 'crypto'
 import { NextResponse } from 'next/server'
 
+import { resolveRequestOrigin, shouldUseSecureCookie } from '@/services/auth/requestOrigin'
 import { getCurrentSessionUser } from '@/services/auth/session'
 
 export const dynamic = 'force-dynamic'
@@ -14,19 +15,19 @@ export const GITHUB_OAUTH_STATE_COOKIE = 'mm_gh_oauth_state'
  */
 export async function GET(request: Request) {
   const session = await getCurrentSessionUser()
-  const url = new URL(request.url)
+  const origin = resolveRequestOrigin(request)
 
   if (!session) {
-    return NextResponse.redirect(new URL('/login?redirectUrl=%2Fadmin%2Fgit', url.origin))
+    return NextResponse.redirect(new URL('/login?redirectUrl=%2Fadmin%2Fgit', origin))
   }
 
   const clientId = process.env.GITHUB_CLIENT_ID?.trim()
   if (!clientId) {
-    return NextResponse.redirect(new URL('/admin/git?github_error=oauth_not_configured', url.origin))
+    return NextResponse.redirect(new URL('/admin/git?github_error=oauth_not_configured', origin))
   }
 
   const state = randomBytes(24).toString('base64url')
-  const redirectUri = `${url.origin}/api/auth/github/callback`
+  const redirectUri = `${origin}/api/auth/github/callback`
 
   const authorizeUrl = new URL('https://github.com/login/oauth/authorize')
   authorizeUrl.searchParams.set('client_id', clientId)
@@ -39,7 +40,7 @@ export async function GET(request: Request) {
     value: state,
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: shouldUseSecureCookie(request),
     maxAge: 600,
     path: '/',
   })

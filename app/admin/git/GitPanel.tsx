@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { LuFolderGit2, LuGitBranch, LuLink, LuLoaderCircle, LuUnlink } from 'react-icons/lu'
+import { LuFolderGit2, LuGitBranch, LuLink, LuLoaderCircle, LuRefreshCw, LuUnlink } from 'react-icons/lu'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { type DebugRegistration, useDebugMenuRegistration } from '@/components/debug'
@@ -39,6 +39,7 @@ export function GitPanel({ initialGitConnection, defaultWorkspaceBranch, githubO
   const [branchOptions, setBranchOptions] = useState<GitHubBranchItem[]>([])
   const [loadingBranches, setLoadingBranches] = useState(false)
   const [savingGit, setSavingGit] = useState(false)
+  const [syncingGit, setSyncingGit] = useState(false)
   const [creatingRepo, setCreatingRepo] = useState(false)
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [debugUnauthorized, setDebugUnauthorized] = useState(false)
@@ -345,6 +346,21 @@ export function GitPanel({ initialGitConnection, defaultWorkspaceBranch, githubO
     await executeBindRepo(repoOwner, repoName)
   }
 
+  async function handleSyncFromGit() {
+    setSyncingGit(true)
+    try {
+      const res = await fetch('/api/admin/git/sync', { method: 'POST' })
+      const json = (await res.json().catch(() => null)) as { message?: string } | null
+      if (!res.ok) {
+        notification.error(json?.message || `HTTP ${res.status}`)
+        return
+      }
+      notification.success(json?.message || t('admin.syncFromGit'))
+    } finally {
+      setSyncingGit(false)
+    }
+  }
+
   async function handleDisconnectGit() {
     setSavingGit(true)
     try {
@@ -431,9 +447,22 @@ export function GitPanel({ initialGitConnection, defaultWorkspaceBranch, githubO
 
               <div className="flex items-center justify-end gap-2.5 pt-3.5">
                 <Button
+                  variant="secondary"
+                  disabled={savingGit || syncingGit || creatingRepo}
+                  disabledReason={savingGit || syncingGit || creatingRepo ? t('admin.waitPending') : undefined}
+                  onClick={() => void handleSyncFromGit()}
+                >
+                  {syncingGit ? (
+                    <LuLoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <LuRefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{t('admin.syncFromGit')}</span>
+                </Button>
+                <Button
                   variant="danger"
-                  disabled={savingGit || creatingRepo}
-                  disabledReason={savingGit || creatingRepo ? t('admin.waitPending') : undefined}
+                  disabled={savingGit || syncingGit || creatingRepo}
+                  disabledReason={savingGit || syncingGit || creatingRepo ? t('admin.waitPending') : undefined}
                   onClick={() => void handleDisconnectGit()}
                 >
                   {savingGit ? (
