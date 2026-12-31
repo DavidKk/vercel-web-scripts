@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Magky",
+    "description": "Chrome 擴充功能名稱"
+  },
+  "extDescription": {
+    "message": "面向網頁的 AI 自動化助手、使用者腳本管理器與端對端加密憑據保險箱。",
+    "description": "Chrome 擴充功能簡介"
+  },
+  "cmdOpenSidePanel": {
+    "message": "開啟 Kiki 智慧體側邊欄",
+    "description": "快捷鍵開啟側邊欄的描述"
+  }
+}

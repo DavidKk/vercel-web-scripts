@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Magky",
+    "description": "Chrome 웹 스토어 및 툴바에 표시되는 확장 프로그램 이름"
+  },
+  "extDescription": {
+    "message": "웹 자동화를 위한 AI 어시스턴트, 유저스크립트 관리자 및 종단간 암호화 자격증명 금고.",
+    "description": "Magky Chrome 확장 프로그램 요약 설명"
+  },
+  "cmdOpenSidePanel": {
+    "message": "Kiki 에이전트 사이드 패널 열기",
+    "description": "사이드 패널 열기 단축키 설명"
+  }
+}

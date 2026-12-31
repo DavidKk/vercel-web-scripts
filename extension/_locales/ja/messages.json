@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Magky",
+    "description": "Chrome Web Store およびツールバーに表示される拡張機能名"
+  },
+  "extDescription": {
+    "message": "Web 向けの AI 自動化アシスタント、ユーザースクリプト管理、エンドツーエンド暗号化認証情報ボールト。",
+    "description": "Magky Chrome 拡張機能の概要"
+  },
+  "cmdOpenSidePanel": {
+    "message": "Kiki エージェントのサイドパネルを開く",
+    "description": "サイドパネルを開くキーボードショートカットの説明"
+  }
+}

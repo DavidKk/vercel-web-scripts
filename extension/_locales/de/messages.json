@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Magky",
+    "description": "Name der Erweiterung im Chrome Web Store und in der Symbolleiste"
+  },
+  "extDescription": {
+    "message": "KI-Web-Assistent, Userscript-Manager und Ende-zu-Ende-verschlüsselter Tresor für Browser-Automatisierung.",
+    "description": "Kurzbeschreibung der Magky Chrome-Erweiterung"
+  },
+  "cmdOpenSidePanel": {
+    "message": "Kiki-Agent-Seitenleiste öffnen",
+    "description": "Beschreibung des Tastenkürzels zum Öffnen der Seitenleiste"
+  }
+}

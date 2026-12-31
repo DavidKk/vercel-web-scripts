@@ -9,6 +9,7 @@ explorer-lib/dist
 extension/dist
 extension/dist-store
 extension/preview-dist
+extension/store-listing/assets
 extension/src/dev-build-stamp.ts
 preset-vendor/dist
 # Generated from preset/src/editor-typings.d.ts by scripts/generate-editor-typings.mjs

@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Magky",
+    "description": "Nome da extensão exibido na Chrome Web Store e na barra de ferramentas"
+  },
+  "extDescription": {
+    "message": "Assistente web com IA, gerenciador de userscripts e cofre de credenciais com criptografia ponta a ponta.",
+    "description": "Resumo curto dos recursos da extensão Magky"
+  },
+  "cmdOpenSidePanel": {
+    "message": "Abrir painel lateral do agente Kiki",
+    "description": "Descrição do atalho de teclado para abrir o painel lateral"
+  }
+}

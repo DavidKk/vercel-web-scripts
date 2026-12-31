@@ -40,6 +40,7 @@
     "build:extension:dev": "vite build --config extension/vite.config.ts --watch",
     "pack:extension": "pnpm run build:extension && node extension/scripts/pack-extension-zip.mjs",
     "pack:extension:store": "pnpm run build:extension:store && VITE_EXT_ENV=prod node extension/scripts/pack-extension-zip.mjs",
+    "build:store:assets": "node extension/scripts/generate-store-assets.mjs",
     "test:extension:static-watch": "node extension/scripts/verify-static-watch.mjs",
     "check:i18n": "node scripts/check-i18n.mjs",
     "check:i18n:strict": "node scripts/check-i18n.mjs --strict",

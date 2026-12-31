@@ -95,10 +95,17 @@ if (!existsSync(manifestPath)) {
   }
 }
 
-for (const locale of ['en', 'zh_CN']) {
+const REQUIRED_STORE_LOCALES = ['en', 'zh_CN', 'zh_TW', 'ja', 'ko', 'de', 'es', 'fr', 'pt_BR', 'ru']
+for (const locale of REQUIRED_STORE_LOCALES) {
   const msgPath = path.join(distDir, '_locales', locale, 'messages.json')
   if (!existsSync(msgPath)) {
     errors.push(`Missing locale file in store dist: _locales/${locale}/messages.json`)
+    continue
+  }
+  const parsed = JSON.parse(readFileSync(msgPath, 'utf8'))
+  const desc = parsed?.extDescription?.message ?? ''
+  if (!desc || desc.length > 132) {
+    errors.push(`_locales/${locale}/messages.json extDescription must be 1..132 chars (got ${desc.length})`)
   }
 }
 
