@@ -1,5 +1,7 @@
 # Magky — Chrome Web Store Submission Kit
 
+> **Extension ID**: `fofhkeiccidabpnbcggpkmkkgonmnfnh`
+> **Chrome Web Store URL**: `https://chromewebstore.google.com/detail/magky/fofhkeiccidabpnbcggpkmkkgonmnfnh`
 > **Package to upload**: `public/downloads/magickmonkey-chrome-extension-store.zip` (built via `pnpm run pack:extension:store`, audited via `verify-store-bundle.mjs`).
 > **Never** upload `magickmonkey-chrome-extension.zip` (Full/OTA build) to Chrome Web Store.
 
@@ -127,8 +129,8 @@ KEY CAPABILITIES
 • Official MV3 Userscript Runtime (chrome.userScripts)
 Organize and run TypeScript/JavaScript userscripts matched by flexible URL wildcard rules, equipped with GM_* and GME_* runtime helpers, per-tab and per-domain master switches, and granular runtime permission controls.
 
-• Kiki AI Assistant & WebMCP Page Tools
-Invoke Kiki via the Side Panel or optional in-page bar (Cmd/Ctrl+J) using your own OpenAI-compatible, Anthropic, Gemini, or local model endpoint. Discover site-native WebMCP tools, script-registered tools, and structured DOM inspection helpers—or turn recurring tasks into zero-token deterministic site scripts.
+• Kiki AI Assistant, Proactive Skills & Built-in TypeScript 5.9 Editor
+Invoke Kiki from the native Chrome Side Panel or optional in-page Floating Pill using Chrome's built-in local AI or your own OpenAI-compatible, Anthropic, or Gemini endpoint. Execute site-native WebMCP tools, author scripts offline in the built-in TypeScript 5.9 editor, and turn recurring workflows into zero-token deterministic site scripts.
 
 • Personal & Shared Team Workspaces
 Connect your own Git-backed Personal Magky server to author and sync scripts, skills, and URL rules, while subscribing read-only to shared Team Skill libraries. Writes from shared Team Skills automatically route to your Personal workspace.
@@ -152,8 +154,8 @@ Magky 将符合 Chrome MV3 标准的现代用户脚本管理器、WebMCP 网页 
 • 官方 MV3 用户脚本引擎（chrome.userScripts）
 通过灵活的 URL 通配符规则管理并运行 TypeScript / JavaScript 用户脚本，内置丰富的 GM_* 与 GME_* 辅助 API、单标签页/域名级总开关与细粒度运行时权限控制。
 
-• Kiki 网页智能体与 WebMCP 工具生态
-通过侧边栏或可选的页内唤起栏（Cmd/Ctrl+J），接入你自己的 OpenAI 兼容接口、Claude、Gemini 或本地模型服务。自动发现网页原生 WebMCP 工具与脚本注册工具；更能把高频操作沉淀为零 Token 开销的确定性站点脚本。
+• Kiki 网页智能体、主动式 Skill 与内置 TS 5.9 编辑器
+通过 Chrome 原生侧边栏或可选的页内悬浮胶囊唤起 Kiki，支持浏览器内置本地模型或自有 OpenAI 兼容、Claude、Gemini 接口。自动发现并调用页面 WebMCP 工具，内置离线 TypeScript 5.9 编辑器，并可将高频操作沉淀为零 Token 开销的确定性站点脚本。
 
 • 个人私有服务 + 团队共享 Skill 双工作区
 支持同时连接你自己的 Git 个人工作区与只读团队共享 Skill 服务：直接调用团队精选基础 Skill，生成的定制脚本与规则会自动路由保存到你的个人服务器。
@@ -177,8 +179,8 @@ Magky 將符合 Chrome MV3 標準的現代使用者腳本管理器、WebMCP 網�
 • 官方 MV3 使用者腳本引擎（chrome.userScripts）
 透過靈活的 URL 萬用字元規則管理並執行 TypeScript / JavaScript 使用者腳本，內建豐富的 GM_* 與 GME_* 輔助 API、單一分頁/網域級總開關與細緻的執行期權限控管。
 
-• Kiki 網頁智慧體與 WebMCP 工具生態
-透過側邊欄或選用的頁內喚起列（Cmd/Ctrl+J），串接你自己的 OpenAI 相容介面、Claude、Gemini 或本地模型服務。自動探索網站原生 WebMCP 工具與腳本註冊工具，並可將重複性任務固化為零 Token 成本的網站專屬腳本。
+• Kiki 網頁智慧體、主動式 Skill 與內建 TS 5.9 編輯器
+透過 Chrome 原生側邊欄或選用的頁內懸浮膠囊喚起 Kiki，支援瀏覽器內建本地模型或自有 OpenAI 相容、Claude、Gemini 介面。自動探索網站 WebMCP 工具，內建離線 TypeScript 5.9 編輯器，並可將重複性任務固化為零 Token 成本的網站專屬腳本。
 
 • 個人工作區 + 團隊共享 Skill 協同
 支援同時連接個人 Git 工作區與唯讀團隊共享 Skill 伺服器：引用團隊共享 Skill 時，產生的自訂腳本與規則會自動寫入你的個人伺服器。
@@ -202,8 +204,8 @@ Magky は、Chrome MV3 準拠のユーザースクリプトマネージャー、
 • 公式 MV3 ユーザースクリプト実行基盤（chrome.userScripts）
 柔軟な URL ワイルドカードルールで TypeScript / JavaScript スクリプトを管理・実行。GM_* / GME_* ランタイム API、タブ単位・ドメイン単位の無効化スイッチ、細かな権限管理を備えています。
 
-• Kiki AI アシスタント & WebMCP ページツール
-サイドパネルやページ内バー（Cmd/Ctrl+J）から、お持ちの OpenAI 互換 API・Anthropic・Gemini などのモデルを接続可能。サイトネイティブの WebMCP ツールや構造化 DOM ツールを呼び出し、定型作業をトークン消費ゼロの専用スクリプトとして保存できます。
+• Kiki AI アシスタント・プロアクティブ Skill・内蔵 TS 5.9 エディタ
+Chrome ネイティブサイドパネルやページ内フローティングピルから、ブラウザ内蔵ローカル AI またはお持ちの OpenAI 互換・Anthropic・Gemini API を接続可能。WebMCP ツールの実行、内蔵 TypeScript 5.9 エディタでのオフライン編集、ゼロトークン専用スクリプトの生成に対応します。
 
 • 個人ワークスペースと共有チーム Skill の併用
 Git 連携の個人サーバーと読み取り専用のチーム共有サーバーに同時接続可能。チーム共有 Skill を使って生成したスクリプトや URL ルールは、自動的に自分の個人サーバーへ保存されます。
@@ -224,8 +226,8 @@ Magky는 Chrome MV3 표준 유저스크립트 관리자, WebMCP 기반 AI 웹 �
 • 공식 MV3 유저스크립트 런타임 (chrome.userScripts)
 유연한 URL 와일드카드 규칙으로 TypeScript/JavaScript 유저스크립트를 관리하고 실행합니다. GM_* 및 GME_* 헬퍼 API, 탭별/도메인별 즉시 비활성화 스위치, 세밀한 실행 권한 제어를 제공합니다.
 
-• Kiki AI 어시스턴트 & WebMCP 페이지 도구
-사이드 패널 또는 페이지 내 바(Cmd/Ctrl+J)에서 사용자의 OpenAI 호환, Anthropic, Gemini 모델 엔드포인트를 연결하세요. 사이트의 WebMCP 도구와 구조화된 DOM 도구를 활용하고, 반복 작업을 토큰 비용 없는 사이트 전용 스크립트로 저장할 수 있습니다.
+• Kiki AI 어시스턴트, 능동형 Skill & 내장 TS 5.9 편집기
+Chrome 네이티브 사이드 패널 또는 인페이지 플로팅 필에서 브라우저 내장 로컬 AI나 사용자의 OpenAI 호환, Anthropic, Gemini 엔드포인트를 연결하세요. 페이지 WebMCP 도구 실행, 내장 TypeScript 5.9 편집기 오프라인 코딩, 토큰 비용 없는 사이트 전용 스크립트 생성을 지원합니다.
 
 • 개인 서버 및 읽기 전용 팀 Skill 워크스페이스 연동
 Git 기반 개인 Magky 서버와 공유 팀 Skill 서버를 동시에 연결할 수 있으며, 팀 Skill을 통해 생성한 스크립트와 규칙은 자동으로 개인 서버에 저장됩니다.
@@ -246,8 +248,8 @@ HAUPTFUNKTIONEN
 • Offizielle MV3-Userscript-Laufzeitumgebung (chrome.userScripts)
 Verwalten und starten Sie TypeScript-/JavaScript-Userscripts über flexible URL-Wildcard-Regeln – inklusive GM_*- und GME_*-APIs, Deaktivierung pro Tab oder Domain sowie feingranularer Berechtigungskontrolle.
 
-• Kiki KI-Assistent & WebMCP-Seitentools
-Nutzen Sie Kiki über die Seitenleiste oder die optionale Seitenleiste im Tab (Cmd/Ctrl+J) mit Ihrem eigenen OpenAI-kompatiblen, Anthropic- oder Gemini-Endpunkt. Wiederkehrende Workflows lassen sich als deterministische Website-Skripte ohne laufende Token-Kosten speichern.
+• Kiki KI-Assistent, Proaktive Skills & integrierter TS-5.9-Editor
+Nutzen Sie Kiki über das native Chrome-Sidepanel oder die optionale Floating Pill mit lokaler Browser-KI oder Ihrem eigenen OpenAI-kompatiblen, Anthropic- oder Gemini-Endpunkt – inklusive integriertem TypeScript-5.9-Editor und deterministischen Website-Skripten ohne laufende Token-Kosten.
 
 • Persönliche & geteilte Team-Workspaces
 Verbinden Sie Ihren Git-gestützten persönlichen Magky-Server parallel mit schreibgeschützten Team-Skill-Bibliotheken; neu erstellte Skripte und Regeln werden automatisch in Ihrem persönlichen Workspace gespeichert.
@@ -268,8 +270,8 @@ CARACTERÍSTICAS PRINCIPALES
 • Entorno oficial de Userscripts MV3 (chrome.userScripts)
 Ejecuta y organiza scripts en TypeScript/JavaScript mediante reglas comodín de URL, APIs auxiliares GM_* y GME_*, interruptores de desactivación por pestaña o dominio y permisos granulares.
 
-• Asistente IA Kiki y herramientas WebMCP
-Abre Kiki desde el panel lateral o la barra opcional en página (Cmd/Ctrl+J) conectando tu propio endpoint compatible con OpenAI, Anthropic o Gemini. Automatiza tareas estructuradas y conviértelas en scripts deterministas sin coste recurrente de tokens.
+• Asistente IA Kiki, Skills proactivos y editor TS 5.9 integrado
+Abre Kiki desde el panel lateral nativo de Chrome o la píldora flotante en página usando la IA local del navegador o tu propio endpoint compatible con OpenAI, Anthropic o Gemini, con editor TypeScript 5.9 offline y generación de scripts deterministas sin coste recurrente de tokens.
 
 • Espacios de trabajo personales y de equipo
 Conecta tu servidor personal respaldado por Git junto con bibliotecas compartidas de Skills de equipo en modo solo lectura; los nuevos scripts y reglas se guardan automáticamente en tu servidor personal.
@@ -290,8 +292,8 @@ FONCTIONNALITÉS CLÉS
 • Moteur officiel d’userscripts MV3 (chrome.userScripts)
 Gérez et exécutez vos scripts TypeScript/JavaScript via des règles d’URL flexibles, avec les API GM_* et GME_*, une désactivation instantanée par onglet ou par domaine et un contrôle précis des permissions.
 
-• Assistant IA Kiki & outils de page WebMCP
-Invoquez Kiki depuis le panneau latéral ou la barre en page (Cmd/Ctrl+J) avec votre propre point de terminaison compatible OpenAI, Anthropic ou Gemini, et transformez vos flux récurrents en scripts dédiés sans consommation continue de jetons.
+• Assistant IA Kiki, Skills proactifs & éditeur TS 5.9 intégré
+Invoquez Kiki depuis le panneau latéral natif de Chrome ou la pilule flottante en page avec l’IA locale intégrée du navigateur ou votre point de terminaison compatible OpenAI, Anthropic ou Gemini, éditez hors ligne en TypeScript 5.9 et générez des scripts dédiés sans consommation continue de jetons.
 
 • Espaces personnels et bibliothèques d’équipe partagées
 Connectez simultanément votre serveur personnel synchronisé avec Git et des serveurs d’équipe en lecture seule : les scripts générés à partir des Skills d’équipe sont automatiquement enregistrés sur votre espace personnel.
@@ -312,8 +314,8 @@ PRINCIPAIS RECURSOS
 • Runtime oficial de Userscripts MV3 (chrome.userScripts)
 Organize e execute scripts TypeScript/JavaScript com regras curingas de URL, APIs GM_* e GME_*, desativação rápida por guia ou por domínio e controle detalhado de permissões.
 
-• Assistente de IA Kiki e ferramentas WebMCP
-Acione a Kiki pelo painel lateral ou pela barra opcional na página (Cmd/Ctrl+J) usando seu próprio endpoint compatível com OpenAI, Anthropic ou Gemini, e converta tarefas repetitivas em scripts determinísticos sem custo recorrente de tokens.
+• Assistente de IA Kiki, Skills proativos e editor TS 5.9 integrado
+Acione a Kiki pelo painel lateral nativo do Chrome ou pela pílula flutuante na página usando a IA local do navegador ou seu próprio endpoint compatível com OpenAI, Anthropic ou Gemini, com editor TypeScript 5.9 offline e scripts determinísticos sem custo recorrente de tokens.
 
 • Workspaces pessoais e bibliotecas de equipe
 Conecte seu servidor pessoal integrado ao Git junto com servidores de Skills de equipe somente leitura; scripts e regras criados são salvos automaticamente no seu servidor pessoal.
@@ -334,8 +336,8 @@ Magky объединяет менеджер пользовательских с�
 • Официальная среда выполнения MV3 (chrome.userScripts)
 Управляйте и запускайте TypeScript/JavaScript-скрипты по гибким URL-правилам с поддержкой API GM_* и GME_*, мгновенным отключением для отдельной вкладки или домена и точным контролем разрешений.
 
-• ИИ-ассистент Kiki и инструменты страницы WebMCP
-Открывайте Kiki в боковой панели или на странице (Cmd/Ctrl+J), подключая собственный совместимый с OpenAI, Anthropic или Gemini API, и превращайте повторяющиеся действия в быстрые скрипты без постоянного расхода токенов.
+• ИИ-ассистент Kiki, проактивные Skills и встроенный редактор TS 5.9
+Открывайте Kiki в нативной боковой панели Chrome или через плавающую капсулу на странице со встроенным локальным ИИ браузера либо собственным API (OpenAI, Anthropic, Gemini), редактируйте код офлайн в TypeScript 5.9 и создавайте детерминированные скрипты без постоянного расхода токенов.
 
 • Личное пространство и общие командные библиотеки Skill
 Подключайте личный сервер с синхронизацией Git одновременно с командными серверами только для чтения — создаваемые скрипты и правила автоматически сохраняются на вашем личном сервере.
