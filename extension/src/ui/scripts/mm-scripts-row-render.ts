@@ -147,7 +147,15 @@ function renderNameCell(item: ScriptRow): HTMLDivElement {
   return cell
 }
 
-function renderReleaseCell(item: ScriptRow): HTMLDivElement {
+function formatReleaseVersionLabel(rawVersion?: string): string {
+  const trimmed = rawVersion?.trim() ?? ''
+  if (!trimmed) {
+    return ''
+  }
+  return /^v/i.test(trimmed) ? `v${trimmed.slice(1)}` : `v${trimmed}`
+}
+
+function renderUnifiedReleaseCell(options: { version?: string; updatedAt?: number; isLocal: boolean; ota: ScriptRow['ota'] }): HTMLDivElement {
   const cell = document.createElement('div')
   cell.className = 'mm-script-cell mm-script-cell--release'
 
@@ -157,43 +165,65 @@ function renderReleaseCell(item: ScriptRow): HTMLDivElement {
   const versionLine = document.createElement('div')
   versionLine.className = 'mm-script-version-line'
 
-  const versionText = item.version?.trim() ?? ''
-  const versionInner = document.createElement('span')
-  versionInner.className = 'mm-script-version'
-  versionInner.textContent = versionText || '—'
-  versionLine.append(versionInner)
-
-  const stageBadge = document.createElement('span')
-  stageBadge.className = STAGE_BADGE_CLASS[item.ota.stage]
-  stageBadge.textContent = item.ota.stage === 'alpha' ? 'ALP' : 'STB'
-  versionLine.append(stageBadge)
-
-  if (item.ota.autoUpgrade === false) {
-    const autoBadge = document.createElement('span')
-    autoBadge.className = 'mm-script-stage-badge mm-script-stage-badge--manual'
-    autoBadge.textContent = 'MAN'
-    autoBadge.title = 'Auto-upgrade disabled (server policy)'
-    versionLine.append(autoBadge)
+  const formattedVersion = formatReleaseVersionLabel(options.version)
+  if (formattedVersion) {
+    const versionInner = document.createElement('span')
+    versionInner.className = 'mm-script-version'
+    versionInner.textContent = formattedVersion
+    versionLine.append(versionInner)
+  } else if (options.isLocal) {
+    const emptyVersion = document.createElement('span')
+    emptyVersion.className = 'mm-script-version mm-script-version--empty'
+    emptyVersion.textContent = '—'
+    versionLine.append(emptyVersion)
   }
 
-  if (item.ota.lockedVersion) {
-    const lockBadge = document.createElement('span')
-    lockBadge.className = 'mm-script-lock-badge'
-    lockBadge.textContent = `🔒 ${item.ota.lockedVersion}`
-    lockBadge.title = `Fleet-locked to version ${item.ota.lockedVersion}`
-    versionLine.append(lockBadge)
+  if (!options.isLocal) {
+    const stageBadge = document.createElement('span')
+    stageBadge.className = STAGE_BADGE_CLASS[options.ota.stage]
+    stageBadge.textContent = options.ota.stage === 'alpha' ? 'ALP' : 'STB'
+    versionLine.append(stageBadge)
+
+    if (options.ota.autoUpgrade === false) {
+      const autoBadge = document.createElement('span')
+      autoBadge.className = 'mm-script-stage-badge mm-script-stage-badge--manual'
+      autoBadge.textContent = 'MAN'
+      autoBadge.title = 'Auto-upgrade disabled (server policy)'
+      versionLine.append(autoBadge)
+    }
+
+    if (options.ota.lockedVersion) {
+      const lockBadge = document.createElement('span')
+      lockBadge.className = 'mm-script-lock-badge'
+      lockBadge.textContent = `🔒 ${formatReleaseVersionLabel(options.ota.lockedVersion) || options.ota.lockedVersion}`
+      lockBadge.title = `Fleet-locked to version ${options.ota.lockedVersion}`
+      versionLine.append(lockBadge)
+    }
   }
 
   inner.append(versionLine)
 
-  const updatedLabel = formatScriptUpdatedAt(item.updatedAt)
-  const updatedInner = document.createElement('span')
-  updatedInner.className = 'mm-script-updated'
-  updatedInner.textContent = updatedLabel
-  inner.append(updatedInner)
+  if (options.updatedAt != null && Number.isFinite(options.updatedAt) && options.updatedAt > 0) {
+    const updatedLabel = formatScriptUpdatedAt(options.updatedAt)
+    if (updatedLabel && updatedLabel !== '—') {
+      const updatedInner = document.createElement('span')
+      updatedInner.className = 'mm-script-updated'
+      updatedInner.textContent = updatedLabel
+      inner.append(updatedInner)
+    }
+  }
 
   cell.append(inner)
   return cell
+}
+
+function renderReleaseCell(item: ScriptRow): HTMLDivElement {
+  return renderUnifiedReleaseCell({
+    version: item.version,
+    updatedAt: item.updatedAt,
+    isLocal: isLocalWorkspaceScriptKey(item.scriptKey),
+    ota: item.ota,
+  })
 }
 
 function applyScriptTooltipPlacement(el: HTMLElement): void {
@@ -678,46 +708,12 @@ export function renderSkillFileRow(host: MmScriptsRowRenderHost, skill: SkillRow
   fileCell.append(fileInner)
 
   // Col 4: Version + OTA stage/lock badges + updated relative time (unified with script rows)
-  const releaseCell = document.createElement('div')
-  releaseCell.className = 'mm-script-cell mm-script-cell--release'
-  const releaseInner = document.createElement('div')
-  releaseInner.className = 'mm-script-release-inner'
-  const versionLine = document.createElement('div')
-  versionLine.className = 'mm-script-version-line'
-  const versionSpan = document.createElement('span')
-  versionSpan.className = 'mm-script-version'
-  versionSpan.textContent = skill.version?.trim() || '1.0.0'
-  versionLine.append(versionSpan)
-
-  const stageBadge = document.createElement('span')
-  stageBadge.className = STAGE_BADGE_CLASS[skill.ota.stage]
-  stageBadge.textContent = skill.ota.stage === 'alpha' ? 'ALP' : 'STB'
-  versionLine.append(stageBadge)
-
-  if (skill.ota.autoUpgrade === false) {
-    const autoBadge = document.createElement('span')
-    autoBadge.className = 'mm-script-stage-badge mm-script-stage-badge--manual'
-    autoBadge.textContent = 'MAN'
-    autoBadge.title = 'Auto-upgrade disabled (server policy)'
-    versionLine.append(autoBadge)
-  }
-
-  if (skill.ota.lockedVersion) {
-    const lockBadge = document.createElement('span')
-    lockBadge.className = 'mm-script-lock-badge'
-    lockBadge.textContent = `🔒 ${skill.ota.lockedVersion}`
-    lockBadge.title = `Fleet-locked to version ${skill.ota.lockedVersion}`
-    versionLine.append(lockBadge)
-  }
-
-  releaseInner.append(versionLine)
-  if (skill.updatedAt) {
-    const updatedSpan = document.createElement('span')
-    updatedSpan.className = 'mm-script-updated'
-    updatedSpan.textContent = formatScriptUpdatedAt(skill.updatedAt)
-    releaseInner.append(updatedSpan)
-  }
-  releaseCell.append(releaseInner)
+  const releaseCell = renderUnifiedReleaseCell({
+    version: skill.version?.trim() || '1.0.0',
+    updatedAt: skill.updatedAt,
+    isLocal: isLocalWorkspaceScriptKey(skill.scriptKey),
+    ota: skill.ota,
+  })
 
   // Col 5 & Col 6: Unified OTA Track (`STB` / `ALP`) & Auto-upgrade (`ON` / `OFF`) switches (empty for browser-local skills)
   const emptySkillOta = document.createElement('div')

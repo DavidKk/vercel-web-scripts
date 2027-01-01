@@ -77,4 +77,23 @@ describe('agent-thinking-card', () => {
     expect(body.hidden).toBe(true)
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
   })
+
+  it('should render and hide the local model startup progress bar without duplicating log entries', () => {
+    const root = createThinkingCardElement()
+    const progressEl = root.querySelector('[data-role="thinking-progress"]') as HTMLElement
+    const fillEl = root.querySelector('[data-role="thinking-progress-fill"]') as HTMLElement
+
+    expect(progressEl.hidden).toBe(true)
+
+    updateThinkingCard(root, 'Cold-starting built-in browser model… (14%)', 'Loading on-device browser AI into memory.', 14)
+    updateThinkingCard(root, 'Cold-starting built-in browser model… (38%)', 'Loading on-device browser AI into memory.', 38)
+
+    expect(progressEl.hidden).toBe(false)
+    expect(progressEl.getAttribute('aria-valuenow')).toBe('38')
+    expect(fillEl.style.width).toBe('38%')
+    expect(root.querySelectorAll('[data-role="thinking-log"] li')).toHaveLength(1)
+
+    updateThinkingCard(root, '', undefined, null)
+    expect(progressEl.hidden).toBe(true)
+  })
 })

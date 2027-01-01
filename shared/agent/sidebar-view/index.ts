@@ -7,6 +7,7 @@ export {
   createSidebarThinkingCard,
   finalizeSidebarThinkingCard,
   formatThinkingDuration,
+  setSidebarThinkingProgress,
   type SidebarThinkingCardHooks,
   updateSidebarThinkingCard,
 } from './sidebar-thinking-card'

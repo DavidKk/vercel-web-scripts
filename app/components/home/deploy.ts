@@ -1,31 +1,55 @@
 import { repositoryUrl } from '@/config/package'
 
-function normalizeRepositoryUrl(url: string) {
+function normalizeRepositoryUrl(url: string): string {
   return url
     .replace(/^git\+/, '')
     .replace(/\.git$/, '')
     .trim()
 }
 
-const defaultRepo = 'https://github.com/magky-ai/magky'
+/** Fallback canonical GitHub repository URL. */
+const DEFAULT_REPO_URL = 'https://github.com/magky-ai/magky'
 
-/** Anchor id for the deploy section on the homepage. */
+/** Anchor ID for the core features section on the homepage. */
+export const HOME_FEATURES_SECTION_ID = 'features'
+
+/** Anchor ID for the Chrome extension installation guide section on the homepage. */
+export const HOME_EXTENSION_SECTION_ID = 'extension'
+
+/** Anchor ID for the runtime pipeline section on the homepage. */
+export const HOME_PIPELINE_SECTION_ID = 'pipeline'
+
+/** Anchor ID for the self-host deploy section on the homepage. */
 export const HOME_DEPLOY_SECTION_ID = 'deploy'
 
-/** Public Git repository URL for docs and deploy links. */
-export function getRepositoryBrowseUrl() {
-  return normalizeRepositoryUrl(repositoryUrl || defaultRepo)
+/**
+ * Resolve the normalized public GitHub repository URL for links and deploy templates.
+ * @returns Normalized repository browse URL
+ */
+export function getRepositoryBrowseUrl(): string {
+  return normalizeRepositoryUrl(repositoryUrl || DEFAULT_REPO_URL)
 }
 
-/** Vercel one-click deploy — clones into the visitor's own Vercel account. */
-export function getVercelDeployUrl() {
+/**
+ * Build the Vercel one-click clone & deploy URL for the visitor's own Vercel account.
+ * @returns Vercel clone deployment URL
+ */
+export function getVercelDeployUrl(): string {
   return `https://vercel.com/new/clone?repository-url=${encodeURIComponent(getRepositoryBrowseUrl())}`
 }
 
-export function getEnvExampleUrl() {
+/**
+ * Build the link to `.env.example` on the repository default branch.
+ * @returns GitHub blob URL for `.env.example`
+ */
+export function getEnvExampleUrl(): string {
   return `${getRepositoryBrowseUrl()}/blob/main/.env.example`
 }
 
-export function getReadmeDeployUrl() {
-  return `${getRepositoryBrowseUrl()}#deploy-to-vercel`
+/**
+ * Build the link to the deployment guide section in the repository README.
+ * @returns GitHub README anchor URL
+ */
+export function getReadmeDeployUrl(): string {
+  return `${getRepositoryBrowseUrl()}#readme`
 }

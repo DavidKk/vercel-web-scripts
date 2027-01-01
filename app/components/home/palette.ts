@@ -1,53 +1,49 @@
 /**
- * Homepage design tokens — aligned with the editor / login shell palette.
- *
- * Canvas: #111318 · Surface: #171a21 / #1b1f27 · Border: #2a303a · Brand: #3b82f6
+ * Theme-adaptive homepage palette tokens aligned with Magky-v2 brand blue-indigo
+ * (`#3b82f6 -> #4f46e5`) and Kiki ice-aqua highlights (`#38bdf8`).
  */
 export const homePalette = {
-  canvas: '#111318',
-  surface: '#171a21',
-  surfaceRaised: '#1b1f27',
-  border: '#2a303a',
-  brand: '#3b82f6',
-  brandHover: '#2563eb',
-  brandSoft: '#60a5fa',
-  accentViolet: '#8b5cf6',
-  accentVioletSoft: '#a78bfa',
-  textPrimary: '#e6eaf0',
-  textSecondary: '#9aa4b2',
-  textMuted: '#6f7a8a',
+  brandBlue: '#3b82f6',
+  brandIndigo: '#4f46e5',
+  kikiAqua: '#38bdf8',
+  kikiCyan: '#22d3ee',
 } as const
 
-/** Tailwind class bundles — keep as static strings for JIT. */
+/** Theme-adaptive Tailwind class bundles utilizing `--mm-*` semantic CSS variables and `dark:` modifiers. */
 export const homeUi = {
-  canvas: 'bg-[#111318] text-[#e6eaf0]',
-  header: 'border-[#2a303a]/70 bg-[#111318]/80',
-  eyebrow: 'text-[11px] font-medium uppercase tracking-[0.14em] text-[#60a5fa] sm:text-xs',
-  titleGradient: 'bg-gradient-to-r from-[#e6eaf0] via-[#dbeafe] to-[#60a5fa] bg-clip-text text-transparent',
-  btnPrimary: 'rounded-lg bg-[#3b82f6] text-white shadow-[0_8px_24px_-8px_rgba(59,130,246,0.42)] transition hover:bg-[#2563eb]',
-  btnSecondary: 'rounded-lg border border-[#2a303a] bg-[#1b1f27] text-[#e6eaf0] transition hover:border-[#3f4a5c] hover:bg-[#171a21]',
-  sectionPanel: 'rounded-2xl border border-[#2a303a]/60 bg-[#111318]/80',
-  cardInner: 'rounded-xl border border-[#2a303a]/90 bg-[#111318]/70',
-  link: 'text-[#60a5fa] transition hover:text-[#93c5fd]',
-  heading: 'font-semibold tracking-tight text-[#e6eaf0]',
-  body: 'text-[#9aa4b2]',
-  muted: 'text-[#6f7a8a]',
+  canvas: 'bg-[#f5f8ff] text-slate-900 dark:bg-[#080d1a] dark:text-slate-100',
+  header: 'border-slate-200/75 bg-white/75 dark:border-slate-800/80 dark:bg-[#080d1a]/75',
+  eyebrow:
+    'inline-flex items-center gap-2 rounded-full border border-blue-500/20 bg-blue-500/[0.08] px-3 py-1 text-xs font-semibold tracking-wide text-blue-600 dark:border-sky-400/25 dark:bg-sky-400/10 dark:text-sky-300',
+  titleGradient: 'bg-gradient-to-r from-[#2563eb] via-[#4f46e5] to-[#06b6d4] bg-clip-text text-transparent dark:from-[#60a5fa] dark:via-[#818cf8] dark:to-[#38e8ff]',
+  btnPrimary:
+    'rounded-xl bg-gradient-to-r from-[#3b82f6] to-[#4f46e5] text-white shadow-[0_10px_28px_-8px_rgba(59,130,246,0.55)] transition-[filter,transform,box-shadow] hover:brightness-105 active:scale-[0.99]',
+  btnSecondary:
+    'rounded-xl border border-slate-200/90 bg-white/90 text-slate-800 shadow-sm transition-[border-color,box-shadow,transform] hover:border-blue-400/50 hover:bg-blue-50/50 dark:border-slate-700/80 dark:bg-slate-900/80 dark:text-slate-100 dark:hover:border-sky-400/40 dark:hover:bg-slate-800/90',
+  sectionPanel:
+    'rounded-3xl border border-slate-200/80 bg-white/85 shadow-[0_18px_48px_-20px_rgba(30,64,175,0.10)] backdrop-blur-xl dark:border-slate-800/85 dark:bg-[#0d1426]/85 dark:shadow-[0_24px_60px_-24px_rgba(0,0,0,0.65)]',
+  cardInner: 'rounded-2xl border border-slate-200/80 bg-slate-50/80 dark:border-slate-800/90 dark:bg-[#111a30]/75',
+  link: 'font-medium text-blue-600 transition hover:text-indigo-600 dark:text-sky-400 dark:hover:text-sky-300',
+  heading: 'font-bold tracking-tight text-slate-900 dark:text-white',
+  body: 'text-slate-600 dark:text-slate-300',
+  muted: 'text-slate-500 dark:text-slate-400',
 } as const
 
+/** Per-card accent styles for the three core Magky product pillars. */
 export const pillarAccentStyles = {
-  blue: {
-    icon: 'bg-[#3b82f6]/10 text-[#60a5fa] ring-[#3b82f6]/20',
-    dot: 'bg-[#60a5fa]',
-    hover: 'hover:border-[#3b82f6]/30 hover:shadow-[#3b82f6]/5',
+  cyan: {
+    icon: 'bg-sky-500/10 text-sky-600 ring-sky-500/20 dark:bg-sky-400/15 dark:text-sky-300 dark:ring-sky-400/25',
+    dot: 'bg-sky-500 dark:bg-sky-400',
+    hover: 'hover:border-sky-400/50 dark:hover:border-sky-400/40',
   },
-  violet: {
-    icon: 'bg-[#8b5cf6]/10 text-[#a78bfa] ring-[#8b5cf6]/20',
-    dot: 'bg-[#a78bfa]',
-    hover: 'hover:border-[#8b5cf6]/30 hover:shadow-[#8b5cf6]/5',
+  blue: {
+    icon: 'bg-blue-500/10 text-blue-600 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-300 dark:ring-blue-400/25',
+    dot: 'bg-blue-500 dark:bg-blue-400',
+    hover: 'hover:border-blue-400/50 dark:hover:border-blue-400/40',
   },
   indigo: {
-    icon: 'bg-indigo-500/10 text-indigo-400 ring-indigo-500/20',
-    dot: 'bg-indigo-400',
-    hover: 'hover:border-indigo-500/30 hover:shadow-indigo-500/5',
+    icon: 'bg-indigo-500/10 text-indigo-600 ring-indigo-500/20 dark:bg-indigo-500/15 dark:text-indigo-300 dark:ring-indigo-400/25',
+    dot: 'bg-indigo-500 dark:bg-indigo-400',
+    hover: 'hover:border-indigo-400/50 dark:hover:border-indigo-400/40',
   },
 } as const

@@ -45,12 +45,12 @@ input:-webkit-autofill:active:not(:focus) {
 
 /* Kiki animated WebP mascot uses native <picture> reduced-motion fallback in KikiAvatar.tsx */
 
-/* Homepage scrollbar — canvas #111318, border #2a303a, brand #60a5fa */
+/* Homepage scrollbar — adapts to active light / dark theme tokens */
 html:has(.home-landing) {
-  --home-scrollbar-track: #111318;
-  --home-scrollbar-thumb: #2a303a;
-  --home-scrollbar-thumb-hover: #3f4a5c;
-  --home-scrollbar-thumb-active: #60a5fa;
+  --home-scrollbar-track: var(--mm-canvas);
+  --home-scrollbar-thumb: var(--mm-border);
+  --home-scrollbar-thumb-hover: var(--mm-border-hover);
+  --home-scrollbar-thumb-active: var(--mm-accent);
   scrollbar-color: var(--home-scrollbar-thumb) var(--home-scrollbar-track);
   scrollbar-gutter: stable;
 }

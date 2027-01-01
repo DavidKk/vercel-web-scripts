@@ -372,39 +372,43 @@
   }
 
   .mm-script-release-inner {
-    @apply inline-flex max-w-full flex-col items-start gap-1;
+    @apply inline-flex max-w-full flex-col items-start gap-0.5;
   }
 
   .mm-script-release-inner .mm-script-version-line {
-    @apply inline-flex max-w-full items-center gap-1 whitespace-nowrap;
+    @apply inline-flex max-w-full items-center gap-1.5 whitespace-nowrap;
   }
 
   .mm-script-release-inner .mm-script-version {
-    @apply shrink-0 font-mono text-[11px] font-bold leading-none text-mm-secondary;
+    @apply shrink-0 font-mono text-[11px] font-semibold leading-snug text-mm-secondary tabular-nums;
+  }
+
+  .mm-script-release-inner .mm-script-version--empty {
+    @apply font-normal text-mm-text-muted;
   }
 
   .mm-script-stage-badge {
-    @apply inline-flex shrink-0 items-center rounded-sm px-1 py-0.5 text-mm-micro font-bold uppercase tracking-wide leading-none text-white;
+    @apply inline-flex shrink-0 items-center rounded border border-solid px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-wider leading-none;
   }
 
   .mm-script-stage-badge--alpha {
-    background-color: #f59e0b;
+    @apply border-amber-500/30 bg-amber-500/10 text-amber-600 dark:border-amber-400/30 dark:bg-amber-400/15 dark:text-amber-300;
   }
 
   .mm-script-stage-badge--stable {
-    background-color: #2563eb;
+    @apply border-blue-500/25 bg-blue-500/10 text-blue-600 dark:border-blue-400/30 dark:bg-blue-400/15 dark:text-blue-300;
   }
 
   .mm-script-stage-badge--manual {
-    background-color: #64748b;
+    @apply border-slate-400/30 bg-slate-500/10 text-slate-600 dark:border-slate-500/30 dark:bg-slate-400/15 dark:text-slate-300;
   }
 
   .mm-script-lock-badge {
-    @apply inline-flex shrink-0 items-center rounded-sm px-1 py-0.5 text-mm-micro font-semibold leading-none text-mm-text-muted;
+    @apply inline-flex shrink-0 items-center rounded border border-solid border-mm-border-light bg-mm-muted/60 px-1.5 py-0.5 font-mono text-[9.5px] font-medium leading-none text-mm-text-muted;
   }
 
   .mm-script-release-inner .mm-script-updated {
-    @apply block max-w-full truncate text-mm-micro font-medium leading-snug text-mm-text-muted tabular-nums;
+    @apply block max-w-full truncate text-[10px] font-normal leading-snug text-mm-text-muted tabular-nums;
   }
 
   .mm-scripts-switch {

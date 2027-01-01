@@ -1,22 +1,31 @@
 'use client'
 
+import type { ReactElement } from 'react'
+
+/** Supported visual animation states for the Kiki mascot avatar. */
 export type KikiState = 'idle' | 'working'
 
+/** Props for rendering the Kiki mascot avatar component. */
 export interface KikiAvatarProps {
-  /** Animation state: `idle` (relaxed waiting) or `working` (typing / coding). */
+  /** Animation state: `idle` (floating breath & blink) or `working` (luminous spirit orbit). */
   state?: KikiState
-  /** Pixel size (width & height). */
+  /** Pixel size for both width and height. */
   size?: number
+  /** Optional wrapper CSS class name. */
   className?: string
+  /** Accessible alt text label. */
   alt?: string
 }
 
 /**
- * Smooth animated Kiki mascot rendered from baseline-aligned looping WebP animations in `public/images/`.
- * Respects `prefers-reduced-motion: reduce` by swapping to a crisp static frame PNG.
+ * Render the 3D-shaded animated SVG Kiki mascot from `public/images/`.
+ * Automatically falls back to a static PNG frame when `prefers-reduced-motion: reduce` is active.
+ * @param props Avatar state, pixel dimensions, class name, and alt text
+ * @returns Responsive `<picture>` element displaying Kiki
  */
-export function KikiAvatar({ state = 'idle', size = 24, className = '', alt = 'Kiki' }: KikiAvatarProps) {
-  const animatedSrc = state === 'working' ? '/images/kiki-working.webp' : '/images/kiki-idle.webp'
+export function KikiAvatar(props: KikiAvatarProps): ReactElement {
+  const { state = 'idle', size = 24, className = '', alt = 'Kiki' } = props
+  const animatedSrc = state === 'working' ? '/images/kiki-working.svg' : '/images/kiki-idle.svg'
   const staticSrc = state === 'working' ? '/images/kiki-working-static.png' : '/images/kiki-idle-static.png'
 
   return (

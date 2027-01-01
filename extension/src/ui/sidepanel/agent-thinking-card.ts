@@ -26,10 +26,14 @@ export function createThinkingCardElement(): HTMLElement {
 }
 
 /**
- * Append a phase line and update the header subtitle on a Thinking card.
+ * Append a phase line, update the header subtitle, and optionally update the startup progress bar on a Thinking card.
+ * @param root Thinking card root element
+ * @param text Header phase label
+ * @param detail Optional detail line for the thinking log
+ * @param progressPercent Optional progress percentage (`0..100`) or `null` to hide
  */
-export function updateThinkingCard(root: HTMLElement, text: string, detail?: string): void {
-  updateSidebarThinkingCard(root, text, detail)
+export function updateThinkingCard(root: HTMLElement, text: string, detail?: string, progressPercent?: number | null): void {
+  updateSidebarThinkingCard(root, text, detail, progressPercent)
 }
 
 /**

@@ -32,6 +32,8 @@ export class AgentQuickCardController {
   private streamContainer: HTMLElement
   private statusEl: HTMLElement | null = null
   private statusTextEl: HTMLElement | null = null
+  private progressWrapEl: HTMLElement | null = null
+  private progressFillEl: HTMLElement | null = null
   private toolsEl: HTMLElement | null = null
   private approvalEl: HTMLElement | null = null
   private codeBox: HTMLElement
@@ -196,6 +198,7 @@ export class AgentQuickCardController {
     this.activeUpgradeBanner = null
     this.streamMarkdown = ''
     this.streamContainer.replaceChildren()
+    this.setProgress(null)
     this.setStatus('')
     this.clearTools()
     this.resolvePendingApproval(false)
@@ -210,12 +213,82 @@ export class AgentQuickCardController {
   setStatus(text: string): void {
     if (!this.statusEl) return
     const trimmed = text.trim()
+    if (!trimmed) {
+      this.setProgress(null)
+    }
     if (this.statusTextEl) {
       this.statusTextEl.textContent = trimmed
     } else {
       this.statusEl.textContent = trimmed
     }
-    this.statusEl.classList.toggle('hidden', !trimmed)
+    const hasProgress = Boolean(this.progressWrapEl && !this.progressWrapEl.hidden)
+    this.statusEl.classList.toggle('hidden', !trimmed && !hasProgress)
+    if (this.bodyEl) {
+      refreshScrollIndicator(this.bodyEl)
+    }
+  }
+
+  /**
+   * Render or hide a download / cold-start progress bar inside the Floating Pill Quick Card.
+   * @param percent Progress percentage in `[0, 100]`, or `null` to hide
+   * @param label Optional status label displayed above the progress bar
+   */
+  setProgress(percent: number | null, label?: string): void {
+    if (!this.statusEl) return
+    if (typeof percent !== 'number' || !Number.isFinite(percent)) {
+      if (this.progressWrapEl) {
+        this.progressWrapEl.hidden = true
+      }
+      const hasText = Boolean((this.statusTextEl ?? this.statusEl).textContent?.trim())
+      if (!hasText) {
+        this.statusEl.classList.add('hidden')
+      }
+      return
+    }
+
+    this.show()
+    if (!this.progressWrapEl || !this.progressFillEl) {
+      const wrap = document.createElement('div')
+      wrap.className = 'quick-card-progress'
+      wrap.dataset.role = 'quick-card-progress'
+      wrap.setAttribute('role', 'progressbar')
+      wrap.setAttribute('aria-valuemin', '0')
+      wrap.setAttribute('aria-valuemax', '100')
+      wrap.style.flex = '0 0 100%'
+      wrap.style.width = '100%'
+      wrap.style.marginTop = '6px'
+
+      const track = document.createElement('div')
+      track.style.height = '6px'
+      track.style.width = '100%'
+      track.style.overflow = 'hidden'
+      track.style.borderRadius = '999px'
+      track.style.background = 'rgba(148, 163, 184, 0.22)'
+
+      const fill = document.createElement('div')
+      fill.dataset.role = 'quick-card-progress-fill'
+      fill.style.height = '100%'
+      fill.style.width = '0%'
+      fill.style.borderRadius = '999px'
+      fill.style.background = 'linear-gradient(90deg, #38bdf8 0%, #3b82f6 52%, #6366f1 100%)'
+      fill.style.transition = 'width 200ms ease-out'
+
+      track.appendChild(fill)
+      wrap.appendChild(track)
+      this.statusEl.style.flexWrap = 'wrap'
+      this.statusEl.appendChild(wrap)
+      this.progressWrapEl = wrap
+      this.progressFillEl = fill
+    }
+
+    const clamped = Math.max(0, Math.min(100, Math.round(percent)))
+    if (label && this.statusTextEl) {
+      this.statusTextEl.textContent = label
+    }
+    this.progressWrapEl.hidden = false
+    this.progressWrapEl.setAttribute('aria-valuenow', String(clamped))
+    this.progressFillEl.style.width = `${clamped}%`
+    this.statusEl.classList.remove('hidden')
     if (this.bodyEl) {
       refreshScrollIndicator(this.bodyEl)
     }

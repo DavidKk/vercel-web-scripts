@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="38 42 424 424" width="256" height="256">
+  <defs>
+    <filter id="kb-xl" x="-45%" y="-45%" width="190%" height="190%">
+      <feGaussianBlur stdDeviation="24" />
+    </filter>
+    <filter id="kb-s" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="5" />
+    </filter>
+    <filter id="kb-xs" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="2.2" />
+    </filter>
+    <filter id="kb-star" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="4" result="b" />
+      <feMerge>
+        <feMergeNode in="b" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <radialGradient id="kg-base" gradientUnits="userSpaceOnUse" cx="236" cy="254" r="168" fx="232" fy="248">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="45%" stop-color="#F8FCFF" />
+      <stop offset="73%" stop-color="#D2ECFF" />
+      <stop offset="91%" stop-color="#A9DAFE" />
+      <stop offset="100%" stop-color="#9CD3FD" />
+    </radialGradient>
+    <radialGradient id="kg-top" gradientUnits="userSpaceOnUse" cx="236" cy="124" r="152">
+      <stop offset="0%" stop-color="#8ECAFF" stop-opacity="0.9" />
+      <stop offset="50%" stop-color="#B7E0FE" stop-opacity="0.46" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="kg-cyan" gradientUnits="userSpaceOnUse" cx="236" cy="410" r="176">
+      <stop offset="0%" stop-color="#4AEBFF" stop-opacity="0.96" />
+      <stop offset="35%" stop-color="#73F0FF" stop-opacity="0.76" />
+      <stop offset="68%" stop-color="#B4ECFE" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="kg-el" cx="62%" cy="62%" r="62%">
+      <stop offset="0%" stop-color="#AEDBFE" />
+      <stop offset="56%" stop-color="#C2E4FE" />
+      <stop offset="82%" stop-color="#D7EEFF" />
+      <stop offset="100%" stop-color="#9ED4FC" />
+    </radialGradient>
+    <radialGradient id="kg-er" cx="38%" cy="62%" r="62%">
+      <stop offset="0%" stop-color="#AEDBFE" />
+      <stop offset="56%" stop-color="#C4E5FE" />
+      <stop offset="82%" stop-color="#DAEFFD" />
+      <stop offset="100%" stop-color="#A1D6FC" />
+    </radialGradient>
+    <linearGradient id="kg-ein" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#56C4F7" />
+      <stop offset="50%" stop-color="#76D6FB" />
+      <stop offset="100%" stop-color="#B5E8FE" />
+    </linearGradient>
+    <linearGradient id="kg-tail" x1="10%" y1="95%" x2="85%" y2="10%">
+      <stop offset="0%" stop-color="#5CE3FF" />
+      <stop offset="46%" stop-color="#86DCFC" />
+      <stop offset="82%" stop-color="#B4E1FD" />
+      <stop offset="100%" stop-color="#CBE8FE" />
+    </linearGradient>
+    <linearGradient id="kg-tuft" x1="25%" y1="100%" x2="75%" y2="0%">
+      <stop offset="0%" stop-color="#98CEFE" />
+      <stop offset="55%" stop-color="#B6DFFE" />
+      <stop offset="100%" stop-color="#D7EEFF" />
+    </linearGradient>
+    <linearGradient id="kg-orb" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.15" />
+      <stop offset="50%" stop-color="#38E8FF" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0.25" />
+    </linearGradient>
+    <clipPath id="kc-body">
+      <path d="M236 125C326 125 396 188 396 274C396 353 331 406 236 406C141 406 76 353 76 274C76 188 146 125 236 125Z" />
+    </clipPath>
+  </defs>
+  <style>
+    .k-root { animation: kFloat 3.6s ease-in-out infinite; transform-origin: 248px 252px; }
+    .k-tail { animation: kTail 3.2s ease-in-out infinite; transform-origin: 334px 358px; }
+    .k-eye { animation: kBlink 4.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    @keyframes kFloat { 0%, 100% { transform: translateY(3px); } 50% { transform: translateY(-6px); } }
+    @keyframes kTail { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(5deg); } }
+    @keyframes kBlink { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.08); } }
+    @media (prefers-reduced-motion: reduce) { .k-root, .k-tail, .k-eye { animation: none !important; } }
+  </style>
+  <g class="k-root">
+    <g class="k-tail">
+      <path d="M334 344C374 346 408 335 412 312C414 299 406 293 399 291C389 288 389 271 403 269C424 266 443 285 441 314C438 352 396 374 332 372Z" fill="url(#kg-tail)" />
+      <path d="M402 276C417 274 429 288 429 308" fill="none" stroke="#FFF" stroke-width="6" stroke-linecap="round" opacity="0.8" filter="url(#kb-xs)" />
+      <path d="M358 357C388 356 415 344 425 324" fill="none" stroke="#E4FAFF" stroke-width="4.5" stroke-linecap="round" opacity="0.55" filter="url(#kb-xs)" />
+    </g>
+    <g class="k-ears">
+      <g transform="translate(107 173) rotate(-25)">
+        <circle cx="0" cy="0" r="53" fill="url(#kg-el)" />
+        <ellipse cx="4" cy="6" rx="33" ry="30" fill="url(#kg-ein)" />
+        <path d="M-25 -3A30 27 0 0 1 31 -1" fill="none" stroke="#47BAF4" stroke-width="4" stroke-linecap="round" opacity="0.5" filter="url(#kb-xs)" />
+        <path d="M-31 -22A39 39 0 0 1 28 -23" fill="none" stroke="#FFF" stroke-width="5.8" stroke-linecap="round" opacity="0.78" filter="url(#kb-xs)" />
+      </g>
+      <g transform="translate(365 173) rotate(25)">
+        <circle cx="0" cy="0" r="53" fill="url(#kg-er)" />
+        <ellipse cx="-4" cy="6" rx="33" ry="30" fill="url(#kg-ein)" />
+        <path d="M-31 -1A30 27 0 0 1 25 -3" fill="none" stroke="#47BAF4" stroke-width="4" stroke-linecap="round" opacity="0.5" filter="url(#kb-xs)" />
+        <path d="M-28 -23A39 39 0 0 1 31 -22" fill="none" stroke="#FFF" stroke-width="5.8" stroke-linecap="round" opacity="0.82" filter="url(#kb-xs)" />
+      </g>
+    </g>
+    <g class="k-body">
+      <path d="M236 125C326 125 396 188 396 274C396 353 331 406 236 406C141 406 76 353 76 274C76 188 146 125 236 125Z" fill="url(#kg-base)" />
+      <g clip-path="url(#kc-body)">
+        <rect x="70" y="115" width="332" height="300" fill="url(#kg-top)" />
+        <rect x="70" y="115" width="332" height="300" fill="url(#kg-cyan)" />
+        <ellipse cx="236" cy="252" rx="105" ry="76" fill="#FFF" opacity="0.82" filter="url(#kb-xl)" />
+        <path d="M222 128C240 132 255 130 265 126" fill="none" stroke="#7AC0FA" stroke-width="5.5" stroke-linecap="round" opacity="0.6" filter="url(#kb-xs)" />
+      </g>
+      <path d="M204 128C218 123 228 113 244 111C254 110 260 105 265 99C269 95 274 98 273 105C272 117 265 125 254 128C238 131 218 131 204 128Z" fill="url(#kg-tuft)" />
+      <path d="M225 120C239 116 252 113 265 104" fill="none" stroke="#FFF" stroke-width="4.8" stroke-linecap="round" opacity="0.92" filter="url(#kb-xs)" />
+      <ellipse cx="303" cy="160" rx="22" ry="8" transform="rotate(26 303 160)" fill="#FFF" opacity="0.92" filter="url(#kb-s)" />
+      <ellipse cx="303" cy="160" rx="13" ry="4" transform="rotate(26 303 160)" fill="#FFF" opacity="0.85" filter="url(#kb-xs)" />
+      <ellipse cx="101" cy="282" rx="8.5" ry="22" transform="rotate(-6 101 282)" fill="#FFF" opacity="0.88" filter="url(#kb-s)" />
+      <ellipse cx="100" cy="281" rx="4.5" ry="13" transform="rotate(-6 100 281)" fill="#FFF" opacity="0.78" filter="url(#kb-xs)" />
+      <path d="M182 399C218 405 254 405 290 399" fill="none" stroke="#D2FCFF" stroke-width="4.5" stroke-linecap="round" opacity="0.72" filter="url(#kb-s)" />
+    </g>
+    <g class="k-face">
+      <ellipse class="k-eye" cx="174" cy="230" rx="15.8" ry="28.2" fill="#425570" />
+      <ellipse class="k-eye" cx="294" cy="230" rx="15.8" ry="28.2" fill="#425570" />
+      <path d="M213 256C221 273 247 273 255 256" fill="none" stroke="#425570" stroke-width="9.8" stroke-linecap="round" />
+    </g>
+  </g>
+</svg>

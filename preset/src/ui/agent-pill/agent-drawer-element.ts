@@ -10,6 +10,7 @@ import { BROWSER_AI_MODEL_ID, BROWSER_AI_MODEL_NAME, generateBrowserAiTurn } fro
 import { generateBrowserLocalTurn } from '@shared/agent/browser-local-client'
 import { AGENT_EXTENSION_TOOLS, AGENT_MAINTENANCE_PRINCIPLE, isBuiltinAgentToolName } from '@shared/agent/extension-tools'
 import { LOCAL_BROWSER_MODELS } from '@shared/agent/local-models'
+import { createLocalStartupProgressTracker } from '@shared/agent/local-startup-progress'
 import { isModelAllowed } from '@shared/agent/model-filter'
 import { getActiveModelProfile, parseModelProfiles, setActiveModelProfile, upsertModelProfile } from '@shared/agent/model-profiles'
 import { streamOpenApiChat } from '@shared/agent/openapi-client'
@@ -1254,6 +1255,43 @@ class VwsAgentDrawerController {
         return out
       }
 
+      const isZhDrawer = currentLocale() === 'zh' || currentLocale() === 'cht'
+      const runDrawerOnDevice = async (
+        provider: 'browser-ai' | 'browser-local',
+        modelId: string | undefined,
+        turnInput: { messages: AgentChatMessage[]; tools?: AgentToolDefinition[]; onDelta: (delta: string) => void; signal?: AbortSignal }
+      ) => {
+        const tracker = createLocalStartupProgressTracker({
+          provider,
+          isZh: isZhDrawer,
+          onUpdate: ({ label, detail, percent }) => {
+            if (this.thinkingCardEl) {
+              updateSidebarThinkingCard(this.thinkingCardEl, label, detail, percent)
+            }
+          },
+        })
+        try {
+          return provider === 'browser-ai'
+            ? await generateBrowserAiTurn({
+                messages: turnInput.messages,
+                tools: turnInput.tools,
+                onDelta: tracker.wrapOnDelta(turnInput.onDelta),
+                signal: turnInput.signal,
+                onStatusChange: tracker.onBrowserAiStatus,
+              })
+            : await generateBrowserLocalTurn({
+                modelId,
+                messages: turnInput.messages,
+                tools: turnInput.tools,
+                onDelta: tracker.wrapOnDelta(turnInput.onDelta),
+                signal: turnInput.signal,
+                onProgress: tracker.onBrowserLocalProgress,
+              })
+        } finally {
+          tracker.stop()
+        }
+      }
+
       await runUnifiedAgentLoop({
         messages: history,
         tools: activeList,
@@ -1261,16 +1299,10 @@ class VwsAgentDrawerController {
         signal: this.abortController.signal,
         generateTurn: async (turnInput) => {
           if (isBrowserAi) {
-            return generateBrowserAiTurn({ messages: turnInput.messages, tools: turnInput.tools, onDelta: turnInput.onDelta, signal: turnInput.signal })
+            return runDrawerOnDevice('browser-ai', undefined, turnInput)
           }
           if (isBrowserLocal) {
-            return generateBrowserLocalTurn({
-              modelId: selected?.model,
-              messages: turnInput.messages,
-              tools: turnInput.tools,
-              onDelta: turnInput.onDelta,
-              signal: turnInput.signal,
-            })
+            return runDrawerOnDevice('browser-local', selected?.model, turnInput)
           }
           if (selected?.serverBacked) {
             const resp = await fetch('/api/ai/chat', {
@@ -1311,14 +1343,8 @@ class VwsAgentDrawerController {
           if (bridged.available) {
             if ('onDeviceRequired' in bridged) {
               return bridged.onDeviceRequired.provider === 'browser-ai'
-                ? generateBrowserAiTurn({ messages: turnInput.messages, tools: turnInput.tools, onDelta: turnInput.onDelta, signal: turnInput.signal })
-                : generateBrowserLocalTurn({
-                    modelId: bridged.onDeviceRequired.model ?? selected?.model,
-                    messages: turnInput.messages,
-                    tools: turnInput.tools,
-                    onDelta: turnInput.onDelta,
-                    signal: turnInput.signal,
-                  })
+                ? runDrawerOnDevice('browser-ai', undefined, turnInput)
+                : runDrawerOnDevice('browser-local', bridged.onDeviceRequired.model ?? selected?.model, turnInput)
             }
             return bridged.response
           }

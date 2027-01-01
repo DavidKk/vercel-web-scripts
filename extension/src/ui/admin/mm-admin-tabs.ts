@@ -281,7 +281,7 @@ export class MmAdminTabs extends HTMLElement {
     agentBtn.innerHTML =
       '<picture class="inline-flex h-6 w-6 shrink-0 items-center justify-center">' +
       '<source srcset="./icons/kiki-idle.png" media="(prefers-reduced-motion: reduce)" />' +
-      '<img src="./icons/kiki-idle.webp" width="24" height="24" alt="Kiki" draggable="false" />' +
+      '<img src="./icons/kiki-idle.svg" width="24" height="24" alt="Kiki" draggable="false" />' +
       '</picture>'
     agentBtn.addEventListener('click', (e) => {
       e.stopPropagation()

@@ -494,6 +494,12 @@
 .hidden {
   display: none;
 }
+.h-1 {
+  height: 4px;
+}
+.h-1\.5 {
+  height: 6px;
+}
 .h-10 {
   height: 40px;
 }
@@ -1383,6 +1389,11 @@
   transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   transition-duration: 150ms;
 }
+.transition-\[width\] {
+  transition-property: width;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  transition-duration: 150ms;
+}
 .transition-all {
   transition-property: all;
   transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
@@ -1401,8 +1412,14 @@
 .duration-150 {
   transition-duration: 150ms;
 }
+.duration-200 {
+  transition-duration: 200ms;
+}
 .ease-in-out {
   transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+.ease-out {
+  transition-timing-function: cubic-bezier(0, 0, 0.2, 1);
 }
 .hover\:border-mm-accent-hover:hover {
   --tw-border-opacity: 1;

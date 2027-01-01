@@ -13,6 +13,7 @@ import { BROWSER_AI_MODEL_ID, BROWSER_AI_MODEL_NAME, generateBrowserAiTurn } fro
 import { generateBrowserLocalTurn } from '@shared/agent/browser-local-client'
 import { AGENT_EXTENSION_TOOLS, AGENT_MAINTENANCE_PRINCIPLE, IN_PAGE_SANDBOX_TOOL, isBuiltinAgentToolName } from '@shared/agent/extension-tools'
 import { LOCAL_BROWSER_MODELS } from '@shared/agent/local-models'
+import { createLocalStartupProgressTracker } from '@shared/agent/local-startup-progress'
 import { isModelAllowed } from '@shared/agent/model-filter'
 import { getActiveModelProfile, parseModelProfiles, setActiveModelProfile, upsertModelProfile } from '@shared/agent/model-profiles'
 import { streamOpenApiChat } from '@shared/agent/openapi-client'
@@ -2679,9 +2680,33 @@ class VwsAgentPillController {
       signal?: AbortSignal
     ) => {
       const compact = await prepareCompactOnDeviceTurn(messages)
-      return provider === 'browser-ai'
-        ? generateBrowserAiTurn({ messages: compact.messages, tools: compact.tools, onDelta, signal })
-        : generateBrowserLocalTurn({ modelId: model ?? activeModel, messages: compact.messages, tools: compact.tools, onDelta, signal })
+      const tracker = createLocalStartupProgressTracker({
+        provider,
+        isZh,
+        onUpdate: ({ label, percent }) => {
+          this.quickCardCtrl?.setProgress(percent, label || undefined)
+        },
+      })
+      try {
+        return provider === 'browser-ai'
+          ? await generateBrowserAiTurn({
+              messages: compact.messages,
+              tools: compact.tools,
+              onDelta: tracker.wrapOnDelta(onDelta),
+              signal,
+              onStatusChange: tracker.onBrowserAiStatus,
+            })
+          : await generateBrowserLocalTurn({
+              modelId: model ?? activeModel,
+              messages: compact.messages,
+              tools: compact.tools,
+              onDelta: tracker.wrapOnDelta(onDelta),
+              signal,
+              onProgress: tracker.onBrowserLocalProgress,
+            })
+      } finally {
+        tracker.stop()
+      }
     }
 
     try {
@@ -2752,6 +2777,9 @@ class VwsAgentPillController {
             throw new Error('Extension bridge unavailable and no standalone model configuration found.')
           }
           const activeProfile = getActiveModelProfile(this.store)
+          if (activeProfile.config.provider === 'browser-ai' || activeProfile.config.provider === 'browser-local') {
+            return runOnDeviceTurn(activeProfile.config.provider, activeProfile.config.model, messages, onDelta, signal)
+          }
           const needsKey = activeProfile.config.provider !== 'ollama'
           if (needsKey && !activeProfile.config.apiKey?.trim()) {
             throw new Error('当前激活的模型渠道未配置 API Key，请点击设置前往扩展管理页配置并保存。')

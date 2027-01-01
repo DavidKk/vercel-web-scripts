@@ -14,6 +14,7 @@ import { embedTextsInCapabilityWorker } from '@shared/agent/capability-embedding
 import { rankCapabilitiesHybridAsync } from '@shared/agent/capability-retrieval'
 import type { CapabilityItem } from '@shared/agent/capability-retrieval-types'
 import { AGENT_EXTENSION_TOOLS, isExtensionAgentToolName } from '@shared/agent/extension-tools'
+import { createLocalStartupProgressTracker } from '@shared/agent/local-startup-progress'
 import { getActiveModelProfile } from '@shared/agent/model-profiles'
 import { buildL1BoundaryPromptNotice, COMPACT_SYSTEM_PROMPT_BODY, resolveEffectivePromptMode } from '@shared/agent/system-prompt'
 import { detectPrunedL2CapabilityBoundary } from '@shared/agent/task-complexity'
@@ -45,6 +46,8 @@ export type AgentLoopEvent =
       text: string
       /** Optional longer description appended to the Thinking log body. */
       detail?: string
+      /** Optional determinate/cold-start progress percentage (`0..100`), or `null` to clear. */
+      progress?: number | null
     }
   | { type: 'done' }
   | { type: 'error'; message: string }
@@ -63,8 +66,8 @@ function uid(): string {
   return crypto.randomUUID()
 }
 
-function emitStatus(onEvent: (event: AgentLoopEvent) => void, text: string, detail?: string): void {
-  onEvent({ type: 'status', text, detail })
+function emitStatus(onEvent: (event: AgentLoopEvent) => void, text: string, detail?: string, progress?: number | null): void {
+  onEvent({ type: 'status', text, detail, progress })
 }
 
 /**
@@ -598,37 +601,47 @@ export async function runAgentLoop(input: {
   let traceAssistantText = ''
   let traceError: string | undefined
 
+  const isZhLocale = currentLocale() === 'zh' || currentLocale() === 'cht'
+
   const turnGenerator = isBrowserAi
-    ? async (turnInput: { messages: AgentChatMessage[]; tools?: AgentToolDefinition[]; onDelta: (delta: string) => void; signal?: AbortSignal }) =>
-        generateBrowserAiTurn({
-          messages: turnInput.messages,
-          tools: turnInput.tools,
-          onDelta: turnInput.onDelta,
-          signal: turnInput.signal,
-          onStatusChange: (status, percent) => {
-            if (status === 'downloading') {
-              emitStatus(input.onEvent, `Downloading Browser AI (${percent ?? 0}%)…`, 'Chrome Built-in Gemini Nano')
-            } else if (status === 'preparing') {
-              emitStatus(input.onEvent, 'Preparing Browser AI…', 'Initializing Chrome Built-in Gemini Nano.')
-            }
-          },
+    ? async (turnInput: { messages: AgentChatMessage[]; tools?: AgentToolDefinition[]; onDelta: (delta: string) => void; signal?: AbortSignal }) => {
+        const tracker = createLocalStartupProgressTracker({
+          provider: 'browser-ai',
+          isZh: isZhLocale,
+          onUpdate: ({ label, detail, percent }) => emitStatus(input.onEvent, label, detail, percent),
         })
-    : isBrowserLocal
-      ? async (turnInput: { messages: AgentChatMessage[]; tools?: AgentToolDefinition[]; onDelta: (delta: string) => void; signal?: AbortSignal }) =>
-          generateBrowserLocalTurn({
-            modelId: activeProfile?.config.model,
+        try {
+          return await generateBrowserAiTurn({
             messages: turnInput.messages,
             tools: turnInput.tools,
-            onDelta: turnInput.onDelta,
+            onDelta: tracker.wrapOnDelta(turnInput.onDelta),
             signal: turnInput.signal,
-            onProgress: (p) => {
-              if (p.phase === 'downloading') {
-                emitStatus(input.onEvent, `Downloading local model (${p.percent ?? 0}%)…`, p.detail)
-              } else if (p.phase === 'preparing') {
-                emitStatus(input.onEvent, 'Preparing local model…', 'Initializing WebGPU / WASM runtime.')
-              }
-            },
+            onStatusChange: tracker.onBrowserAiStatus,
           })
+        } finally {
+          tracker.stop()
+        }
+      }
+    : isBrowserLocal
+      ? async (turnInput: { messages: AgentChatMessage[]; tools?: AgentToolDefinition[]; onDelta: (delta: string) => void; signal?: AbortSignal }) => {
+          const tracker = createLocalStartupProgressTracker({
+            provider: 'browser-local',
+            isZh: isZhLocale,
+            onUpdate: ({ label, detail, percent }) => emitStatus(input.onEvent, label, detail, percent),
+          })
+          try {
+            return await generateBrowserLocalTurn({
+              modelId: activeProfile?.config.model,
+              messages: turnInput.messages,
+              tools: turnInput.tools,
+              onDelta: tracker.wrapOnDelta(turnInput.onDelta),
+              signal: turnInput.signal,
+              onProgress: tracker.onBrowserLocalProgress,
+            })
+          } finally {
+            tracker.stop()
+          }
+        }
       : generateSidepanelTurn
 
   await runUnifiedAgentLoop({

@@ -519,10 +519,10 @@ function buildChromePolyfillInitScript(manifest, enMessages) {
   }
 }
 
-async function captureExtensionView(context, url, width, height, waitMs = 600) {
+async function captureExtensionView(context, url, width, height, waitMs = 900) {
   const page = await context.newPage()
   await page.setViewportSize({ width, height })
-  await page.goto(url, { waitUntil: 'networkidle' })
+  await page.goto(url, { waitUntil: 'domcontentloaded' })
   await page.waitForTimeout(waitMs)
   const buf = await page.screenshot({ type: 'png', omitBackground: false })
   await page.close()
@@ -842,7 +842,7 @@ async function main() {
         <div class="bg-canvas" style="display:flex;align-items:center;justify-content:space-between;padding:48px 52px;">
           <div class="grid-overlay"></div>
           <div style="width:410px;position:relative;z-index:2;">
-            <span class="pill"><img src="${kikiUrl}" width="20" height="20" style="border-radius:50%;" /> Kiki Side Panel &amp; WebMCP</span>
+            <span class="pill"><img src="${kikiUrl}" width="20" height="20" style="object-fit:contain;" /> Kiki Side Panel &amp; WebMCP</span>
             <h1 style="margin-top:18px;font-size:35px;line-height:1.18;font-weight:800;letter-spacing:-0.02em;">
               Turn Repetitive Web Tasks into Zero-Token Scripts
             </h1>

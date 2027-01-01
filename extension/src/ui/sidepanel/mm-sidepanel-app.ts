@@ -1542,9 +1542,9 @@ export class MmSidepanelApp extends HTMLElement {
    * @param text Short phase label
    * @param detail Optional longer description for the log body
    */
-  private applyThinkingStatus(text: string, detail?: string): void {
+  private applyThinkingStatus(text: string, detail?: string, progress?: number | null): void {
     const card = this.ensureThinkingCard()
-    updateThinkingCard(card, text, detail)
+    updateThinkingCard(card, text, detail, progress)
     this.setChatStatus('')
     this.scrollChatLogToBottom()
   }
@@ -2325,7 +2325,7 @@ export class MmSidepanelApp extends HTMLElement {
               this.clearComposerInput()
             }
           } else if (event.type === 'status') {
-            this.applyThinkingStatus(event.text, event.detail)
+            this.applyThinkingStatus(event.text, event.detail, event.progress)
           } else if (event.type === 'error') {
             thinkingOutcome = 'error'
             this.reportError(event.message)

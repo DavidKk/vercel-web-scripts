@@ -32,17 +32,20 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'Magky',
-  description: 'Self-hosted userscript workspace — editor, Chrome extension, Tampermonkey launcher, and MCP on your own infrastructure.',
+  title: 'Magky — Self-Hosted Userscript, Skill & WebMCP Agent Workspace',
+  description:
+    'Open-source browser script, Skill, and Kiki WebMCP AI agent workspace — TypeScript 5.9 editor, Chrome MV3 extension, Docker SQLite or Vercel self-hosting, and HTTP MCP.',
   manifest: '/site.webmanifest',
   icons: {
     icon: [
-      { url: '/favicon.svg?v=5', type: 'image/svg+xml' },
-      { url: '/favicon-96x96.png?v=5', type: 'image/png', sizes: '96x96' },
-      { url: '/android-icon-192x192.png?v=5', type: 'image/png', sizes: '192x192' },
+      { url: '/favicon.svg?v=6', type: 'image/svg+xml' },
+      { url: '/favicon.ico?v=6', sizes: 'any' },
+      { url: '/favicon-32x32.png?v=6', type: 'image/png', sizes: '32x32' },
+      { url: '/favicon-96x96.png?v=6', type: 'image/png', sizes: '96x96' },
+      { url: '/android-icon-192x192.png?v=6', type: 'image/png', sizes: '192x192' },
     ],
-    shortcut: ['/favicon-96x96.png?v=5'],
-    apple: [{ url: '/apple-icon-180x180.png?v=5', type: 'image/png', sizes: '180x180' }],
+    shortcut: ['/favicon.ico?v=6'],
+    apple: [{ url: '/apple-icon-180x180.png?v=6', type: 'image/png', sizes: '180x180' }],
   },
 }
 

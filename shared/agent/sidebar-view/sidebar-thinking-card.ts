@@ -98,17 +98,67 @@ export function createSidebarThinkingCard(hooks?: SidebarThinkingCardHooks): HTM
     toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false')
   })
 
-  card.append(toggle, body)
+  const progressWrap = document.createElement('div')
+  progressWrap.className = 'mm-sidepanel-thinking-progress px-3 pb-2.5'
+  progressWrap.dataset.role = 'thinking-progress'
+  progressWrap.hidden = true
+  progressWrap.setAttribute('role', 'progressbar')
+  progressWrap.setAttribute('aria-valuemin', '0')
+  progressWrap.setAttribute('aria-valuemax', '100')
+
+  const progressTrack = document.createElement('div')
+  progressTrack.className = 'h-1.5 w-full overflow-hidden rounded-full'
+  progressTrack.style.background = 'rgba(148, 163, 184, 0.22)'
+
+  const progressFill = document.createElement('div')
+  progressFill.className = 'h-full rounded-full transition-[width] duration-200 ease-out'
+  progressFill.dataset.role = 'thinking-progress-fill'
+  progressFill.style.width = '0%'
+  progressFill.style.background = 'linear-gradient(90deg, #38bdf8 0%, #3b82f6 52%, #6366f1 100%)'
+
+  progressTrack.appendChild(progressFill)
+  progressWrap.appendChild(progressTrack)
+
+  card.append(toggle, progressWrap, body)
   root.appendChild(card)
   return root
 }
 
 /**
- * Append a phase line and update the header subtitle on a Thinking card.
+ * Update or hide the startup progress bar inside a Thinking card.
+ * @param root Thinking card root element
+ * @param progressPercent Percentage in `[0, 100]`, or `null` to hide the progress bar
  */
-export function updateSidebarThinkingCard(root: HTMLElement, text: string, detail?: string): void {
+export function setSidebarThinkingProgress(root: HTMLElement, progressPercent: number | null): void {
+  const progressWrap = root.querySelector('[data-role="thinking-progress"]') as HTMLElement | null
+  const progressFill = root.querySelector('[data-role="thinking-progress-fill"]') as HTMLElement | null
+  if (!progressWrap || !progressFill) return
+  if (typeof progressPercent !== 'number' || !Number.isFinite(progressPercent)) {
+    progressWrap.hidden = true
+    return
+  }
+  const clamped = Math.max(0, Math.min(100, Math.round(progressPercent)))
+  progressWrap.hidden = false
+  progressWrap.setAttribute('aria-valuenow', String(clamped))
+  progressFill.style.width = `${clamped}%`
+}
+
+/**
+ * Append a phase line, update the header subtitle, and optionally update the startup progress bar on a Thinking card.
+ * @param root Thinking card root element
+ * @param text Header phase text
+ * @param detail Optional detail line appended to the expandable thinking log
+ * @param progressPercent Optional progress percentage (`0..100`) or `null` to hide
+ */
+export function updateSidebarThinkingCard(root: HTMLElement, text: string, detail?: string, progressPercent?: number | null): void {
+  if (progressPercent !== undefined) {
+    setSidebarThinkingProgress(root, progressPercent)
+  }
+  if (!text.trim() && progressPercent === null) {
+    return
+  }
   const phase = root.querySelector('[data-role="thinking-phase"]')
-  if (phase) {
+  if (phase && text.trim()) {
     phase.textContent = text
   }
 
@@ -116,7 +166,7 @@ export function updateSidebarThinkingCard(root: HTMLElement, text: string, detai
   if (!(log instanceof HTMLElement)) {
     return
   }
-  const line = detail?.trim() || text.trim()
+  const line = detail?.trim() || text.replace(/\s*\(\d+%\)[.…]?$/u, '').trim()
   if (!line) {
     return
   }
@@ -173,4 +223,5 @@ export function finalizeSidebarThinkingCard(
     body.hidden = true
     toggle.setAttribute('aria-expanded', 'false')
   }
+  setSidebarThinkingProgress(root, null)
 }

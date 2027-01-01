@@ -39,6 +39,7 @@ export type LocalLlmWorkerFactory = () => Worker
 let workerInstance: Worker | null = null
 let activeLoadPromise: Promise<string> | null = null
 let customFactory: LocalLlmWorkerFactory | null = null
+let warmWorkerModelId: string | null = null
 
 /**
  * Configure how the local LLM Web Worker is instantiated (e.g. `chrome.runtime.getURL(...)` in MV3).
@@ -98,8 +99,9 @@ function createProgressTracker(modelId: string, onProgress?: (progress: BrowserL
         maxPercent = computed
       }
 
-      if (event.status === 'ready' || (sumTotal > 0 && sumLoaded >= sumTotal && sumTotal >= spec.estimatedBytes * 0.5)) {
-        isPreparing = true
+      const doneDownloading = event.status === 'ready' || (sumTotal > 0 && sumLoaded >= sumTotal && sumTotal >= spec.estimatedBytes * 0.5)
+      isPreparing = doneDownloading
+      if (doneDownloading) {
         maxPercent = 100
       }
 
@@ -157,6 +159,7 @@ export async function ensureBrowserLocalModel(options?: {
       }
       if (msg.type === 'ready') {
         worker.removeEventListener('message', handleMessage)
+        warmWorkerModelId = spec.id
         markLocalModelReady(spec.id)
         tracker.finish(msg.device)
         resolve(msg.device || 'wasm')
@@ -198,6 +201,9 @@ export async function generateBrowserLocalTurn(input: {
   const worker = getOrCreateWorker(input.createWorker)
   const tracker = createProgressTracker(spec.id, input.onProgress)
   const requestId = makeRequestId()
+  if (warmWorkerModelId !== spec.id) {
+    tracker.markPreparing()
+  }
 
   const safeMessages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = []
   if (input.tools && input.tools.length > 0) {
@@ -239,6 +245,7 @@ export async function generateBrowserLocalTurn(input: {
       cleanup()
       worker.terminate()
       workerInstance = null
+      warmWorkerModelId = null
       reject(new DOMException('Aborted', 'AbortError'))
     }
 
@@ -265,6 +272,7 @@ export async function generateBrowserLocalTurn(input: {
         settled = true
         streamFilter?.flush()
         cleanup()
+        warmWorkerModelId = spec.id
         markLocalModelReady(spec.id)
         tracker.finish()
         const masked = maskSensitiveTokens(accumulated.trim())

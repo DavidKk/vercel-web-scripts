@@ -39,6 +39,7 @@ export interface LanguageModelCreateOptions {
 export interface LanguageModelSession {
   prompt: (input: string, options?: { signal?: AbortSignal }) => Promise<string>
   promptStreaming?: (input: string, options?: { signal?: AbortSignal }) => AsyncIterable<string>
+  clone?: (options?: { signal?: AbortSignal }) => Promise<LanguageModelSession>
   destroy?: () => void
   contextWindow?: number
   inputQuota?: number
@@ -76,13 +77,16 @@ function getLanguageModelApi(): LanguageModelApi | null {
   if (typeof globalThis === 'undefined') return null
   const scope = globalThis as unknown as {
     LanguageModel?: LanguageModelApi
-    ai?: { languageModel?: LanguageModelApi }
+    ai?: { languageModel?: LanguageModelApi; assistant?: LanguageModelApi }
   }
   if (scope.LanguageModel && typeof scope.LanguageModel.create === 'function') {
     return scope.LanguageModel
   }
   if (scope.ai?.languageModel && typeof scope.ai.languageModel.create === 'function') {
     return scope.ai.languageModel
+  }
+  if (scope.ai?.assistant && typeof scope.ai.assistant.create === 'function') {
+    return scope.ai.assistant
   }
   return null
 }
@@ -197,6 +201,9 @@ export async function ensureBrowserAiSession(options: EnsureBrowserAiOptions = {
         activePhase = 'downloading'
         activePercent = 0
         options.onStatusChange?.('downloading', 0)
+      } else {
+        activePhase = 'preparing'
+        options.onStatusChange?.('preparing')
       }
 
       const createOptions: LanguageModelCreateOptions = {
