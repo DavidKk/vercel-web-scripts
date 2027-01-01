@@ -6,7 +6,7 @@
  * - RGB triplet variables (`--mm-color-*`) used by Extension Tailwind `rgb(var(--mm-color-*) / <alpha-value>)`.
  * - Unified desktop typography scale (`--mm-text-*`), radii (`--mm-radius-*`), and elevation (`--mm-shadow*`).
  *
- * Spec: `.ai/specs/unified-theme-and-typography.md`
+ * Spec: `docs/technical/unified-theme-and-typography.md`
  */
 
 /* Light palette (default base; Web SSR sets `data-theme` explicitly on `<html>`). */

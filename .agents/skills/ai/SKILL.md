@@ -1,27 +1,26 @@
 ---
 name: ai
-description: Project architecture and process live in .ai/; read INDEX.md and context/summary.md before substantial work. Code standards live in sibling .cursor/skills/.
+description: Project architecture and engineering standards live in docs/architecture/; read docs/architecture/developer-handbook.md before substantial architectural work.
 ---
 
-# Project AI docs (`.ai/`)
+# Project Architecture & Docs (`docs/`)
 
-## Read first (minimal)
+## Read First (Minimal — Do Not Preload Cold Docs)
 
-1. `.ai/INDEX.md` — route by task
-2. `.ai/rules/global.md` — global rules index
-3. `.ai/context/summary.md` — what is implemented vs TODO
+1. `docs/architecture/developer-handbook.md` — System topology, task-to-doc routing, and hard invariants
+2. `docs/architecture/engineering-standards.md` — File size, preflight border rules, zero native form controls
+3. `docs/architecture/ui-interaction-standards.md` — Form control parity, toggles, and tooltip conventions
 
-## By task type
+## By Task Type
 
-| Task                                   | Read                                                                                               |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Extension (admin, popup, inject, logs) | `.ai/specs/extension-shell.yaml`, `.ai/specs/extension-injection-policy.md`, `extension/README.md` |
-| Preset OTA / module split              | `.ai/specs/modules-registry.yaml`, `.ai/specs/runtime-modularization.md`                           |
-| Major feature / refactor               | `.ai/workflow/requirements-audit.md` → `.ai/workflow/module-development.md`                        |
-| Active TODO                            | `.ai/tasks/active/current.md`                                                                      |
+| Task                                   | Read                                                                                                            |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Extension (admin, popup, inject, logs) | `docs/architecture/extension-shell.yaml`, `docs/technical/extension-injection-policy.md`, `extension/README.md` |
+| In-page Kiki Pill / Side Panel / Agent | `docs/technical/in-page-agent-pill.md`, `docs/technical/background-agent-runtime.md`                            |
+| Proactive Skills & Capability Suites   | `docs/technical/script-small-model-runtime.md`, `docs/technical/capability-suite-grouping.md`                   |
+| Preset OTA / Module Split              | `docs/architecture/modules-registry.yaml`, `docs/technical/runtime-modularization.md`                           |
+| Major Feature / Refactor               | `docs/runbooks/requirements-audit.md` → `docs/runbooks/module-development.md` (follow `$magky-docs` skill)      |
 
-## Code quality (this folder's siblings)
+## Code Quality Skills (Sibling `.agents/skills/`)
 
-After editing code, follow `.cursor/skills/code-quality-check/SKILL.md` (and ts/jsdoc/test skills as applicable).
-
-Do **not** duplicate architecture docs under `.cursor/` — update `.ai/` instead.
+After modifying code, follow `.agents/skills/code-quality-check/SKILL.md` (`pnpm format && pnpm lint && pnpm typecheck`), `.agents/skills/typescript-export-standards/SKILL.md`, `.agents/skills/typescript-jsdoc-standards/SKILL.md`, and `.agents/skills/test-naming-standards/SKILL.md`.

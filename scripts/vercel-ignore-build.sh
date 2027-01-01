@@ -1,6 +1,6 @@
 # Exit 0 → Vercel skips the build; exit 1 → proceed.
 # Dual insurance with commit body `[skip vercel]` on chore(release) commits.
-# See .ai/specs/extension-release-ci.md
+# See docs/technical/extension-release-ci.md
 
 set -e
 msg=$(git log -1 --pretty=%B 2>/dev/null || true)

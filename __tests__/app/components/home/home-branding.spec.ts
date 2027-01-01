@@ -46,6 +46,9 @@ describe('Magky v2 branding, 3D SVG Kiki sprites, and homepage copy', () => {
       expect(deck.hero.nanoChat.placeholder.length).toBeGreaterThan(0)
       expect(deck.hero.nanoChat.readyBadge.length).toBeGreaterThan(0)
       expect(JSON.stringify(deck)).not.toContain('`')
+      expect(JSON.stringify(deck)).not.toContain('⌘J')
+      expect(JSON.stringify(deck)).not.toContain('Ctrl+J')
+      expect(JSON.stringify(deck)).not.toContain('Cmd+J')
       if (locale !== 'en') {
         expect(deck.hero.titleAccent).not.toBe(englishHeadline)
       }
@@ -97,6 +100,7 @@ describe('Magky v2 branding, 3D SVG Kiki sprites, and homepage copy', () => {
 
     const logoSvg = fs.readFileSync(path.join(repoRoot, 'public/logo.svg'), 'utf8')
     expect(logoSvg.toUpperCase()).not.toContain('VECTOSOLVE')
+    expect(fs.readFileSync(path.join(repoRoot, 'app/favicon.ico'))).toEqual(fs.readFileSync(path.join(repoRoot, 'public/favicon.ico')))
   })
 
   it('should advance Kiki float and tail phases smoothly without jump when switching idle and working states', () => {

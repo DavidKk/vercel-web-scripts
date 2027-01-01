@@ -1,35 +1,29 @@
 ---
-description: All project rules live in .ai/rules; read global.md first (minimal), then others as needed
+description: Canonical project architecture and engineering rules live under docs/architecture/; read developer-handbook.md first and avoid preloading archived docs.
 globs:
 ---
 
-# Rules: `.ai/` (single source of truth)
+# Repository Architecture & Rules (`docs/`)
 
-Always read:
+Read minimally by task:
 
-- `.ai/rules/global.md`
-- `.ai/INDEX.md` when task scope is unclear
+- `docs/architecture/developer-handbook.md` — Global architecture & task routing
+- `docs/architecture/engineering-standards.md` — File structure, Shadow DOM border rules, zero native browser form controls
+- `docs/architecture/ui-interaction-standards.md` — UI control sizing & interaction standards
 
-When the task is substantial (new feature, architecture split, loading strategy changes), follow:
+## Extension / Admin / Inject / Logs
 
-- `.ai/workflow/requirements-audit.md`
-- `.ai/workflow/module-development.md`
-
-## Extension / admin / inject / logs work
-
-Read before coding:
-
-- `.ai/specs/extension-shell.yaml`
-- `.ai/specs/extension-injection-policy.md`
+- `docs/architecture/extension-shell.yaml`
+- `docs/technical/extension-injection-policy.md`
 - `extension/README.md`
 
-## Preset OTA / module split
+## Preset OTA / Runtime Modules
 
-- `.ai/specs/modules-registry.yaml`
-- `.ai/context/summary.md`
+- `docs/architecture/modules-registry.yaml`
+- `docs/technical/runtime-modularization.md`
 
-## Code standards (Cursor skills)
+## Documentation & Code Quality Skills (`.agents/skills/`)
 
-- `.cursor/skills/code-quality-check/SKILL.md`
-- `.cursor/skills/typescript-jsdoc-standards/SKILL.md` (and related)
-- `.ai/rules/engineering-standards.md` (Section 3: Zero native browser UI — all dropdowns and form controls must be custom components like `<mm-select>`)
+- `.agents/skills/magky-docs/SKILL.md` — `docs/` 3-layer (`requirements -> technical -> tasks`) & cold-storage rules
+- `.agents/skills/code-quality-check/SKILL.md` — Mandatory `pnpm format && pnpm lint && pnpm typecheck`
+- `.agents/skills/typescript-export-standards/SKILL.md` & `.agents/skills/typescript-jsdoc-standards/SKILL.md`

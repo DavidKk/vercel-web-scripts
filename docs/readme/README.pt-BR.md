@@ -4,9 +4,9 @@
 
 # Magky
 
-**Skills de IA proativos, userscripts TypeScript tipados e a Kiki (`⌘J`) para Chrome — com servidor próprio de sincronização.**
+**Extensão do Chrome e estúdio auto-hospedável para Skills de IA proativos, userscripts TypeScript e ferramentas de página WebMCP.**
 
-Resolva tarefas diretamente pela pílula flutuante `⌘J` e expanda para o painel lateral nativo do Chrome, deixe **suítes proativas de Skill + sonda** perguntarem na pílula se deseja dar suporte a novos sites (como capítulos inteligentes no YouTube) sem custo de tokens, e sincronize tudo entre a **extensão Chrome MV3**, seu **servidor Web Studio**, **GitHub** e agentes **HTTP MCP**.
+Resolva tarefas diretamente pela pílula flutuante ou pelo painel lateral nativo do Chrome com a **Kiki**, deixe **suítes proativas de Skill + sonda** sugerirem suporte a novos sites sem custo de tokens e sincronize tudo entre a **extensão Chrome MV3**, seu **servidor Web Studio**, **GitHub** e agentes **HTTP MCP**.
 
 **Extensão Chrome MV3 em primeiro lugar · Skills proativos & WebMCP · Studio auto-hospedável · Open Source**
 
@@ -37,7 +37,7 @@ Resolva tarefas diretamente pela pílula flutuante `⌘J` e expanda para o paine
 
 Barras laterais comuns de IA apenas resumem textos passivamente, e gerenciadores tradicionais de userscripts rodam JavaScript isolado. O Magky é construído **com foco na extensão do Chrome**, unindo **interação por chat**, **acionamento proativo via Skill + sonda** e **sincronização bidirecional com seu servidor**:
 
-- **Converse e aja em qualquer página (`⌘J`)** — Chame a **Kiki** na pílula flutuante Shadow DOM ou no painel lateral nativo do Chrome para inspecionar o DOM ao vivo e acionar **ferramentas WebMCP** (`GME_registerWebMcpTool`).
+- **Converse e aja em qualquer página** — Chame a **Kiki** na pílula flutuante Shadow DOM ou no painel lateral nativo do Chrome para inspecionar o DOM ao vivo e acionar **ferramentas WebMCP** (`GME_registerWebMcpTool`).
 - **Lembrete proativo Skill + sonda (adaptadores dedicados com 0 tokens)** — Combine um `*.skill.md` com uma sonda leve (`video-chapter-notes`). Ao entrar em um site novo como o YouTube, a **pílula flutuante da Kiki pergunta proativamente se você quer suportar o site**, gerando um adaptador TypeScript dedicado que roda com **0 tokens LLM** nas próximas visitas.
 - **Autônomo offline ou sincronizado com seu servidor** — Use a extensão offline imediatamente ou conecte seu servidor **Pessoal** (leitura/escrita) e **Team Demo** (Docker SQLite ou Vercel + Turso + GitHub).
 
@@ -45,9 +45,9 @@ Barras laterais comuns de IA apenas resumem textos passivamente, e gerenciadores
 
 ## Recursos principais (Extensão → Skills proativos → Servidor e Sync)
 
-### 1. Resolução direta na página: Pílula flutuante (`⌘J`) → Painel lateral nativo do Chrome
+### 1. Resolução direta na página: Pílula flutuante → Painel lateral nativo do Chrome
 
-Comece direto pela **pílula flutuante (`⌘J` / `Ctrl+J`)** pedindo para a **Kiki** executar **ferramentas WebMCP** na página (como destacar regiões de alto crescimento e exportar a tabela em CSV), e depois expanda para o **painel lateral nativo do Chrome** com barra de progresso para modelos locais.
+Comece direto pela **pílula flutuante** pedindo para a **Kiki** executar **ferramentas WebMCP** na página (como destacar regiões de alto crescimento e exportar a tabela em CSV), e depois expanda para o **painel lateral nativo do Chrome** com barra de progresso para modelos locais.
 
 <p><img src="./demos/01-chat-pill-and-sidepanel.gif" alt="Pílula flutuante Kiki resolvendo tarefa WebMCP e abrindo o painel lateral do Chrome" width="880" /></p>
 

@@ -4,9 +4,9 @@
 
 # Magky
 
-**Proaktive KI-Skills, typisierte TypeScript-Userscripts & Kiki (`⌘J`) für Chrome — ergänzt durch deinen eigenen Sync-Server.**
+**Chrome-Erweiterung & Self-Hosted-Studio für proaktive KI-Skills, TypeScript-Userscripts und WebMCP-Seitentools.**
 
-Löse Aufgaben direkt auf jeder Webseite über die `⌘J`-Floating-Pill und erweitere nahtlos in das native Chrome-Sidepanel, lass **proaktive Skill- + Probe-Suiten** auf neuen Seiten (z. B. YouTube) über die Pille fragen, ob die Website unterstützt werden soll, und synchronisiere Fähigkeiten zwischen **Chrome-MV3-Erweiterung**, **Web-Studio-Server**, **GitHub** und **HTTP-MCP**-Agenten.
+Löse Aufgaben direkt auf jeder Webseite über die Floating Pill oder das native Chrome-Sidepanel mit **Kiki**, lass **proaktive Skill- + Probe-Suiten** neue Websites für Zero-Token-Adapter vorschlagen und synchronisiere Fähigkeiten zwischen **Chrome-MV3-Erweiterung**, **Web-Studio-Server**, **GitHub** und **HTTP-MCP**-Agenten.
 
 **Chrome-MV3-Erweiterung im Zentrum · Proaktive Skills & WebMCP · Self-Hosted Studio · Open Source**
 
@@ -37,7 +37,7 @@ Löse Aufgaben direkt auf jeder Webseite über die `⌘J`-Floating-Pill und erwe
 
 Gewöhnliche Browser-KI-Seitenleisten fassen Texte nur passiv zusammen, während klassische Userscript-Manager statisches JavaScript ohne Agenten-Anbindung ausführen. Magky stellt die **Chrome-Erweiterung in den Mittelpunkt** und verbindet **Chat-Interaktion**, **proaktive Skill- + Probe-Auslösung** und **bidirektionale Server-Synchronisation**:
 
-- **Per Chat jede Webseite steuern (`⌘J`)** — Rufe **Kiki** über die Shadow-DOM-Pille oder das native Chrome-Sidepanel auf, inspiziere das Live-DOM und führe typisierte **WebMCP-Tools** (`GME_registerWebMcpTool`) aus.
+- **Per Chat jede Webseite steuern** — Rufe **Kiki** über die Shadow-DOM-Pille oder das native Chrome-Sidepanel auf, inspiziere das Live-DOM und führe typisierte **WebMCP-Tools** (`GME_registerWebMcpTool`) aus.
 - **Proaktive Website-Unterstützung per Skill + Probe (Zero-Token-Adapter)** — Kombiniere ein `*.skill.md`-Playbook mit einem Probe-Skript (`video-chapter-notes`). Beim Besuch einer neuen Video-Seite wie YouTube **fragt die Kiki-Floating-Pill proaktiv, ob die Seite unterstützt werden soll**, und generiert einen dedizierten TypeScript-Adapter für **0 LLM-Tokens** bei allen Folgebesuchen.
 - **Offline in der Erweiterung oder synchron mit deinem Server** — Nutze die Erweiterung komplett eigenständig oder verbinde einen **persönlichen** (Lesen/Schreiben) bzw. **Team-Demo**-Server (Docker SQLite oder Vercel + Turso + GitHub).
 
@@ -45,9 +45,9 @@ Gewöhnliche Browser-KI-Seitenleisten fassen Texte nur passiv zusammen, während
 
 ## Kernfunktionen (Erweiterung → Proaktive Skills → Server & Sync)
 
-### 1. Direkte Problemlösung auf der Seite: Floating Pill (`⌘J`) → Natives Chrome-Sidepanel
+### 1. Direkte Problemlösung auf der Seite: Floating Pill → Natives Chrome-Sidepanel
 
-Starte direkt in der **In-Page Floating Pill (`⌘J` / `Ctrl+J`)**, lass **Kiki** per **WebMCP-Tool** Live-Aufgaben auf der Seite erledigen (z. B. wachstumsstarke Regionen hervorheben & als CSV exportieren) und wechsle nahtlos in das angedockte **Chrome-Sidepanel** inklusive Fortschrittsbalken für lokale Modelle.
+Starte direkt in der **In-Page Floating Pill**, lass **Kiki** per **WebMCP-Tool** Live-Aufgaben auf der Seite erledigen (z. B. wachstumsstarke Regionen hervorheben & als CSV exportieren) und wechsle nahtlos in das angedockte **Chrome-Sidepanel** inklusive Fortschrittsbalken für lokale Modelle.
 
 <p><img src="./demos/01-chat-pill-and-sidepanel.gif" alt="In-Page-Kiki-Pille löst Live-WebMCP-Aufgabe und öffnet das Chrome-Sidepanel" width="880" /></p>
 

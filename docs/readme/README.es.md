@@ -4,9 +4,9 @@
 
 # Magky
 
-**Skills de IA proactivos, userscripts TypeScript tipados y Kiki (`⌘J`) para Chrome — respaldados por tu propio servidor de sincronización.**
+**Extensión de Chrome y estudio autoalojable para Skills de IA proactivos, userscripts TypeScript y herramientas de página WebMCP.**
 
-Resuelve tareas directamente desde la píldora flotante `⌘J` y expándela al panel lateral nativo de Chrome, deja que las **suites proactivas de Skill + sonda** pregunten en la píldora si deseas dar soporte a sitios nuevos (como capítulos inteligentes en YouTube) sin coste de tokens, y sincroniza capacidades entre la **extensión Chrome MV3**, tu **servidor Web Studio**, **GitHub** y agentes **HTTP MCP**.
+Resuelve tareas directamente desde la píldora flotante o el panel lateral nativo de Chrome con **Kiki**, deja que las **suites proactivas de Skill + sonda** propongan soporte para nuevos sitios sin coste de tokens y sincroniza capacidades entre la **extensión Chrome MV3**, tu **servidor Web Studio**, **GitHub** y agentes **HTTP MCP**.
 
 **Extensión Chrome MV3 primero · Skills proactivos y WebMCP · Studio autoalojable · Código abierto**
 
@@ -37,7 +37,7 @@ Resuelve tareas directamente desde la píldora flotante `⌘J` y expándela al p
 
 Las barras laterales genéricas de IA solo resumen texto de forma pasiva, y los gestores clásicos de userscripts ejecutan JavaScript aislado. Magky pone la **extensión de Chrome en el centro**, uniendo **control por chat**, **activación proactiva mediante Skill + sonda** y **sincronización bidireccional con tu servidor**:
 
-- **Chatea y actúa sobre cualquier página (`⌘J`)** — Invoca a **Kiki** en la píldora flotante Shadow DOM o en el panel lateral nativo de Chrome para inspeccionar el DOM y ejecutar **herramientas WebMCP** (`GME_registerWebMcpTool`).
+- **Chatea y actúa sobre cualquier página** — Invoca a **Kiki** en la píldora flotante Shadow DOM o en el panel lateral nativo de Chrome para inspeccionar el DOM y ejecutar **herramientas WebMCP** (`GME_registerWebMcpTool`).
 - **Recordatorio proactivo Skill + sonda (adaptadores con 0 tokens)** — Combina un `*.skill.md` con una sonda ligera (`video-chapter-notes`). Al abrir un sitio nuevo como YouTube, la **píldora flotante de Kiki te pregunta proactivamente si deseas soportar ese sitio**, generando un adaptador TypeScript dedicado que funciona con **0 tokens LLM** en adelante.
 - **Extensión autónoma offline o sincronizada con tu servidor** — Funciona sin servidor desde el primer minuto, o conectada a tu servidor **Personal** (lectura/escritura) y **Team Demo** (Docker SQLite o Vercel + Turso + GitHub).
 
@@ -45,9 +45,9 @@ Las barras laterales genéricas de IA solo resumen texto de forma pasiva, y los 
 
 ## Capacidades principales (Extensión → Skills proactivos → Servidor y Sync)
 
-### 1. Resolución directa en página: Píldora flotante (`⌘J`) → Panel lateral nativo de Chrome
+### 1. Resolución directa en página: Píldora flotante → Panel lateral nativo de Chrome
 
-Empieza desde la **píldora flotante (`⌘J` / `Ctrl+J`)** pidiendo a **Kiki** que ejecute **herramientas WebMCP** en vivo (como resaltar regiones de alto crecimiento y exportar la tabla a CSV), y luego expande la sesión al **panel lateral nativo de Chrome** con barra de progreso para modelos locales.
+Empieza desde la **píldora flotante** pidiendo a **Kiki** que ejecute **herramientas WebMCP** en vivo (como resaltar regiones de alto crecimiento y exportar la tabla a CSV), y luego expande la sesión al **panel lateral nativo de Chrome** con barra de progreso para modelos locales.
 
 <p><img src="./demos/01-chat-pill-and-sidepanel.gif" alt="Píldora flotante Kiki resolviendo una tarea WebMCP y abriendo el panel lateral de Chrome" width="880" /></p>
 

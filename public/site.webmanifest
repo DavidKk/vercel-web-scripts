@@ -1,6 +1,7 @@
 {
   "name": "Magky",
   "short_name": "Magky",
+  "description": "Proactive AI Skills, TypeScript userscripts, and WebMCP browser agent workspace.",
   "start_url": "/",
   "icons": [
     {

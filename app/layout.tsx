@@ -31,10 +31,50 @@ const geistMono = Geist_Mono({
   subsets: ['latin'],
 })
 
+const APP_BASE_URL = process.env.NEXT_PUBLIC_APP_URL?.trim() || 'https://magky.vercel.app'
+const SEO_TITLE = 'Magky — Proactive AI Skills, TypeScript Userscripts & WebMCP Browser Agent'
+const SEO_DESCRIPTION =
+  'Chrome MV3 extension and self-hosted studio for proactive AI Skills, typed TypeScript 5.9 userscripts, and live WebMCP page tools — with local Docker SQLite, GitHub sync, and HTTP MCP.'
+
 export const metadata: Metadata = {
-  title: 'Magky — Self-Hosted Userscript, Skill & WebMCP Agent Workspace',
-  description:
-    'Open-source browser script, Skill, and Kiki WebMCP AI agent workspace — TypeScript 5.9 editor, Chrome MV3 extension, Docker SQLite or Vercel self-hosting, and HTTP MCP.',
+  metadataBase: new URL(APP_BASE_URL),
+  applicationName: 'Magky',
+  title: {
+    default: SEO_TITLE,
+    template: '%s — Magky',
+  },
+  description: SEO_DESCRIPTION,
+  keywords: [
+    'Magky',
+    'Chrome extension',
+    'proactive AI Skills',
+    'TypeScript userscripts',
+    'WebMCP',
+    'MCP',
+    'browser AI agent',
+    'CodeMirror 6',
+    'self-hosted userscript studio',
+    'Kiki agent',
+  ],
+  alternates: {
+    canonical: '/',
+  },
+  openGraph: {
+    type: 'website',
+    url: '/',
+    siteName: 'Magky',
+    title: SEO_TITLE,
+    description: SEO_DESCRIPTION,
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: SEO_TITLE,
+    description: SEO_DESCRIPTION,
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
   manifest: '/site.webmanifest',
   icons: {
     icon: [

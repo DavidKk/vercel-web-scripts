@@ -4,9 +4,9 @@
 
 # Magky
 
-**Proactive AI Skills, typed TypeScript userscripts & Kiki (`⌘J`) for Chrome — backed by your own sync server.**
+**Chrome extension & self-hosted studio for proactive AI Skills, TypeScript userscripts, and WebMCP page tools.**
 
-Chat with **Kiki** on any webpage via the `⌘J` Floating Pill or native Chrome Side Panel, let **Proactive Skill + Probe Scripts** detect unadapted pages and materialize zero-token site scripts on demand, and sync capabilities seamlessly between the **Chrome MV3 Extension**, your **Web Studio Server**, **GitHub**, and external **HTTP MCP** coding agents.
+Run **Kiki** on any webpage via the in-page Floating Pill or native Chrome Side Panel to execute typed **WebMCP tools**, let **Proactive Skill + Probe suites** detect unadapted sites and generate zero-token site adapters on demand, and sync capabilities across the **Chrome MV3 Extension**, your **Web Studio Server**, **GitHub**, and external **HTTP MCP** coding agents.
 
 **Chrome MV3 Extension First · Proactive Skills & WebMCP · Self-Hosted Studio · Open Source**
 
@@ -37,7 +37,7 @@ Chat with **Kiki** on any webpage via the `⌘J` Floating Pill or native Chrome 
 
 Generic browser AI sidebars only read and summarize text passively, while classic userscript managers run static JavaScript snippets with zero agent collaboration. Magky is built **Extension-first** around a closed loop between **natural-language Agent chat**, **proactive Skill + Script sensing**, and **self-hosted workspace sync**:
 
-- **Chat & Act Directly on Any Webpage (`⌘J`)** — Summon **Kiki** via the in-page Shadow DOM Floating Pill or native Chrome Side Panel to inspect structured DOM state and call typed **WebMCP tools** (`GME_registerWebMcpTool`) exposed by your scripts.
+- **Chat & Act Directly on Live Webpages** — Summon **Kiki** from the isolated Shadow DOM Floating Pill or native Chrome Side Panel to inspect structured DOM state and invoke typed **WebMCP tools** (`GME_registerWebMcpTool`) registered by your scripts.
 - **Proactive Skill + Probe Triggering (Zero-Token Site Materialization)** — Combine a reusable `*.skill.md` playbook with a lightweight probe script (for example, `video-chapter-notes` detecting unadapted video sites like YouTube). When you visit a new site, the probe **proactively reminds you via the Kiki Floating Pill** asking whether to support the domain; once confirmed, Kiki generates a deterministic site-specific TypeScript adapter (`video-chapter-notes.youtube.com.ts`) that runs at **zero LLM token cost** on every future visit.
 - **Extension + Self-Hosted Service in Sync** — Use the Chrome MV3 Extension standalone offline, or connect your own **Personal** (read-write) and **Team Demo** (read-only shared Skills) servers backed by local Docker SQLite or Vercel + Turso + GitHub two-way sync.
 
@@ -45,9 +45,9 @@ Generic browser AI sidebars only read and summarize text passively, while classi
 
 ## Core Capabilities (Extension → Proactive Skills → Sync Server)
 
-### 1. Chat-First In-Page Problem Solving: Floating Pill (`⌘J`) → Native Chrome Side Panel
+### 1. In-Page Problem Solving: Floating Pill → Native Chrome Side Panel
 
-Start directly from the lightweight **In-Page Floating Pill (`⌘J` / `Ctrl+J`)** on any tab: ask **Kiki** to inspect live DOM data and execute typed **WebMCP tools** (such as highlighting high-growth revenue regions and exporting a table to CSV right on the page), then expand seamlessly into Chrome's docked **Side Panel** with full conversation continuity and local-model startup progress bars.
+Start directly from the lightweight **In-Page Floating Pill** on any tab: ask **Kiki** to inspect live DOM data and execute typed **WebMCP tools** (such as highlighting high-growth revenue regions and exporting a table to CSV right on the page), then expand seamlessly into Chrome's docked **Side Panel** with full conversation continuity and local-model startup progress bars.
 
 <p><img src="./docs/readme/demos/01-chat-pill-and-sidepanel.gif" alt="In-Page Kiki Floating Pill Solving a Live WebMCP Task & Expanding to Docked Chrome Side Panel" width="880" /></p>
 
@@ -156,7 +156,7 @@ pnpm dev
 
 - [Environment Configuration Template](./.env.example) — Secrets, local SQLite vs. Turso setup, GitHub OAuth, and LAN SSRF options.
 - [AI & HTTP MCP Integration Skill](./public/docs/scripts-ai-skill.md) — Connect Cursor, Claude Code, or custom agents over REST v1 and Streamable HTTP MCP.
-- [In-Page WebMCP Tool Authoring Guide](./public/docs/gme-webmcp-skill.md) — Register typed `GME_registerWebMcpTool` capabilities inside userscripts for Kiki (`⌘J`).
+- [In-Page WebMCP Tool Authoring Guide](./public/docs/gme-webmcp-skill.md) — Register typed `GME_registerWebMcpTool` capabilities inside userscripts for Kiki.
 - [OpenAPI & Function Calling Schema](./public/docs/scripts-function-tools.json) — Machine-readable tool definitions for external agent runtimes.
 
 ## Contributing & License

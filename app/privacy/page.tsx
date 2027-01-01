@@ -1,8 +1,11 @@
 import type { Metadata } from 'next'
 
 export const metadata: Metadata = {
-  title: 'Privacy Policy — Magky',
-  description: 'Privacy policy for the Magky Chrome extension and companion web workspace.',
+  title: 'Privacy Policy',
+  description: 'Privacy policy for the Magky Chrome extension and self-hosted workspace.',
+  alternates: {
+    canonical: '/privacy',
+  },
 }
 
 /**

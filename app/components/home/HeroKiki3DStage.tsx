@@ -29,7 +29,7 @@ export interface HeroKiki3DStageProps {
   workingLabel: string
   /** Localized interactive hint caption below Kiki. */
   hintText: string
-  /** Localized label for the `⌘J` Ask Kiki floating chip. */
+  /** Localized label for the Ask Kiki floating chip. */
   chipAsk: string
   /** Localized label for the TypeScript runtime floating chip. */
   chipRuntime: string
@@ -781,7 +781,6 @@ export function HeroKiki3DStage(props: HeroKiki3DStageProps): ReactElement {
               <div className="pointer-events-none absolute bottom-3 left-2 hidden items-center gap-2 rounded-full border border-slate-200/80 bg-white/90 px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-lg backdrop-blur sm:inline-flex dark:border-slate-700/80 dark:bg-slate-900/85 dark:text-slate-100">
                 <KikiAvatar state={effectiveState} size={18} />
                 <span>{chipAsk}</span>
-                <kbd className="rounded bg-slate-200/80 px-1.5 py-0.5 font-sans text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">⌘J</kbd>
               </div>
 
               <div className="pointer-events-none absolute right-2 top-4 hidden items-center gap-1.5 rounded-full border border-blue-500/20 bg-white/85 px-3 py-1 text-[11px] font-semibold text-blue-700 shadow-md backdrop-blur sm:inline-flex dark:border-sky-400/25 dark:bg-slate-900/85 dark:text-sky-300">

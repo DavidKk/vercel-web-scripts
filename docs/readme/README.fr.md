@@ -4,9 +4,9 @@
 
 # Magky
 
-**Skills IA proactifs, userscripts TypeScript typés & Kiki (`⌘J`) pour Chrome — adossés à votre serveur de synchronisation.**
+**Extension Chrome & studio auto-hébergé pour Skills IA proactifs, userscripts TypeScript et outils de page WebMCP.**
 
-Discutez avec **Kiki** sur n’importe quelle page dès la pilule flottante `⌘J` puis déployez le panneau latéral natif de Chrome, laissez vos **suites Skill + sonde proactives** proposer via la pilule de prendre en charge un nouveau site (ex. chapitres vidéo intelligents sur YouTube) à zéro jeton, et synchronisez tout entre l’**extension Chrome MV3**, votre **serveur Web Studio**, **GitHub** et vos agents **HTTP MCP**.
+Exécutez des **outils WebMCP** en direct avec **Kiki** depuis la pilule flottante ou le panneau latéral natif de Chrome, laissez vos **suites Skill + sonde proactives** proposer la prise en charge des nouveaux sites à zéro jeton, et synchronisez tout entre l’**extension Chrome MV3**, votre **serveur Web Studio**, **GitHub** et vos agents **HTTP MCP**.
 
 **Extension Chrome MV3 d’abord · Skills proactifs & WebMCP · Studio auto-hébergé · Open Source**
 
@@ -37,7 +37,7 @@ Discutez avec **Kiki** sur n’importe quelle page dès la pilule flottante `⌘
 
 Les barres latérales IA classiques se contentent de résumer passivement du texte, tandis que les gestionnaires d’userscripts traditionnels exécutent du JavaScript isolé. Conçu **autour de l’extension Chrome**, Magky relie **le dialogue naturel en page**, **le déclenchement proactif Skill + sonde** et **la synchronisation bidirectionnelle avec votre serveur** :
 
-- **Pilotez n’importe quelle page par le chat (`⌘J`)** — Appelez **Kiki** via la pilule flottante Shadow DOM ou le panneau latéral natif de Chrome pour inspecter le DOM et appeler les **outils WebMCP** (`GME_registerWebMcpTool`) exposés par vos scripts.
+- **Pilotez n’importe quelle page par le chat** — Appelez **Kiki** via la pilule flottante Shadow DOM ou le panneau latéral natif de Chrome pour inspecter le DOM et appeler les **outils WebMCP** (`GME_registerWebMcpTool`) exposés par vos scripts.
 - **Rappel proactif Skill + sonde (adaptateurs dédiés à 0 jeton LLM)** — Associez un playbook `*.skill.md` à une sonde légère (`video-chapter-notes`). Sur un nouveau site vidéo comme YouTube, la **pilule flottante Kiki vous demande proactivement s’il faut prendre en charge ce site** ; après confirmation, Kiki génère l’adaptateur TypeScript dédié qui tourne ensuite sans aucun jeton.
 - **Autonome hors ligne ou synchronisé avec votre serveur** — Utilisez l’extension seule hors ligne ou reliez un serveur **Personnel** (lecture/écriture) et **Team Demo** (catalogue partagé en lecture seule) propulsé par Docker SQLite ou Vercel + Turso + GitHub.
 
@@ -45,9 +45,9 @@ Les barres latérales IA classiques se contentent de résumer passivement du tex
 
 ## Fonctionnalités clés (Extension → Skills proactifs → Serveur & Synchro)
 
-### 1. Résolution directe en page : Pilule flottante (`⌘J`) → Panneau latéral natif Chrome
+### 1. Résolution directe en page : Pilule flottante → Panneau latéral natif Chrome
 
-Commencez directement depuis la **pilule flottante (`⌘J` / `Ctrl+J`)** pour demander à **Kiki** d’exécuter un **outil WebMCP** sur la page (mise en évidence des régions à forte croissance et export CSV), puis déployez la conversation dans le **panneau latéral natif Chrome** avec barre de progression pour les modèles locaux.
+Commencez directement depuis la **pilule flottante** pour demander à **Kiki** d’exécuter un **outil WebMCP** sur la page (mise en évidence des régions à forte croissance et export CSV), puis déployez la conversation dans le **panneau latéral natif Chrome** avec barre de progression pour les modèles locaux.
 
 <p><img src="./demos/01-chat-pill-and-sidepanel.gif" alt="Pilule flottante Kiki résolvant une tâche WebMCP puis ouverture du panneau latéral Chrome" width="880" /></p>
 

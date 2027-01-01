@@ -4,9 +4,9 @@
 
 # Magky
 
-**以 Chrome 扩展为核心的主动式 AI Skill、TypeScript 网页脚本与小精灵 Kiki（`⌘J`）——配套可自托管双向同步服务。**
+**集主动式 AI Skill、TypeScript 网页脚本与 WebMCP 页面工具于一体的 Chrome 扩展及自托管同步工作台。**
 
-在任意网页按 `⌘J`（`Ctrl+J`）通过悬浮小药丸或 Chrome 原生侧边栏与 **Kiki** 自然语言对话解决页面任务；借助 **Skill + 探针脚本主动感知机制** 在访问新站点（如 YouTube 视频页）时通过小药丸主动提醒是否支持该网站，并一键生成零 Token 站点专属能力；在 **Chrome MV3 扩展**、**私有 Web 工作台服务**、**GitHub 仓库**与外部 **HTTP MCP** 编码智能体之间双向无缝同步。
+通过页内悬浮小药丸或 Chrome 原生侧边栏让 **Kiki** 直接调用结构化 **WebMCP 工具**处理页面任务；借助 **Skill + 探针脚本套件**在访问未适配网站时主动提醒并一键生成零 Token 专属脚本；在 **Chrome MV3 扩展**、**私有 Web 工作台**、**GitHub 仓库**与外部 **HTTP MCP** 编码智能体之间双向同步。
 
 **Chrome MV3 插件核心优先 · 主动式 Skill + 脚本触发 · 配套同步服务 · 开源自托管**
 
@@ -37,7 +37,7 @@
 
 普通的浏览器侧栏 AI 只能被动阅读和总结网页文字，而传统的油猴扩展只能跑孤立的静态 JS 脚本。Magky **以浏览器扩展为核心**，打通了**自然语言聊天操控**、**Skill + 探针脚本主动触发**与**后台服务双向同步**的完整闭环：
 
-- **随时聊天操控网页（`⌘J`）** — 通过零样式冲突的页内悬浮小药丸或 Chrome 原生侧边栏唤起 **Kiki**，实时读取结构化 DOM 并调用脚本注册的 **WebMCP 工具**（`GME_registerWebMcpTool`）。
+- **页内自然语言操控与结构化工具执行** — 通过零样式冲突的页内悬浮小药丸或 Chrome 原生侧边栏唤起 **Kiki**，实时读取结构化 DOM 并调用脚本注册的 **WebMCP 工具**（`GME_registerWebMcpTool`）。
 - **Skill + 探针脚本主动感知提醒（把日常能力自动扩展到新网站，0 Token 运行）** — 不必在每个新网站重复输提示词：用一份能力套件（`*.skill.md` + 轻量 `probe.ts`，例如「智能视频章节导览」），当你进入尚未适配的网站（如 YouTube）时，**Kiki 悬浮小药丸会主动弹出提醒询问是否支持该网站**；点击确认后自动生成该站点的专属 TypeScript 脚本（如 `video-chapter-notes.youtube.com.ts`），后续访问全程 **0 模型 Token 消耗**。
 - **插件单机可用，接入服务即可跨端同步** — 扩展内置完整编辑器与本地编译运行时，不绑服务端也能直接玩；接入自建或云端服务后，即可集中管理脚本与 Skill、共享团队 Demo 能力并与 GitHub / 外部编码 Agent 双向同步。
 
@@ -45,9 +45,9 @@
 
 ## 核心特性（从插件交互、主动触发到后台管理与双向同步）
 
-### 1. 聊天交互优先：从页内悬浮小药丸（`⌘J`）直接解决问题，无缝展开至 Chrome 原生侧边栏
+### 1. 聊天交互优先：页内悬浮小药丸直接处理任务 → 无缝展开至 Chrome 原生侧边栏
 
-在任意网页按下 `⌘J`（`Ctrl+J`），即可从轻量的**页内悬浮小药丸**直接让 **Kiki** 处理当前网页任务（例如自动调用页面 **WebMCP 工具**高亮高增长区域并一键导出 CSV 报表），随后可一键无缝展开至右侧 **Chrome 原生侧边栏**继续深度多轮对话；启动本地浏览器模型时配备**实时下载与冷启动进度条**。
+在任意标签页从轻量的**页内悬浮小药丸**直接让 **Kiki** 处理当前网页任务（如调用页面 **WebMCP 工具**高亮高增长区域并导出 CSV 报表），随后可一键无缝展开至右侧 **Chrome 原生侧边栏**延续上下文；启动浏览器本地模型时内置**实时下载与冷启动进度条**。
 
 <p><img src="./demos/01-chat-pill-and-sidepanel.gif" alt="从页内 Kiki 悬浮小药丸直接解决页面任务并无缝展开至 Chrome 原生侧边栏" width="880" /></p>
 
@@ -154,7 +154,7 @@ pnpm dev
 
 - [环境变量配置模板（`.env.example`）](../../.env.example) — 核心密钥、本地 SQLite / Turso、GitHub OAuth 与局域网 SSRF 配置说明。
 - [AI 与 HTTP MCP 集成指南](../../public/docs/scripts-ai-skill.md) — 通过 REST v1 与 HTTP MCP 接入 Cursor、Claude Code 等外部编码智能体。
-- [页内 WebMCP 工具开发手册](../../public/docs/gme-webmcp-skill.md) — 在脚本中使用 `GME_registerWebMcpTool` 为 Kiki（`⌘J`）暴露结构化页面工具。
+- [页内 WebMCP 工具开发手册](../../public/docs/gme-webmcp-skill.md) — 在脚本中使用 `GME_registerWebMcpTool` 为 Kiki 暴露结构化页面工具。
 - [OpenAPI 与函数调用 Schema](../../public/docs/scripts-function-tools.json) — 面向外部 Agent 运行时的标准工具定义 JSON。
 
 ## 参与贡献与开源协议

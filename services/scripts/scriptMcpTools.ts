@@ -188,7 +188,7 @@ function buildRuntimeSummary() {
       extensionWebMcpAgent: {
         status: 'backlog',
         scope: 'Chrome side panel Agent discovers and calls page WebMCP tools on the active tab',
-        taskDoc: '.ai/tasks/backlog/extension-webmcp-agent.md',
+        taskDoc: 'docs/tasks/backlog/extension-webmcp-agent.md',
         defaultToolFilter: 'provider === magickmonkey (vws.* prefix)',
       },
     },
@@ -226,7 +226,7 @@ function buildRuntimeSummary() {
       scriptsUiResource: 'skill://magickmonkey/scripts-ui-skill.md',
       gmeWebmcpDocs: 'public/docs/gme-webmcp-skill.md',
       gmeWebmcpResource: 'skill://magickmonkey/gme-webmcp-skill.md',
-      gmeWebmcpSpec: '.ai/specs/preset-gme-webmcp.md',
+      gmeWebmcpSpec: 'docs/technical/preset-gme-webmcp.md',
     },
   }
 }

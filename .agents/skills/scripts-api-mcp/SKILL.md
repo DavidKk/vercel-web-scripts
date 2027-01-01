@@ -49,7 +49,7 @@ HTTP MCP **cannot** control the user's open browser tab (e.g. toggle danmaku, fu
 - Requires Chrome WebMCP flag (`chrome://flags/#enable-webmcp-testing`) and extension shell with `__VWS_SCRIPT_KEY__` for full behavior.
 - **Not** an HTTP MCP tool — do not add `scripts_*` calls for tab control.
 
-Author docs: `public/docs/gme-webmcp-skill.md` (static `/docs/gme-webmcp-skill.md`, MCP resource `skill://magickmonkey/gme-webmcp-skill.md`). Spec: `.ai/specs/preset-gme-webmcp.md`. Downstream consumer: `.ai/tasks/backlog/extension-webmcp-agent.md`.
+Author docs: `public/docs/gme-webmcp-skill.md` (static `/docs/gme-webmcp-skill.md`, MCP resource `skill://magickmonkey/gme-webmcp-skill.md`). Spec: `docs/technical/preset-gme-webmcp.md`. Downstream consumer: `docs/tasks/backlog/extension-webmcp-agent.md`.
 
 ## Maintenance note
 
@@ -58,7 +58,7 @@ If the preset adds/modifies any `GM_*` / `GME_*` interfaces, you must keep docs 
 - Update `public/docs/scripts-ai-skill.md` capability summary table (and WebMCP section when `GME_registerWebMcpTool` changes).
 - Update `services/scripts/scriptMcpTools.ts` output of `scripts_runtime_summary`.
 - When adding overlay UI in Gist scripts, sync with `public/docs/scripts-ui-skill.md` and MCP resource `skill://magickmonkey/scripts-ui-skill.md`.
-- When changing page WebMCP authoring, sync `public/docs/gme-webmcp-skill.md`, MCP resource `skill://magickmonkey/gme-webmcp-skill.md`, and `.ai/specs/preset-gme-webmcp.md`.
+- When changing page WebMCP authoring, sync `public/docs/gme-webmcp-skill.md`, MCP resource `skill://magickmonkey/gme-webmcp-skill.md`, and `docs/technical/preset-gme-webmcp.md`.
 
 ## Human-readable skill copy
 

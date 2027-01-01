@@ -69,7 +69,7 @@ checkRegexRule({
   regex: /\b(COMPLEX_PATTERNS|MULTI_STEP_PATTERNS)\b|自动点赞|自动回复/,
   rule: 'no-keyword-intent',
   message: 'Do not use hardcoded keyword/regex patterns to classify user intent.',
-  doc: '.ai/rules/engineering-standards.md',
+  doc: 'docs/architecture/engineering-standards.md',
   allowFile: (rel) => rel.includes('.spec.') || rel === 'shared/skills/presets.ts',
 })
 
@@ -87,7 +87,7 @@ checkRegexRule({
           'shared/skills/matcher.ts',
           content.slice(0, matchFnStart).split(/\r?\n/).length,
           'matchSkillsForContext must not match user prompt intent via keywords or name substrings.',
-          '.ai/specs/skills-taxonomy.md'
+          'docs/technical/skills-taxonomy.md'
         )
       }
     }
@@ -101,7 +101,7 @@ checkRegexRule({
   regex: /\bwindow\.(alert|confirm|prompt)\s*\(/,
   rule: 'no-native-dialog',
   message: 'Never call native window.alert/confirm/prompt; use showCustomConfirm or inline UI.',
-  doc: '.ai/rules/engineering-standards.md#3-ui-form-components-standards-zero-native-browser-ui',
+  doc: 'docs/architecture/engineering-standards.md#3-ui-form-components-standards-zero-native-browser-ui',
   allowFile: (rel) => rel.includes('.spec.'),
 })
 
@@ -112,7 +112,7 @@ checkRegexRule({
   regex: /<select\b/i,
   rule: 'no-native-select',
   message: 'Never use native <select>; use <mm-select> or <mm-search-select>.',
-  doc: '.ai/rules/engineering-standards.md#3-ui-form-components-standards-zero-native-browser-ui',
+  doc: 'docs/architecture/engineering-standards.md#3-ui-form-components-standards-zero-native-browser-ui',
   allowFile: (rel) => rel.includes('.spec.') || NATIVE_SELECT_ALLOWLIST.has(rel),
 })
 
@@ -123,7 +123,7 @@ checkRegexRule({
   regex: /\b(youtube\.com|bilibili\.com|douyin\.com|tiktok\.com)\b/i,
   rule: 'no-domain-sniffer',
   message: 'Do not hardcode site-specific domain sniffers in extension core; use Pattern 3 probe scripts.',
-  doc: '.ai/specs/model-capability-tiers.md',
+  doc: 'docs/technical/model-capability-tiers.md',
   allowFile: (rel) => rel.includes('.spec.'),
 })
 
@@ -145,7 +145,7 @@ checkRegexRule({
   regex: LEGACY_INJECTED_TAG_REGEX,
   rule: 'no-legacy-injected-tags',
   message: 'Use unified <magky-*> / #magky-* names for all injected elements and hosts.',
-  doc: '.ai/specs/injected-ui-magky-branding-and-tailwind.md',
+  doc: 'docs/technical/injected-ui-magky-branding-and-tailwind.md',
   allowFile: (rel) => rel.includes('.spec.') || rel === 'shared/agent/web-storage-client.ts',
 })
 
@@ -156,7 +156,7 @@ checkRegexRule({
   regex: /\.innerHTML\s*=/,
   rule: 'no-raw-innerhtml-sink',
   message: 'Do not assign .innerHTML directly in injected/shared UI; use setSafeInnerHtml / GME_setInnerHTML / replaceChildren.',
-  doc: '.ai/specs/injected-ui-magky-branding-and-tailwind.md',
+  doc: 'docs/technical/injected-ui-magky-branding-and-tailwind.md',
   allowFile: (rel) => rel.includes('.spec.') || rel === 'shared/dom/safe-html.ts',
 })
 
@@ -179,21 +179,21 @@ assertFileContains(
   'components/agent/workspace-agent/WorkspaceAgentContext.tsx',
   ['DESTRUCTIVE_PAGE_TOOLS', 'showCustomConfirm', 'destructiveDeniedThisTurn', 'waitForRouteAndTools'],
   'agent-safety-invariant',
-  '.ai/specs/browser-agent-baseline-test-cases.md'
+  'docs/technical/browser-agent-baseline-test-cases.md'
 )
 
 assertFileContains(
   'shared/skills/presets.ts',
   ['already_adapted', 'ext_scripts_list', 'GME_requestAgent', 'GME_reportProbeStatus'],
   'agent-safety-invariant',
-  '.ai/specs/browser-agent-baseline-test-cases.md'
+  'docs/technical/browser-agent-baseline-test-cases.md'
 )
 
 assertFileContains(
   'preset/src/ui/agent-pill/agent-pill-element.ts',
   ['formatCompactToolSignature', "replace(/\\./g, '__')"],
   'agent-safety-invariant',
-  '.ai/specs/browser-agent-baseline-test-cases.md'
+  'docs/technical/browser-agent-baseline-test-cases.md'
 )
 
 // Single-side Tailwind borders (`border-t/b/l/r/x/y` + `border-solid/dashed/dotted`) in preflight-disabled
@@ -210,7 +210,7 @@ for (const dir of ['shared', 'preset/src', 'extension/src']) {
           rel,
           idx + 1,
           'Single-side border with border-solid/dashed/dotted in preflight-disabled UI must include `border-0` (e.g. `border-0 border-b border-solid`).',
-          '.ai/specs/injected-ui-magky-branding-and-tailwind.md'
+          'docs/technical/injected-ui-magky-branding-and-tailwind.md'
         )
       }
     })

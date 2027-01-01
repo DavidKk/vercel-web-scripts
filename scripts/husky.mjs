@@ -151,7 +151,7 @@ pnpm commitlint --edit "$1"
       content: `${pathSetup}
 
 # Extension formal version bump moved to GitHub Actions (workflow_dispatch: Extension release).
-# See .ai/specs/extension-release-ci.md
+# See docs/technical/extension-release-ci.md
 exit 0
 `,
     },

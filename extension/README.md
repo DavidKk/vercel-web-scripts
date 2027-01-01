@@ -50,7 +50,7 @@ Panels:
 
 HTTP MCP (`/api/mcp`) still manages **Gist files only** — it does not control the open tab.
 
-Spec: `.ai/specs/extension-webmcp-agent.md`
+Spec: `docs/technical/extension-webmcp-agent.md`
 
 ## WebMCP (page tools)
 
@@ -145,7 +145,7 @@ Override port: `EXTENSION_DEV_RELOAD_PORT=5180 pnpm run build:extension:dev`
 3. Popup 更新检测走 `GET /api/extension/version`，正式 `downloadUrl` 为 **GitHub Release asset**（不是当前 Vercel 部署里的 ZIP）。
 4. 拉代码后请跑一次 `pnpm install`（postinstall 会同步 husky）；否则本机可能仍残留旧的 pre-push 自动 bump。
 
-规格：`.ai/specs/extension-release-ci.md`。
+规格：`docs/technical/extension-release-ci.md`。
 
 ### Manual ZIP（开发 / 过渡）
 
@@ -178,7 +178,7 @@ Override port: `EXTENSION_DEV_RELOAD_PORT=5180 pnpm run build:extension:dev`
 
 **Upgrade from single config:** on first run, legacy `vws_extension_config` migrates to one default Service; `vws_extension_rules` → `vws_scriptkey_rules:{scriptKey}`; `vws_script_enabled:{file}` → `vws_script_enabled:{scriptKey}:{file}`.
 
-Design notes and task checklist: **[docs/multi-service-tasks.md](./docs/multi-service-tasks.md)**.
+Design notes and task checklist: **[docs/tasks/extension-multi-service-tasks.md](../docs/tasks/extension-multi-service-tasks.md)**.
 
 ## Popup (same on every tab)
 
